@@ -1,0 +1,3839 @@
+Toward universal excited-state machine-learned potentials: a local
+excitation Hamiltonian for size consistency and transferability
+Pascal Friederich1,2
+1Institute of Nanotechnology, Karlsruhe Institute of Technology,
+Kaiserstr. 12, 76131 Karlsruhe, Germany
+2Institute for Anthropomatics and Robotics, Karlsruhe Institute of Technology,
+Kaiserstr. 12, 76131 Karlsruhe, Germany
+pascal.friederich@kit.edu, ORCID 0000-0003-4465-1465
+Abstract
+Universal machine-learned interatomic potentials could make excited-state simulations
+across chemical space routine, but excitation energies, unlike ground-state energies, are not
+sums of atomic contributions. The excited states of noninteracting molecules are the union
+of their states, which pooled multistate readouts reproduce at best for the lowest state. We
+introduce LEH-MACE, whose excitation energies are the eigenvalues of a local excitation
+Hamiltonian assembled from atom-centred blocks, so this union holds exactly. We gener-
+ated TD-DFT energies and forces for about 300,000 equilibrium, thermal, and excited-state
+geometries of over 100,000 molecules. LEH-MACE’s advantage over direct readouts grew
+with the distance from the training data and was largest above S1, with about half their
+S2 and S3 errors for long conjugated oligomers. For molecule pairs, only LEH-MACE kept
+its single-molecule accuracy, while a softmin readout remained superior for S1 dynamics of
+larger chromophores. Exact size consistency is thus one step toward such potentials.
+Introduction
+Machine-learned interatomic potentials (MLIPs) reach the accuracy of their quantum-chemical
+reference methods at a small fraction of the cost and have become standard tools for simulations
+in the electronic ground state [1]. For electronically excited states, MLIPs can make photody-
+namics simulations of molecules orders of magnitude cheaper than on-the-fly electronic-structure
+calculations [2–4]. Since the first nonadiabatic dynamics simulations with MLIPs [5–7], excited-
+state MLIPs have enabled photodynamics on nanosecond time scales [8, 9], mechanistic studies
+of photochemical reactions [10], the virtual screening of photoswitches [11, 12], and studies of
+the photodegradation of materials for organic light-emitting diodes [13], with architectures that
+also predict the couplings between states [14, 15]. Most of these models are trained for one
+molecule or a small family of related molecules. A diabatic neural network trained on azoben-
+zene derivatives transferred to azobenzenes with substitution patterns outside its training set
+and predicted their photoisomerization quantum yields [11], and models that transfer across
+chemical space more broadly have been proposed only recently [16–19]. Such a model has to
+solve two problems that ground-state MLIPs do not face.
+The first problem is the structure of the target. Ground-state energies are, to a good approx-
+imation, sums of local contributions, which makes atom-centred MLIPs transferable to larger
+systems.
+Excitation energies are not additive.
+For two noninteracting fragments A and B,
+the locally excited states of A+B are the union of the excited states of A and of B, so that
+∆E1(A + B) = min[∆E1(A), ∆E1(B)] and two identical fragments give exactly degenerate pairs
+of states. A multistate readout that sums atomic contributions, as used in many excited-state
+1
+arXiv:2611.11019v1  [physics.chem-ph]  7 Nov 2026
+
+
+MLIPs [14, 17], produces excitation energies that grow with system size. Mean pooling is in-
+tensive but averages the fragments. Extremal pooling recovers the lowest excitation [20], and
+set-based readouts [18] and fragment corrections [19] have been proposed, but none of these
+readouts reproduces the union of the spectra for the whole low-lying spectrum.
+Hamiltonian readouts have this property by construction, because the spectrum of a block-
+diagonal matrix is the union of the spectra of its blocks. Learned Hamiltonians have been used to
+predict orbital energies from a fixed-size pseudo-Hamiltonian [21], excitation energies of hydro-
+carbons from an atom-centred minimal-basis one-electron Hamiltonian followed by a simplified
+Tamm–Dancoff calculation [22], diabatic two-state Hamiltonians for photoswitches [11], exciton
+Hamiltonians of molecular aggregates built from physically defined local and charge-transfer
+states [23], and latent Hamiltonians for the excited states of individual molecules [24]. Whether
+a latent excitation Hamiltonian, assembled from local atom-centred blocks and trained only on
+adiabatic excitation energies and forces, transfers across chemical space and to larger molecules
+has not been tested.
+The second problem is data. Large excited-state databases such as QM8 [25], QCDGE [26],
+and the data used for OMNI-P2x [19] cover hundreds of thousands of molecules, but mostly at
+equilibrium geometries and without excited-state forces. Datasets for excited-state dynamics,
+such as SHNITSEL [27] and WS22 [28], contain many geometries of a few molecules. Neither
+kind of dataset is suited to train and test a model that transfers across chemical space and
+remains accurate away from equilibrium, where excited-state dynamics takes place.
+Here we address both problems. We introduce LEH-MACE, a local excitation Hamiltonian
+(LEH) predicted by a MACE [29] encoder: onsite blocks for every atom and coupling blocks
+for atom pairs within a cutoff form a symmetric matrix whose sorted eigenvalues are the singlet
+excitation energies (Fig. 1). The predicted spectrum of separated molecules is therefore exactly
+the union of their spectra. We also present a TD-ωB97X-D/6-31G* dataset of 303,061 geometries
+of 106,933 molecules with ground- and excited-state energies and forces at equilibrium, thermal,
+and excited-state-sampled geometries, together with test sets of larger molecules, conjugated
+dyes, and ladder molecules with up to 30 heavy atoms. Of the readouts we compared (direct
+multistate readouts on the same encoder, X-MACE [18], and OMNI-P2x [19]), only LEH is
+exactly size consistent. Its advantage over the other readouts grew with the distance of the test
+molecules from the training data, from larger molecules to conjugated dyes and ladder molecules,
+and it was largest for pairs of molecules, where only LEH kept its single-molecule accuracy. For
+molecules similar to the training molecules, the direct readouts were slightly more accurate, and
+for the lowest excited state, the direct softmin readout remained competitive also beyond them.
+An active-learning loop along model-driven S1 dynamics added 68,119 geometries in twisted and
+low-gap regions, on which we trained production models for excited-state dynamics.
+Results
+A local excitation Hamiltonian
+LEH replaces the multistate readout of an MLIP by a learned symmetric matrix (Fig. 1a). A
+MACE encoder computes features hi for every atom. An onsite network maps them to one
+diagonal element per atom, and a pair network gives a coupling for every pair of atoms closer
+than rc = 5 ˚A. The sorted eigenvalues of this matrix are the singlet excitation energies, the
+ground-state energy is a sum of atomic energies, and the excited-state forces follow from the
+derivatives of the eigenvalues (Methods). The matrix grows with the molecule, so a larger system
+has more low-lying states. For two molecules further apart than rc, the matrix is block diagonal,
+and its spectrum is exactly the union of the two spectra (Fig. 1b). Readouts that pool over
+atoms, by summing, averaging, or taking a soft minimum, and models built on per-state atomic
+sums do not have this property.
+2
+
+
+a
+rc = 5 Å
+MACE
+hi
+H: onsite ε(hi), pairs hij within rc
+eigenvalues
+S1
+S2
+S3
+…
+ESn = ES0 + λn,   FSn = FS0 −∇λn
+b
+A
+B
+> rc
+block diagonal
+spec(A+B)
+= spec(A) ∪ spec(B)
+c
+76.6k training molecules
+(QCDGE-derived,
+≤ 10 heavy atoms)
+equilibrium +
+thermal (xTB MD)
+model-driven
+S1/S2 dynamics
+TD-DFT labels
+train models
+active learning: twisted and low-gap S1 regions
+Figure 1: Local excitation Hamiltonian and data. a, A MACE encoder computes atom
+features hi within the cutoff rc = 5 ˚A. Onsite blocks and pair blocks form a symmetric matrix
+H, whose sorted eigenvalues are the excitation energies S1, S2, . . . b, Two molecules A and B
+further apart than rc. H is block diagonal, and its spectrum is the union of the spectra of A and
+B. c, Generation of the training data. QCDGE-derived molecules at equilibrium and thermal
+geometries and geometries from model-driven S1 and S2 dynamics are labelled with TD-ωB97X-
+D/6-31G* energies and forces (S0–S3, ten singlet excitation energies). An active-learning loop
+repeats the excited-state sampling for the production models.
+An off-equilibrium excited-state dataset
+Excited-state dynamics leaves the equilibrium geometry within femtoseconds, so a transferable
+model needs excited-state forces at distorted geometries of many molecules. We computed TD-
+ωB97X-D/6-31G* ground- and excited-state energies and forces (S0–S3, ten singlets) for 303,061
+geometries of 106,933 molecules, 203,040 of them with excited-state forces (Figs. 1c and 2,
+Supplementary Note 1, Supplementary Fig. 1). Most molecules are derived from QCDGE [26].
+Each of them contributes its QCDGE minimum and thermal geometries from ground-state
+xTB dynamics at 300–1000 K. Another 85,950 geometries come from model-driven S1 and S2
+dynamics, from one round of sampling for the benchmark models and three active-learning
+rounds for the production models (Methods). The thermal geometries reach several eV above
+the minimum in S0 but rarely small S1 excitation energies, which the excited-state-sampled
+geometries cover (Fig. 2b,c). We trained the benchmark models of the following sections on
+the first version of the dataset, 168,587 geometries of 76,621 molecules with up to ten heavy
+atoms. The test sets contain random and unseen-scaffold molecules of the same size, 500 larger
+molecules with 11–20 heavy atoms, 5,018 conjugated dyes, and 1,393 ladder molecules with up
+to 30 heavy atoms (Fig. 2a, Supplementary Fig. 2), none of which the benchmark models saw
+in training.
+Accuracy on held-out molecules
+For test molecules similar to the training molecules, LEH, the direct softmin readout on the
+same encoder, and X-MACE [18] reached similar accuracy with the full training set, with S1–S3
+errors of 0.18 eV, 0.17 eV, and 0.17 eV for random molecules at thermal geometries (Fig. 3a,
+Table 1). With fewer training data, LEH was the most accurate model, and for larger molecules
+it had the lowest error from 10k training molecules on (Fig. 3b). With the full training set,
+the direct readouts had slightly lower errors for unseen scaffolds and S1-sampled geometries.
+3
+
+
+5
+10
+15
+20
+25
+30
+Heavy atoms per molecule
+100
+101
+102
+103
+104
+105
+106
+Molecules
+Training (QCDGE-derived)
+Larger (ZINC)
+Dyes (training and test scaffolds)
+Ladders (test only)
+0
+2
+4
+6
+8
+10
+S1 excitation energy (eV)
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+Density (1/eV)
+Equilibrium (76,615)
+Thermal (S0 MD) (83,063)
+S1-sampled, round 1 (12,867)
+Active learning, rounds 2–4 (52,040)
+0
+1
+2
+3
+4
+5
+6
+7
+8
+S0 energy above own minimum (eV)
+0.0
+0.1
+0.2
+0.3
+0.4
+Density (1/eV)
+Thermal (S0 MD)
+S1-sampled, round 1
+Active learning, rounds 2–4
+0–30
+30–60
+60–75
+75–90
+Largest double-bond twist of the geometry (°)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Mean absolute S1 error
+before labelling (eV)
+Round 2 (18,411 geometries)
+Round 3 (25,863 geometries)
+Round 4 (25,807 geometries)
+a
+b
+c
+d
+Figure 2: Dataset. a, Number of molecules versus the number of heavy atoms for the QCDGE-
+derived training molecules, the larger test molecules, the dyes (training and test scaffolds, the
+training scaffolds are part of the production training set only), and the ladder molecules (test
+only).
+b, Distribution of the S1 excitation energy of the production training geometries by
+geometry type (number of geometries in brackets).
+c, Distribution of the S0 energy above
+the minimum of the same molecule.
+d, Mean absolute S1 error of the sampling models of
+active-learning rounds 2–4 on the geometries they selected, before labelling, versus the largest
+double-bond twist of the geometry.
+An encoder with higher angular resolution (L = 2, one seed) reduced the error of LEH for
+larger molecules to 0.15 eV, the lowest of all models, and for S1-sampled geometries to 0.30 eV
+(Table 1). The OMNI-P2x architecture trained from scratch on the same data reached 0.45 eV
+for random molecules, and MS-ANI, the same architecture without the level-of-theory input,
+0.41 eV. The pretrained OMNI-P2x model fine-tuned with the protocol of its authors was less
+accurate for these molecules (0.60 eV) but more accurate than training from scratch for larger
+and conjugated molecules (Supplementary Note 3). The S1 forces differed more between the
+models than the energies. LEH and the direct softmin readout predicted them with errors of
+0.21 eV/˚A and 0.21 eV/˚A, and X-MACE with 0.27 eV/˚A (Fig. 3c,d). The ground-state energies
+of LEH and Direct-softmin had errors of 5.1 meV per atom and 4.9 meV per atom for random
+molecules and 3.9 meV per atom and 3.7 meV per atom for larger molecules. X-MACE had
+the lowest ground-state error for random molecules (4.0 meV per atom) but three times the
+error of LEH for larger molecules (12.1 meV per atom, Table 1). At the equilibrium geometries,
+where the training data contain no excited-state forces, LEH predicted the S1 forces, which set
+the initial direction of an excited-state relaxation, with errors of 0.17 eV/˚A and 0.13 eV/˚A for
+random and larger molecules (R2 = 0.92, X-MACE: 0.23 eV/˚A and 0.24 eV/˚A, Supplementary
+Note 10). For LEH, Direct-softmin, and X-MACE, all errors decreased with the number of
+4
+
+
+0.15
+0.2
+0.3
+0.5
+1
+2
+Mean absolute error of
+S1–S3 energies (eV)
+LEH
+LEH, L=2
+Direct-softmin
+X-MACE
+OMNI-P2x arch., scratch
+104
+105
+Number of training geometries
+0.2
+0.3
+0.5
+Mean absolute error of
+S1 forces (eV/Å)
+104
+105
+Number of training geometries
+a
+b
+c
+d
+Figure 3: Learning curves. Mean absolute error of the S1–S3 excitation energies (a, b) and of
+the S1 forces (c, d) versus the number of training geometries, for random test molecules with up
+to 10 heavy atoms at thermal geometries (a, c) and larger test molecules with 11–20 heavy atoms
+(b, d). The training sets contain 1k–76.6k molecules with about 2.2 geometries per molecule.
+Markers show seed means and bars seed standard deviations. LEH, L = 2: encoder with higher
+angular resolution, full training set only. OMNI-P2x arch.: the OMNI-P2x architecture trained
+from scratch on our data. MS-ANI and the pretrained and fine-tuned OMNI-P2x are shown in
+Supplementary Fig. 3. All models use the same splits and test sets.
+training geometries and did not reach a plateau with the full training set, whereas the errors of
+the OMNI-P2x architecture changed little beyond 10k training molecules. At a fixed number of
+training geometries, the accuracy did not depend on whether they came from more molecules
+or from more geometries per molecule (Supplementary Note 8).
+Transfer beyond the training distribution
+LEH and the direct readouts differed most when the test molecules differed from the training
+molecules (Fig. 4a).
+The direct softmin readout and X-MACE were slightly more accurate
+than LEH for molecules similar to the training molecules, but their errors grew faster with
+the distance from the training distribution. For larger molecules, LEH reached 0.17 eV (Direct-
+softmin 0.19 eV, X-MACE 0.21 eV), for the 3,875 sulfur-free dyes, none of which these models saw
+in training, 0.29 eV (0.35 eV and 0.96 eV), and for ladder molecules 0.36 eV (0.61 eV and 0.77 eV).
+The difference increased with molecule size (Fig. 4b,c). The error of X-MACE increased most
+among these three models, because X-MACE decodes all excited-state energies from one sum of
+atomic features over the whole molecule, and this sum leaves the range seen in training for larger
+5
+
+
+Table 1: Errors of the models trained on the full training set. Mean absolute errors of
+the S1–S3 excitation energies for random, unseen-scaffold, S1-sampled, and larger test molecules,
+of the S1 forces, and of the S0 energy. Mean ± standard deviation over seeds where available.
+Bold: lowest error per column. All targets with R2 and the decomposition of the S1 energy
+error into S0 and excitation-energy errors are listed in Supplementary Table 2.
+S1–S3 MAE (meV)
+S1 forces (meV/˚A)
+S0 (meV/atom)
+Model
+random
+scaffold
+S1-sampl.
+larger
+random
+larger
+random
+larger
+LEH
+177±2
+207±5
+326±9
+168±2
+213±1
+166±1
+5.1±<0.1
+3.9±0.2
+LEH, L = 2
+177
+207
+300
+153
+204
+164
+4.6
+3.9
+Direct-softmin
+167±<1
+189±<1
+279±1
+187±2
+212±1
+171±2
+4.9±<0.1
+3.7±0.1
+X-MACE
+168
+186
+268
+208
+272
+353
+4.0
+12.1
+OMNI-P2x arch.
+447
+462
+421
+774
+448
+356
+10.7
+8.2
+molecules (Methods, Supplementary Note 9). The OMNI-P2x architecture, which predicts each
+state as a sum of atomic energies, had the strongest size dependence. Fine-tuning the pretrained
+OMNI-P2x model reduced its errors for larger molecules, dyes, and ladder molecules to 0.62 eV,
+0.88 eV, and 0.77 eV, which are still two to four times those of LEH.
+Most of the advantage of LEH lies in the states above S1. For S2 and S3, LEH had errors
+of 0.24 eV for the ladder molecules and 0.24 eV for the held-out dyes, compared with 0.58 eV
+and 0.35 eV for the softmin readout. For S1 alone, the two readouts had similar errors (ladder
+molecules: 0.60 eV and 0.66 eV, held-out dyes: 0.41 eV and 0.39 eV, Table 2, Supplementary
+Fig. 6). This is consistent with a soft minimum over atomic contributions, which targets the
+lowest excitation but not the states above it. The production models, which we trained addition-
+ally on the active-learning data (Methods), showed the same pattern for the ladder molecules,
+with S2–S3 errors of 0.18 eV versus 0.30 eV and S1 errors of 0.43 eV versus 0.32 eV (LEH versus
+softmin readout, committee predictions, Table 2).
+The benchmark models captured little of the variation of S1 between the held-out dye scaf-
+folds (R2 of 0.17 for LEH and 0.04 for the softmin readout, negative for X-MACE and both
+OMNI-P2x models, Table 2).
+Adding the training dye scaffolds to the training data (dye-
+augmented models) reduced the errors for held-out dye scaffolds to 0.17 eV for both LEH and
+the softmin readout and raised the R2 of S1 to 0.79 and 0.82, without changing the accuracy
+for small molecules. For the ladder molecules, which remained unseen, LEH was more accurate
+(0.32 eV versus 0.49 eV, Table 2).
+Size consistency and noninteracting molecules
+Only LEH kept its single-molecule accuracy when a second molecule was added (Fig. 4a). For
+two molecules 10 ˚A apart, the levels that LEH predicted for the pair agreed within 10−14 eV with
+the levels it predicted for the two molecules separately, and for two identical molecules every
+level appeared twice, as in TD-ωB97X-D (Fig. 5a,b). The pooled readouts shifted and spread
+the levels of the pair, and the per-state atomic sums of the OMNI-P2x architecture moved them
+up by several eV.
+At short distances, the two molecules interact. TD-ωB97X-D shifts the dimer excitation
+energies relative to the union of the monomer spectra by 31 meV and 65 meV at 2.5 ˚A (different
+and identical molecules, the latter by excitonic splitting of degenerate states) and by only 4–
+10 meV at 5 ˚A. LEH reproduced the order of magnitude of these short-range shifts and is exactly
+separable beyond its cutoff. Its error for the 180 dimers (0.15 eV and 0.17 eV for different and
+identical pairs) was therefore no larger than for the same molecules alone (0.18 eV, Fig. 5c). The
+other models were about as accurate as LEH for the single molecules (Direct-softmin 0.19 eV,
+X-MACE 0.17 eV) but not for the dimers (0.55 eV and 0.64 eV), at every distance up to 15 ˚A.
+6
+
+
+Random
+Unseen
+scaffolds
+S1-sampled
+Larger
+Larger,
+S1-sampled
+Dyes
+Ladders
+Dimers
+0.15
+0.2
+0.3
+0.5
+1
+2
+5
+Mean absolute error of
+S1–S3 energies (eV)
+molecules similar to the training molecules
+(≤ 10 heavy atoms, one chromophore)
+10
+15
+20
+25
+30
+Heavy atoms per molecule
+0.15
+0.2
+0.3
+0.5
+1
+2
+Mean absolute error of
+S1–S3 energies (eV)
+10
+15
+20
+25
+30
+Heavy atoms per molecule
+a
+b
+c
+LEH
+Direct-softmin
+X-MACE
+OMNI-P2x arch., scratch
+OMNI-P2x, fine-tuned
+Figure 4: Transferability.
+a, Mean absolute error of the S1–S3 excitation energies of the
+models trained on the full training set, for test sets ordered by their distance from the train-
+ing distribution.
+Shaded: test molecules similar to the training molecules.
+Dyes: all 3,875
+sulfur-free dyes at their equilibrium geometries, none of which these models saw in training.
+Ladders: all sulfur-free ladder molecules at their equilibrium geometries.
+Dimers: two non-
+bonded test molecules at minimum distances of 2.5–15 ˚A, compared with TD-ωB97X-D dimer
+spectra (Fig. 5). b, c, Mean absolute error of the S1–S3 excitation energies versus the number
+of heavy atoms for dyes (b) and ladder molecules (c) at their equilibrium geometries, in bins of
+three heavy atoms. Errors relative to LEH for S1–S3 and for S1 alone are shown in Supplemen-
+tary Fig. 6, and MS-ANI, the pretrained OMNI-P2x, and the adapted fine-tuning protocol in
+Supplementary Fig. 4. OMNI-P2x arch.: OMNI-P2x architecture trained from scratch on our
+data. OMNI-P2x, fine-tuned: pretrained OMNI-P2x fine-tuned on our data with the protocol
+of its authors.
+Per-state atomic sums predicted the excitation energy of a dimer approximately as the sum of
+those of its monomers (OMNI-P2x architecture: 5.98 eV, fine-tuned OMNI-P2x: 6.01 eV).
+For Direct-softmin, the dimer error came mainly from the states above S1. Its dimer S1
+error was moderately larger than that of LEH (0.20 eV versus 0.13 eV), consistent with a soft
+minimum, which selects the lower of the two monomer excitations. Its S2–S3 and S4–S6 errors
+were several times larger than those of LEH (0.73 eV versus 0.17 eV and 0.93 eV versus 0.24 eV,
+Fig. 5d). The union of its own predictions for the two molecules computed separately would
+have been as accurate as LEH (0.15 eV), so the error comes from the readout and not from the
+encoder. Readouts that pool by summing, averaging, or a soft minimum on the same encoder
+deviated from the union of their monomer spectra by 0.4–1.3 eV at all distances (Supplementary
+Fig. 7).
+7
+
+
+TD-DFT
+LEH
+Direct-
+softmin
+X-MACE
+OMNI-P2x
+arch.
+3.0
+3.5
+4.0
+4.5
+5.0
+5.5
+6.0
+6.5
+7.0
+Excitation energy (eV)
+S1 = 7.9 eV
+A, B A+B
+A, B A+B
+A, B A+B
+A, B A+B
+A, B A+B
+TD-DFT
+LEH
+Direct-
+softmin
+X-MACE
+OMNI-P2x
+arch.
+3
+4
+5
+6
+Excitation energy (eV)
+S1 = 6.6 eV
+A, A A+A
+A, A A+A
+A, A A+A
+A, A A+A
+A, A A+A
+molecule A
+molecule B
+molecule A
+molecule B
+matched levels
+n-th levels
+2
+4
+6
+8
+10
+12
+14
+Minimum interatomic distance (Å)
+0.1
+0.2
+0.3
+0.5
+1
+2
+5
+10
+Mean absolute error of dimer
+S1–S3 energies (eV)
+rc
+LEH
+Direct-softmin
+X-MACE
+OMNI-P2x arch., scratch
+OMNI-P2x, fine-tuned
+S1
+S2–S3
+S4–S6
+Excited states
+0.1
+0.2
+0.3
+0.5
+1
+2
+5
+10
+Mean absolute error of
+dimer energies (eV)
+A + B computed together
+A and B computed separately
+a
+b
+c
+d
+Figure 5: Separability. a, Excitation energies (S1–S6) of two different molecules A and B at
+a minimum interatomic distance of 10 ˚A, beyond the cutoff rc = 5 ˚A. For TD-ωB97X-D and
+each model, the left column (A, B) shows the levels of A and B computed separately, coloured
+by molecule, and the right column (A+B) the levels of the pair computed together. Solid lines
+connect each level of the pair with the matching level of the separate molecules (TD-ωB97X-D
+and LEH, dimer levels coloured by the molecule they belong to). Dashed lines connect the n-th
+levels of the two columns (pooled readouts, dimer levels in the model colour). X-MACE predicts
+S1–S3 only. Arrows mark levels above the plotted range. b, The same for two identical molecules
+(A + A, with A from panel a). Degenerate levels are drawn side by side. The pairs in a and b
+have the median and a near-median (fifth of ten) Direct-softmin error at 10 ˚A. LEH and Direct-
+softmin: seed 0. c, Mean absolute error of the dimer S1–S3 excitation energies with respect
+to TD-ωB97X-D versus the minimum interatomic distance (180 dimers of ten different and ten
+identical pairs). The dashed line marks rc. d, Mean absolute error of the dimer excitation
+energies for S1, S2–S3, and S4–S6, for the pair computed together (filled) and for the union of
+the predictions for the two molecules computed separately (open). In c and d, models trained
+on the full training set, seed mean where two seeds exist. Readouts on the same encoder are
+compared in Supplementary Fig. 7.
+8
+
+
+Table 2: Conjugated molecules. Mean absolute errors of the S1–S3 and S1 excitation energies
+and R2 of S1 for held-out dye scaffolds and ladder molecules (sulfur-free) at their equilibrium
+geometries. The benchmark models were trained on molecules with up to ten heavy atoms, the
+dye-augmented models additionally on the training dye scaffolds, and the production models
+on the data of the dye-augmented models and all active-learning geometries with the weighted
+loss (Methods). No model was trained on ladder molecules. Mean ± standard deviation over
+seeds (two for the benchmark and dye-augmented models where available, four for the produc-
+tion models). Committee: seed-averaged prediction. OMNI-P2x, fine-tuned: average of the
+three fine-tuned ensemble members. Bold: lowest error or highest R2 per column within each
+training-data group (for the production models, seed means and committees separately). Ther-
+mal geometries are listed in Supplementary Tables 7 and 11.
+held-out dye scaffolds
+ladder molecules
+Training data
+Model
+S1–S3 MAE
+S1 MAE
+S1 R2
+S1–S3 MAE
+S1 MAE
+S1 R2
+(meV)
+(meV)
+(meV)
+(meV)
+benchmark
+LEH
+292±17
+406±35
+0.17±0.02
+357±12
+596±10
+0.48±0.01
+Direct-softmin
+365±38
+392±42
+0.04±0.33
+606±11
+660±6
+0.31±0.01
+X-MACE
+1125
+1543
+-8.71
+772
+891
+-0.54
+OMNI-P2x arch.
+1821
+1336
+-6.51
+1182
+1199
+-1.62
+OMNI-P2x, fine-tuned
+976
+657
+-1.16
+767
+679
+0.21
++ training dyes
+LEH
+171±15
+207±36
+0.79±0.07
+324±76
+532±163
+0.51±0.25
+Direct-softmin
+171±7
+188±5
+0.82±<0.01
+492±14
+492±<1
+0.57±0.01
+production: + training dyes
++ active learning
+LEH
+171±7
+192±6
+0.81±0.02
+283±58
+442±141
+0.64±0.18
+Direct-softmin
+160±11
+173±13
+0.86±0.02
+313±28
+325±26
+0.81±0.02
+LEH, committee
+152
+172
+0.85
+266
+434
+0.67
+Direct-softmin, committee
+148
+164
+0.88
+307
+321
+0.82
+Public benchmark
+On the public QCDGE dataset, we trained on equilibrium geometries of molecules with up to
+eight heavy atoms and tested on molecules with nine and ten heavy atoms (Table 3). LEH and
+the softmin readout were equally accurate within the training size range (0.090 eV and 0.092 eV)
+and for nine heavy atoms. For ten heavy atoms, LEH was slightly more accurate for the three
+lowest states (0.256 eV versus 0.265 eV) and by a larger margin for all ten states (0.204 eV versus
+0.229 eV). For ten-heavy-atom molecules with scaffolds absent from training, the two readouts
+were equally accurate (0.291 eV and 0.285 eV). Sum and mean pooling were less accurate. The
+error of the OMNI-P2x architecture increased from 0.178 eV to 0.511 eV, and that of X-MACE,
+which decodes all states from one sum over the atoms, from 0.182 eV to 0.849 eV (R2 = 0.23).
+The step from nine to ten heavy atoms is not only a step in size. In QCDGE, the molecules with
+up to nine heavy atoms are derived from QM9 and those with ten heavy atoms from GDB-11,
+so the ten-heavy-atom molecules also differ in their chemistry. LEH trained on a random split of
+the same size, in which 83 % of the training molecules have nine heavy atoms, reached 0.233 eV
+on the ten-heavy-atom test molecules, close to the 0.256 eV of the size split. Most of the error
+increase from nine to ten heavy atoms therefore comes from this change in chemistry and not
+from the larger size (Supplementary Note 13).
+Excited-state dynamics
+Excited-state dynamics drives molecules into twisted geometries with small S1 excitation en-
+ergies, which thermal sampling and one round of excited-state sampling cover poorly.
+On
+the geometries selected in active-learning round 2, the S1 error of the benchmark model in-
+creased from 0.37 eV below a double-bond twist of 30◦to 1.11 eV beyond 75◦(Fig. 2d). Three
+active-learning rounds [30] along model-driven S1 dynamics added 68,119 geometries of 16,381
+molecules (Methods). The error of the sampling models on the geometries they selected de-
+creased from 0.53 eV to 0.40 eV (Fig. 2d).
+Their mean S1 error along the TD-ωB97X-D S1
+9
+
+
+Table 3: QCDGE size extrapolation. Mean absolute errors and R2 of the excitation energies
+of models trained on QCDGE equilibrium geometries of molecules with up to eight heavy atoms
+(19,849 molecules, ten supervised excitation energies, no forces), for 5,000 test molecules each
+with nine and ten heavy atoms and for the ten-heavy-atom molecules with scaffolds absent from
+training. Mean ± standard deviation over two or three seeds (single runs without). R2 per state,
+averaged over S1–S3. Bold: lowest error or highest R2 per column. Random-split controls, S1
+errors, and the transition-dipole variant are listed in Supplementary Table 8.
+S1–S3 MAE (meV)
+S1–S10 MAE (meV)
+S1–S3 R2
+Heavy atoms
+≤8 (val.)
+9
+10
+10, new scaffolds
+10
+10
+LEH
+90±1
+115±1
+256±3
+291±4
+204±1
+0.90±<0.01
+Direct-softmin
+92±1
+117±3
+265±5
+285±7
+229±6
+0.89±<0.01
+Direct-sum
+103±1
+139±1
+293±3
+297±17
+268±10
+0.88±<0.01
+Direct-mean
+102±<1
+134±2
+280±6
+301±13
+244±4
+0.89±<0.01
+X-MACE
+182
+260
+849
+682
+903
+0.23
+OMNI-P2x arch.
+178
+240
+511
+494
+517
+0.64
+trajectories of seven validation molecules, which never entered training, decreased from 0.53 eV
+to 0.27 eV (Fig. 6a, Supplementary Note 14), and the error of the change of their S0 energy
+from 0.20 eV to 0.11 eV (Fig. 6b).
+Models trained from scratch on all data reached 0.17 eV
+on these trajectories, below the 0.2 eV threshold at which the loop stops. For the production
+models, we used a loss that gives more weight to geometries with small S1 excitation energies,
+which reduced the overestimation of S1 near S1/S0 crossings (Methods). With four seeds each,
+the production LEH and Direct-softmin models reached 0.19±0.05 eV and 0.15±0.01 eV on the
+validation trajectories (Fig. 6a) and errors of 0.09 eV and 0.07 eV for the change of the S0 energy
+(Fig. 6b). Their own S1 dynamics from the validation minima was stable, with a total-energy
+drift of at most 7 meV over 1 ps and no bond changes.
+We did not use the five test trajectories for any decision. Active learning reduced the mean S1
+error of LEH along these trajectories from 0.42 eV for the benchmark model to 0.29 eV (Direct-
+softmin: 0.15 eV, Fig. 6c). Along an S1 trajectory, the S1 potential energy is the sum of the S0
+energy and the S1 excitation energy. The excitation energy determines when a molecule reaches
+the crossing with S0 (Fig. 6d–h), and the S0 energy rises as the molecule moves away from
+the ground-state minimum (Fig. 6i–m). Both production models reproduced the S1 excitation
+and S0 energies of acrolein and uracil within 0.09 eV. For the three larger chromophores, trans-
+stilbene, HBDI, and DMABN, both models reproduced the increase of the S0 energy by 1.8–
+3.7 eV within 0.08–0.25 eV. As the S1 excitation energy decreased during relaxation and twisting,
+both models predicted it too high, on average by 0.11–0.22 eV (Direct-softmin) and 0.35–0.54 eV
+(LEH) for the committee predictions. All four LEH seeds overestimated it in the same way, so
+their disagreement does not indicate this error. At the same time, both models underestimated
+the rise of the S0 energy, and the two errors largely cancelled (correlation coefficients between
+−0.97 and −0.99 for trans-stilbene and HBDI). The S1 potential energy, which determines the
+forces in S1 dynamics, therefore had smaller errors than the excitation energy (Direct-softmin:
+0.08–0.15 eV versus 0.18–0.22 eV, LEH: 0.24–0.30 eV versus 0.36–0.54 eV), but both models kept
+S1 and S0 too far apart near the twisted geometries. For S1 dynamics of single molecules larger
+than the training molecules, Direct-softmin is therefore the more accurate of the two production
+models.
+10
+
+
+1
+2
+3
+4
+prod.
+Active-learning round
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+Mean absolute S1
+error (eV)
+criterion
+1
+2
+3
+4
+prod.
+Active-learning round
+0.00
+0.05
+0.10
+0.15
+0.20
+Mean absolute error of
+S0 energy change (eV)
+0.00
+0.25
+0.50
+0.75
+Mean absolute S1 error (eV)
+Acrolein
+Uracil
+trans-Stilbene
+HBDI
+DMABN
+0
+100
+200
+300
+2.5
+3.0
+3.5
+4.0
+S1 excitation
+energy (eV)
+0
+100
+200
+300
+Time (fs)
+0.0
+0.5
+1.0
+1.5
+S0 energy relative
+to t = 0 (eV)
+0
+100
+200
+300
+3.0
+3.5
+4.0
+4.5
+5.0
+0
+100
+200
+300
+Time (fs)
+0
+1
+2
+0
+200
+400
+1
+2
+3
+4
+0
+200
+400
+Time (fs)
+0
+1
+2
+3
+0
+200
+400
+2.5
+3.0
+3.5
+4.0
+0
+200
+400
+Time (fs)
+0.0
+0.5
+1.0
+1.5
+0
+200
+400
+2.5
+3.0
+3.5
+4.0
+4.5
+5.0
+0
+200
+400
+Time (fs)
+0
+1
+2
+Acrolein
+Uracil
+trans-Stilbene
+HBDI
+DMABN
+a
+b
+c
+d
+i
+e
+j
+f
+k
+g
+l
+h
+m
+TD-ωB97X-D
+LEH, before active learning
+Direct-softmin (production)
+LEH (production)
+Figure 6: Excited-state dynamics. a, Mean absolute error of the S1 excitation energy and
+b, of the change of the S0 energy along the TD-ωB97X-D S1 trajectories of seven validation
+molecules, for the sampling models after each active-learning round (small markers: the two
+models, line: mean, round 1: benchmark LEH) and for the production models (small markers:
+four seeds, large markers: mean). The dashed line marks the 0.2 eV threshold of the stopping
+criterion. c, Mean absolute S1 error along the five test trajectories for the benchmark LEH
+before active learning and for the production LEH and Direct-softmin models (small markers:
+seeds, large outlined markers: committee). The structures of the test molecules are shown above
+d–h. d–h, S1 excitation energy and i–m, S0 energy relative to t = 0 along the test trajectories,
+evaluated at the TD-ωB97X-D geometries up to the frame where TD-DFT breaks down (acrolein
+and uracil: first 300 fs). Production models: committee prediction (line) and range over the four
+seeds (band).
+11
+
+
+Discussion
+A latent excitation Hamiltonian assembled from local blocks gives an excited-state MLIP a
+property that pooled multistate readouts lack: its spectrum for noninteracting molecules is
+exactly the union of the spectra of the molecules. For pairs of molecules, LEH was three to four
+times more accurate than every direct readout. For single molecules that are larger or more
+extended than the training molecules, LEH transferred better than the direct readouts, with
+lower errors mainly for the states above S1. This advantage grew with the distance from the
+training distribution, where a model for photochemistry across chemical space is needed most.
+With up to 10k training molecules, LEH was the most accurate model, and its excited-state
+forces were as accurate as those of the best direct readout. With the full training set, the direct
+readouts had 0.01–0.06 eV lower errors for molecules similar to the training molecules.
+The
+remaining errors of 0.15–0.2 eV for the excitation energies of molecules similar to the training
+molecules are comparable to the error of TD-DFT with range-separated hybrids relative to
+high-level references, about 0.2–0.3 eV [31–33].
+For the lowest excited state of a single molecule, the direct softmin readout is the stronger
+model. A soft minimum over atomic contributions targets the lowest excitation [20], which is
+the state that governs S1 dynamics. The production Direct-softmin model was more accurate
+than LEH for S1 along the test trajectories of the larger chromophores and for S1 of long
+ladder molecules. This difference does not come from the weighted loss, which made LEH less
+accurate along the trajectories, because the models trained with the uniform loss showed the
+same order (0.28 eV versus 0.20 eV along the test trajectories). In both cases, LEH predicted
+too high an S1 excitation energy where extended conjugation or twisting lowers it. Our results
+presented here do not yet indicate why the eigenvalue readout learns this lowering less well. More
+latent channels per atom, longer-range couplings, and active learning on larger chromophores
+are possible approaches for improvement. The two readouts thus have different use-cases: LEH
+is suited on the path towards a universal MLIP, where the spectrum above S1 or more than
+one molecule matters, for example for absorption spectra, photophysical processes that involve
+higher-lying excited states [34], or chromophores in explicit solvent. Direct-softmin is suited for
+S1 dynamics of single molecules.
+Limitations and outlook.
+The latent Hamiltonian is size consistent only within the sector it
+represents, the union of local excitations of separated fragments. The short-range blocks do not
+represent charge-transfer states between fragments, double excitations, or long-range excitonic
+couplings. For the closed-shell organic molecules of this work, TD-ωB97X-D shifts the dimer
+spectra by less than 10 meV beyond 5 ˚A, well below the model error, but this will not hold for
+donor–acceptor complexes or molecular aggregates. A dipole–dipole coupling between distant
+channels would describe excitonic interactions in aggregates. The eigenvalues determine the
+Hamiltonian only up to orthogonal transformations. The learned couplings and eigenvectors
+therefore have no diabatic meaning, and the model provides no nonadiabatic couplings. Unlike
+a pooled readout, LEH can nevertheless be trained with information on its eigenvectors. With a
+loss on the TD-DFT excitation populations of S1–S3 (10k training molecules), the weight shared
+by the S1 eigenvector and the TD-DFT population on validation molecules increased from 0.67
+to 0.78, and the S1–S3 error of random test molecules decreased from 0.227 eV to 0.215 eV. For
+the ladder molecules, neither this agreement nor the S1 error changed (0.62 eV and 0.62 eV,
+Supplementary Note 7). Transition dipoles built from the eigenvectors give oscillator strengths,
+which were accurate within but not beyond the training size range in our tests (Supplementary
+Note 13). The ground state is predicted by a separate extensive readout, to which the excitation
+energies are added. The topology of S1/S0 conical intersections is therefore not represented,
+whereas intersections between excited states arise from the eigenvalues of a smooth matrix.
+Linear-response TD-DFT itself describes S1/S0 intersections incorrectly [35], so an improvement
+would require other reference methods. A coupling of each eigenmode to the ground state, as
+12
+
+
+in latent Hamiltonians that include the ground state [24], would represent S1/S0 intersections
+without giving up separability, and spin-flip or multireference data would allow training it. With
+one latent channel per atom, the model has as many states as atoms, which restricts diatomic
+and triatomic molecules to two or three states. More channels per atom remove this restriction.
+LEH and the direct readouts predicted negative excitation energies for a few highly strained cage
+molecules of the scaffold test set. Soft bounds on the LEH blocks limit these errors but do not
+remove them (production models: lowest S1 of −13 eV for LEH and −21 eV for Direct-softmin),
+and the disagreement between seeds identifies them. Systematic errors, such as the too high S1
+excitation energies of the larger chromophores, were shared by all seeds of both architectures,
+so the disagreement between seeds is not a sufficient error estimate far from the training data.
+Our results outline the steps toward a universal excited-state MLIP, comparable to the
+foundation models for the electronic ground state [36, 37]. The first step is a readout that is
+size consistent by construction. A ground-state MLIP predicts one extensive energy, whereas
+an excited-state MLIP predicts a set of states whose number, order, and character change
+with the size of the system.
+The latent Hamiltonian defines what a model should predict
+for local excitations of separated fragments, the union of their spectra, and a matrix with
+local blocks can still have eigenvectors that extend over a whole conjugated molecule. This
+readout transferred better to larger, conjugated, and noninteracting molecules, and fine-tuning
+a pretrained multistate model did not make up for a readout without this property. Extending
+the representation to charge-transfer states, states delocalized beyond the cutoff, and couplings
+between states with a physical meaning is the next step on the model side. The second step is
+data: The learning curves did not saturate, and power laws fitted to them reach an S1–S3 error of
+0.1 eV for random test molecules at 0.6 to 4 million training molecules, depending on the model,
+8 to 49 times our training set. In our fixed-budget comparison, the number of labelled geometries
+limited the accuracy and not their distribution over molecules. Additional data are therefore
+most useful at geometries where the model is uncertain or where the dynamics goes, as in the
+excited-state sampling of this work, together with error estimates that also detect the errors
+shared by all seeds. Beyond the closed-shell molecules with C, H, N, O, and F and the singlet
+states of our dataset, a universal model needs other elements, charged and open-shell molecules,
+triplet states for intersystem crossing, and larger conjugated systems, for which our models had
+their largest errors. Because the model errors are already comparable to those of TD-DFT, the
+step beyond TD-DFT accuracy needs higher-level reference data, for example through transfer
+learning from many TD-DFT labels to fewer high-level labels, as for ground-state MLIPs [38].
+We release the dataset, the code, and all trained models of this work as building blocks for these
+steps.
+Methods
+Local excitation Hamiltonian
+For a molecule with atomic numbers {Zi} and positions R = {ri} we attach ki latent channels
+to every atom i (ki = 1 in all models of this work), giving a matrix of size M = P
+i ki. A shared
+MACE encoder [29] produces invariant node features hi, obtained by concatenating the scalar
+(l = 0) channels after each interaction layer. The internal l = 1 features enter the many-body
+messages. The model assembles a real symmetric matrix Hθ(R, Z) ∈RM×M from local blocks,
+Hii = ε0 1ki + sym
+
+ϕon(hi)
+
+,
+(1)
+Hij = 1
+2
+
+fc(rij) ϕpair(hi, hj, b(rij)) + fc(rij) ϕpair(hj, hi, b(rij))⊤
+,
+i̸ = j,
+(2)
+where ϕon and ϕpair are multilayer perceptrons that output k × k blocks, b is a Bessel radial
+basis, fc is a smooth polynomial cutoff with radius rH
+c
+= 5 ˚A, and ε0 is the mean supervised
+excitation energy of the training set. Its ascending eigenvalues λ1 ≤· · · ≤λM are the vertical
+13
+
+
+singlet excitation energies, and excited-state energies and forces follow as
+ESn = ES0 + λn,
+FSn = FS0 −∇Rλn,
+(3)
+where ES0 is predicted by an extensive atomic-energy readout on the same encoder. Away from
+degeneracies, ∇Rλn = v⊤
+n (∇RH)vn (Hellmann–Feynman), which automatic differentiation of
+the symmetric eigendecomposition provides exactly. The blocks are rotation-invariant scalars,
+so H(QR) = H(R) for any rotation Q, and permuting atoms permutes rows and columns of H,
+leaving the spectrum unchanged. H is an effective excitation Hamiltonian. It is not a Kohn–
+Sham or many-electron Hamiltonian, and its eigenvectors carry no guaranteed diabatic meaning.
+Variable-size matrices in a batch are zero-padded to the largest M and the padding rows receive
+distinct large diagonal values, so they never mix with or fall below physical eigenvalues.
+A
+batched eigendecomposition is then exact for each molecule.
+Size consistency.
+For two fragments A and B separated by more than the encoder receptive
+field and rH
+c , the features of A do not depend on B, and all pair blocks between A and B vanish.
+Hence
+H(A + B) = H(A) ⊕H(B),
+spec H(A + B) = spec H(A) ⊎spec H(B),
+(4)
+where ⊎is the multiset union. This holds exactly and gives λ1(A + B) = min[λ1(A), λ1(B)] and
+exact degeneracies for identical fragments, while ES0 stays additive. This is size consistency
+within the sector of local single excitations that the model represents. Charge-transfer states
+between distant fragments, double excitations, and long-range excitonic couplings are outside
+this sector. Pooled multistate readouts do not share this property: sum pooling is extensive,
+mean pooling averages the fragments, and per-state extremal pooling gives the correct S1 but
+not the higher roots of the union.
+Identifiability and bounded blocks.
+Eigenvalues determine H only up to orthogonal trans-
+formations, so couplings and eigenvectors are not identified. This does not affect adiabatic en-
+ergies and forces. Only the lowest m = 10 of the M eigenvalues are supervised, and the sorted
+assignment of λ1, . . . , λm to S1, . . . , Sm keeps unsupervised eigenvalues above λm at training
+geometries. Because nothing bounds the block elements, an out-of-distribution environment can
+produce a large coupling and drive eigenvalues far below zero. This happened for 4 of 87,396
+test predictions of the two full-data LEH models (pair couplings of 20–32 eV in the affected
+geometries, compared with at most 2.4 eV in all other test geometries). Such failures can be
+detected from negative excitation energies and from disagreement between seeds, but they dom-
+inate R2 when they occur. The production models therefore use soft bounds, x 7→c tanh(x/c)
+with c = 12 eV for onsite and c = 5 eV for pair elements, which leave ordinary blocks practically
+unchanged. They limit such failures but do not remove them, because many bounded couplings
+can still add up. The direct readouts also predict negative excitation energies for the affected
+molecules, which are highly strained cages (Supplementary Note 11).
+Encoder, readouts and training
+All models of this work share a MACE encoder [29] with two interaction layers, 128 channels
+with l ≤1 hidden irreducible representations, spherical harmonics up to l = 2, correlation
+order 3, eight Bessel functions, and a cutoff of 5 ˚A, and differ only in the excitation readout.
+Besides LEH, we used three direct multistate readouts on the same encoder. An MLP maps
+each hi to an m-vector, which is summed over atoms (Direct-sum, the readout of a conventional
+multistate MLIP), averaged (Direct-mean), or pooled per state with a learned soft minimum,
+∆En = P
+i winein with win = softmaxi(−ein/τ + sin) (Direct-softmin, in the spirit of extremal
+pooling [20]). For the direct readouts, the n-th lowest output is the Sn excitation energy. The loss
+combines the mean squared errors of the ten lowest excitation energies (sorted assignment, weight
+14
+
+
+1, eV2), of the per-atom S0 energy (weight 100, (eV/atom)2, per-element reference energies from
+a least-squares fit to the training set), of the S0 forces (weight 10, (eV/˚A)2), and of the S1–
+S3 forces (weight 10), with excited-state forces from Eq. (3). Missing labels are masked. We
+trained in double precision with AdamW, batch size 16, and a learning rate of 3 × 10−3 with
+1000 warm-up updates and cosine decay to 1 % over a fixed budget of 100k (up to 10k training
+molecules), 150k (30k), or 300k updates (full set), and used an exponential moving average of
+the weights (decay 0.99). We kept the checkpoint with the lowest validation loss. We chose these
+settings in single-seed LEH runs on 10k and 30k training molecules of the benchmark dataset
+(batch size, learning rate and schedule, 32 to 128 channels, L = 1 or 2, and S0 weight 10, 100,
+or 300), based on the errors and outliers on the test sets of these subsets, and report the L = 2
+encoder as a variant. The direct readouts used the same settings, and X-MACE, MS-ANI, and
+OMNI-P2x the settings recommended by their authors. Unless stated otherwise, errors of LEH
+and Direct-softmin are averaged over two (full set) or three seeds.
+Production models.
+We trained the production models from scratch on the final dataset
+including all active-learning geometries (228,594 training geometries) with the settings above,
+300k updates, soft bounds on the LEH blocks, and a weighted excitation-energy loss. With
+uniform weights, the production models overestimated S1 on validation geometries with a TD-
+DFT S1 below 1 eV by 0.73 eV on average, and similarly on training geometries. The uniform
+loss gives little weight to the geometries near S1/S0 crossings, which make up 2 % of the training
+set (7 % below 2 eV). The weighted loss multiplies the squared error of state Sn of a geometry
+by wn [1 + 4 exp(−max(∆E1, 0.5 eV)/1 eV)], where ∆E1 is the TD-DFT S1 excitation energy,
+wn = 4, 2, 2 for S1–S3, and wn = 1 for higher states, and normalises by the sum of the weights.
+The floor at 0.5 eV avoids emphasising geometries at which TD-DFT itself becomes unreliable.
+The weighted loss was motivated by the overestimation of S1 near crossings by the uniform-loss
+models, and the decision itself used validation data only. We fixed the decision rule before the
+comparison runs finished and applied it to the mean over both architectures (two seeds each).
+The mean signed S1 error of validation geometries below 2 eV had to decrease by at least 30 %,
+and neither the validation S1–S3 error nor the S1 error along the validation trajectories was
+allowed to increase by more than 5 %. The weighted loss met this rule, with changes of −44 %,
+-3 %, and +0.3 %. For Direct-softmin, all three criteria improved. For LEH, the low-gap error
+decreased by 38 %, but the error along the validation trajectories increased by +25 %, mainly
+because of one of the two seeds. With four seeds, the weighted loss lowered the mean signed S1
+error of the validation geometries below 2 eV from 0.39 eV to 0.25 eV for LEH and from 0.43 eV
+to 0.22 eV for Direct-softmin and reduced the errors of both architectures on the active-learning
+test geometries.
+For LEH, the errors along the validation and test trajectories and for the
+ladder molecules were larger on average than with the uniform loss and varied more between
+seeds (Supplementary Table 10). We kept the weighted loss for both architectures as decided
+by the rule, because a choice per architecture after these results would have used test data. We
+trained four seeds of each production architecture and report the mean ± standard deviation
+over seeds and the committee prediction, the mean over the four seeds. The committee was 2–
+12 % more accurate than the average seed on the test sets of individual geometries, but gained
+little along the test trajectories, where the seeds share their errors (Supplementary Table 11).
+We did not select seeds for reporting. The released default checkpoint of each architecture is
+the seed with the lowest validation S1–S3 error.
+Dataset
+Electronic structure.
+We computed all labels with TURBOMOLE 7.5.1 [39] at the TD-
+ωB97X-D/6-31G* level [40, 41], the level of QCDGE [26], using full linear response (RPA),
+RI-J, grid m4, SCF convergence 10−7 Eh, density convergence 10−7, and response convergence
+10−6. For each geometry, we computed ES0 and FS0, the ten lowest singlet excitation energies
+15
+
+
+with oscillator strengths, and analytic gradients of S1, S2, and S3 [42], each in a separate
+egrad run with energy-ordered roots. If the Davidson solver did not converge, we repeated
+the run once with 200 iterations. We masked a force label if its root deviated by more than
+2 × 10−4 Eh from the ten-root calculation or if the energy in the gradient file was inconsistent
+with ES0 +∆En. At QCDGE geometries, RPA reproduced the QCDGE excitation energies with
+a mean absolute deviation of 0.005 eV (20 molecules), whereas total energies differed by a nearly
+constant 0.157 ± 0.026 eV. We therefore reused the QCDGE excitation energies at QCDGE
+minima but recomputed ES0 and FS0 there.
+Molecules and geometries.
+We drew molecules from all four QCDGE subsets (QM9-, GDB-
+11-, and PubChemQC-derived, up to ten heavy atoms, closed-shell molecules with C, H, N,
+O, and F) in a fixed, source-balanced random order, so the dataset grew in tranches without
+changing earlier entries. Every molecule contributes its QCDGE minimum and up to two thermal
+geometries from GFN2-xTB [43] NVT dynamics started at the minimum with a temperature
+drawn from 300–1000 K (one frame between 0.5 ps and 1.5 ps). We removed geometries whose
+bonding changed during the dynamics or whose S0 energy lay below that of the minimum of
+the same molecule (a reaction). In addition, 12,869 training geometries and the corresponding
+test geometries come from one round of model-driven excited-state sampling (see below). We
+used this first version of the dataset, 222,172 geometries of 100,522 molecules, for all benchmark
+models. Three active-learning rounds (see below) added 68,119 geometries for the production
+models. Together with the conjugated test sets, the released dataset contains 303,061 geometries
+of 106,933 molecules (Supplementary Table 1).
+Excited-state sampling.
+Thermal ground-state sampling rarely reaches the twisted or stretched
+geometries with small S1 excitation energies that excited-state dynamics visits. For 10 % of the
+molecules (hash-selected, all splits) and all larger test molecules, we ran NVE dynamics on
+S1 (80 %) or S2 (20 %) of a preliminary LEH model for up to 500 fs from the minimum with
+Maxwell–Boltzmann velocities (300–600 K). A trajectory stopped at a bond change, an S1 exci-
+tation energy below 0.5 eV, or a non-finite energy. We labelled two frames per trajectory with
+TD-DFT, a random frame and the frame with the largest disagreement between two indepen-
+dently trained models.
+Test sets and splits.
+We assigned molecules to training (85 %), validation (5 %), and test
+(10 %) sets by a hash of the molecule identifier, with all geometries of a molecule in the same
+set. An additional balanced Bemis–Murcko scaffold hold-out [44] removes 10,003 molecules of
+small scaffold families from training (unseen-scaffold test set). Nested training subsets of 1k,
+3k, 10k, 30k, and all 76,621 molecules (168,587 geometries) share one validation subset of 1,500
+molecules and identical test sets. The larger test molecules are 500 neutral closed-shell molecules
+with C, H, N, O, and F and 11–20 heavy atoms from the ZINC250k subset [45] of ZINC [46] (50
+per heavy-atom count), which we embedded with RDKit [47] and optimised with GFN2-xTB.
+Each has its minimum, one thermal geometry, and two S1-sampled geometries. The conjugated
+test molecules are 5,018 dyes from two experimental databases of organic chromophores [48, 49]
+and 1,393 ladder molecules (polyenes, polyacenes, oligophenylenes, and related series) with up
+to 30 heavy atoms, each at its minimum and one thermal geometry (12,770 geometries). We
+evaluated the sulfur-containing ones separately, because the main models never saw sulfur. For
+the dye-augmented models, we split the dye scaffolds into training (80 %), validation (10 %), and
+test (10 %) families. We removed the molecules of all reference trajectories from the training and
+validation sets of the active-learning rounds and the production models by comparing covalent
+graphs. The benchmark training set contains three validation molecules (styrene, benzaldehyde,
+and cinnamaldehyde, at equilibrium and thermal geometries).
+The training set of the dye-
+augmented models, from which we fine-tuned the sampling models of rounds 3 and 4, additionally
+16
+
+
+contains azobenzene, HBDI, and DMABN among the training dyes.
+Active learning for the production models
+Active learning, in which the models select new geometries for labelling, for example by com-
+mittee disagreement, is an established way to extend the training data of MLIPs [8, 30]. Three
+further rounds of model-driven excited-state sampling (rounds 2–4) extended our dataset to the
+regions that excited-state dynamics reaches. In each round, two sampling models ran 1 ps of
+NVE dynamics on S1 (80 %) or S2 (20 %) of the first model, with Maxwell–Boltzmann velocities
+at 300–600 K. The trajectories started from the minima of all molecules with a photoisomeris-
+able motif (an acyclic C=C, C=N, or N=N bond conjugated with an aromatic ring or another
+double bond, 8,808 molecules), of all larger test molecules, and, from round 3 on, of a new
+hash-selected 5 % of all molecules. A trajectory stopped at a predicted S1 excitation energy
+below 0.2 eV, a bond change, or a non-finite energy. We labelled up to two geometries per tra-
+jectory with TD-DFT, the one with the largest double-bond twist and the one with the largest
+disagreement between the two sampling models. For molecules without a motif, we took the
+most S1-relaxed geometry instead of the most twisted one. Geometries of validation and test
+molecules formed new test sets, so the earlier test sets remained unchanged. In round 2, we
+sampled with the two benchmark LEH models. We fine-tuned the sampling models of rounds 3
+and 4 for 60k updates (learning rate 10−3, cosine decay, bounded blocks) on all data up to the
+previous round, starting from the dye-augmented LEH model and from the sampling models of
+the previous round, respectively.
+After each round, we evaluated models trained on all data up to that round on seven valida-
+tion molecules that never entered training or validation (styrene, azobenzene, cyclohex-2-enone,
+(E)-hexatriene, cytosine, benzaldehyde, and cinnamaldehyde). The loop stops when two condi-
+tions are met. (i) The S1 dynamics of the models themselves from the validation minima (five
+trajectories of 1 ps at 300 K per molecule) is stable, with finite energies, no bond change, and
+a total-energy drift below 0.1 eV. (ii) The mean errors of the S1 excitation energy and of the
+change of the S0 energy along the TD-DFT S1 trajectories of these molecules are at most 0.2 eV
+or improve by less than 10 % over the previous round, at the latest after round 4. Production
+models trained from scratch on all data after round 4 met both conditions, and the loop stopped
+(Supplementary Note 14).
+Baselines
+We trained and evaluated all baselines on the same splits, nested training subsets, and test sets
+as our models. Their predictions are put in adiabatic order, that is, the excited states are sorted
+by energy and the forces of each state are permuted with its energy. We computed the errors of
+all models with the same code.
+X-MACE.
+We used the implementation of the authors [18] (AutoencoderExcitedMACE) with
+the settings of its documentation: 128 channels with l ≤1, two interaction layers, correlation
+order 3, cutoff 5 ˚A, energy and force weights 100, learning rate 10−4, batch size 10, an exponential
+moving average of the weights (0.99), single precision, and 150 epochs.
+In this model, the
+energies of all states, including S0, are the sorted eigenvalues of a 4 × 4 tridiagonal matrix,
+which a multilayer perceptron decodes from a 16-dimensional invariant summed over all atoms
+(a DeepSets autoencoder). The per-atom energy readouts of the encoder are not used. The
+eigendecomposition creates the cusps of adiabatic surfaces at state crossings, so the network
+itself only has to fit smooth quantities. Because the decoder acts on a molecule-level sum, the
+energies are not size extensive. For molecules larger than the training molecules, the predicted
+S0 forces kept their direction (correlation 0.96–0.97 with the reference) but were systematically
+too small (least-squares slope 0.77 for 15–19 and 0.66 for 20 heavy atoms, compared with 0.99
+17
+
+
+for LEH, Supplementary Note 9). X-MACE masks forces per geometry rather than per state.
+We therefore trained it on S0–S3, the states with force labels, and it received no forces on the
+equilibrium geometries (45 % of the training set), whose excited-state forces are not part of the
+dataset. To test whether these label differences explain the comparison, we trained LEH on
+exactly the labels that X-MACE sees (three supervised states, the same force mask) with 30k
+training molecules. Its errors were equal to or lower than those of LEH trained on all labels
+(S1–S3 MAE of 0.177 eV and 0.182 eV for random and larger test molecules, compared with
+0.205 eV and 0.184 eV, and X-MACE 0.199 eV and 0.246 eV).
+MS-ANI and OMNI-P2x.
+MS-ANI [17] extends ANI by appending the state index to the
+atomic environment vectors and sums per-atom energies for every state. OMNI-P2x [19] uses
+the same architecture with an additional one-hot input for the level of theory of the training
+labels and is pretrained on data from several levels of theory. We trained both with MLatom [50]
+(version 3.25.5) and its defaults, which are identical for the two models: atomic environment
+vectors with radial and angular cutoffs of 5.2 ˚A and 3.5 ˚A, element networks with 160, 128,
+and 96 neurons and CELU activations, a force weight of 0.1, and a weight of 0.01 on the gaps
+between adjacent states. When trained from scratch on labels from a single level of theory,
+the level-of-theory input is constant, so the OMNI-P2x architecture and MS-ANI are the same
+model up to initialisation and training noise. Their errors were similar for random test molecules
+(S1–S3 MAE of 0.45 eV and 0.41 eV with all training data), and both failed for larger molecules
+(0.77 eV and 1.10 eV, Supplementary Fig. 3). With the full training set, the MLatom training
+of both models stopped at the 46 h wall-time limit of our cluster (OMNI-P2x architecture: 393
+epochs, compared with 934 and 1,495 epochs with 30k and 10k training molecules), and we used
+the checkpoint with the lowest validation loss at that point. In the main figures, we show the
+OMNI-P2x architecture trained from scratch, referred to as OMNI-P2x arch., and the pretrained
+OMNI-P2x fine-tuned with the protocol of its authors, referred to as OMNI-P2x, fine-tuned.
+We compared the pretrained OMNI-P2x model and two fine-tuning protocols in Supplementary
+Note 3.
+Without training on our data and with its excitation energies recalibrated linearly
+on our validation set, the pretrained model reached an S1–S3 MAE of 0.63 eV for random test
+molecules, and its S1 forces deviated by 1.2 eV/˚A. Fine-tuning the three ensemble members with
+the protocol of the authors (100 epochs, first and third layer of every element network frozen,
+gap weight 0.01) gave 0.60 eV with all training data. In this network, the state index enters only
+the frozen first layer, so the state-dependent offset between the pretraining level of theory and
+ours cannot adapt. At 30k training molecules, the fine-tuned S1 energies were 0.78 eV too low on
+the validation set. With all layers trainable and a gap weight of 1, the offsets disappeared and
+the error decreased to 0.45 eV, the accuracy of training from scratch, but the size transferability
+of the pretrained layers was lost (0.98 eV for larger molecules, compared with 0.63 eV with the
+protocol of the authors). For molecules similar to the training molecules, training from scratch
+therefore gave the most accurate OMNI-P2x model, and for larger and conjugated molecules,
+fine-tuning with the protocol of the authors.
+Size-consistency test
+We placed sixty pairs of different and sixty pairs of identical equilibrium test molecules at
+minimum interatomic distances of 2.5–20 ˚A, with molecule B randomly rotated and shifted. For
+each model, we compared the predicted dimer spectrum with the union of the predicted monomer
+spectra (S1–S3). For ten pairs of each kind, we computed TD-ωB97X-D dimer spectra (twelve
+roots) at 2.5–15 ˚A with the dataset protocol. These spectra contain the physical interaction and
+serve as the reference for the accuracy of the dimer predictions.
+18
+
+
+QCDGE benchmark
+As a public benchmark without forces, we trained on QCDGE molecules with up to eight heavy
+atoms (19,849 molecules, validation 2,205) and tested on 5,000 molecules with nine and 5,000
+with ten heavy atoms, including subsets with scaffolds not present in training. A random split
+of the same training-set size served as the in-distribution control. All models used the settings
+above with ten supervised excitation energies and no forces.
+Excited-state dynamics
+We computed reference adiabatic S1 trajectories with TURBOMOLE at the level of the dataset,
+using velocity Verlet with a 0.5 fs step from the GFN2-xTB minimum with Maxwell–Boltzmann
+velocities at 300 K, six roots, and the S1 gradient at every step. The trajectories ran for 500–
+1000 fs or until TD-DFT broke down near an S1/S0 crossing, which we detected as an S1
+excitation energy below 0.5 eV or a total-energy jump above 0.1 eV. The test trajectories, which
+we did not use for any decision, are acrolein (1 ps), uracil, trans-stilbene, the green-fluorescent-
+protein chromophore (Z)-HBDI, and 4-(dimethylamino)benzonitrile (DMABN, 500 fs each). The
+validation trajectories, which we used for the active-learning criterion and the choice of the loss
+only, are styrene, azobenzene, cyclohex-2-enone, (E)-hexatriene, cytosine, benzaldehyde, and
+cinnamaldehyde. We evaluated the models on every reference frame before TD-DFT breaks
+down and started model S1 trajectories from the same initial conditions.
+Excited-state forces at equilibrium geometries
+The training data contain excited-state forces only at distorted geometries.
+To test the S1
+gradient at the Franck–Condon point, we computed S1–S3 forces at the equilibrium geometries
+of 2,000 random and all 500 larger test molecules (test only). The recomputed S0 energies agreed
+with the dataset to 0.002 meV.
+Metrics
+Excitation-energy errors are mean absolute errors (MAEs) over states and geometries in eV,
+reported for S1–S3 (supervised by all models) unless stated otherwise. In the tables, energy
+errors are given in meV. Force errors are component-wise MAEs in eV/˚A (meV/˚A in the tables),
+and S0 energy errors are per atom. All predictions are in adiabatic order. We used the same
+evaluation code and test sets for all models, and Supplementary Table 2 lists all values with R2.
+Uncertainties are standard deviations over seeds. The sampling uncertainty of the test sets is of
+similar size or smaller. The 95 % intervals of the error of a single model from a bootstrap over
+molecules, with all geometries of a molecule resampled together, are ±0.002–0.01 eV for the test
+sets of thermal and S1-sampled geometries. We resampled the ladder molecules by homologous
+family and the trajectories as a whole, because the errors along a trajectory are correlated over
+10–160 fs.
+Use of large language models
+Code, workflow scripts, analyses, and a first draft of the manuscript were written with the
+assistance of Claude Code by Anthropic under the direction of the author, who checked the
+results and revised the text.
+Data availability
+The dataset (geometries, S0 energies and forces, ten singlet excitation energies with oscilla-
+tor strengths, S1–S3 forces, molecule identifiers, splits and all test sets, including all active-
+19
+
+
+learning geometries) and the TURBOMOLE input and output files (without molecular-orbital
+files) of the 200,445 calculations made after we began archiving them, including all excited-state-
+sampled geometries, are available on Zenodo under a CC BY 4.0 licence (https://doi.org/
+10.5281/zenodo.24042143). The TD-ωB97X-D S1 reference trajectories of the validation and
+test molecules are included with their initial conditions and a flag marking the frames after TD-
+DFT breaks down, together with the TD-DFT spectra of the molecule pairs and the excitation
+populations of Supplementary Note 7. QCDGE is available from its original publication [26].
+Code availability
+The LEH-MACE implementation, the checkpoints of all trained models (all seeds, with the
+seed with the lowest validation S1–S3 error of each production architecture marked as the de-
+fault), training configurations, analysis and figure scripts are available at https://github.com/
+aimat-lab/LEH under the MIT licence and archived on Zenodo (https://doi.org/10.5281/
+zenodo.24044613).
+Acknowledgements
+P.F. gratefully acknowledges the computing time made available on the high-performance com-
+puter HoreKa 2 at the National High-Performance Computing Center NHR@KIT. This center
+is jointly supported by the Federal Ministry of Research, Technology and Space and the state
+governments participating in the National High-Performance Computing (NHR) joint funding
+program (https://go-nhr.de/our-partners). P.F. acknowledges support by the state of Baden-
+W¨urttemberg through bwHPC. P.F. acknowledges the Deutsche Forschungsgemeinschaft (DFG,
+German Research Foundation) under Germany’s Excellence Strategy for funding via the Excel-
+lence Cluster “3D Matter Made to Order” (EXC-2082/2-390761711). P.F. acknowledges funding
+from the Klaus Tschira Stiftung gGmbH (SIMPLAIX 2).
+Author contributions
+P.F. conceived the study, performed the experiments, analyzed the data, and wrote the manuscript.
+Competing interests
+The authors declare no competing interests.
+References
+[1] Friederich, P.;
+H¨ase, F.;
+Proppe, J.;
+Aspuru-Guzik, A. Machine-learned potentials
+for next-generation matter simulations. Nature Materials 2021, 20, 750–761, DOI:
+10.1038/s41563-020-0777-6.
+[2] Westermayr, J.; Marquetand, P. Machine Learning for Electronically Excited States of
+Molecules. Chemical Reviews 2021, 121, 9873–9926, DOI: 10.1021/acs.chemrev.0c00749.
+[3] Dral, P. O.; Barbatti, M. Molecular excited states through a machine learning lens. Nature
+Reviews Chemistry 2021, 5, 388–405, DOI: 10.1038/s41570-021-00278-1.
+[4] Li, J.;
+Lopez, S. A. A Look Inside the Black Box of Machine Learning Photo-
+dynamics Simulations. Accounts of Chemical Research 2022,
+55,
+1972–1984,
+DOI:
+10.1021/acs.accounts.2c00288.
+20
+
+
+[5] Hu, D.; Xie, Y.; Li, X.; Li, L.; Lan, Z. Inclusion of Machine Learning Kernel Ridge
+Regression Potential Energy Surfaces in On-the-Fly Nonadiabatic Molecular Dynam-
+ics Simulation. The Journal of Physical Chemistry Letters 2018, 9, 2725–2732, DOI:
+10.1021/acs.jpclett.8b00684.
+[6] Dral, P. O.; Barbatti, M.; Thiel, W. Nonadiabatic Excited-State Dynamics with Ma-
+chine Learning. The Journal of Physical Chemistry Letters 2018, 9, 5660–5663, DOI:
+10.1021/acs.jpclett.8b02469.
+[7] Chen, W.-K.; Liu, X.-Y.; Fang, W.-H.; Dral, P. O.; Cui, G. Deep Learning for Nonadiabatic
+Excited-State Dynamics. The Journal of Physical Chemistry Letters 2018, 9, 6702–6708,
+DOI: 10.1021/acs.jpclett.8b03026.
+[8] Westermayr, J.; Gastegger, M.; Menger, M. F. S. J.; Mai, S.; Gonz´alez, L.; Marquetand, P.
+Machine learning enables long time scale molecular photodynamics simulations. Chemical
+Science 2019, 10, 8100–8107, DOI: 10.1039/c9sc01742a.
+[9] Li, J.;
+Reiser, P.;
+Boswell, B. R.;
+Eberhard, A.;
+Burns, N. Z.;
+Friederich, P.;
+Lopez, S. A. Automatic discovery of photoisomerization mechanisms with nanosecond ma-
+chine learning photodynamics simulations. Chemical Science 2021, 12, 5302–5314, DOI:
+10.1039/d0sc05610c.
+[10] Li, J.; Stein, R.; Adrion, D. M.; Lopez, S. A. Machine-Learning Photodynamics Sim-
+ulations Uncover the Role of Substituent Effects on the Photochemical Formation of
+Cubanes. Journal of the American Chemical Society 2021, 143, 20166–20175, DOI:
+10.1021/jacs.1c07725.
+[11] Axelrod, S.; Shakhnovich, E.; G´omez-Bombarelli, R. Excited state non-adiabatic dynam-
+ics of large photoswitchable molecules using a chemically transferable machine learning
+potential. Nature Communications 2022, 13, 3440, DOI: 10.1038/s41467-022-30999-w.
+[12] Axelrod, S.; Shakhnovich, E.; G´omez-Bombarelli, R. Thermal Half-Lives of Azobenzene
+Derivatives: Virtual Screening Based on Intersystem Crossing Using a Machine Learning
+Potential. ACS Central Science 2023, 9, 166–176, DOI: 10.1021/acscentsci.2c00897.
+[13] Kumar, P.; Zhou, C.; Friederich, P.; Escudero, D. In silico study of degradation in host
+molecular materials for OLEDs. Advanced Theory and Simulations 2026, 9, e70584, DOI:
+10.1002/adts.70584.
+[14] Westermayr, J.; Gastegger, M.; Marquetand, P. Combining SchNet and SHARC: The
+SchNarc Machine Learning Approach for Excited-State Dynamics. The Journal of Physical
+Chemistry Letters 2020, 11, 3828–3834, DOI: 10.1021/acs.jpclett.0c00527.
+[15] Mausenberger, S.; M¨uller, C.; Tkatchenko, A.; Marquetand, P.; Gonz´alez, L.; Wester-
+mayr, J. SPaiNN: equivariant message passing for excited-state nonadiabatic molecular
+dynamics. Chemical Science 2024, 15, 15880–15890, DOI: 10.1039/d4sc04164j.
+[16] Westermayr, J.; Marquetand, P. Deep learning for UV absorption spectra with SchNarc:
+First steps toward transferability in chemical compound space. The Journal of Chemical
+Physics 2020, 153, 154112, DOI: 10.1063/5.0021915.
+[17] Martyka, M.; Zhang, L.; Ge, F.; Hou, Y.-F.; Jankowska, J.; Barbatti, M.; Dral, P. O.
+Charting electronic-state manifolds across molecules with multi-state learning and gap-
+driven dynamics via efficient and robust active learning. npj Computational Materials 2025,
+11, 132, DOI: 10.1038/s41524-025-01636-z.
+21
+
+
+[18] Barrett, R.; Ortner, C.; Westermayr, J. Transferable Machine Learning Potential X-MACE
+for Excited States using Integrated DeepSets. 2025; arXiv:2502.12870.
+[19] Martyka, M.; Tong, X.-Y.; Jankowska, J.; Dral, P. O. OMNI-P2x universal neural net-
+work potential for excited-state simulations. Nature Communications 2026, 17, 4949, DOI:
+10.1038/s41467-026-71380-5.
+[20] Malosso, C.; How, W. B.; D´ıaz Mir´on, G.; Hassanali, A.; Ceriotti, M. Transferable machine
+learning of excited-state dynamics with extremal pooling. 2026; arXiv:2606.16859.
+[21] Westermayr, J.; Maurer, R. J. Physically inspired deep learning of molecular exci-
+tations and photoemission spectra. Chemical Science 2021, 12, 10755–10764, DOI:
+10.1039/d1sc01542g.
+[22] Cignoni, E.; Suman, D.; Nigam, J.; Cupellini, L.; Mennucci, B.; Ceriotti, M. Electronic
+Excited States from Physically Constrained Machine Learning. ACS Cent. Sci. 2024, 10,
+637–648, DOI: 10.1021/acscentsci.3c01480.
+[23] Ren, F.; Chen, X.; Liu, F. Size-Transferable Prediction of Excited State Properties for
+Molecular Assemblies with a Machine Learning Exciton Model. The Journal of Physical
+Chemistry Letters 2025, 16, 2541–2552, DOI: 10.1021/acs.jpclett.4c03548.
+[24] Juergens, D.; St¨ohr, M.; Hillers-Bendtsen, A. E.; Fajen, O. J.; Mart´ınez, T. J. Latent unified
+smooth Hamiltonians for excited state chemistry. 2026; arXiv:2609.01871.
+[25] Ramakrishnan, R.; Hartmann, M.; Tapavicza, E.; von Lilienfeld, O. A. Electronic spectra
+from TDDFT and machine learning in chemical space. The Journal of Chemical Physics
+2015, 143, 084111, DOI: 10.1063/1.4928757.
+[26] Zhu, Y.;
+Li, M.;
+Xu, C.;
+Lan, Z. Quantum chemistry dataset with ground- and
+excited-state properties of 450 kilo molecules. Scientific Data 2024, 11, 948, DOI:
+10.1038/s41597-024-03788-x.
+[27] Curth, R.; R¨ohrkasten, T. E.; M¨uller, C.; Westermayr, J. Surface Hopping Nested In-
+stances Training Set for Excited-state Learning. Scientific Data 2025, 12, 1300, DOI:
+10.1038/s41597-025-05443-5.
+[28] Pinheiro Jr, M.; Zhang, S.; Dral, P. O.; Barbatti, M. WS22 database, Wigner sampling
+and geometry interpolation for configurationally diverse molecular datasets. Scientific Data
+2023, 10, 95, DOI: 10.1038/s41597-023-01998-3.
+[29] Batatia, I.; Kov´acs, D. P.; Simm, G. N. C.; Ortner, C.; Cs´anyi, G. MACE: Higher
+Order Equivariant Message Passing Neural Networks for Fast and Accurate Force
+Fields. Advances in Neural Information Processing Systems. 2022; pp 11423–11436, DOI:
+10.48550/arXiv.2206.07697, arXiv:2206.07697.
+[30] Zhou, C.; Neubert, M.; Koide, Y.; Zhang, Y.; Vuong, V.-Q.; Schl¨oder, T.; Dehnen, S.;
+Friederich, P. PAL – parallel active learning for machine-learned potentials. Digital Discov-
+ery 2025, 4, 1901–1911, DOI: 10.1039/d5dd00073d.
+[31] Jacquemin, D.; Wathelet, V.; Perp`ete, E. A.; Adamo, C. Extensive TD-DFT benchmark:
+singlet-excited states of organic molecules. Journal of Chemical Theory and Computation
+2009, 5, 2420–2435, DOI: 10.1021/ct900298e.
+[32] Liang, J.; Feng, X.; Hait, D.; Head-Gordon, M. Revisiting the performance of time-
+dependent density functional theory for electronic excitations: assessment of 43 popular
+and recently developed functionals from rungs one to four. Journal of Chemical Theory and
+Computation 2022, 18, 3460–3473, DOI: 10.1021/acs.jctc.2c00160.
+22
+
+
+[33] Loos, P.-F.; Scemama, A.; Jacquemin, D. The quest for highly accurate excitation energies:
+a computational perspective. The Journal of Physical Chemistry Letters 2020, 11, 2374–
+2383, DOI: 10.1021/acs.jpclett.0c00014.
+[34] He, Y.; Escudero, D. Beyond the three-state picture: when higher-lying excited states
+become quantitatively indispensable. Chemical Science 2026, 17, 10967–10981, DOI:
+10.1039/d6sc01726f.
+[35] Levine, B. G.; Ko, C.; Quenneville, J.; Mart´ınez, T. J. Conical intersections and dou-
+ble excitations in time-dependent density functional theory. Molecular Physics 2006, 104,
+1039–1051, DOI: 10.1080/00268970500417762.
+[36] Batatia, I. et al. A foundation model for atomistic materials chemistry. The Journal of
+Chemical Physics 2025, 163, 184110, DOI: 10.1063/5.0297006.
+[37] Levine, D. S. et al. The Open Molecules 2025 (OMol25) Dataset, Evaluations, and Models.
+2025; arXiv:2505.08762.
+[38] Smith, J. S.; Nebgen, B. T.; Zubatyuk, R.; Lubbers, N.; Devereux, C.; Barros, K.; Tre-
+tiak, S.; Isayev, O.; Roitberg, A. E. Approaching coupled cluster accuracy with a general-
+purpose neural network potential through transfer learning. Nature Communications 2019,
+10, 2903, DOI: 10.1038/s41467-019-10827-4.
+[39] Balasubramani, S. G. et al. TURBOMOLE: Modular program suite for ab initio quantum-
+chemical and condensed-matter simulations. The Journal of Chemical Physics 2020, 152,
+184107, DOI: 10.1063/5.0004635.
+[40] Chai, J.-D.; Head-Gordon, M. Long-range corrected hybrid density functionals with damped
+atom–atom dispersion corrections. Phys. Chem. Chem. Phys. 2008, 10, 6615–6620, DOI:
+10.1039/B810189B.
+[41] Hariharan, P. C.;
+Pople, J. A. The influence of polarization functions on molecu-
+lar orbital hydrogenation energies. Theoretica Chimica Acta 1973, 28, 213–222, DOI:
+10.1007/BF00533485.
+[42] Furche, F.; Ahlrichs, R. Adiabatic time-dependent density functional methods for ex-
+cited state properties. The Journal of Chemical Physics 2002, 117, 7433–7447, DOI:
+10.1063/1.1508368.
+[43] Bannwarth,
+C.;
+Ehlert,
+S.;
+Grimme,
+S.
+GFN2-xTB—An
+Accurate
+and
+Broadly
+Parametrized Self-Consistent Tight-Binding Quantum Chemical Method with Multipole
+Electrostatics and Density-Dependent Dispersion Contributions. Journal of Chemical The-
+ory and Computation 2019, 15, 1652–1671, DOI: 10.1021/acs.jctc.8b01176.
+[44] Bemis, G. W.; Murcko, M. A. The properties of known drugs. 1. Molecular frameworks.
+Journal of Medicinal Chemistry 1996, 39, 2887–2893, DOI: 10.1021/jm9602928.
+[45] G´omez-Bombarelli, R.; Wei, J. N.; Duvenaud, D.; Hern´andez-Lobato, J. M.; S´anchez-
+Lengeling, B.; Sheberla, D.; Aguilera-Iparraguirre, J.; Hirzel, T. D.; Adams, R. P.; Aspuru-
+Guzik, A. Automatic Chemical Design Using a Data-Driven Continuous Representation of
+Molecules. ACS Cent. Sci. 2018, 4, 268–276, DOI: 10.1021/acscentsci.7b00572.
+[46] Irwin, J. J.; Shoichet, B. K. ZINC – A Free Database of Commercially Available Compounds
+for Virtual Screening. J. Chem. Inf. Model. 2005, 45, 177–182, DOI: 10.1021/ci049714+.
+[47] RDKit contributors RDKit: Open-source cheminformatics. https://www.rdkit.org, 2026.
+23
+
+
+[48] Beard, E. J.; Sivaraman, G.; V´azquez-Mayagoitia, ´A.; Vishwanath, V.; Cole, J. M. Compar-
+ative dataset of experimental and computational attributes of UV/vis absorption spectra.
+Scientific Data 2019, 6, 307, DOI: 10.1038/s41597-019-0306-0.
+[49] Joung, J. F.; Han, M.; Jeong, M.; Park, S. Experimental database of optical properties of
+organic compounds. Scientific Data 2020, 7, 295, DOI: 10.1038/s41597-020-00634-8.
+[50] Dral, P. O. et al. MLatom 3: A Platform for Machine Learning-Enhanced Computational
+Chemistry Simulations and Workflows. Journal of Chemical Theory and Computation 2024,
+20, 1193–1213, DOI: 10.1021/acs.jctc.3c01203.
+24
+
+
+Supplementary Information
+Toward universal excited-state machine-learned potentials: a local excitation
+Hamiltonian for size consistency and transferability
+Pascal Friederich1,2
+1Institute of Nanotechnology, Karlsruhe Institute of Technology,
+Kaiserstr. 12, 76131 Karlsruhe, Germany
+2Institute for Anthropomatics and Robotics, Karlsruhe Institute of Technology,
+Kaiserstr. 12, 76131 Karlsruhe, Germany
+pascal.friederich@kit.edu, ORCID 0000-0003-4465-1465
+Supplementary Note Contents
+1
+Dataset
+1
+2
+All targets of the models trained on the full training set
+2
+3
+Baselines: MS-ANI, pretrained and fine-tuned OMNI-P2x
+2
+4
+The lowest excited state and the states above it
+6
+5
+Size consistency of pooled readouts
+6
+6
+Ablations
+6
+7
+Supervising the eigenvectors with TD-DFT excitation populations
+6
+8
+Molecules or geometries?
+8
+9
+X-MACE: force scaling with molecule size
+8
+10 Excited-state forces at equilibrium geometries
+9
+11 Outliers and bounded blocks
+9
+12 Training on conjugated molecules
+10
+13 QCDGE benchmark: all variants
+10
+14 Active learning
+11
+15 Production models
+12
+Supplementary Note 1
+Dataset
+The released dataset contains 303,061 geometries of 106,933 molecules, 203,040 of them with
+S1–S3 forces (Supplementary Table 1). Its first version (v1), on which we trained all benchmark
+models, contains 222,172 geometries of 100,522 molecules: 103,820 thermal geometries, 17,831
+geometries from one round of excited-state sampling, the QCDGE minima, and the minima of
+1
+
+
+the larger test molecules. The conjugated test sets add 12,770 geometries. Three active-learning
+rounds added 68,119 geometries of 16,381 molecules for the production models (Supplementary
+Note 14). Geometries of validation and test molecules from these rounds form separate test sets,
+so the v1 test sets are unchanged. The splits are by molecule. The training set contains 168,587
+geometries of 76,621 molecules (12,869 of them S1-sampled), and the validation set contains
+1,500 molecules. The test sets are random molecules (9,182 thermal geometries), molecules with
+Bemis–Murcko scaffolds [1] absent from training (10,003 molecules), 1,449 S1-sampled geometries
+of random test molecules, 500 larger molecules with 11–20 heavy atoms, 5,018 dyes, and 1,393
+ladder molecules.
+The QCDGE-derived molecules come from all four QCDGE subsets (QM9-, GDB-11-, and
+PubChemQC-derived, closed-shell molecules with C, H, N, O, and F and up to ten heavy atoms),
+and the larger test molecules from the ZINC250k subset of ZINC (11–20 heavy atoms, 50 per
+heavy-atom count). The dyes are taken from two databases of experimentally characterised
+organic chromophores [2, 3]. We selected neutral, closed-shell, single-component molecules with
+11–30 heavy atoms, the elements H, C, N, O, F, and S, and a conjugated system of at least
+eight atoms.
+The ladder molecules form 13 homologous series (polyenes, diphenylpolyenes,
+oligophenylenes, phenylenevinylenes, oligofurans, oligopyrroles, oligothiophenes, azobenzenes,
+acenes, phenacenes, aza-aromatics, quinones, and classic dye cores) with up to 34 combinations
+of donor and acceptor end groups and up to 30 heavy atoms. Of all 106,933 molecules, 73,465
+contain nitrogen, 80,687 oxygen, 12,625 fluorine, and 1,307 sulfur (dyes and ladder molecules
+only). Examples of the molecules of each set are drawn in Supplementary Figs. 1 and 2.
+Supplementary Table 1: Composition of the released dataset by geometry type. The excitation
+energies at the QCDGE minima are taken from QCDGE (same level of theory). The S0 energies
+and forces are recomputed for all geometries.
+Geometry type
+Geometries
+Molecules
+with S1–S3 forces
+QCDGE minima
+100,021
+100,021
+0
+thermal (GFN2-xTB, 300–1000 K)
+103,820
+98,908
+103,820
+excited-state sampling, round 1
+17,831
+9,256
+17,831
+active learning, round 2
+17,915
+8,979
+17,915
+active learning, round 3
+25,122
+12,765
+25,122
+active learning, round 4
+25,082
+12,731
+25,082
+minima of the larger test molecules
+500
+500
+500
+dyes and ladders, minima
+6,407
+6,407
+6,407
+dyes and ladders, thermal
+6,363
+6,363
+6,363
+total
+303,061
+106,933
+203,040
+Supplementary Note 2
+All targets of the models trained on the full train-
+ing set
+Supplementary Table 2 lists the mean absolute errors and R2 of all targets, including the
+S0 energy and forces and the total S1 energy ES1 = ES0 + ∆E1. The comparison of the ES1
+error with the S0 and excitation-energy errors decomposes the total error. For all models, the
+excitation energy contributes most of it.
+Supplementary Note 3
+Baselines:
+MS-ANI, pretrained and fine-tuned
+OMNI-P2x
+MS-ANI and the OMNI-P2x architecture differ only by the one-hot level-of-theory input of
+OMNI-P2x, which is constant when the model is trained on a single level of theory (Methods).
+2
+
+
+styrene
+azobenzene
+cyclohexenone
+hexatriene
+cytosine
+benzaldehyde
+cinnamaldehyde
+acrolein
+uracil
+trans-stilbene
+HBDI
+DMABN
+a
+b
+c
+d
+e
+Supplementary Figure 1: Random selections of the training molecules.
+a, QCDGE-derived
+molecules with up to eight heavy atoms, b, with nine heavy atoms, and c, with ten heavy atoms.
+d, Training molecules with S1- or S2-sampled geometries from excited-state sampling and active
+learning, drawn from their minimum geometries. e, Molecules of the seven validation (styrene
+to cinnamaldehyde) and five test (acrolein to DMABN) reference trajectories of S1 dynamics.
+Hydrogen atoms are implicit. Molecules are sorted by the number of heavy atoms within each
+panel and drawn with the same bond length within a panel, except for molecules too large for
+their cell, which are drawn smaller.
+3
+
+
+polyene
+aza-aromatic
+oligofuran
+oligopyrrole
+oligothiophene
+quinone
+diphenylpolyene
+oligophenylene
+acene
+phenylenevinylene
+azobenzene
+phenacene
+classic dye
+a
+b
+c
+d
+Supplementary Figure 2: Test and extension molecules. a, Random selection of molecules with
+Bemis–Murcko scaffolds absent from training. b, Random selection of larger molecules with
+11–20 heavy atoms. c, Random selection of dyes (training and test scaffolds). d, One member
+of each of the 13 ladder series with hydrogen end groups, with three repeat units (two for the
+azobenzenes and phenylenevinylenes) or, for the acenes, phenacenes, quinones, aza-aromatics,
+and classic dye cores, the third member of the series. Hydrogen atoms are implicit. Molecules
+are sorted by the number of heavy atoms within each panel and drawn with the same bond
+length within a panel, except for molecules too large for their cell, which are drawn smaller.
+4
+
+
+Supplementary Table 2: Errors of the models trained on the full training set on all test sets.
+Mean absolute errors in meV, meV/˚A, or meV per atom, and R2 per state, averaged over the
+states. Mean ± standard deviation over seeds where available.
+Test set
+Model
+S1 MAE
+S1 R2
+S1–S3 MAE
+S1–S3 R2
+ES1 MAE
+ES0
+FS0
+FS1
+(meV)
+(meV)
+(meV)
+(meV/atom)
+(meV/˚A)
+(meV/˚A)
+random, thermal
+LEH
+172±1
+0.97±<0.01
+177±2
+0.97±<0.01
+154±1
+5.1±<0.1
+85±<1
+213±1
+LEH, L = 2
+191
+0.96
+177
+0.97
+172
+4.6
+73
+204
+Direct-softmin
+163±1
+0.97±<0.01
+167±<1
+0.97±<0.01
+150±1
+4.9±<0.1
+80±1
+212±1
+X-MACE
+167
+0.97
+168
+0.97
+140
+4.0
+103
+272
+OMNI-P2x arch.
+603
+0.70
+447
+0.82
+494
+10.7
+194
+448
+MS-ANI
+542
+0.75
+412
+0.84
+444
+11.3
+211
+458
+random, eq.
+LEH
+143±2
+0.98±<0.01
+153±1
+0.98±<0.01
+150±3
+4.8±<0.1
+50±<1
+–
+LEH, L = 2
+155
+0.97
+154
+0.98
+171
+4.3
+44
+–
+Direct-softmin
+148±1
+0.98±<0.01
+157±<1
+0.98±<0.01
+136±1
+4.6±<0.1
+48±<1
+–
+X-MACE
+130
+0.98
+144
+0.98
+113
+3.0
+74
+–
+OMNI-P2x arch.
+599
+0.76
+438
+0.85
+509
+9.0
+114
+–
+MS-ANI
+548
+0.79
+404
+0.87
+478
+9.5
+125
+–
+scaffold, thermal
+LEH
+208±5
+0.92±0.04
+207±5
+0.94±0.02
+183±4
+6.1±0.1
+100±<1
+253±1
+LEH, L = 2
+235
+0.90
+207
+0.93
+212
+5.6
+87
+245
+Direct-softmin
+196±<1
+0.96±<0.01
+189±<1
+0.96±<0.01
+176±<1
+5.8±<0.1
+93±1
+246±1
+X-MACE
+195
+0.96
+186
+0.97
+161
+4.7
+120
+301
+OMNI-P2x arch.
+630
+0.68
+462
+0.81
+509
+11.7
+222
+461
+MS-ANI
+557
+0.74
+420
+0.84
+458
+13.0
+241
+470
+random, S1-sampled
+LEH
+333±21
+-0.12±0.99
+326±9
+0.57±0.34
+238±27
+10.2±0.2
+129±1
+231±37
+LEH, L = 2
+312
+0.64
+300
+0.76
+243
+7.7
+110
+202
+Direct-softmin
+281±<1
+0.90±<0.01
+279±1
+0.93±<0.01
+202±3
+9.5±0.3
+121±2
+190±1
+X-MACE
+270
+0.91
+268
+0.94
+205
+7.7
+161
+230
+OMNI-P2x arch.
+449
+0.80
+421
+0.86
+359
+13.5
+257
+352
+MS-ANI
+469
+0.79
+429
+0.86
+374
+13.6
+265
+360
+larger, thermal
+LEH
+192±9
+0.93±<0.01
+168±2
+0.96±<0.01
+163±4
+3.9±0.2
+81±<1
+166±1
+LEH, L = 2
+139
+0.96
+153
+0.97
+153
+3.9
+69
+164
+Direct-softmin
+198±<1
+0.93±<0.01
+187±2
+0.95±<0.01
+171±8
+3.7±0.1
+78±1
+171±2
+X-MACE
+214
+0.91
+208
+0.93
+371
+12.1
+272
+353
+OMNI-P2x arch.
+530
+0.53
+774
+0.19
+435
+8.2
+187
+356
+MS-ANI
+699
+0.18
+1096
+-0.53
+584
+8.5
+204
+368
+larger, eq.
+LEH
+193±7
+0.94±<0.01
+163±1
+0.96±<0.01
+163±4
+4.7±0.3
+52±<1
+135±1
+LEH, L = 2
+151
+0.96
+158
+0.97
+164
+4.8
+46
+134
+Direct-softmin
+203±2
+0.94±<0.01
+186±<1
+0.96±<0.01
+160±6
+4.5±0.3
+52±<1
+146±3
+X-MACE
+326
+0.80
+325
+0.85
+984
+35.2
+158
+241
+OMNI-P2x arch.
+610
+0.42
+912
+0.04
+467
+7.9
+118
+309
+MS-ANI
+828
+-0.02
+1286
+-0.80
+670
+8.1
+131
+314
+larger, S1-sampled
+LEH
+226±2
+0.90±<0.01
+221±3
+0.92±<0.01
+200±7
+4.8±0.1
+88±1
+149±1
+LEH, L = 2
+195
+0.93
+199
+0.94
+191
+4.1
+75
+143
+Direct-softmin
+216±6
+0.91±<0.01
+233±2
+0.91±<0.01
+203±15
+4.4±<0.1
+86±1
+152±<1
+X-MACE
+311
+0.85
+314
+0.85
+721
+23.0
+266
+299
+OMNI-P2x arch.
+773
+0.24
+1020
+-0.23
+512
+12.1
+187
+307
+MS-ANI
+982
+-0.16
+1368
+-1.11
+700
+11.9
+198
+315
+Supplementary Figs. 3–5 show both models together with the pretrained OMNI-P2x and two
+fine-tuning protocols.
+• Pretrained (zero-shot). We evaluated the three ensemble members of OMNI-P2x di-
+rectly and averaged them. In the learning curves, the excitation energies are recalibrated
+linearly per state on our validation set, choosing the lowest error of no, constant-shift, and
+linear recalibration per test set. The forces and all other panels show raw predictions.
+• Fine-tuned, protocol of the authors. We fine-tuned each ensemble member separately
+on our training subset and validation set with the defaults of the OMNI-P2x fine-tuning
+in MLatom: 100 epochs, the first and third layer of every element network frozen, gap
+weight 0.01, force weight 0.1, and the energy shifter refitted to our level of theory. The
+state index enters only the frozen first layer. The remaining state-dependent offset (S1
+too low by 0.78 eV, S2 by 0.50 eV, and S3 by 0.35 eV on the validation set at 30k training
+molecules) causes the irregular, size-independent errors for random test molecules in Sup-
+plementary Fig. 3. A constant per-state shift fitted on the validation set removes most
+of it (from 0.67 eV to 0.38 eV for random test molecules at 30k) but does not transfer to
+5
+
+
+larger molecules.
+• Fine-tuned, adapted protocol. The same with all layers trainable and a gap weight
+of 1. The errors for random test molecules decrease smoothly with the training-set size
+and match training from scratch, whereas the errors for larger molecules and dyes increase
+(Supplementary Figs. 3 and 4).
+Supplementary Note 4
+The lowest excited state and the states above it
+Supplementary Fig. 6 shows the errors of the baselines relative to LEH on the test sets of
+main-text Fig. 4a, for S1–S3 and for S1 alone. Beyond the training distribution, LEH was more
+accurate than Direct-softmin for S1–S3 on every test set. For S1 alone, the errors of the two
+models differed by a few per cent, except for ladder molecules and dimers, where LEH was more
+accurate (main-text Fig. 5d). X-MACE and the OMNI-P2x architecture were less accurate than
+LEH beyond the training distribution for both S1–S3 and S1.
+Supplementary Note 5
+Size consistency of pooled readouts
+Supplementary Fig. 7 compares, for the same pairs as in main-text Fig. 5, the dimer spectrum
+with the union of the monomer spectra predicted by the same model. All models in this figure
+were trained on the same 10k molecules. Panels a and b compare readouts on the same encoder
+architecture and settings, so that the readout is the only difference. TD-ωB97X-D shifts the
+spectrum by 31 meV and 65 meV at 2.5 ˚A (different and identical molecules), by 4 meV and
+10 meV at 5 ˚A, and by 1 meV and 2 meV at 10 ˚A. LEH reproduced the size of the short-range
+shifts, and its deviation vanished beyond rc. Sum, mean, and softmin pooling deviated by 0.4–
+1.3 eV independent of the distance. Models built on per-state atomic sums predicted Sn(A+B) ≈
+Sn(A) + Sn(B).
+Supplementary Note 6
+Ablations
+Supplementary Fig. 8 compares LEH variants and pooled readouts at 10k training molecules.
+Without pair blocks, that is, with a diagonal matrix of atomic excitation energies, the error
+increased on all test sets, so the coupling between atoms is necessary. Supervising six instead
+of ten states did not change the S1–S6 error.
+Without S1-sampled training geometries, the
+error on S1-sampled test geometries increased from 0.38 eV to 0.50 eV, whereas the errors on
+thermal geometries did not change. Sum, mean, and softmin pooling were as accurate as LEH
+for molecules similar to the training molecules but less accurate for larger molecules, sum pooling
+by almost a factor of two.
+Supplementary Note 7
+Supervising the eigenvectors with TD-DFT exci-
+tation populations
+A loss on the eigenvalues alone leaves the eigenvectors of H undetermined, but unlike a
+pooled readout, LEH can be trained with information on its eigenvectors. We tested in the 10k
+setting of the ablations (Supplementary Note 6) whether such information is learned, whether
+it transfers to other molecules, and whether it changes the accuracy. For all 25,349 training and
+validation geometries of this setting, we computed the TD-ωB97X-D/6-31G* response vectors
+(X + Y)n of the ten lowest singlet states with TURBOMOLE escf at the settings of the
+dataset (Methods). From the transition density matrix of state n in the L¨owdin-orthogonalised
+atomic-orbital basis, Tn = S1/2Cocc(X+Y)nC⊤
+virS1/2, we obtained the charge-transfer numbers
+ΩAB,n = P
+µ∈A, ν∈B(Tn)2
+µν [4], the hole and electron populations hA,n = P
+B ΩAB,n and eA,n =
+P
+B ΩBA,n, and the excitation population pA,n = (hA,n + eA,n)/2 of atom A, each normalised to
+one over the atoms. In LEH, atom A carries the weight wA,n = P
+a U2
+Aa,n in eigenstate n, which
+6
+
+
+0.15
+0.2
+0.3
+0.5
+1
+2
+Mean absolute error of
+S1–S3 energies (eV)
+104
+105
+Number of training geometries
+0.15
+0.2
+0.3
+0.5
+1
+Mean absolute error of
+S1 forces (eV/Å)
+104
+105
+Number of training geometries
+a
+b
+c
+d
+LEH
+LEH, L=2
+Direct-softmin
+X-MACE
+OMNI-P2x ft, authors' protocol
+OMNI-P2x ft, adapted
+OMNI-P2x arch., scratch
+MS-ANI
+OMNI-P2x pretrained (energies recal.)
+Supplementary Figure 3: Learning curves as in main-text Fig. 3, including MS-ANI, the pre-
+trained OMNI-P2x (dotted, energies recalibrated on the validation set), and OMNI-P2x fine-
+tuned with the protocol of the authors and with the adapted protocol. Mean absolute error of
+the S1–S3 excitation energies (a, b) and of the S1 forces (c, d) for random test molecules (a, c)
+and larger test molecules (b, d).
+7
+
+
+also sums to one. For both quantities, we added the weight of each hydrogen atom to that of
+its nearest heavy atom. The population loss
+Lpop = 1
+N
+X
+(m,n)
+X
+A∈m
+(wA,n −pA,n)2
+(1)
+runs over the N pairs of a molecule m in the batch and a state n ∈{1, 2, 3} whose TD-
+DFT excitation energy is separated from those of the neighbouring roots by at least 0.1 eV.
+We added Lpop to the training loss with weight 1 (three seeds) and, with one seed each, with
+weight 0.1 and with a target that leaves the choice between hole and electron to the model,
+min[P
+A(wA,n−hA,n)2, P
+A(wA,n−eA,n)2]. The eigenvector gradients use a Lorentzian-broadened
+inverse of the eigenvalue differences (width 10−4 eV), which is exact away from degeneracies
+and finite at them. Checkpoint selection used the validation loss without Lpop, and all other
+settings were those of the ablations. As the measure of agreement, we used the shared weight
+Sn = P
+A min(wA,n, pA,n), which is 1 for identical distributions, for states whose LEH eigenvalue
+is also separated from its neighbours by at least 0.1 eV. Its chance level is the shared weight
+after permuting the LEH weights among the heavy atoms of the same element.
+Without the population loss, the S1 eigenvector shared 0.67 of its weight with the TD-DFT
+excitation population on the validation geometries (chance level 0.48).
+It followed the hole
+more closely than the electron (shared weights of 0.72 and 0.59). With the population loss,
+the shared weight on these geometries, which were not used for training, increased to 0.78 for
+S1, and it also increased for S2 and S3 (Supplementary Table 3). The S1–S3 error of random
+test molecules decreased from 0.227 eV to 0.215 eV and the S0 energy error from 7.6 meV to
+7.1 meV per atom, and every seed trained with the population loss was more accurate on this
+test set than every seed trained without it. The errors on the other test sets of molecules similar
+in size to the training molecules decreased slightly as well. The agreement did not transfer to
+conjugated molecules. For the ladder molecules, the shared weight was 0.71 without and 0.70
+with the population loss, and the S1 eigenvectors of the ladder molecules with at least 22 heavy
+atoms remained more localised than the TD-DFT excitation populations. The S1 error of the
+ladder molecules did not change (0.62 eV and 0.62 eV), and the change for the held-out dyes was
+within the spread between seeds. The weaker loss changed little, and the target that leaves the
+choice between hole and electron to the model gave an agreement between those of the baseline
+and the full loss. Two models trained with the population loss each predicted a large negative
+S1 excitation energy for one test geometry (one of these geometries also for a baseline seed,
+Supplementary Note 11), which lowers R2 but not the MAE of the affected test sets.
+Supplementary Note 8
+Molecules or geometries?
+At a fixed number of training geometries N × K (N molecules, K geometries per molecule),
+the error did not depend on K. For random test molecules, the S1–S6 errors were 0.25 eV,
+0.25 eV, and 0.25 eV for 10k geometries with K = 1, 2, 3 and 0.23 eV and 0.22 eV for 20k ge-
+ometries with K = 1, 2 (Supplementary Fig. 9). The same holds for unseen scaffolds, larger
+molecules, and S1 forces. Additional thermal geometries of known molecules are thus as valu-
+able as new molecules.
+Supplementary Note 9
+X-MACE: force scaling with molecule size
+For each heavy-atom bin of the test sets of thermal geometries, we fitted the predicted to
+the reference force components with a line through the origin. For X-MACE trained on all data,
+the slope of the S0 forces is 0.97, 0.77, and 0.66 for larger molecules with 10–14, 15–19, and
+20 heavy atoms (correlation 0.96–0.97), and 0.99 for LEH in all bins. A slope below one that
+decreases with size, at high correlation, is not noise. It is the expected behaviour of a nonlinear
+decoder that acts on a molecule-level sum outside its training range (Supplementary Table 4).
+8
+
+
+Supplementary Table 3: Population loss on the LEH eigenvectors (10k training molecules).
+Shared weight P
+A min(wA,n, pA,n) of the LEH eigenvector and the TD-DFT excitation popu-
+lation (median over geometries) on the validation geometries and on the 160 sulfur-free ladder
+molecules and 60 sulfur-free held-out dyes at equilibrium for which we computed TD-DFT pop-
+ulations. Errors on the test sets of the benchmark and on all sulfur-free ladder molecules and
+held-out dyes at equilibrium. Baseline and population loss (weight 1): mean ± standard devia-
+tion over three seeds. Weight 0.1 and hole-or-electron target: one seed.
+Baseline
+Population loss
+Weight 0.1
+Hole or electron
+shared weight with the TD-DFT excitation population
+validation, S1
+0.67±0.02
+0.78±0.02
+0.70
+0.75
+validation, S1, chance level
+0.48±0.01
+0.49±0.02
+0.48
+0.50
+validation, S2
+0.61±0.01
+0.67±0.02
+0.62
+0.67
+validation, S3
+0.54±0.02
+0.61±<0.01
+0.56
+0.58
+ladder molecules, S1
+0.71±0.03
+0.70±0.02
+0.73
+0.68
+dyes, S1
+0.64±0.05
+0.65±0.03
+0.68
+0.64
+errors (meV unless stated otherwise)
+random, thermal, S1–S3 MAE
+227±1
+215±4
+227
+221
+random, thermal, S1–S3 R2
+0.932±<0.001
+0.939±0.003
+0.933
+0.936
+random, S1-sampled, S1–S3 MAE
+399±8
+375±11
+394
+382
+unseen scaffolds, thermal, S1–S3 MAE
+260±2
+248±5
+254
+252
+larger, thermal, S1–S3 MAE
+234±4
+229±16
+255
+225
+random, thermal, S0 energy MAE (meV per atom)
+7.6±0.3
+7.1±0.1
+7.8
+7.5
+random, thermal, S1 force MAE (meV/˚A)
+262±<1
+259±2
+261
+259
+ladder molecules, equilibrium, S1 MAE
+623±53
+617±80
+602
+629
+ladder molecules, equilibrium, S1 R2
+0.408±0.120
+0.438±0.135
+0.472
+0.408
+held-out dyes, equilibrium, S1 MAE
+433±65
+391±11
+384
+380
+held-out dyes, equilibrium, S1 R2
+0.065±0.281
+0.240±0.058
+0.272
+0.268
+Label-matched control.
+X-MACE is trained on S0–S3 only and uses forces only on geome-
+tries with all S0–S3 forces.
+LEH trained on exactly these labels (30k molecules, two seeds)
+reached S1–S3 MAEs of 0.177 eV, 0.182 eV, and 0.206 eV (random, larger, and scaffold test
+molecules at thermal geometries), S0 force MAEs of 0.090 eV/˚A and 0.084 eV/˚A, and S1 force
+MAEs of 0.230 eV/˚A and 0.172 eV/˚A (random and larger). The additional labels therefore do
+not explain the difference to X-MACE (Supplementary Table 5).
+Supplementary Note 10
+Excited-state forces at equilibrium geometries
+The training set contains excited-state forces only at thermal and S1-sampled geometries.
+We computed TD-ωB97X-D S1–S3 forces at the equilibrium geometries of 1,999 random and all
+500 larger test molecules. LEH predicted the S1 forces with MAEs of 0.17 eV/˚A and 0.13 eV/˚A
+(R2 = 0.92, seed 0), Direct-softmin with 0.17 eV/˚A (random), and X-MACE with 0.23 eV/˚A
+and 0.24 eV/˚A (Supplementary Table 6).
+Supplementary Note 11
+Outliers and bounded blocks
+Of 87,396 test predictions of the two full-data LEH models, 4 have an S1 below −5 eV, all for
+different molecules and seeds (−32, −54, and −35 eV for two scaffold-test molecules with seed
+0, −71 eV for one S1-sampled geometry with seed 1). In each of these geometries, single pair
+couplings reach 20–32 eV, compared with at most 2.4 eV in all other test geometries of the same
+models, and drive one eigenvalue far below zero. The other seed predicts finite but also too low
+S1 energies for these geometries (by 1.2–1.6 eV), and the disagreement between seeds identifies
+them. The outliers hardly change the MAEs but dominate the R2 of the affected test sets.
+The affected scaffold-test molecules are highly strained cage molecules, two of them with
+a trivalent oxygen atom (for example CC1=C2[C@H]3C(=C[CH-]1)[O+]23 in the bond orders
+9
+
+
+Supplementary Table 4: Slope (correlation) of predicted versus reference force components per
+heavy-atom bin for test molecules at thermal geometries (9 heavy atoms: random test molecules,
+10–20: larger test molecules), for models trained on the full training set (seed 0).
+heavy atoms
+Forces
+Model
+9
+10–14
+15–19
+20
+S0
+LEH
+0.99 (1.00)
+0.99 (1.00)
+0.99 (1.00)
+0.99 (1.00)
+Direct-softmin
+0.99 (1.00)
+0.99 (1.00)
+0.99 (1.00)
+1.00 (1.00)
+X-MACE
+0.99 (0.99)
+0.97 (0.99)
+0.77 (0.97)
+0.66 (0.95)
+S1
+LEH
+0.96 (0.98)
+0.96 (0.97)
+0.96 (0.98)
+0.96 (0.96)
+Direct-softmin
+0.96 (0.98)
+0.96 (0.98)
+0.96 (0.98)
+0.97 (0.97)
+X-MACE
+0.93 (0.97)
+0.91 (0.96)
+0.76 (0.95)
+0.66 (0.92)
+Supplementary Table 5: Label-matched control with 30k training molecules, test molecules at
+thermal geometries. LEH trained on all labels, LEH trained on exactly the labels that X-MACE
+uses (S1–S3 supervised, forces only on geometries with S1–S3 force labels), and X-MACE. Mean
+± standard deviation over two seeds where available.
+S1–S3 MAE (meV)
+S0 forces (meV/˚A)
+S1 forces (meV/˚A)
+Model (30k molecules)
+random
+larger
+scaffold
+random
+larger
+random
+larger
+LEH, all labels
+205±1
+184±3
+239±2
+98±<1
+92±<1
+236±1
+181±2
+LEH, X-MACE’s labels
+177±2
+182±1
+206±2
+90±<1
+84±<1
+230±<1
+172±<1
+X-MACE
+199
+246
+221
+129
+284
+312
+372
+perceived from the geometry), and they are out of distribution for every model. The direct
+softmin readout also predicts their S1 too low, down to −1.3 eV for the benchmark models.
+Soft bounds on the blocks, x 7→c tanh(x/c) with c = 12 eV (onsite) and 5 eV (pair), which we
+used in the production models, limit the size of these errors but do not remove them, because
+the eigenvalues of a matrix with many bounded couplings can still lie far below zero. Of all
+271,488 validation and test predictions of the production LEH models, 7 have S1 < −5 eV
+(lowest −13 eV, compared with −71 eV without bounds), all for the same three molecules. The
+production Direct-softmin models have 3 such predictions (lowest −21 eV).
+Supplementary Note 12
+Training on conjugated molecules
+The dye-augmented models add the training dye scaffolds, that is, all dye molecules except
+the held-out scaffolds, to the benchmark training set. The ladder molecules remain unseen. On
+held-out dye scaffolds, the LEH error decreased from 0.29 eV to 0.17 eV and the softmin error
+from 0.37 eV to 0.17 eV. On ladder molecules, LEH reached 0.32 eV and softmin 0.49 eV. The
+errors on small molecules did not change (LEH, random test molecules at thermal geometries:
+0.18 eV, larger molecules: 0.14 eV). Main-text Table 2 and Supplementary Table 7 list all values.
+Supplementary Note 13
+QCDGE benchmark: all variants
+Supplementary Table 8 adds random-split controls, the S1 errors, and the transition-dipole
+variant to main-text Table 3. With a random split of the same size, in which 83 % of the training
+molecules have nine heavy atoms and none has ten, LEH reached 0.233 eV on the ten-heavy-atom
+test molecules (size split: 0.256 eV). In QCDGE, the molecules with up to nine heavy atoms are
+derived from QM9 and those with ten heavy atoms from GDB-11. Most of the error increase
+from nine to ten heavy atoms therefore reflects this change in chemistry and not the larger
+10
+
+
+Supplementary Table 6: Excited-state forces at equilibrium geometries for models trained on
+the full training set. Mean absolute errors in meV/˚A and R2 over force components. Number
+of molecules in brackets. Mean ± standard deviation over seeds where available.
+random (1,999)
+larger (500)
+random
+Model
+FS1 MAE
+FS1 R2
+FS1 MAE
+FS1 R2
+FS2 MAE
+FS3 MAE
+LEH
+168±1
+0.92±<0.01
+135±1
+0.87±<0.01
+273±<1
+354±1
+LEH, L = 2
+161
+0.92
+134
+0.87
+265
+349
+Direct-softmin
+171±2
+0.92±<0.01
+146±3
+0.87±<0.01
+293±1
+364±1
+X-MACE
+227
+0.87
+241
+0.69
+333
+390
+OMNI-P2x arch.
+413
+0.49
+309
+0.53
+444
+470
+MS-ANI
+421
+0.47
+314
+0.52
+453
+475
+Supplementary Table 7: Benchmark and dye-augmented models on the conjugated test sets
+(sulfur-free held-out dye scaffolds and ladder molecules) at equilibrium and thermal geometries.
+Mean ± standard deviation over two seeds where available. OMNI-P2x, fine-tuned: average of
+the three fine-tuned ensemble members.
+S1–S3 MAE (meV)
+S1 MAE (meV)
+S1 R2
+Training data
+Model
+dyes eq.
+dyes therm.
+ladders eq.
+ladders therm.
+dyes eq.
+dyes therm.
+ladders eq.
+ladders therm.
+dyes eq.
+dyes therm.
+ladders eq.
+ladders therm.
+benchmark
+LEH
+292±17
+280±2
+357±12
+365±17
+406±35
+387±6
+596±10
+582±28
+0.17±0.02
+0.29±0.06
+0.48±0.01
+0.43±0.05
+Direct-softmin
+365±38
+389±46
+606±11
+553±15
+392±42
+408±37
+660±6
+622±12
+0.04±0.33
+-0.19±0.46
+0.31±0.01
+0.29±0.01
+X-MACE
+1125
+755
+772
+453
+1543
+1005
+891
+503
+-8.71
+-3.71
+-0.54
+0.43
+OMNI-P2x arch.
+1821
+1551
+1182
+1220
+1336
+1123
+1199
+1203
+-6.51
+-4.38
+-1.62
+-1.84
+OMNI-P2x, fine-tuned
+976
+718
+767
+909
+657
+536
+679
+926
+-1.16
+-0.38
+0.21
+-0.52
++ training dyes
+LEH
+171±15
+178±13
+324±76
+332±68
+207±36
+214±35
+532±163
+545±141
+0.79±0.07
+0.76±0.07
+0.51±0.25
+0.44±0.24
+Direct-softmin
+171±7
+179±5
+492±14
+461±24
+188±5
+195±2
+492±<1
+489±6
+0.82±<0.01
+0.80±<0.01
+0.57±0.01
+0.52±0.01
+size. In the transition-dipole variant, each latent channel a on atom i carries a transition-dipole
+vector built from the bond vectors to its neighbours, µia = P
+j: rij<rc wa(hi, hj, b(rij)) fc(rij) ˆrij,
+which is rotation equivariant. With the eigenvectors U of H, eigenstate n has the transition
+dipole µn = P
+ia Uia,nµia and the oscillator strength fn = 2
+3λn|µn|2 (atomic units). Trained
+additionally on oscillator strengths, this variant had the same excitation-energy errors as LEH.
+Its S1 oscillator strengths reached R2 = 0.78 in the training size range and 0.69 for nine heavy
+atoms but only 0.02 for ten heavy atoms (bright-state recall 0.42, 0.37, and 0.16). All main
+models are therefore trained on energies and forces only.
+Supplementary Table 8: QCDGE size extrapolation, all variants. fS1: oscillator strength of S1
+(transition-dipole variant only). Mean ± standard deviation over seeds where available.
+S1–S3 MAE (meV)
+S1–S10
+S1–S3 R2
+S1 MAE
+S1 R2
+fS1 R2
+Heavy atoms
+≤8 (val.)
+9
+10
+10, new scaf.
+10
+10
+10
+10
+≤8
+10
+LEH
+90±1
+115±1
+256±3
+291±4
+204±1
+0.90±<0.01
+264±4
+0.90±<0.01
+–
+–
+Direct-softmin
+92±1
+117±3
+265±5
+285±7
+229±6
+0.89±<0.01
+277±5
+0.89±<0.01
+–
+–
+Direct-sum
+103±1
+139±1
+293±3
+297±17
+268±10
+0.88±<0.01
+319±1
+0.88±<0.01
+–
+–
+Direct-mean
+102±<1
+134±2
+280±6
+301±13
+244±4
+0.89±<0.01
+305±5
+0.88±<0.01
+–
+–
+X-MACE
+182
+260
+849
+682
+903
+0.23
+640
+0.61
+–
+–
+OMNI-P2x arch.
+178
+240
+511
+494
+517
+0.64
+554
+0.66
+–
+–
+MS-ANI
+168
+234
+529
+560
+508
+0.61
+569
+0.63
+–
+–
+LEH + transition dipoles
+92±1
+118±3
+257±1
+289±7
+205±1
+0.89±<0.01
+273±3
+0.89±<0.01
+0.78±0.01
+0.02±0.01
+LEH, random split
+106±1
+112±<1
+233±2
+–
+190±1
+0.92±<0.01
+243±7
+0.92±<0.01
+–
+–
+Direct-softmin, random split
+112±1
+117±2
+248±7
+–
+206±2
+0.91±<0.01
+257±11
+0.91±0.01
+–
+–
+Supplementary Note 14
+Active learning
+Supplementary Table 9 summarises the excited-state sampling rounds (protocol in Methods).
+Round 1 is part of the benchmark dataset. In round 2, we labelled 18,411 geometries from model-
+driven S1 dynamics of molecules with photoisomerisable double bonds, selected by double-bond
+twist and by committee disagreement. Before labelling, the benchmark model predicted their S1
+11
+
+
+energy with an MAE of 0.53 eV and systematically too high. The error increased from 0.37 eV
+for twist angles below 30◦to 1.11 eV beyond 75◦, where TD-ωB97X-D places S1 at 1–2 eV.
+These twisted geometries, which are rare in the benchmark training data, are the geometries
+along which photoisomerisation proceeds. In rounds 3 and 4, the error of the sampling models
+on the geometries they selected decreased to 0.42 eV and 0.40 eV (beyond 75◦: 0.95 eV and
+0.91 eV, main-text Fig. 2d). The mean S1 error along the seven validation trajectories of the
+models trained after each round decreased from 0.53 eV (benchmark) to 0.37 eV, 0.32 eV, and
+0.27 eV. All sampling models were stable in their own dynamics (35 trajectories each, total-
+energy drift at most 7 meV, no bond changes). The benchmark models contain three of the
+seven validation molecules (styrene, benzaldehyde, and cinnamaldehyde) in their training set,
+and the sampling models of rounds 3 and 4, fine-tuned from the dye-augmented LEH model,
+additionally azobenzene (Methods), so the criterion values of these models are slightly optimistic.
+The production models contain none of the trajectory molecules.
+The sampling models did
+not reach the 0.2 eV threshold, and the improvement per round did not fall below 10 %. The
+production models trained from scratch on all data after round 4 reached 0.17 eV, and the
+loop stopped. The two lineages of sampling models differed consistently across rounds (values
+in brackets in Supplementary Table 9), so the differences between single models along single
+trajectories are large compared with the changes from round to round.
+Supplementary Table 9: Excited-state sampling rounds. Geometries and molecules: labelled
+geometries in the released dataset. Pre-label error: S1 error of the sampling models on the
+geometries they selected, before labelling (signed: prediction minus TD-DFT). Criterion: mean
+absolute errors of the S1 excitation energy and of the change of the S0 energy along the seven
+validation trajectories for the models trained on all data up to and including the round (mean
+over the two models, single models in brackets). Last row: production models trained from
+scratch with the uniform loss (two LEH and two Direct-softmin models).
+pre-label S1 error (meV)
+criterion after the round (meV)
+Round
+Sampling models
+Geometries
+Molecules
+MAE
+signed
+twist > 75◦
+S1 MAE
+S0-change MAE
+1
+preliminary LEH
+17,831
+9,256
+–
+–
+–
+533 (533)
+196 (196)
+2
+benchmark LEH
+17,915
+8,979
+535
++389
+1112
+372 (265, 478)
+141 (133, 150)
+3
+warm-started from dye-augmented LEH
+25,122
+12,765
+416
++205
+950
+315 (219, 411)
+120 (119, 121)
+4
+warm-started from round 3
+25,082
+12,731
+397
++176
+906
+273 (185, 360)
+106 (107, 105)
+production, uniform loss
+trained from scratch
+167
+78
+Supplementary Note 15
+Production models
+We trained the production models (LEH and Direct-softmin, four seeds each) from scratch on
+all data after active-learning round 4 with the weighted loss (Methods). Supplementary Table 11
+lists their errors on every test set and along the S1 trajectories. The weighted loss lowered the
+mean signed S1 error of validation geometries with a TD-DFT S1 below 2 eV from 0.39 eV to
+0.25 eV (LEH) and from 0.43 eV to 0.22 eV (Direct-softmin). We used the uniform-loss models of
+Supplementary Table 9 for the stopping decision of the active-learning loop and for the decision
+on the loss.
+Supplementary Table 10 compares both losses for each architecture. We applied the decision
+rule (Methods) to the mean over both architectures, and the weighted loss met it. For Direct-
+softmin, the weighted loss improved all three criteria and nearly all test sets, including the test
+trajectories. For LEH, it reduced the low-gap error and the errors on the active-learning test
+geometries by similar amounts, but the errors along the validation and test trajectories and
+for the ladder molecules were larger on average and varied more between seeds than with the
+uniform loss. These differences come mostly from single seeds. Seed 0 of the weighted LEH was
+more accurate than seed 0 of the uniform LEH along both sets of trajectories and for the ladder
+molecules, and seed 1 was less accurate. With two uniform-loss seeds, we cannot say whether the
+weighted loss changes the accuracy of LEH along trajectories or only its seed-to-seed variation.
+12
+
+
+We kept the weighted loss for both architectures, as decided by the rule. For LEH, the uniform
+loss would have given lower errors for the ladder molecules and along the test trajectories, so
+the LEH results in the main text are not selected in favour of LEH.
+Supplementary Table 10: Uniform and weighted excitation-energy loss for the production mod-
+els. Mean absolute errors (meV), except for the mean signed S1 error of the validation geometries
+with S1 < 2 eV, as mean ± standard deviation over seeds (uniform loss: two seeds, weighted
+loss: four seeds). The first three rows are the criteria of the decision rule.
+LEH
+Direct-softmin
+Errors (meV)
+uniform
+weighted
+uniform
+weighted
+decision criteria (validation data)
+validation, S1–S3 MAE
+190±2
+188±3
+183±<1
+173±1
+validation, S1 < 2 eV, signed S1 error
+395±13
+253±34
+428±4
+221±6
+validation trajectories, S1 MAE
+157±10
+185±50
+176±20
+146±14
+test sets (S1–S3 MAE unless stated otherwise)
+random, thermal
+162±2
+168±3
+160±1
+157±2
+unseen scaffolds, thermal
+190±2
+194±4
+180±1
+175±2
+random, S1-sampled
+243±2
+239±4
+223±1
+214±2
+larger, thermal
+139±4
+138±2
+153±<1
+151±1
+larger, S1-sampled
+177±<1
+174±2
+185±4
+179±4
+random, active-learning geometries
+306±2
+272±4
+267±3
+237±3
+unseen scaffolds, active-learning geometries
+328±4
+304±9
+280±<1
+256±3
+larger, active-learning geometries
+219±3
+210±8
+212±3
+201±5
+held-out dyes, equilibrium
+166±1
+171±7
+157±6
+160±11
+ladder molecules, equilibrium
+246±22
+283±58
+331±20
+313±28
+test trajectories, S1 MAE
+282±8
+298±78
+204±15
+159±21
+As for the benchmark models, Direct-softmin was more accurate for molecules similar to the
+training molecules (random test molecules: committee 0.147 eV versus 0.155 eV), and LEH was
+more accurate for larger molecules (0.122 eV versus 0.141 eV) and for S1–S3 of ladder molecules
+(0.266 eV versus 0.307 eV). For S1 of ladder molecules, Direct-softmin was more accurate (0.32 eV
+versus 0.43 eV). Both models overestimated S1 more with increasing number of heavy atoms,
+LEH by more than Direct-softmin. The spread over seeds was small on the test sets of individual
+geometries but large on the ladder molecules and along the trajectories, where single seeds
+differed by several tenths of an eV on the same trajectory. The committee averages out this
+scatter but not the bias that all seeds share. Along the test trajectories of trans-stilbene, HBDI,
+and DMABN, the committee S1 energy was on average 0.35–0.54 eV too high for LEH and
+0.11–0.22 eV too high for Direct-softmin, and this error increased during the relaxation as the
+TD-DFT S1 energy decreased (main-text Fig. 6).
+Supplementary Note References
+[1] Bemis, G. W.; Murcko, M. A. The properties of known drugs. 1. Molecular frameworks.
+Journal of Medicinal Chemistry 1996, 39, 2887–2893, DOI: 10.1021/jm9602928.
+[2] Joung, J. F.; Han, M.; Jeong, M.; Park, S. Experimental database of optical properties of
+organic compounds. Scientific Data 2020, 7, 295, DOI: 10.1038/s41597-020-00634-8.
+[3] Beard, E. J.; Sivaraman, G.; V´azquez-Mayagoitia, ´A.; Vishwanath, V.; Cole, J. M. Compar-
+ative dataset of experimental and computational attributes of UV/vis absorption spectra.
+Scientific Data 2019, 6, 307, DOI: 10.1038/s41597-019-0306-0.
+[4] Plasser, F.; Lischka, H. Analysis of Excitonic and Charge Transfer Interactions from Quan-
+13
+
+
+Supplementary Table 11: Production models (weighted loss) on the validation split and all test
+sets and along the TD-ωB97X-D S1 trajectories (frames before TD-DFT breaks down). Seeds:
+mean ± standard deviation over the four seeds. Comm.: committee (seed-averaged prediction).
+Trajectories: mean absolute S1 error. Signed: mean S1 error of the committee (prediction minus
+TD-DFT).
+LEH
+Direct-softmin
+S1–S3 MAE (meV)
+S1 MAE
+S1 R2
+S1–S3 MAE (meV)
+S1 MAE
+S1 R2
+Test set
+n
+seeds
+comm.
+comm.
+comm.
+seeds
+comm.
+comm.
+comm.
+validation split
+5,395
+188±3
+174
+169
+0.97
+173±1
+162
+157
+0.98
+random, thermal
+9,182
+168±3
+155
+140
+0.98
+157±2
+147
+134
+0.98
+unseen scaffolds, thermal
+10,401
+194±4
+179
+172
+0.97
+175±2
+164
+162
+0.97
+random, S1-sampled
+1,449
+239±4
+223
+201
+0.94
+214±2
+200
+184
+0.94
+unseen scaffolds, S1-sampled
+1,802
+253±5
+235
+225
+0.93
+224±2
+210
+200
+0.95
+larger, thermal
+498
+138±2
+122
+107
+0.98
+151±1
+141
+129
+0.97
+larger, S1-sampled
+963
+174±2
+156
+141
+0.95
+179±4
+166
+138
+0.95
+random, active-learning frames
+2,232
+272±4
+255
+270
+0.84
+237±3
+225
+246
+0.85
+unseen scaffolds, active-learning frames
+2,282
+304±9
+285
+318
+0.81
+256±3
+244
+277
+0.84
+larger, active-learning frames
+947
+210±8
+192
+211
+0.87
+201±5
+187
+187
+0.89
+held-out dyes, eq.
+373
+171±7
+152
+172
+0.85
+160±11
+148
+164
+0.88
+held-out dyes, thermal
+373
+178±7
+161
+185
+0.82
+161±5
+150
+169
+0.86
+ladders, eq.
+1,226
+283±58
+266
+434
+0.67
+313±28
+307
+321
+0.82
+ladders, thermal
+1,228
+267±45
+252
+384
+0.70
+293±24
+285
+303
+0.81
+S1 MAE along the TD-ωB97X-D S1 trajectories (meV)
+test: acrolein
+91±52
+89
+signed +89
+67±15
+67
+signed +67
+test: uracil
+61±34
+43
+signed +37
+85±24
+41
+signed −27
+test: trans-stilbene
+545±271
+543
+signed +543
+235±44
+218
+signed +157
+test: HBDI
+433±129
+433
+signed +433
+231±75
+223
+signed +220
+test: DMABN
+361±77
+357
+signed +352
+178±26
+176
+signed +108
+mean of the 5 test trajectories
+298±78
+293
+159±21
+145
+mean of the 7 validation trajectories
+185±50
+179
+146±14
+141
+tum Chemical Calculations. Journal of Chemical Theory and Computation 2012, 8, 2777–
+2789, DOI: 10.1021/ct300307c.
+14
+
+
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+Heavy atoms per molecule
+0.15
+0.2
+0.3
+0.5
+1
+2
+Mean absolute error of
+S1–S3 energies (eV)
+training
+size range
+10
+15
+20
+25
+30
+Heavy atoms per molecule
+10
+15
+20
+25
+30
+Heavy atoms per molecule
+a
+b
+c
+LEH
+LEH, L=2
+Direct-softmin
+X-MACE
+OMNI-P2x ft, authors' protocol
+OMNI-P2x ft, adapted
+OMNI-P2x arch., scratch
+MS-ANI
+OMNI-P2x pretrained, raw
+Supplementary Figure 4: Mean absolute error of the S1–S3 excitation energies versus the number
+of heavy atoms, including MS-ANI, both fine-tuning protocols, and the pretrained OMNI-P2x
+(raw predictions). a, Random and larger test molecules at thermal geometries (shaded: training
+size range). b, Sulfur-free dyes at equilibrium geometries. c, Sulfur-free ladder molecules at
+equilibrium geometries. In b and c, bins of three heavy atoms.
+15
+
+
+4
+6
+8
+4
+6
+8
+Predicted S1 (eV)
+LEH
+MAE 0.18 eV, R2 0.93
+4
+6
+8
+LEH, L=2
+MAE 0.14 eV, R2 0.96
+4
+6
+8
+Direct-softmin
+MAE 0.20 eV, R2 0.93
+4
+6
+8
+4
+6
+8
+Predicted S1 (eV)
+X-MACE
+MAE 0.21 eV, R2 0.91
+1 % of points off-axes
+4
+6
+8
+MS-ANI
+MAE 0.70 eV, R2 0.18
+2 % of points off-axes
+4
+6
+8
+OMNI-P2x arch. (scratch)
+MAE 0.53 eV, R2 0.53
+2 % of points off-axes
+4
+6
+8
+4
+6
+8
+Predicted S1 (eV)
+OMNI-P2x ft (authors)
+MAE 0.51 eV, R2 0.57
+1 % of points off-axes
+4
+6
+8
+OMNI-P2x ft (adapted)
+MAE 0.69 eV, R2 0.23
+1 % of points off-axes
+4
+6
+8
+OMNI-P2x, pretrained
+MAE 0.67 eV, R2 0.19
+1 % of points off-axes
+2
+3
+4
+5
+2
+3
+4
+5
+Predicted S1 (eV)
+LEH
+MAE 0.40 eV, R2 0.37
+2
+3
+4
+5
+LEH, L=2
+MAE 0.32 eV, R2 0.60
+2
+3
+4
+5
+Direct-softmin
+MAE 0.41 eV, R2 -0.74
+2 % of points off-axes
+2
+3
+4
+5
+2
+3
+4
+5
+Predicted S1 (eV)
+X-MACE
+MAE 1.27 eV, R2 -4.94
+32 % of points off-axes
+2
+3
+4
+5
+MS-ANI
+MAE 1.84 eV, R2 -10.91
+48 % of points off-axes
+2
+3
+4
+5
+OMNI-P2x arch. (scratch)
+MAE 1.25 eV, R2 -4.51
+27 % of points off-axes
+2
+3
+4
+5
+TD-DFT S1 (eV)
+2
+3
+4
+5
+Predicted S1 (eV)
+OMNI-P2x ft (authors)
+MAE 0.66 eV, R2 -0.78
+6 % of points off-axes
+2
+3
+4
+5
+TD-DFT S1 (eV)
+OMNI-P2x ft (adapted)
+MAE 1.42 eV, R2 -7.90
+33 % of points off-axes
+2
+3
+4
+5
+TD-DFT S1 (eV)
+OMNI-P2x, pretrained
+MAE 0.55 eV, R2 -0.10
+1 % of points off-axes
+1
+10
+Geometries per bin
+1
+10
+Geometries per bin
+a
+b
+Supplementary Figure 5: Predicted versus TD-DFT S1 excitation energies for all models (hexag-
+onal bins, grey scale: number of geometries per bin). a, Larger test molecules at thermal geome-
+tries. b, Sulfur-free dyes at equilibrium geometries. Each panel gives the mean absolute error,
+R2, and the fraction of points outside the plotted range.
+16
+
+
+0.8
+1
+1.5
+2
+3
+5
+10
+20
+40
+Error relative to LEH,
+S1–S3
+Random
+Unseen
+scaffolds
+S1-sampled
+Larger
+Larger,
+S1-sampled
+Dyes
+Ladders
+Dimers
+0.8
+1
+1.5
+2
+3
+5
+10
+20
+40
+Error relative to LEH,
+S1
+a
+b
+Direct-softmin
+X-MACE
+OMNI-P2x arch., scratch
+OMNI-P2x, fine-tuned
+Supplementary Figure 6: Mean absolute errors of Direct-softmin, X-MACE, and the OMNI-P2x
+architecture (trained from scratch) relative to LEH on the test sets of main-text Fig. 4a, ordered
+by their distance from the training distribution. Values above 1 indicate a lower error of LEH.
+Shaded: test molecules similar to the training molecules. a, S1–S3 excitation energies. b, S1
+excitation energy. Models trained on the full training set.
+17
+
+
+10−4
+10−3
+10−2
+10−1
+100
+101
+Mean |dimer − union of
+monomers|, S1–S3 (eV)
+cutoff rc = 5 Å
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+Minimum interatomic distance (Å)
+10−4
+10−3
+10−2
+10−1
+100
+101
+Mean |dimer − union of
+monomers|, S1–S3 (eV)
+per-state atomic sums: dimer Sn ≈ Sn(A) + Sn(B)
+values ≤ 10−4 eV shown at 10−4
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+Minimum interatomic distance (Å)
+per-state atomic sums: dimer Sn ≈ Sn(A) + Sn(B)
+a
+b
+c
+d
+LEH
+Direct-softmin
+Direct-mean
+Direct-sum
+TD-ωB97X-D (10 pairs)
+X-MACE
+MS-ANI
+OMNI-P2x arch., scratch
+OMNI-P2x ft, authors' protocol
+OMNI-P2x pretrained
+Supplementary Figure 7: Mean absolute deviation of the predicted dimer excitation energies
+(S1–S3) from the union of the predicted monomer spectra versus the minimum interatomic
+distance, for pairs of different (a, c) and identical (b, d) test molecules. a, b, Readouts on
+the same encoder architecture. c, d, LEH and the baselines. All models were trained on the
+same 10k molecules (seed 0). Lines show the mean and bands the interquartile range over 60
+pairs. Values below 10−4 eV are shown at 10−4 eV. Stars: deviation of the TD-ωB97X-D dimer
+spectrum from the union of the monomer spectra (ten pairs). Dotted vertical line: cutoff rc.
+18
+
+
+0.20
+0.25
+0.30
+LEH
+LEH, no pair coupling
+LEH, 6 supervised states
+LEH, no S1-sampled data
+Direct-sum
+Direct-softmin
+Direct-mean
+Random
+thermal
+0.25
+0.30
+Scaffold
+thermal
+0.4
+0.5
+Random
+S1-sampled
+0.2
+0.3
+0.4
+Larger
+thermal
+0.25
+0.30
+0.35
+0.40
+Larger
+S1-sampled
+Mean absolute error of S1–S6 energies (eV)
+a
+b
+c
+d
+e
+Supplementary Figure 8: Mean absolute error of the S1–S6 excitation energies of LEH variants
+and direct readouts on the same encoder architecture (10k training molecules, three seeds).
+a, Random test molecules, thermal geometries.
+b, Unseen scaffolds, thermal geometries.
+c,
+Random test molecules, S1-sampled geometries. d, Larger test molecules, thermal geometries.
+e, Larger test molecules, S1-sampled geometries. Small markers: seeds. Large markers: mean.
+Vertical line: mean of LEH.
+1
+2
+3
+Geometries per molecule
+0.18
+0.20
+0.22
+0.24
+0.26
+0.28
+0.30
+Mean absolute error of
+S1–S6 energies (eV)
+1
+2
+3
+Geometries per molecule
+0.18
+0.20
+0.22
+0.24
+0.26
+0.28
+0.30
+1
+2
+3
+Geometries per molecule
+0.18
+0.20
+0.22
+0.24
+0.26
+0.28
+0.30
+1
+2
+3
+Geometries per molecule
+0.26
+0.27
+0.28
+0.29
+0.30
+Mean absolute error of
+S1 forces (eV/Å)
+a
+b
+c
+d
+10k geometries
+20k geometries
+Supplementary Figure 9: Errors of LEH at a fixed number of training geometries (10k and 20k)
+versus the number of geometries per molecule. Mean absolute error of the S1–S6 excitation
+energies for random test molecules (a), unseen scaffolds (b), and larger test molecules (c), and
+of the S1 forces for random test molecules (d), at thermal geometries. Markers: mean over two
+seeds. Bars: standard deviation.
+19

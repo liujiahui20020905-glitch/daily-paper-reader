@@ -1,0 +1,601 @@
+{
+  "date": "20261030-20261128",
+  "date_label": "2026-10-30 ~ 2026-11-28",
+  "generated_at": "2026-11-28 12:49:11 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.21489v1",
+      "route": "20261030-20261128/2611.21489v1-local-topology-hallucinations-in-universal-machine-learned-interatomic-potentials",
+      "title": "Local topology hallucinations in universal machine-learned interatomic potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "诊断机器学习势在势能面上的曲率符号错误与拓扑幻觉",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2610.41801v1",
+      "route": "20261030-20261128/2610.41801v1-towards-out-of-distribution-uncertainty-quantification-for-machine-learned-interatomic-potentials-via-pre-training",
+      "title": "Towards Out-of-Distribution Uncertainty Quantification for Machine-Learned Interatomic Potentials via Pre-Training",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "预训练的机器学习势分布外不确定性量化",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.00942v2",
+      "route": "20261030-20261128/2611.00942v2-epic-differentiable-energy-force-consistent-uncertainty-quantification-and-propagation-for-machine-learned-interatomic-potentials",
+      "title": "EPIC: Differentiable Energy-Force Consistent Uncertainty Quantification and Propagation for Machine-Learned Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向MLIP势能面的能量中心不确定性量化",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.02403v2",
+      "route": "20261030-20261128/2611.02403v2-machine-learned-interatomic-potential-for-the-mos2sapphire-system",
+      "title": "Machine-Learned Interatomic Potential for the MoS$_2$/Sapphire System",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "神经演化势机器学习原子间势并经声子、弹性常数验证",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.03276v1",
+      "route": "20261030-20261128/2611.03276v1-facto-fast-atom-centered-tensor-operator-for-accurate-and-efficient-foundational-machine-learned-interatomic-potentials",
+      "title": "FACTO: fast atom-centered tensor operator for accurate and efficient foundational machine-learned interatomic potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向快速基础机器学习势推理的原子中心等变架构",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.08874v1",
+      "route": "20261030-20261128/2611.08874v1-fortuitous-cancellation-of-competing-effects-in-the-free-energy-of-water-autoionization-long-range-electrostatics-system-size-and-nuclear-quantum-effects",
+      "title": "Fortuitous Cancellation of Competing Effects in the Free Energy of Water Autoionization: Long-Range Electrostatics, System Size, and Nuclear Quantum Effects",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "结合机器学习势与自适应偏置力增强采样计算水自电离自由能",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.09325v1",
+      "route": "20261030-20261128/2611.09325v1-physics-informed-priors-for-machine-learning-interatomic-potentials-with-uncertainty-quantification",
+      "title": "Physics Informed Priors for Machine Learning Interatomic Potentials with Uncertainty Quantification",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向机器学习势的物理先验与不确定性量化",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.11226v1",
+      "route": "20261030-20261128/2611.11226v1-mcsa-multi-cutoff-spectral-aggregation-in-so3-equivariant-gnns-for-interatomic-potentials",
+      "title": "MCSA: Multi-Cutoff Spectral Aggregation in SO(3) Equivariant GNNs for Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向机器学习原子间势的SO(3)等变图网络多截断谱聚合",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.13898v1",
+      "route": "20261030-20261128/2611.13898v1-orchestrai-a-unified-workflow-for-training-and-benchmarking-of-machine-learned-interatomic-potentials",
+      "title": "Orchestr.AI: A Unified Workflow for Training and Benchmarking of Machine-Learned Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "统一机器学习势训练与基准测试流程含微调",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.18490v1",
+      "route": "20261030-20261128/2611.18490v1-fine-tuned-atomistic-foundation-model-for-accurate-sodium-carbon-chemistry-in-na-ion-batteries",
+      "title": "Fine-tuned atomistic foundation model for accurate sodium-carbon chemistry in Na-ion batteries",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "跨钠碳化学空间微调原子基础模型",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.19793v1",
+      "route": "20261030-20261128/2611.19793v1-iann-a-unified-framework-for-equivariant-interatomic-neural-networks-with-user-friendly-implementation",
+      "title": "IANN: A Unified Framework for Equivariant InterAtomic Neural Networks with User-Friendly Implementation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "统一PyTorch框架重实现多种等变原子间神经网络架构",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.22272v1",
+      "route": "20261030-20261128/2611.22272v1-neural-network-path-optimization-for-finding-transition-states-on-a-machine-learned-potential",
+      "title": "Neural Network Path Optimization for Finding Transition States on a Machine Learned Potential",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "在机器学习势能面上优化神经网络路径以定位过渡态",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.22444v1",
+      "route": "20261030-20261128/2611.22444v1-efficient-machine-learning-interatomic-potentials",
+      "title": "Efficient Machine Learning Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "以ACE/GRACE基组系统综述高效机器学习原子间势",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.22626v1",
+      "route": "20261030-20261128/2611.22626v1-prior-guided-adaptive-local-refinement-of-foundation-interatomic-potentials",
+      "title": "Prior-guided adaptive local refinement of foundation interatomic potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "先验引导自适应精修挑选弱支撑环境以微调基础原子间势",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.24525v1",
+      "route": "20261030-20261128/2611.24525v1-machine-learned-potentials-for-iron-oxides-at-extreme-conditions",
+      "title": "Machine-learned potentials for iron oxides at extreme conditions",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向铁氧化物的ACE机器学习势及自由能与训练偏差诊断",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.34156v1",
+      "route": "20261030-20261128/2611.34156v1-foundation-interatomic-potentials-capture-structural-disorder-in-metallic-glasses",
+      "title": "Foundation interatomic potentials capture structural disorder in metallic glasses",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "基础机器学习势在无序金属玻璃上的基准评估",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2610.41675v3",
+      "route": "20261030-20261128/2610.41675v3-radial-kernel-attention-for-global-feature-exchange-in-polymer-machine-learning-force-fields",
+      "title": "Radial Kernel Attention for Global Feature Exchange in Polymer Machine Learning Force Fields",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "用于聚合物机器学习力场的径向核注意力实现线性复杂度全局特征交换",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.00483v1",
+      "route": "20261030-20261128/2611.00483v1-plumed-jax-gpu-native-enhanced-sampling-for-atomistic-simulations",
+      "title": "PLUMED-JAX: GPU-native enhanced sampling for atomistic simulations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向含机器学习势原子模拟的GPU原生增强采样与自由能计算",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.06109v1",
+      "route": "20261030-20261128/2611.06109v1-subtle-energy-corrections-reshape-condensed-phase-property-predictions-from-a-machine-learning-interatomic-potential",
+      "title": "Subtle Energy Corrections Reshape Condensed-Phase Property Predictions from a Machine-Learning Interatomic Potential",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "微调机器学习势；能量修正对凝聚相性质可靠性的影响",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.06575v1",
+      "route": "20261030-20261128/2611.06575v1-exact-periodic-electrostatics-for-latent-charge-machine-learning-potentials",
+      "title": "Exact periodic electrostatics for latent-charge machine-learning potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "为潜电荷机器学习原子间势建立精确周期静电公式",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.06779v1",
+      "route": "20261030-20261128/2611.06779v1-machine-learning-the-complete-active-space-wavefunction-reconstruction",
+      "title": "Machine Learning the Complete Active-Space Wavefunction Reconstruction",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "基于不确定性的主动学习用于势能驱动波函数重建",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.11019v1",
+      "route": "20261030-20261128/2611.11019v1-toward-universal-excited-state-machine-learned-potentials-a-local-excitation-hamiltonian-for-size-consistency-and-transferability",
+      "title": "Toward universal excited-state machine-learned potentials: a local excitation Hamiltonian for size consistency and transferability",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向可迁移性的通用激发态机器学习势与局域激发哈密顿量",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.11070v1",
+      "route": "20261030-20261128/2611.11070v1-learning-electronic-band-structures-across-the-s-p-d-blocks-with-an-empirical-pseudopotential-network",
+      "title": "Learning Electronic Band Structures Across the s, p, d Blocks with an Empirical Pseudopotential Network",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "基于物理约束势的等变神经网络直接预测完整电子能带结构",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.14948v1",
+      "route": "20261030-20261128/2611.14948v1-distilling-an-atomistic-foundation-model-is-all-you-need-for-large-scale-molecular-dynamics-of-semiconductor-interfaces",
+      "title": "Distilling an atomistic foundation model is all you need for large-scale molecular dynamics of semiconductor interfaces",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "将预训练原子基础模型蒸馏为紧凑势用于大规模分子动力学",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.15603v1",
+      "route": "20261030-20261128/2611.15603v1-are-scaling-laws-of-universal-mlips-universal",
+      "title": "Are Scaling Laws of Universal MLIPs Universal?",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "比较迭代DIRECT与最远点采样等主动学习式数据获取策略用于MLIP训练",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.16528v1",
+      "route": "20261030-20261128/2611.16528v1-edge-scaling-softening-of-a-universal-machine-learned-potential-point-defect-formation-energies-in-a-coronene-graphene-quantum-dot",
+      "title": "Edge-scaling softening of a universal machine-learned potential: point-defect formation energies in a coronene graphene quantum dot",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "诊断通用机器学习势在边缘缺陷处的软化",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.16792v1",
+      "route": "20261030-20261128/2611.16792v1-systematic-evaluation-of-training-data-generation-strategies-for-machine-learning-based-molecular-and-materials-property-prediction",
+      "title": "Systematic Evaluation of Training Data Generation Strategies for Machine Learning-Based Molecular and Materials Property Prediction",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "系统比较主动学习等多种数据获取策略用于机器学习性质预测",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.21026v1",
+      "route": "20261030-20261128/2611.21026v1-bias-conditioning-and-long-range-electrostatics-for-consistent-machine-learning-potentials-of-electrified-interfaces",
+      "title": "Bias Conditioning and Long-Range Electrostatics for Consistent Machine-Learning Potentials of Electrified Interfaces",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向带电界面的偏压条件化长程机器学习势",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.21116v1",
+      "route": "20261030-20261128/2611.21116v1-out-of-training-properties-in-frozen-interatomic-potential-embeddings-are-decodable-and-ordered-by-physical-scale",
+      "title": "Out-of-training properties in frozen interatomic potential embeddings are decodable and ordered by physical scale",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "冻结机器学习势嵌入解码训练外性质；等变通道",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.24088v1",
+      "route": "20261030-20261128/2611.24088v1-a-gpu-native-nested-sampling-framework-for-finite-temperature-materials-modelling-with-machine-learned-interatomic-potentials",
+      "title": "A GPU-Native Nested Sampling Framework for Finite-Temperature Materials Modelling with Machine-Learned Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向MLIP有限温度建模的GPU嵌套采样框架",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.26533v1",
+      "route": "20261030-20261128/2611.26533v1-emergent-fatigue-dynamics-from-foundational-interatomic-potentials",
+      "title": "Emergent Fatigue Dynamics from Foundational Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "诊断基础势在非平衡条件下的涌现行为与物理可靠性",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.26819v1",
+      "route": "20261030-20261128/2611.26819v1-recovering-from-averages-an-inverse-problem-perspective-on-machine-learning-interatomic-potentials",
+      "title": "Recovering from Averages: An Inverse Problem Perspective on Machine-Learning Interatomic Potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "从逆问题视角分析机器学习原子间势对势能面的可辨识性",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.29187v1",
+      "route": "20261030-20261128/2611.29187v1-clff-automated-framework-for-concurrent-learning-force-fields-and-material-property-calculations",
+      "title": "CLFF: Automated Framework for Concurrent Learning Force Fields and Material Property Calculations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向机器学习势的自动化并发学习流程，含基于不确定性的候选筛选",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.31865v1",
+      "route": "20261030-20261128/2611.31865v1-accelerating-equivariant-interatomic-potentials-for-molecular-dynamics-through-radial-tabulation-and-kernel-fusion",
+      "title": "Accelerating Equivariant Interatomic Potentials for Molecular Dynamics through Radial tabulation and Kernel Fusion",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "经径向制表加速等变机器学习原子间势的分子动力学",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.32133v1",
+      "route": "20261030-20261128/2611.32133v1-omni-p3x-universal-neural-network-potential-for-large-scale-computational-photochemistry-workflows",
+      "title": "OMNI-P3x universal neural network potential for large-scale computational photochemistry workflows",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向光化学的通用预训练机器学习势",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.32851v1",
+      "route": "20261030-20261128/2611.32851v1-path-probability-gradients-for-optimizing-force-fields-against-dynamical-observables",
+      "title": "Path-probability gradients for optimizing force fields against dynamical observables",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "利用稳定的路径概率梯度针对动力学可观测量精修机器学习力场",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    },
+    {
+      "paper_id": "2611.33830v1",
+      "route": "20261030-20261128/2611.33830v1-geometry-sets-the-neutral-mlip-dft-gap-in-non-covalent-binding-and-charged-systems-fail",
+      "title": "Geometry Sets the Neutral MLIP-DFT Gap in Non-Covalent Binding, and Charged Systems Fail",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "审计通用机器学习势可靠性，带电体系失效",
+      "first_seen_at": "2026-11-28 12:49:11 UTC",
+      "updated_at": "2026-11-28 12:49:11 UTC"
+    }
+  ]
+}

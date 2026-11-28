@@ -1,0 +1,2101 @@
+Machine-learned potentials for iron oxides at extreme conditions
+S. Azadi,1, 2, 3, ∗S. M. Vinko,2 T. D. K¨uhne,3, 4, 5 A. Principi,1 and M. S. Bahramy1
+1Department of Physics and Astronomy, University of Manchester, Oxford Road, Manchester M13 9PL, UK
+2Department of Physics, Clarendon Laboratory, University of Oxford, Parks Road, Oxford OX1 3PU, UK
+3Center for Advanced Systems Understanding, Untermarkt 20, D-02826 G¨orlitz, Germany
+4Helmholtz Zentrum Dresden-Rossendorf, Bautzner Landstraße 400, D-01328 Dresden, Germany
+5TU Dresden, Institute of Artificial Intelligence, Chair of Computational System Sciences,
+N¨othnitzer Straße 46 D-01187 Dresden, Germany
+(Dated: November 19, 2026)
+Reliable phase stability requires accurate relative free energies, which small force errors alone do
+not guarantee. We develop atomic-cluster-expansion potentials for five iron oxides from Fe2O to
+Fe2O3, covering crystalline and liquid states at 140–260 GPa and 1000–11000 K, with electronic and
+ionic temperatures matched.
+Force-dominated training leaves systematic energy offsets between
+structure families of up to 41 meV/atom that persist despite additional training data.
+Stronger
+energy weighting and weaker regularization largely remove these offsets, while converged k-point
+sampling prevents further composition-dependent biases. The final potentials achieve held-out en-
+ergy errors of 2.0–5.5 meV/atom and first-order free-energy errors within 3.4 meV/atom for liq-
+uids at 5000–9000 K. However, an untrained NiAs-type FeO phase exhibits a free-energy error of
+57 meV/atom despite a low extrapolation grade. These results show that reliable phase-diagram
+calculations require control of relative energy offsets and explicit free-energy validation of every
+competing phase.
+I.
+INTRODUCTION
+Iron oxides, FexOy, are important components of plan-
+etary materials, whose stability and physical proper-
+ties influence oxygen cycling, chemical heterogeneity and
+transport in deep interiors.
+Despite their simple ele-
+mental composition, they exhibit a rich variety of sto-
+ichiometries and crystal structures under extreme con-
+ditions, accompanied by changes in coordination, spin
+state and electronic conductivity [1–5].
+Establishing
+the resulting pressure–temperature–composition phase
+diagram therefore requires accurate free-energy differ-
+ences across numerous crystalline and liquid phases, with
+consistent treatment of electronic excitations and mag-
+netic properties[6–9].
+Although first-principles calcu-
+lations provide the underlying energetics, the system
+sizes and extensive statistical sampling required for con-
+verged phase boundaries make a comprehensive explo-
+ration computationally demanding. Developing accurate
+machine-learned interatomic potentials is therefore es-
+sential for making such calculations tractable, enabling
+large-scale simulations and free-energy sampling while re-
+taining a quantitative connection to the first-principles
+reference [10].
+We study iron oxides from Fe2O to Fe2O3 at 140 to
+260 GPa, pressures of Earth’s outer core [11]. Holding
+12.5 wt% O or more, they are richer in oxygen than es-
+timates for the outer core [12] and bear on oxygen-rich
+layers above [13] and below [14] the core–mantle bound-
+ary and on the cores of super-Earths [15], rather than on
+the bulk core alloy.
+∗sam.azadi@manchester.ac.uk
+At high pressure the Fe–O system is richer than the
+FeO–Fe3O4–Fe2O3 sequence of ambient conditions, with
+Fe4O5 [16], further oxides nFeO·mFe2O3 above 60 GPa
+and 2000 K and several polymorphs of Fe2O3 [17]. In ear-
+lier work we computed electronic-temperature-dependent
+free energies of nine crystalline phases of the five com-
+positions at 60 to 260 GPa with static ions [18]. Their
+relaxed structures are the start structures of this work,
+which adds the liquid of each composition.
+Free energies of these phases need long simulations
+of large cells, beyond density-functional theory (DFT),
+whose molecular dynamics (MD) of a 160-atom cell cost
+about 5700 core-hours per picosecond here.
+Machine-
+learned interatomic potentials serve as intermediate
+Hamiltonians whose free energies are corrected to DFT
+[10, 19], which makes two demands beyond small force
+errors. First, for an entropy change of one Boltzmann
+constant per atom, an energy error of 1 meV/atom shifts
+the temperature at which a free-energy difference van-
+ishes by about 12 K, consistent with estimates [19, 20].
+Second, the excited electrons add a large free energy that
+differs between phases [18], so a potential has to repro-
+duce the Mermin free-energy surface [21] at an electronic
+temperature Te equal to the ionic temperature T, with
+Te as an input [20] or one potential per condition [22].
+Forces fix the energy only up to a constant [23], so a
+force-dominated loss can leave energy errors that force
+errors do not reveal, above all in training sets that mix
+phases [24]. A larger force weight raised the energy er-
+ror of beryllium potentials with converged labels [25],
+query-by-committee selection left nearly constant energy
+offsets [26], and selection and stopping criteria, an ex-
+trapolation grade [27] or committee disagreement, flag
+unfamiliar configurations instead. Labels matter too, as
+a 3×3×3 mesh instead of the Γ point cut the validation
+arXiv:2611.24525v1  [cond-mat.mtrl-sci]  18 Nov 2026
+
+
+2
+force error of an aluminum potential from about 17 to
+4.5% [28]. Two questions follow for datasets that mix
+phases and compositions, whether such a loss leaves off-
+sets of whole structure families while the active learning
+appears converged, and how far Γ-point labels in cells of
+different size and composition lie from converged ones.
+Machine-learned potentials with iron and oxygen exist
+for iron-rich liquids at outer-core conditions [29], Mg–
+Fe–O at the core–mantle boundary [30] and iron oxides
+at ambient pressure [31, 32], but to our knowledge none
+for these oxides, crystalline and liquid, at these pressures
+with labels at Te = T.
+Here we build atomic-cluster-expansion (ACE) poten-
+tials [33] for these oxides at 1000 to 11000 K, one per
+electronic temperature, by active learning on DFT labels,
+and answer both questions. A force-dominated loss left
+offsets of whole structure families, of up to 41 meV/atom
+in training and held-out structures alike, that kept the
+held-out energy error at 5 to 17 meV/atom while extrap-
+olation halts vanished, and a strong energy weight, ap-
+plied together with weaker regularization, removed most
+of them at force errors within 5% of the previous ones. At
+1000 K, k-point labels differed from Γ-point labels by −73
+to +110 meV/atom, by amounts that depend on compo-
+sition and cell, and Γ-trained potentials inherited them
+as offsets.
+The final potentials, trained on k-point la-
+bels, reach held-out energy errors of 2.0 to 5.5 meV/atom,
+mostly scatter, relative force errors of 3 to 8% and pres-
+sure errors of at most 1.4 GPa, and give equations of state
+and, for the five liquids, pair structure and self-diffusion.
+Beyond held-out structures, we test the potentials on
+configurations of their own MD by first-order free-energy
+errors against DFT in small cells matched to the struc-
+ture class of each state. At equal ionic and electronic tem-
+peratures, these errors have a median of 1.0 meV/atom
+for the start structures that the potentials retained and
+stay within 3.4 meV/atom for liquids at 5000 to 9000 K,
+whereas FeO classes not among the start structures,
+above all NiAs-type FeO, reach 57 meV/atom at extrap-
+olation grades that do not flag them. Free energies from
+these potentials are reported separately, and the Supple-
+mental Material [34] gives the details.
+II.
+METHODS
+A.
+States and DFT labels
+We considered the nine crystalline phases of five
+compositions of Ref. [18], with its start structures,
+namely hexagonal Fe2O, B1 FeO, Fe4O5, Fe3O4 and
+the α (corundum-type), ι (Rh2O3(II)-type), η (post-
+perovskite-type) [35], ζ (distorted perovskite) and θ
+(Aba2) [17] polymorphs of Fe2O3, and the liquid of
+each composition (Fig. 1).
+The pressures were 140 to
+260 GPa in steps of 40 GPa and the temperatures 1000
+to 11000 K in steps of 2000 K, with the electronic tem-
+perature Te = T, which gives 216 crystal states and 20
+composition–pressure pairs for the liquids. Elemental Fe
+and O, B2 FeO [36] and tetragonal Fe2O [37] were not
+included, and the set was not checked for completeness.
+Labels
+were
+computed
+with
+CP2K
+2026.2
+[38],
+the PBEsol functional [39],
+Goedecker–Teter–Hutter
+pseudopotentials generated for PBE [40, 41], DZVP-
+MOLOPT basis sets [42] and an 800 Ry cutoff (Sec. S1).
+They were non-spin-polarized and without a Hubbard
+U, because FeO and Fe2O3 become metallic well below
+140 GPa, FeO with a spin crossover [43] and Fe2O3 with
+a collapse of its magnetism [44]. With Fermi–Dirac oc-
+cupations at Te, each label is the Mermin free energy
+[21] with its forces [45] and stress, whose term −TSel
+reaches −24.5 meV/atom at 1000 K and −1.79 eV/atom
+at 11000 K in a static 160-atom η-Fe2O3 cell. Once the
+Γ-point error had proved large (Sec. III B), labels first
+computed at the Γ point in cells of 96 to 160 atoms
+were relabeled, apart from cells narrower than 5.5 ˚A and
+exact duplicates, with Monkhorst–Pack meshes [46] in
+Minkowski-reduced cells [47], 3×3×3 at 1000 and 3000 K
+and 2×2×2 above, and later structures were labeled like-
+wise (Sec. S5). At 1000 K, 3×3×3 agreed with 4×4×4
+to 0.2 meV/atom in a 96-atom cell of FeO, the compo-
+sition with the largest Γ-point error, and a 112-atom
+Fe3O4 cell, and no mesh denser than 3×3×3 was tested
+for the training labels above 1000 K. Against projector-
+augmented-wave calculations [48] for a 20-atom η-Fe2O3
+cell at 140 GPa, the thermal free energy agreed to within
+4.5 meV/atom, but the static pressure of our protocol
+was 5.15 to 6.13 GPa higher, about 0.8% larger volumes
+at the same pressure for a bulk modulus of 700 GPa. Nei-
+ther the non-magnetic choice nor this offset, measured for
+one composition at one pressure, was tested further, so
+every error and property here, including those of B1 FeO,
+refers to this protocol.
+B.
+Potentials and training loss
+We fitted ACE potentials [33] with pacemaker [49, 50],
+the model type favored by a CPU benchmark (Sec. S2),
+one potential per electronic temperature. From active-
+learning iteration 5 on, the basis had 2400 functions
+(11124 parameters, cutoff 5.5 ˚A) instead of 844, and 4800-
+function bases extended 2400-function potentials by new
+functions starting at zero. The loss is
+L = (1 −κ)
+X
+i
+wE
+i
+∆Ei
+Ni
+2
++ κ
+X
+i,a
+wF
+ia |∆Fia|2 + Lreg,
+(1)
+with structure and atom weights wE and wF
+from
+the energy-based weighting policy of pacemaker (energy
+weights spanning a factor of 9 to 17 in the iteration-8
+data), each set normalized to one, so that κ is the rel-
+ative weight of the forces, and with L1, L2 and radial-
+smoothness terms in Lreg. The potentials trained on Γ-
+point labels (iterations 0 to 10) used κ = 0.3 and regu-
+larization coefficients of 10−8, the refits of the iteration-8
+
+
+3
+DFT reference
+CP2K, PBEsol, DZVP basis
+non-spin-polarized, no U
+Mermin F at Te = T, forces, stress
+States
+5 compositions, 9 crystal
+structures and the liquids
+at 140, 180, 220 and 260 GPa
+1 3 5 7 9 11
+T (kK)
+training
+property
+runs
+crystals
+liquids
+crystals
+liquids
+Active learning, one ACE potential per Te
+Label
+CP2K, Te = T
+Fit
+pacemaker, κ
+Select, D-optimal,
+from γ ≥5 and final frames
+Explore, NPT, 40 ps, halt at
+γ > 25 or cell width < 6 Å
+stop after two
+quiet iterations
+iterations 0–10
+Γ-point, κ = 0.3
+iterations 11–13
+k-point, κ = 0.001
+Plateau in iterations 5–10 (4.9–16.8 meV/atom) and two findings
+loss, energy share
+0.05–0.16% at κ = 0.3
+labels, Fk −FΓ at 1000 K
+from −73 to +110 meV/atom
+κ = 0.3 →0.001, and
+regularization 10−8 →10−10
+Monkhorst–Pack k-points,
+3972 structures relabeled
+Final potentials
+4800 functions, iteration 14
+held-out energy RMSE 2.0–5.5 meV/atom
+Validation ladder
+held-out set, 256 structures
+own-MD batches of earlier potentials
+DFT MD of η-Fe2O3, partly in training
+DFT MD of B1 FeO, not in training
+property runs of 768–1280 atoms
+liquid test, 46 states at 5000–9000 K
+corrections to DFT by structure class
+FIG. 1. Workflow. DFT labels with the electrons at the ionic temperature, Te = T (left, F the Mermin free energy, U the
+Hubbard parameter), train one ACE potential per Te by active learning (center, γ the extrapolation grade), in stages that
+differ in labels, force weight κ and basis. The map gives the temperatures of training starts and property runs. The bottom
+band gives the plateau of the held-out energy error, two findings (Fk −FΓ, k-point minus Γ-point label) and their fixes, with κ
+and the regularization changed together, which lead to the k-point stage (vermilion). The final potentials (right) were tested
+on a ladder from held-out structures to corrections to DFT (Secs. II D and II E), MD meaning molecular dynamics.
+data κ = 0.003 or 0.001 and 10−10, and those trained on
+k-point labels (iterations 11 to 14) κ = 0.001 and 10−10.
+BFGS in SciPy [51] ran for 1000 steps in fits from scratch
+and after a change of labels or basis, and for 400 other-
+wise (Sec. S3). Stress was not fitted, and the pressure
+was constrained by volume-varied training structures in-
+stead, which in the benchmark reduced the pressure bias
+of an energy-and-force fit from −23 to +0.25 GPa. Per
+atom and step, the 4800-function potentials cost 347 to
+378 core-µs, 1.5 to 2.1 × 105 times less than DFT molec-
+ular dynamics (Sec. S3).
+C.
+Training data and active learning
+DFT molecular dynamics (DFT-MD) of a 160-atom
+η-Fe2O3 cell at 140 GPa, 2 ps each at 1000, 6000 and
+11000 K at the Γ point, supplied training frames and
+thermal expansions (Sec. S1). At 6000 and 11000 K both
+species diffused and the cell lost its orthorhombic shape.
+For every phase, pressure and temperature, three copies
+of a cell of 96 to 160 atoms were expanded thermally,
+scaled by up to ±1.5%, strained (standard deviation
+0.004) and rattled by 0.06 to 0.26 ˚A from 1000 to 11000 K,
+giving 648 seed structures. Copies 0 and 1 and 203 DFT-
+MD frames at 1000 and 11000 K, 60 of them volume-
+scaled, were training data, and copy 2 was held out.
+Each iteration ran 40 ps of NPT molecular dynamics in
+LAMMPS [52] with a Nos´e–Hoover thermostat and baro-
+stat [53–55] from every crystal start and, from iteration
+3 on, from liquid starts. Frames with a largest extrapola-
+tion grade γ ≥5 [27, 56] and the final frames were candi-
+dates, and a run stopped at γ > 25. Both thresholds are
+heuristic. From iteration 5 on, runs also stopped at a cell
+width below 6 ˚A, and liquid and, later, hot crystal starts,
+which had drifted into thin slabs, used an isotropic baro-
+stat (Sec. S3). Up to 40 candidates per temperature (80
+at 5000 to 9000 K from iteration 2 on) were selected by
+MaxVol D-optimal selection [27, 57], Niggli-reduced [58]
+and labeled. An iteration was quiet if no temperature had
+more than two extrapolation halts and every held-out en-
+ergy error changed by less than 0.5 meV/atom, and two
+quiet iterations in a row stopped the loop. Iterations 11
+to 13, with k-point labels, 2400 functions and κ = 0.001,
+also required that no run was stopped by a time or mem-
+ory limit, and the loop stopped after the quiet iterations
+12 and 13 (Table S3). Because the extrapolation grade
+depends on the basis, these data were then refitted with
+4800 functions and checked by one exploration, which was
+not quiet, so one more selection, labeling and 400-step re-
+fit gave the final potentials of iteration 14, explored once
+more as a check (Sec. III C).
+D.
+Validation sets, error measures and baselines
+Copy 2 of every seed state and 40 DFT-MD frames,
+16 at 1000 K and 24 at 11000 K, formed a fixed held-out
+set of 256 structures, which also served the stop rule and
+the choice of κ and basis. Its seed structures are near-
+twins of training copies, and it holds no liquid apart from
+the 11000 K frames and no configuration of the poten-
+tials’ own molecular dynamics. Such configurations were
+tested by the structures selected for labeling, before they
+entered training, 332 from the explorations of the κ = 0.3
+potentials of iteration 8, 315 and 323 from iterations 11
+and 12, and 340 from the check exploration. These own-
+MD batches are own-MD data only for the potentials that
+explored them. The final potentials were tested on own-
+MD configurations by the corrections of Sec. II E and, at
+T = Te = 5000, 7000 and 9000 K, by a liquid test of 46
+states of the five liquids at 140 to 260 GPa in the proto-
+
+
+4
+col of the liquid corrections. Of these states, 24 are the
+liquid corrections at 5000 and 7000 K of Sec. III G.
+Every error in this paper is the potential minus DFT,
+∆X = Xpot −XDFT, including the first-order free-energy
+error of Sec. II E. The energy error is the root-mean-
+square error (RMSE) of ∆E/N, offsets included, force
+RMSEs are per Cartesian component with structures
+weighted equally (relative to the root-mean-square DFT
+component where stated), and pressures are −tr σ/3 of
+the static stress σ. The 12 seed structures of one phase
+at one temperature form a family, and the mean ∆E/N
+of its training or held-out members is a family offset. For
+M structures with errors ei in families g of ng members
+with mean errors µg,
+RMSE2 = O2 + S2,
+O2 = 1
+M
+X
+g
+ng µ2
+g,
+S2 = 1
+M
+X
+g
+X
+i∈g
+(ei −µg)2 ,
+(2)
+splits the RMSE exactly into the root-mean-square fam-
+ily offset O and the scatter S within families. Scatter
+alone gives offsets of about s/√ng, with s the pooled
+standard deviation within families (noise-corrected offset
+Oc, Sec. S6). Equation (2) was applied per temperature
+to the 36 held-out seed structures (nine families of four),
+and to the own-MD batches with compositions as groups.
+Changes between potentials were judged by paired boot-
+straps over whole families, or over structures within com-
+positions for the own-MD batches, and constant-energy
+null models set the scale (Sec. S6).
+No committee or
+ensemble uncertainty was computed.
+E.
+Corrections to DFT and structure classes
+Free-energy perturbation [59] gives the free-energy er-
+ror of a potential in a state,
+Fpot −FDFT
+N
+= kBT
+N
+ln
+
+eδ/kBT 
+pot ≥ϵ1 ≡⟨δ⟩pot
+N
+,
+(3)
+where δ = Upot −UDFT is the energy of the potential mi-
+nus the DFT energy (the Mermin free energy at Te) of the
+same configuration of N atoms, and ⟨·⟩pot averages over
+molecular dynamics with the potential at the ionic tem-
+perature T.
+By the Gibbs–Bogoliubov inequality [60],
+the first-order error ϵ1 bounds the signed free-energy er-
+ror per atom from below, so a negative ϵ1 can overstate
+its magnitude, and the second-order (cumulant) estimate
+adds σ2
+δ/2kBTN, with σδ the standard deviation of δ
+in the cell. Both need σδ of order kBT or less, which
+per atom of a 160-atom cell is 0.54 meV at 1000 K and
+1.6 meV at 3000 K.
+The states, from free-energy calculations with the fi-
+nal potentials reported separately, lie at 1000 to 2125,
+1000 to 3625, 3000 to 5000 and 7000 K for the potentials
+of 1000, 3000, 5000 and 7000 K. In the 188 of the 304
+states with T̸ = Te, ϵ1 still compares with DFT at the
+Te of the potential and so tests its transfer to configu-
+rations hotter or colder than those of its active learning.
+It leaves out the error of describing the electrons at Te
+instead of T. For each crystal state a cell of 96 to 320
+atoms was folded from the production cell (Sec. S10),
+and each liquid used a small melt at its mean volume.
+After 10 ps of NVT dynamics with the potential of the
+state, six frames 1 ps apart (more in seven states and five
+in one, Sec. S10) received CP2K single points in the la-
+bel protocol (Sec. II A). These fixed-volume errors would
+change only at second order in the pressure error at fixed
+pressure.
+Structure classes were assigned by one rule module per
+composition from the space group (spglib [61]) and the
+Steinhardt bond-order parameters q4 and q6 [62] of time-
+averaged positions (Sec. S10). In FeO, structures with
+equivalent Fe and O sublattices form the rocksalt fam-
+ily, with the classes B1, its monoclinic or orthorhom-
+bic distortion mB1, and rB1 and rB1′, elongated and
+compressed along [111]. A crystal correction was kept
+only if its frame-averaged small cell had the class, and
+the symmetry variant within the class, of its state (the
+frame audit, Sec. S10). We grouped the states into start
+classes, the classes of the active-learning start structures
+(Sec. II C), other classes and liquids.
+III.
+RESULTS
+A.
+A force-dominated loss leaves per-family energy
+offsets
+Over iterations 0 to 10 the extrapolation halts fell
+from 177 runs to none (Table S3), a sign of coverage,
+not of energy accuracy.
+From iteration 5 to 10, with
+2400 functions, the held-out energy error stayed at 4.9
+to 16.8 meV/atom while the training set grew by 70% to
+3525 structures [Fig. 2(a)], and the stop rule did not fire,
+because from iteration 7 on the error still moved by up
+to 1.9 meV/atom between iterations.
+With κ = 0.3, nominally an energy weight of 0.7, the
+force residuals dominated the loss numerically [Fig. 2(b)].
+The energies made up 0.05 to 0.16% of the final loss
+of the iteration-8 fits, and the two terms would have
+been equal only at κ ≈2–7 × 10−4. Longer fits would
+have gained little, as the training energy error changed
+by −0.09 to −0.22 meV/atom over their last 100 steps.
+Most of the held-out error was a constant offset shared
+by all configurations of one family, including its training
+configurations [Fig. 2(c)], such as +40.1 meV/atom on
+the held-out and +38.7 meV/atom on the training struc-
+tures of ζ-Fe2O3 at 1000 K. Forces constrain energy dif-
+ferences only along sampled paths, so they cannot detect
+offsets between families that the training data do not
+connect [23], and the extrapolation grade, low by con-
+struction on training configurations, did not flag them
+either. By Eq. (2) the offset O of the iteration-8 poten-
+
+
+5
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+Active-learning iteration
+2
+3
+5
+10
+20
+30
+Energy RMSE (meV/atom)
+844 functions
+2400 functions, Γ-point labels
+k-point labels
+κ=0.001 refit
+4800 functions
+(a)
+10−4
+10−3
+10−2
+10−1
+Force weight κ
+10−1
+100
+101
+102
+Energy share of the loss (%)
+κ=0.3
+κ=0.001
+equal terms
+0.05–0.16%
+(b)
+−20
+0
+20
+40
+Training offset (meV/atom)
+−20
+0
+20
+40
+Held-out offset (meV/atom)
+ζ-Fe2O3, 1000 K
+FeO, 1000 K
+(c)
+κ=0.3
+κ=0.001
+1
+3
+5
+7
+9
+11
+T (kK)
+0
+4
+8
+12
+16
+Energy RMSE (meV/atom)
+step 218
+(d)
+1000 K
+3000 K
+5000 K
+7000 K
+9000 K
+11000 K
+iteration-8 data,
+Γ-point labels
+κ=0.3, 2400 functions
+κ=0.003, 2400 functions
+κ=0.001, 2400 functions
+κ=0.003, 4800 functions
+FIG. 2. Energy weight and family offsets, one potential per temperature T (Te = T). (a) Held-out energy RMSE over the
+iterations (not evaluated at 1 and 2), against Γ-point labels to iteration 10 and k-point labels from 11 on (shaded). Open
+markers show 844 functions, filled ones 2400 and half-filled ones 4800 (the iteration-13 refit and the final potentials), stars the
+κ = 0.001 refit of iteration 8. (b) Energy share of the loss of Eq. (1) against κ, computed at the errors of the κ = 0.3 fits held
+fixed. (c) Offset of each seed family on its held-out against its training structures, y = x dashed. (d) Held-out energy RMSE
+of the iteration-8 potentials and their refits, the open circle a fit stopped at step 218.
+tials, 4.6 to 16.0 meV/atom, exceeded the scatter S, 3.5
+to 8.2 meV/atom, at every temperature (Table S8).
+We therefore refitted the iteration-8 potentials on the
+same data in the same basis with κ = 0.003 and 0.001
+(400 steps), lowering at the same time the regulariza-
+tion from 10−8 to 10−10, whose L1 and L2 terms had
+been 5 to 33% of the energy term, so that the weaker
+regularization may share in the result, a confound not
+removed. With κ = 0.001 the held-out energy error fell
+from 4.9–15.1 to 2.7–6.4 meV/atom [Fig. 2(d)], and the
+relative force errors stayed within 5% of their previous
+values.
+The offset O fell to 1.2 to 3.2 meV/atom, at
+most 2.1 meV/atom after the noise correction, whereas
+S fell by more than 1 meV/atom only at 1000, 3000 and
+9000 K, so the refit removed mostly the per-family off-
+sets.
+The family-cluster bootstrap resolves the fall at
+all six temperatures, with seven to nine of nine families
+lower (Table S8). On the 332 structures selected from
+the explorations of the κ = 0.3 potentials, the refit low-
+ered the error from 15.5 to 4.3 meV/atom at 1000 K and
+from 10.1 to 6.6 meV/atom at 3000 K, resolved also at
+7000 and 9000 K, while at 11000 K it rose from 5.6 to
+5.8 meV/atom (Tables S8 and S9). Doubling the basis
+at κ = 0.003 lowered the held-out energy error by at
+most 1.4 meV/atom, against 1.5 to 11.6 meV/atom from
+the change of the loss, with basis size and fit length not
+separated (Sec. S4).
+B.
+Γ-point labels carry composition- and
+cell-dependent biases
+For the 3962 structures with both labels, the 3972 rela-
+beled ones except ten without a Γ-point label [Fig. 3(a),
+Table S6], the k-point label differs from the Γ-point la-
+bel at 1000 K by −72.7 to +110.0 meV/atom (standard
+deviation 21.9, 537 structures), with composition means
+from +0.9 meV/atom for Fe2O3 to +43.9 meV/atom for
+FeO and a standard deviation of 16.2 meV/atom within
+compositions. Each composition except Fe2O3 used one
+cell size, and the 120- and 160-atom Fe2O3 cells have
+means of −8.3 and +1.6 meV/atom, so the dependence
+on composition is not separated from one on the cell.
+The standard deviation is 7.4 meV/atom at 3000 K and
+2.3 to 2.9 meV/atom at 5000 to 11000 K. It is a bias of
+the labels, not a shown cause of the plateau of Sec. III A,
+since in checked cells at 1000 K it explained a fifth to
+a half of the variance of the model error within compo-
+sitions, while at 5000 and 11000 K the model error did
+not follow it (Sec. S5). It would shift free-energy differ-
+ences between compositions by up to 44 meV/atom (FeO
+against Fe2O3).
+The κ = 0.001 potentials trained on Γ-point labels
+are 2.7 to 6.4 meV/atom from these labels but 5.3 to
+13.4 meV/atom from the k-point labels of the held-out
+structures.
+At 1000 K the error is 6.8 meV/atom for
+
+
+6
+1
+3
+5–11
+T (kK)
+−50
+0
+50
+100
+Fk −FΓ (meV/atom)
+(a)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+1
+3
+5
+7
+9
+11
+T (kK)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+3.1
+4.6
+4.0
+5.2
+2.4
+4.6
+1.6
+5.2
+5.0
+3.0
+3.4
+3.0
+5.4
+5.4
+6.2
+7.5
+3.4
+3.6
+3.2
+5.9
+3.6 10.9 1.7
+5.4
+2.2
+6.0
+5.6
+5.5
+3.1
+3.1
+(b) Γ-trained, Γ-point labels
+1
+3
+5
+7
+9
+11
+T (kK)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+20.3 8.4
+5.2
+5.1
+4.5
+6.1
+16.0 7.1 12.3 17.2 15.7 13.8
+20.4 10.2 5.8
+6.8
+3.9
+3.5
+28.8 16.2 13.3 17.2 8.4
+8.4
+6.8
+6.7
+6.0
+5.6
+3.1
+3.2
+(c) Γ-trained, k-point labels
+1
+3
+5
+7
+9
+11
+T (kK)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+2.9
+4.2
+4.6
+4.7
+2.4
+4.2
+2.1
+1.6
+4.4
+5.5
+1.4
+2.8
+4.4
+2.6
+5.2
+7.4
+3.6
+3.2
+1.5
+4.8
+2.5 11.1 2.4
+5.1
+2.6
+5.6
+5.8
+5.3
+3.5
+3.0
+(d) k-point-trained, k-point labels
+0
+10
+20
+30
+Held-out energy RMSE (meV/atom)
+FIG. 3.
+Γ-point against k-point labels.
+(a) k-point minus
+Γ-point label, Fk −FΓ (Mermin free energy per atom), of
+the 3962 structures with both labels at 1000, 3000 and 5000
+to 11000 K (meshes 3 × 3 × 3 at 1000 and 3000 K, 2 × 2 × 2
+above), by composition, with composition means as bars. (b)–
+(d) Held-out energy RMSE by composition and temperature
+T of 2400-function potentials with κ = 0.001, trained on Γ-
+point labels and tested on Γ-point (b) or k-point labels (c),
+and trained and tested on k-point labels (d), from four struc-
+tures per composition and temperature (20 to 44 for Fe2O3).
+Fe2O3 but 16 to 29 meV/atom for the other composi-
+tions [Fig. 3(b), (c)].
+On k-point labels their offset is
+15.3 meV/atom at 1000 K and 5.1 to 7.7 meV/atom at the
+other temperatures, against 1.2 to 3.2 meV/atom on their
+own labels, while S changes by less than 1 meV/atom
+[Fig. 4(b)], so the bias of the labels enters the potentials
+as family offsets.
+Potentials fitted to the k-point labels (2400 functions,
+κ = 0.001, 1000 steps from the Γ-trained ones) are 2.7
+to 6.4 meV/atom from them, without the composition
+dependence [Fig. 3(d)], and the family-cluster bootstrap
+resolves the fall except at 7000 and 9000 K. These fits
+also had 853 more training structures and 1000 more
+steps, a confound not removed, but the Γ-trained poten-
+tials reach this level on their own labels without them,
+so the extra data and steps are not needed for it. On
+the 315 structures selected from the explorations of the
+k-point-trained potentials, the Γ-trained potentials err at
+1000 K by 26.6 meV/atom and the k-point-trained ones
+by 8.4 meV/atom. FeO and Fe2O are off by −46.9 and
+−33.4 meV/atom with the Γ-trained potentials, close to
+minus their mean Fk −FΓ, and this fall, with the same
+confound, is resolved only at 1000 and 11000 K (Ta-
+ble S8).
+TABLE I. Root-mean-square errors of the final potentials,
+potential minus DFT, at T = Te, as defined in Sec. II D.
+The held-out rows cover the 256 held-out structures, with the
+shear stress over the three off-diagonal components. The own-
+MD rows, in the units of the held-out rows, cover frames of
+the potentials’ own molecular dynamics from the corrections
+of Sec. III G at 1000 and 3000 K (22 and 17 start-class states,
+20 liquid states) and from the liquid test at 5000, 7000 and
+9000 K (18, 18 and 10 states, forces pooled over atoms). Sec-
+tion III G gives the errors of other classes.
+T (kK)
+1
+3
+5
+7
+9
+11
+held-out structures
+structures
+52
+36
+36
+36
+36
+60
+energy (meV/atom)
+2.0
+4.0
+5.5
+5.3
+2.7
+2.4
+force (meV/˚A)
+264
+381
+359
+317
+267
+198
+relative force (%)
+7.9
+5.4
+4.4
+3.9
+3.2
+3.0
+pressure (GPa)
+1.15
+1.30
+1.16
+0.97
+0.85
+0.54
+shear stress (GPa)
+0.60
+0.49
+0.50
+0.47
+0.36
+0.25
+own molecular dynamics at T = Te
+energy, start classes
+1.5
+3.2
+–
+–
+–
+–
+energy, liquids
+–
+4.1
+4.4
+3.7
+3.2
+–
+force, liquids
+–
+–
+301
+273
+236
+–
+pressure, liquids
+–
+–
+0.79
+0.57
+0.40
+–
+C.
+Final potentials and their errors on unseen
+configurations
+In the active learning with k-point labels, the held-
+out energy errors of the iteration-13 potentials lie within
+0.11 meV/atom of those of iteration 11 (Table S7).
+The structures selected in each iteration test the po-
+tentials that explored them before they enter training
+[Fig. 4(d), Table S9], and as they were chosen by ex-
+trapolation grade and D-optimality, they lean toward
+configurations unfamiliar to these potentials. The 2400-
+function potentials of iterations 11 and 12 erred by
+3.6 to 8.4 and 3.3 to 5.4 meV/atom on the 315 and
+323 structures selected from their explorations, against
+2.7 to 6.5 meV/atom on the held-out set, most above
+it at 1000 K (8.4 and 5.0 against 2.7 meV/atom), and
+from 3000 K on their composition offsets were at most
+3.0 meV/atom (Table S8). The structures selected from
+the check exploration of the 4800-function refit entered
+the training set of the final potentials, so no own-MD
+batch tests these.
+The final potentials [Table I, Fig. 4(a)–(c)] have held-
+out energy errors of 2.0 to 5.5 meV/atom. At 5000 to
+11000 K the held-out structures are crystalline seeds, and
+at 11000 K also frames of the DFT trajectory that sup-
+plied training frames. On frames of their own molecular
+dynamics at T = Te, from the corrections of Sec. III G at
+1000 and 3000 K and the liquid test at 5000 to 9000 K,
+the energy errors of start classes and liquids are 1.5 to
+4.4 meV/atom, at most 0.5 meV/atom above the held-out
+error at the same temperature, and the 11000 K poten-
+tial has no such test. The held-out force errors are 3.0
+to 7.9% of the root-mean-square DFT force, larger for
+
+
+7
+1
+3
+5
+7
+9
+11
+T (kK)
+−10
+0
+10
+20
+ΔE/N (meV/atom)
+RMSE 2.0
+RMSE 4.0
+RMSE 5.5
+RMSE 5.3
+RMSE 2.7
+RMSE 2.4
+(a)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+η-Fe2O3 DFT-MD frames
+group mean
+2
+5
+10
+Scatter S (meV/atom)
+1
+2
+5
+10
+20
+Offset O (meV/atom)
+offset
+dominated
+scatter
+dominated
+(b)
+0.1
+1
+10
+|F DFT
+iα
+| (eV/Å)
+0.1
+0.2
+0.5
+1
+2
+Force RMSE (eV/Å)
+3%
+10%
+Fe
+O
+(c)
+1
+6
+11
+0.2
+0.4
+Fe
+O
+1
+3
+5
+7
+9
+11
+T (kK)
+0
+2
+4
+6
+8
+10
+12
+Energy RMSE (meV/atom)
+held-out
+(d)
+own molecular dynamics
+iteration 11, 2400 functions
+iteration 12, 2400 functions
+iteration 13, 4800 functions
+held-out seeds
+κ=0.3
+κ=0.001
+κ=0.001, Γ-trained,
+on k labels
+iteration 11
+final, iteration 14
+FIG. 4. The final potentials and errors on unseen configurations. (a) Energy error ∆E/N of the final potentials on each held-out
+structure by composition and temperature T, with group means as bars and the RMSE of each T in meV/atom. (b) Offset O
+against scatter S of Eq. (2) on the held-out seeds, one point per T, for the potentials of Table S8, with O = S dashed. (c) Force
+RMSE of Fe and O atoms in bins of |F DFT
+iα
+| over all T, dotted at 3 and 10% of |F DFT
+iα
+|, and against T (inset). (d) Energy
+RMSE on configurations of the own molecular dynamics of earlier potentials, not the final ones, against the held-out RMSE of
+the same potentials (band).
+Fe (214 to 450 meV/˚A) than for O (185 to 320 meV/˚A),
+also at the same DFT force, but relative to the force
+scale of each species they differ by at most 12%. The
+held-out pressure errors are at most 1.4 GPa, and those
+of the off-diagonal stress components at most 0.7 GPa.
+With four structures per composition and temperature
+(20 to 44 for Fe2O3), the errors by composition are 1.3
+to 10.7 meV/atom, and the largest held-out family offset
+is +7.6 meV/atom (ζ-Fe2O3, 5000 K). The offset O is 1.1
+to 3.4 meV/atom, or 0 to 2.2 meV/atom after the noise
+correction, and the scatter 1.7 to 4.5 meV/atom, so the
+scatter dominates at every temperature [Fig. 4(b)].
+D.
+Equations of state, structure and transport
+The property runs used the final potentials at Te = T
+in 2 × 2 × 2 replicas of the active-learning start cells (768
+to 1280 atoms) with 10 ps of equilibration and 40 ps of
+production at constant pressure, at 100 liquid and 108
+crystal states and 36 crystal restarts at 1000 K (Sec. S7).
+All liquid runs and 73 of the 140 finished crystal runs
+passed their mobility gates (crystals immobile, liquids
+diffusive), and whether a liquid is the equilibrium phase
+at its state is not addressed. Crystal properties come only
+from the 31 runs at 1000 and 3000 K that kept their start
+structure and passed the gate, at extrapolation grades of
+at most 2.14 (Table S10). The largest grades of the liquid
+runs, maxima over all atoms, were 1.25 to 16.0, above the
+candidate threshold of 5 in 33 of 100 runs, none at 3000 K
+(Table S11).
+The isothermal bulk modulus KT of the liquids at
+200 GPa, from the Vinet form [63] referenced there, falls
+from 847–880 at 3000 K to 674–694 GPa at 11000 K,
+monotonically for every composition (Fig. 5). This form
+and the third-order Birch–Murnaghan form [64] miss
+some volumes by up to four block errors [65], so the sta-
+tistical errors are scaled by the square root of χ2 per
+degree of freedom, to at most 4, 9 and 14 GPa at 200,
+140 and 260 GPa. The seven crystal series with three or
+four pressures give KT of 902 to 1029 GPa at 200 GPa,
+with scaled errors of at most 9 GPa (Table S10), and nei-
+ther form fits η- and ι-Fe2O3 at 1000 K (Sec. S7), so their
+errors understate the uncertainty.
+At 3000 K the Fe–O coordination of the liquids rises
+with the O content, from 3.11 (Fe2O) to 6.55 (Fe2O3)
+at 140 GPa, and with pressure, by 0.77 (Fe3O4) to 2.19
+(FeO) up to 260 GPa, monotonically except for Fe3O4 at
+220 GPa (Table S11). At higher temperatures it is not
+interpreted, as the first minimum of gFeO is flat. At every
+temperature the first Fe–O peak, at 1.71 to 1.79 ˚A, moves
+from 140 to 260 GPa by at most two bins (0.054 ˚A), less
+than a uniform compression would (0.08 to 0.10 ˚A).
+Self-diffusion coefficients from multiple time origins,
+with block errors of 0.2 to 6%, range from 1.21 to 55.7 for
+Fe and from 1.36 to 75.2 for O, in 10−9 m2/s. They fall
+with pressure and rise with temperature in every liquid
+and carry no finite-size correction [66], which is 5 to 7%
+for 1280 atoms at 10816 K (Sec. S7). O diffuses faster
+
+
+8
+140
+180
+220
+260
+P (GPa)
+5.5
+6.0
+6.5
+7.0
+7.5
+8.0
+8.5
+V (Å3/atom)
+(a)
+liquids
+3000 K
+11000 K
+3
+5
+7
+9
+11
+T (kK)
+600
+800
+1000
+1200
+KT (GPa)
+260 GPa
+200 GPa
+140 GPa
+liquids
+(b)
+140
+180
+220
+260
+P (GPa)
+3
+4
+5
+6
+7
+8
+Fe–O coordination
+liquids, 3000 K
+(c)
+1
+10
+100
+DFe
+(d)
+3
+5
+7
+9
+11
+T (kK)
+1
+10
+100
+DO
+140 GPa
+260 GPa
+D (10−9 m2/s)
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+FIG. 5. Equations of state, structure and transport of the liquids with the final potentials at Te = T. (a) Volume per atom
+at 3000 and 11000 K. (b) Isothermal bulk modulus at 140, 200 and 260 GPa from the Vinet form referenced at 200 GPa, with
+error bars of the statistical error scaled by the square root of χ2 per degree of freedom (at most 14 GPa, mostly within the
+symbols). (c) Fe–O coordination at 3000 K. (d) Self-diffusion coefficients of Fe and O at 140 and 260 GPa from multiple time
+origins, block errors within the symbols, compared by composition in Table S11. Values in Tables S10 and S11.
+than Fe in every state, with DO/DFe = 1.39 to 1.80 in
+Fe2O and 1.05 to 1.36 in the other liquids.
+All values are those of the potentials, on the pressure
+scale of the CP2K protocol (Sec. II A). The five liquids
+are nearly alike, expanding from 3000 to 11000 K by 15.0
+to 15.1% at 140 GPa and 10.6 to 10.8% at 260 GPa with
+KT within 5.4% of each other, which is not interpreted,
+as stress was not fitted. In the liquid test of Sec. III C, the
+first-order errors were within 3.4 meV/atom, the cumu-
+lant estimates within 7.5 meV/atom (median 2.2), and
+the pressure errors −1.2 to +1.0 GPa per state at grades
+of at most 3.2, whereas the property runs of these states
+reached 16.0 (Sec. S7).
+E.
+The potentials against DFT molecular dynamics
+The DFT molecular dynamics of the 160-atom η-Fe2O3
+cell at 140 GPa (Sec. II C), at the Γ point, supplied 203
+training and 40 held-out frames, so they test whether the
+potentials reproduce trajectories they were partly trained
+on, including the diffusive state at 10816 K. On these
+frames the k-point labels differ from the Γ-point ones
+by +3.9 and 0.0 meV/atom and +0.17 and +0.002 GPa
+(985 and 10816 K, Sec. S8). Runs (i) and (iii) of the final
+potentials at the same electronic temperatures started
+from the first DFT frame, in the same cell and its 1280-
+atom replica.
+The volumes differ by at most 0.20%, or 1.6 standard
+errors of the larger estimate (Sec. S8), the partial g(r)
+below 4.0 ˚A differ by root-mean-square values of 0.034
+to 0.119, and the Fe–O coordination at the first mini-
+mum of the DFT gFeO differs by at most 0.07 (Table II,
+Fig. S4). The Fe–O peak lies in the DFT bin at 985 K
+and three bins lower at 10816 K. Run (i) has 0.97 ± 0.11
+(Fe) and 0.90 ± 0.07 (O) times the DFT mean-square
+TABLE II. The potentials against DFT molecular dynam-
+ics at 140 GPa, as potential minus DFT or potential/DFT
+with standard errors (Sec. S8). Upper part, η-Fe2O3, runs (i)
+and (iii) against the 160-atom Γ-point DFT runs, which sup-
+plied training frames, with mean-square displacements (MSD)
+about the mean positions at 985 K and self-diffusion coeffi-
+cients D at 10816 K. Lower part, the 96-atom FeO cell started
+as B1, bond orders of the time-averaged positions and MSD
+from the start, for run (a), the median of it and ten replicas,
+and the cell-size run (without bond orders).
+η-Fe2O3
+985 K
+10816 K
+run
+(i)
+(iii)
+(i)
+(iii)
+∆V/V (%)
++0.19(12) +0.09(11) +0.01(99) +0.06(82)
+rms ∆g, Fe–Fe
+0.073
+0.119
+0.058
+0.049
+rms ∆g, Fe–O
+0.059
+0.066
+0.043
+0.034
+rms ∆g, O–O
+0.044
+0.066
+0.041
+0.037
+∆nFeO
+−0.04(2)
+−0.03(1)
+−0.06(9)
+−0.01(6)
+MSD or D, Fe
+0.97(11)
+–
+0.92(14)
+–
+MSD or D, O
+0.90(7)
+–
+1.04(11)
+–
+FeO, 1000 K
+DFT
+(a)
+11 runs
+size run
+averaged (ps)
+1–2
+1–2
+1–2
+3–100
+q4 of Fe
+0.1985
+0.2073
+0.2200
+–
+q4 of O
+0.1977
+0.2081
+0.2200
+–
+q6 of Fe
+0.4896
+0.5196
+0.4672
+–
+q6 of O
+0.4565
+0.5180
+0.4606
+–
+Fe with < 6 O (%)
+10.4
+0
+0
+0
+MSD of Fe, 1 ps (˚A2)
+0.21
+0.16
+0.15
+0.14
+MSD of O, 1 ps (˚A2)
+0.31
+0.16
+0.16
+0.18
+MSD of Fe, 2 ps (˚A2)
+0.21
+0.26
+0.15
+0.60
+MSD of O, 2 ps (˚A2)
+0.26
+0.28
+0.16
+0.88
+displacements about the mean positions at 985 K, with
+block errors that are lower bounds, and 0.92 ± 0.14 and
+
+
+9
+1.04 ± 0.11 times the DFT self-diffusion coefficients at
+10816 K. The grade along these runs reached at most 1.8
+at 985 K and 6.1 at 10816 K. Run (ii), 20 ps in the 160-
+atom cell at 985 K, moved its atoms by 1.9 ˚A2 and one
+cell angle to 102◦, while run (iii) kept its atoms near
+their start sites, a finite-size observation of one trajec-
+tory, beyond the 2 ps of DFT. Configurations outside the
+training data are tested against DFT in Sec. III F, apart
+from its B1 seeds, by the liquid test of Sec. III C and in
+Sec. III G.
+F.
+B1 FeO in larger cells
+In the property runs the energy collapsed, with atoms
+lost, only at 1000 K, in the 768-atom B1 FeO cell at
+140 GPa and in three restarts, B1 FeO at 140 and
+180 GPa and η-Fe2O3 at 260 GPa. Evaluated afterward
+on the frames of the failing B1 run, the grade was already
+43 to 54, above the halt threshold of 25 (Sec. II C), when
+production began at 10 ps, at least 18 ps before the en-
+ergy collapsed at about 28 ps, and it exceeded 103 from
+16 ps. In 100 ps cell-size runs at 140 GPa, B1 cells of 96,
+216 and 512 atoms kept grades of at most 1.9 at 1000
+and 3000 K, whereas in the 768-atom cell at 1000 K the
+grade exceeded 25 after 5 ps, also with the iteration-13
+potentials, for a reason not established (Sec. S9).
+In the non-spin-polarized PBEsol protocol at Te =
+1000 K, the potentials and DFT agree that B1 is not a
+static minimum. Trigonal strains of 4% in c/a grew at
+140 and 260 GPa, and at 140 GPa a 64-atom cell strained
+by up to 1.5% and rattled by up to 0.08 ˚A relaxed away
+from B1 in DFT, whereas ideal 8-atom B1 cells kept their
+cubic cell only by symmetry (Sec. S9). Experiments find
+B1 FeO up to 156 GPa and 3100 K [67], so this result
+concerns the static surface of the protocol.
+DFT molecular dynamics of the 96-atom cell at 1000 K,
+from the start of the cell-size run (Sec. S8), keeps two
+equivalent sublattices for 2.1 ps, but its positions aver-
+aged over 1 to 2 ps have a mean q6 of the two sublattices
+of 0.47, below the B1 window of the class rule (0.49) and
+the 0.57 of the start sites, and 10.4% of its Fe atoms have
+fewer than six O neighbors within 2.3 ˚A, against none in
+the runs of the potential (Table II). Its successive 0.5 ps
+averages lie 0.32 to 0.36 ˚A apart (Sec. S8). Run (a) of
+the potential and ten more runs with new velocities from
+this start move their atoms less than in DFT at 1 ps and
+0.4 to 1.3 times as far at 2 ps, and none leaves the rock-
+salt family of the rule within 3 ps (95% upper bound of
+0.28 on the fraction within 2.1 ps), whereas the cell-size
+run left it by 2 ps. They differ from DFT in the cell, one
+angle of which exceeds the largest deviation from 90◦of
+any DFT frame (5.9◦) within 0.5 to 1.6 ps in ten of the
+11 runs and reaches about 13◦, a shear that one DFT
+trajectory of 2.1 ps can neither confirm nor exclude.
+On FeO seed configurations at 140 to 260 GPa, the po-
+tential minus DFT is −5.6 to +4.9 meV/atom for B1 but
+−60.2 to +9.5 meV/atom for B8 (NiAs type) and −7.1 to
+TABLE III. First-order errors ϵ1 of the final potentials, po-
+tential minus DFT, in meV/atom. Here n counts the states,
+|ϵ1| and |ϵcum| are the median absolute first-order and cumu-
+lant errors, and at T = Te the median standard error of ϵ1 is
+0.6, 0.7 and 1.5 for start classes, other classes and liquids.
+T = Te
+T̸ = Te
+all T
+n
+|ϵ1| |ϵcum|
+n
+|ϵ1|
+range of ϵ1
+Fe2O
+start classes
+7
+0.3
+0.6
+2
+0.7
+−1.1 to +0.9
+liquid
+4
+1.4
+4.8
+4
+1.7
+−1.2 to +6.1
+FeO
+start classes
+2
+4.3
+6.2
+24
+5.1
+−7.2 to +7.3
+other classes 26 10.9
+12.1
+89 12.3 −58.2 to +27.8
+liquid
+10
+1.8
+2.6
+0
+–
+−3.4 to +2.8
+Fe4O5
+start classes
+6
+1.0
+0.8
+5
+4.7
+−4.5 to +17.0
+other classes
+7
+1.7
+3.3
+14
+8.6
+−8.7 to +24.3
+liquid
+10
+0.9
+2.6
+2
+3.0
+−1.6 to +3.5
+Fe3O4
+other classes
+0
+–
+–
+24
+2.8
+−4.6 to +20.3
+liquid
+10
+1.5
+2.1
+4
+3.8
+−2.5 to +5.0
+Fe2O3
+start classes
+24
+1.4
+1.8
+19
+2.8
+−5.8 to +5.7
+other classes
+0
+–
+–
+1 24.2
+−24.2
+liquid
+10
+1.2
+4.0
+0
+–
+−1.5 to +3.4
+all compositions
+start classes
+39
+1.0
+1.5
+50
+3.9
+−7.2 to +17.0
+other classes 33
+8.0
+5.5 128 10.3 −58.2 to +27.8
+liquids
+44
+1.3
+2.8
+10
+3.2
+−3.4 to +6.1
+FeO excluded
+start classes
+37
+1.0
+1.2
+26
+3.1
+−5.8 to +17.0
+other classes
+7
+1.7
+3.3
+39
+4.6 −24.2 to +24.3
++19.2 meV/atom for trigonally strained B1, both relaxed
+with the potentials (Sec. S9). On cells relaxed in DFT it
+is −1.2 and +1.7 meV/atom for B1 but +51 meV/atom
+for the rattled 64-atom B1 cell and +108 for B8, whose
+c/a of 2.21 differs from the 1.98 of the potential’s own B8,
+and −48 and −90 meV/atom for B2, with pressure errors
+of −28 to +20 GPa. Their grades are 0.65 to 1.51, like
+those of the start structures (Sec. III D), except 4.45 and
+4.85 for B2. Errors of tens of meV/atom outside the start
+set thus occur at familiar grades (Sec. III G), whereas in
+the larger B1 cell the grade rose long before the collapse
+and has to be monitored in production runs.
+G.
+First-order free-energy errors of the potentials
+by structure class
+The corrections of Sec. II E test the final potentials on
+configurations of their own molecular dynamics, outside
+the training set, in 304 states, 250 of crystals and 54 of
+liquids, at 140 to 260 GPa and ionic temperatures of 1000
+to 7000 K (Fig. 6 and Table III). Their first-order errors
+depend on the class and grow as the ionic temperature
+departs from the T = Te of active learning.
+
+
+10
+hexagonal
+liquid
+B1
+B8
+(NiAs type)
+rB1
+rB1′
+mB1
+liquid
+start
+140–220 GPa
+start
+260 GPa
+Cm-72
+Pnma-36
+Pnma-72
+P1-144
+P21/c-72
+P̄1-18
+liquid
+I41/amd
+Ī43d
+P21
+liquid
+α
+ι
+ζ
+η
+P̄1
+liquid
+−50
+−20
+−10
+−5
+−2
+0
+2
+5
+10
+20
+ϵ1 (meV/atom)
+potential minus DFT
+Fe2O
+FeO
+Fe4O5
+Fe3O4
+Fe2O3
+(a)
+0
+500
+1000
+1500
+2000
+|T−Te| (K)
+0.01
+0.1
+1
+10
+100
+|ϵ1| (meV/atom)
+(b)
+1
+2
+5
+10
+25
+Largest extrapolation grade γ of the large-cell run
+γ=5
+γ=25
+rank correlation
+−0.11, crystals +0.12
+(c)
+start classes (89)
+other classes (161)
+liquids (54)
+Te 1000 K
+3000 K
+5000 K
+7000 K
+filled, T=Te
+open, T≠Te
+FIG. 6. First-order free-energy errors ϵ1 of the final potentials, potential minus DFT [Eq. (3)], in 304 states. (a) ϵ1 with its
+standard error, on an axis linear within ±5 meV/atom and logarithmic beyond, with a ±2 meV/atom band, about 23 K for an
+entropy change of kB per atom. Fe4O5 labels end with the atom count per conventional cell. (b) |ϵ1| against |T −Te|, with
+group medians (horizontal bars, joined) and quartiles (vertical bars) at |T −Te| = 0, at most 1000 K and beyond. (c) |ϵ1|
+against the largest grade γ of the large-cell run (the labeled frames were not graded).
+Where T = Te, the median |ϵ1| is 1.0 meV/atom for the
+39 start-class states, 21 of them within two standard er-
+rors of zero and all within 4.8 meV/atom, 1.3 meV/atom
+for the 44 liquids of the 3000 to 7000 K potentials and
+1.7 meV/atom for the seven Fe4O5 states of other classes,
+but 10.9 meV/atom for the 26 FeO states of other classes,
+the largest being −57.1 meV/atom for B8 (NiAs type) at
+140 GPa. These start-class values cover only start struc-
+tures kept by the dynamics of the potentials, with no
+state of the Fe3O4 start structure, one of θ-Fe2O3 that
+failed the frame audit and none of B1 with the 1000 K
+potential.
+At T = Te the cumulant estimate has me-
+dian magnitudes of 1.5, 5.5 and 2.8 meV/atom for start
+classes, other classes and liquids, so the contrast stays,
+while the start-class and liquid errors are known only to
+a few meV/atom, since six frames fix σ2
+δ only to about
+±60%.
+Without the 124 states with σδ/kBT above 2
+[Fig. S5(b)], the medians at T = Te are 0.9 (29 start-
+class states) and 10.1 meV/atom (12 other-class states).
+Pooled medians weigh classes by their number of states
+in the free-energy calculations (FeO holds 115 of the
+161 other-class states), but over classes the medians at
+T = Te are 1.1 and 3.1 meV/atom for start and other
+classes (Table S12).
+Away from Te, the medians are 3.9 meV/atom for the
+start classes (50 states) and 10.3 meV/atom for the other
+classes (128), and for the start classes the median grows
+from 1.0 at T = Te to 3.6 and 5.5 meV/atom at |T −Te|
+of at most 1000 K and beyond [Fig. 6(b)].
+Of the 82
+states above 10 meV/atom, 81 belong to other classes,
+68 of them to FeO B8, rB1 and rB1′, while 34 other-
+class states lie within 5 meV/atom.
+Two start classes
+have larger errors, FeO B1, offset at every |T −Te| by
+medians of +4.3 meV/atom at T = Te (two states) and
++4.4 meV/atom otherwise (24), and the Fe4O5 start class
+of 260 GPa, which reaches +17.0 meV/atom at 260 GPa
+and 1500 K with the 3000 K potential. FeO B8 errs by
+a median of −43.1 meV/atom with the 1000 K potential
+(14 states) and −7.6 meV/atom with the 3000 K potential
+(37), so a correction belongs to one potential.
+Per atom, σδ has a median of 2.0 meV/atom in start
+and other classes alike, also when scaled by N 1/2 (24.9
+and 24.1 meV), comparable in size to the held-out scatter
+of 1.7 and 3.6 meV/atom at 1000 and 3000 K (Table S8),
+so the other classes are offset rather than noisier, as the
+family offsets of Sec. III A. The pressure, recorded for 144
+states (Sec. S10), differs from DFT by medians of −0.1,
+−0.3 and −0.2 GPa for start classes, other classes and
+liquids, at most 8.5 GPa or about 1% in volume, against
+held-out pressure errors of up to 1.4 GPa (Sec. III C).
+The 82 states above 10 meV/atom reached extrapolation
+grades of at most 4.2 in the large-cell runs of their states,
+below the candidate threshold of 5, and grade and |ϵ1|
+are nearly uncorrelated [rank correlation −0.11, crystals
++0.12, Fig. 6(c)]. The grade thus finds their local en-
+vironments close to the training data, whose structures
+
+
+11
+were not classified, while the energy of the whole struc-
+ture is off. Denser k-point meshes changed ϵ1 by at most
+0.22 meV/atom in six single points on one frame each of
+four cells of 112 to 224 atoms (Fe3O4 P21 and I41/amd
+and two of FeO mB1) and were not tested on the B8, rB1,
+rB1′ and 288-atom Fe4O5 cells. Corrections of the same
+class and potential in different cell sizes at neighboring
+states, within 20 GPa and 250 K of each other, differ by
+at most 3.0 and 4.0 meV/atom for ι-Fe2O3 (160 and 320
+atoms) and Fe4O5 Pnma-36 (144 and 288 atoms), the
+only classes with such pairs.
+IV.
+CONCLUSIONS AND
+RECOMMENDATIONS
+A force-dominated loss left family offsets, invisible to
+force errors, that kept the held-out energy error at 4.9 to
+16.8 meV/atom while extrapolation halts vanished, and
+a refit with a much larger energy weight and weaker
+regularization removed most of them (Sec. III A). At
+1000 K, k-point labels differed from Γ-point labels by −73
+to +110 meV/atom, by composition- and cell-dependent
+amounts that Γ-trained potentials inherited as offsets
+(Sec. III B). The final potentials reach held-out energy
+errors of 2.0 to 5.5 meV/atom, mostly scatter, and give
+equations of state, Fe–O coordination and self-diffusion of
+the liquids (Secs. III C and III D). They reproduce DFT
+molecular dynamics of η-Fe2O3, whose trajectories sup-
+plied training frames, in volume within 0.20%, at most
+1.6 standard errors of the larger estimate, in Fe–O co-
+ordination within 0.07 and in mean-square displacement
+and self-diffusion within 10% (Sec. III E, Table II). First-
+order free-energy errors against DFT on configurations
+of their own molecular dynamics depend on the structure
+class and grow as the ionic temperature departs from the
+T = Te of active learning (Sec. III G). At T = Te, the
+first-order errors of the start classes retained by the po-
+tentials have a median of 1.0 meV/atom, about 1.5 at
+second order, and those of liquids at 5000 to 9000 K stay
+within 3.4 meV/atom, whereas FeO classes outside the
+start set reach 57 meV/atom at extrapolation grades be-
+low the candidate threshold. On cells relaxed in DFT the
+potentials err by −48 and −90 meV/atom for B2 FeO,
+outside the start set. In the non-spin-polarized PBEsol
+protocol, B1 FeO is not a static minimum for the poten-
+tials or DFT. In a 96-atom B1 cell, whose DFT molecular
+dynamics is independent of the training data, eleven runs
+of the potential from the DFT start keep two equivalent
+sublattices like DFT, but their time-averaged structures
+have no Fe atom with fewer than six O neighbors, against
+10% in DFT, and ten shear the cell more (Sec. III F, Ta-
+ble II). In a 768-atom B1 cell the extrapolation grade,
+evaluated afterward on the saved frames, exceeded the
+halt threshold at least 18 ps before the energy collapsed.
+For free-energy work we recommend energy-weighted
+losses [24], but only with converged labels [25], k-point
+sampling converged for every cell, energy errors split into
+offsets and scatter with family intervals, and free-energy
+validation of every structure class used with the poten-
+tial of its electronic temperature. Seeds should be relaxed
+with broken symmetry, since in DFT relaxations B1 FeO
+kept its cubic cell only by symmetry (Secs. III F and S9),
+and the extrapolation grade should be monitored in pro-
+duction runs, above all in hot liquids and cells larger than
+the training cells. Free energies from these potentials are
+reported separately.
+ACKNOWLEDGMENTS
+S.A, A.P, and M.S.B acknowledge the support of the
+Leverhulme Trust under the grant agreement RPG-2023-
+253. S. Azadi and T.D. K¨uhne acknowledge the comput-
+ing time provided to them on the high-performance com-
+puters Noctua2 at the NHR Center in Paderborn (PC2).
+S.M.V. acknowledges support from the UK EPSRC un-
+der grant EP/W010097/1.
+DATA AVAILABILITY
+The data are not publicly available. The data are avail-
+able from the authors upon reasonable request.
+[1] G. Grimwall, B. Magyari-K¨ope, V. Ozolinˇs, and K. A.
+Persson, Lattice instabilities in metallic elements, Rev.
+Mod. Phys. 84, 945 (2012).
+[2] D. A. Porter and K. E. Easterling, Phase Transforma-
+tions in Metals and Alloys, 2nd ed. (Chapman and Hall,
+London, 1992).
+[3] W. Pepperhoff and M. Acet, Constitution and Magnetism
+of Iron and its Alloys (Springer, Berlin, 2001).
+[4] C. Cr´episson, M. Fitzgerald, D. Peake, P. G. Heighway,
+T. Stevens, and et al., Structural evolution of iron oxides
+melts at earth’s outer-core pressures, Nat Commun 17,
+8527 (2026).
+[5] A. Amouretti,
+C. Cr´episson,
+S. Azadi,
+F. Brisset,
+D. Cabaret, and et al., Isostructural phase transition of
+Fe2O3 under laser shock compression, Phys. Rev. Lett.
+134, 176102 (2025).
+[6] S. Azadi and S. M. Vinko, Electronic temperature driven
+phase stability and structural evolution of iron at high
+pressure, Phys. Rev. B 112, 134103 (2025).
+[7] S. Azadi, S. M. Vinko, A. Principi, T. D. K¨uhne,
+and M. S. Bahramy, Electronic-entropy-driven solid-solid
+phase transitions in elemental metals, Phys. Rev. Mate-
+rials 10, 045001 (2026).
+[8] S. Azadi, S. M. Vinko, A. Principi, T. D. K¨uhne, and
+M. S. Bahramy, From entropy to compression: Compet-
+
+
+12
+ing thermodynamic drivers of structural transitions in
+transition metals, Phys. Rev. Research 8, 043154 (2026).
+[9] S. Azadi, J. Wark, and S. M. Vinko, Nonthermal solid-
+solid phase transition in ferromagnetic iron, Phys. Rev.
+B 110, 214434 (2024).
+[10] B. Cheng, E. A. Engel, J. Behler, C. Dellago, and M. Ce-
+riotti, Ab initio thermodynamics of liquid and solid wa-
+ter, Proc. Natl. Acad. Sci. U.S.A. 116, 1110 (2019).
+[11] T. Komabayashi, Thermodynamics of melting relations
+in the system Fe-FeO at high pressure: Implications for
+oxygen in the Earth’s core, J. Geophys. Res.: Solid Earth
+119, 4164 (2014).
+[12] K. Hirose, B. Wood, and L. Voˇcadlo, Light elements in
+the Earth’s core, Nat. Rev. Earth Environ. 2, 645 (2021).
+[13] J. K. Wicks, J. M. Jackson, and W. Sturhahn, Very low
+sound velocities in iron-rich (Mg,Fe)O: Implications for
+the core-mantle boundary region, Geophys. Res. Lett. 37,
+L15304 (2010).
+[14] M. Pozzo, C. Davies, D. Gubbins, and D. Alf`e, FeO con-
+tent of Earth’s liquid core, Phys. Rev. X 9, 041018 (2019).
+[15] S. Huang, X. Wu, and S. Qin, Stability and anisotropy
+of (FexNi1−x)2O under high pressure and implications in
+Earth’s and super-Earths’ core, Sci. Rep. 8, 236 (2018).
+[16] B. Lavina, P. Dera, E. Kim, Y. Meng, R. T. Downs,
+P. F. Weck, S. R. Sutton, and Y. Zhao, Discovery of the
+recoverable high-pressure iron oxide Fe4O5, Proc. Natl.
+Acad. Sci. U.S.A. 108, 17281 (2011).
+[17] E. Bykova, L. Dubrovinsky, N. Dubrovinskaia, M. Bykov,
+C. McCammon, S. V. Ovsyannikov, H.-P. Liermann,
+I. Kupenko, A. I. Chumakov, R. R¨uffer, et al., Struc-
+tural complexity of simple Fe2O3 at high pressures and
+temperatures, Nat. Commun. 7, 10661 (2016).
+[18] S. Azadi, S. M. Vinko, C. Cr´episson, A. Principi, T. D.
+K¨uhne, and M. S. Bahramy, Electronic-entropy-driven
+phase transitions in compressed iron oxides, Matter Ra-
+diat. Extremes 11, 065801 (2026).
+[19] L.-F. Zhu, F. K¨ormann, Q. Chen, M. Selleby, J. Neuge-
+bauer, and B. Grabowski, Accelerating ab initio melting
+property calculations with machine learning: application
+to the high entropy alloy TaVCrW, npj Comput. Mater.
+10, 274 (2024).
+[20] F. Wu, S. Wu, C.-Z. Wang, K.-M. Ho, R. M. Wentzcov-
+itch, and Y. Sun, Melting temperature of iron under the
+Earth’s inner core condition from deep machine learning,
+Geosci. Front. 15, 101925 (2024).
+[21] N. D. Mermin, Thermal properties of the inhomogeneous
+electron gas, Phys. Rev. 137, A1441 (1965).
+[22] M. Sch¨orner, B. B. L. Witte, A. D. Baczewski, A. Cangi,
+and R. Redmer, Ab initio study of shock-compressed cop-
+per, Phys. Rev. B 106, 054304 (2022).
+[23] S. Chmiela, A. Tkatchenko, H. E. Sauceda, I. Poltavsky,
+K. T. Sch¨utt, and K.-R. M¨uller, Machine learning of ac-
+curate energy-conserving molecular force fields, Sci. Adv.
+3, e1603015 (2017).
+[24] D. P. Kov´acs, I. Batatia, E. S. Arany, and G. Cs´anyi,
+Evaluation of the MACE force field architecture: From
+medicinal chemistry to materials science, J. Chem. Phys.
+159, 044118 (2023).
+[25] I. Baghishov, J. Janssen, G. Henkelman, and D. Perez,
+Application-specific machine-learned interatomic poten-
+tials: exploring the trade-off between DFT convergence,
+MLIP expressivity, and computational cost, Digit. Dis-
+cov. 5, 332 (2026).
+[26] N. Stolte, J. Daru, H. Forbert, D. Marx, and J. Behler,
+Random sampling versus active learning algorithms for
+machine learning potentials of quantum liquid water, J.
+Chem. Theory Comput. 21, 886 (2025).
+[27] Y.
+Lysogorskiy,
+A.
+Bochkarev,
+M.
+Mrovec,
+and
+R. Drautz, Active learning strategies for atomic cluster
+expansion models, Phys. Rev. Mater. 7, 043801 (2023).
+[28] I. S. Novikov, K. Gubaev, E. V. Podryabinkin, and A. V.
+Shapeev, The MLIP package: moment tensor potentials
+with MPI and active learning, Mach. Learn.: Sci. Tech-
+nol. 2, 025002 (2021).
+[29] C. Zhang, L. Tang, Y. Sun, K.-M. Ho, R. M. Wentz-
+covitch, and C.-Z. Wang, Deep machine learning po-
+tential for atomistic simulation of Fe-Si-O systems un-
+der Earth’s outer core conditions, Phys. Rev. Mater. 6,
+063802 (2022).
+[30] J. Deng, Large-scale atomistic simulations of magnesium
+oxide exsolution driven by machine learning potentials:
+Implications for the early geodynamo, Geophys. Res.
+Lett. 51, e2024GL109793 (2024).
+[31] B. Bienvenu, M. Todorova, J. Neugebauer, D. Raabe,
+M. Mrovec, Y. Lysogorskiy, and R. Drautz, Development
+of an atomic cluster expansion potential for iron and its
+oxides, npj Comput. Mater. 11, 81 (2025).
+[32] A. Torres, A. B. de Oliveira, M. d. S. Barbosa, L. V.
+Lelovsky, V. G. d. Resende, F. d. C. Dutra, F. V. Pi-
+menta, F. V. Parreira, A. de Melo Souza, M. J. S. Matos,
+and A. R. Rocha, Machine learning interatomic potential
+for the structural properties of iron oxides, Sci. Rep. 16,
+8576 (2026).
+[33] R. Drautz, Atomic cluster expansion for accurate and
+transferable interatomic potentials, Phys. Rev. B 99,
+014104 (2019).
+[34] See Supplemental Material at [URL will be inserted by
+publisher] for the DFT protocol, the benchmark, the
+active-learning record, the error analyses, the property
+runs, the DFT molecular dynamics and the corrections
+to DFT, which includes Refs. [68–80].
+[35] S. Ono, T. Kikegawa, and Y. Ohishi, High-pressure phase
+transition of hematite, Fe2O3, J. Phys. Chem. Solids 65,
+1527 (2004).
+[36] H. Ozawa, F. Takahashi, K. Hirose, Y. Ohishi, and N. Hi-
+rao, Phase transition of FeO and stratification in Earth’s
+outer core, Science 334, 792 (2011).
+[37] J. Jiang, Z. Zhang, T. Wen, R. M. Wentzcovitch, and
+Y. Sun, Tetragonal Fe2O: The stable iron oxide at Earth’s
+core conditions, Phys. Rev. B 113, 054107 (2026).
+[38] T. D. K¨uhne, M. Iannuzzi, M. Del Ben, V. V. Ry-
+bkin, P. Seewald, F. Stein, T. Laino, R. Z. Khaliullin,
+O. Sch¨utt, F. Schiffmann, et al., CP2K: An electronic
+structure and molecular dynamics software package –
+Quickstep:
+Efficient and accurate electronic structure
+calculations, J. Chem. Phys. 152, 194103 (2020).
+[39] J. P. Perdew, A. Ruzsinszky, G. I. Csonka, O. A. Vydrov,
+G. E. Scuseria, L. A. Constantin, X. Zhou, and K. Burke,
+Restoring the density-gradient expansion for exchange in
+solids and surfaces, Phys. Rev. Lett. 100, 136406 (2008).
+[40] S. Goedecker, M. Teter, and J. Hutter, Separable dual-
+space Gaussian pseudopotentials, Phys. Rev. B 54, 1703
+(1996).
+[41] M. Krack, Pseudopotentials for H to Kr optimized
+for gradient-corrected exchange-correlation functionals,
+Theor. Chem. Acc. 114, 145 (2005).
+
+
+13
+[42] J. VandeVondele and J. Hutter, Gaussian basis sets for
+accurate calculations on molecular systems in gas and
+condensed phases, J. Chem. Phys. 127, 114105 (2007).
+[43] K. Ohta, R. E. Cohen, K. Hirose, K. Haule, K. Shimizu,
+and Y. Ohishi, Experimental and theoretical evidence for
+pressure-induced metallization in FeO with rocksalt-type
+structure, Phys. Rev. Lett. 108, 026403 (2012).
+[44] M. P. Pasternak, G. K. Rozenberg, G. Y. Machavari-
+ani, O. Naaman, R. D. Taylor, and R. Jeanloz, Break-
+down of the Mott-Hubbard state in Fe2O3: A first-order
+insulator-metal transition with collapse of magnetism at
+50 GPa, Phys. Rev. Lett. 82, 4663 (1999).
+[45] M. Weinert and J. W. Davenport, Fractional occupations
+and density-functional energies and forces, Phys. Rev. B
+45, 13709 (1992).
+[46] H. J. Monkhorst and J. D. Pack, Special points for
+Brillouin-zone integrations, Phys. Rev. B 13, 5188
+(1976).
+[47] P. Q. Nguyen and D. Stehl´e, Low-dimensional lattice ba-
+sis reduction revisited, ACM Trans. Algorithms 5, 46
+(2009).
+[48] P. E. Bl¨ochl, Projector augmented-wave method, Phys.
+Rev. B 50, 17953 (1994).
+[49] Y.
+Lysogorskiy,
+C.
+van
+der
+Oord,
+A.
+Bochkarev,
+S. Menon, M. Rinaldi, T. Hammerschmidt, M. Mrovec,
+A. Thompson, G. Cs´anyi, C. Ortner, and R. Drautz, Per-
+formant implementation of the atomic cluster expansion
+(PACE) and application to copper and silicon, npj Com-
+put. Mater. 7, 97 (2021).
+[50] A. Bochkarev, Y. Lysogorskiy, S. Menon, M. Qamar,
+M. Mrovec, and R. Drautz, Efficient parametrization
+of the atomic cluster expansion, Phys. Rev. Mater. 6,
+013804 (2022).
+[51] P. Virtanen, R. Gommers, T. E. Oliphant, M. Haberland,
+T. Reddy, D. Cournapeau, E. Burovski, P. Peterson,
+W. Weckesser, J. Bright, et al., SciPy 1.0: fundamen-
+tal algorithms for scientific computing in Python, Nat.
+Methods 17, 261 (2020).
+[52] A. P. Thompson, H. M. Aktulga, R. Berger, D. S. Bolin-
+tineanu, W. M. Brown, P. S. Crozier, P. J. in ’t Veld,
+A. Kohlmeyer, S. G. Moore, T. D. Nguyen, R. Shan,
+M. J. Stevens, J. Tranchida, C. Trott, and S. J. Plimpton,
+LAMMPS – a flexible simulation tool for particle-based
+materials modeling at the atomic, meso, and continuum
+scales, Comput. Phys. Commun. 271, 108171 (2022).
+[53] S. Nos´e, A molecular dynamics method for simulations
+in the canonical ensemble, Mol. Phys. 52, 255 (1984).
+[54] W. G. Hoover, Canonical dynamics: Equilibrium phase-
+space distributions, Phys. Rev. A 31, 1695 (1985).
+[55] G. J. Martyna, D. J. Tobias, and M. L. Klein, Constant
+pressure molecular dynamics algorithms, J. Chem. Phys.
+101, 4177 (1994).
+[56] E. V. Podryabinkin and A. V. Shapeev, Active learning
+of linearly parametrized interatomic potentials, Comput.
+Mater. Sci. 140, 171 (2017).
+[57] S. A. Goreinov, I. V. Oseledets, D. V. Savostyanov, E. E.
+Tyrtyshnikov, and N. L. Zamarashkin, How to find a
+good submatrix, in Matrix Methods: Theory, Algorithms
+and Applications (World Scientific, Singapore, 2010) pp.
+247–256.
+[58] R. W. Grosse-Kunstleve, N. K. Sauter, and P. D. Adams,
+Numerically stable algorithms for the computation of re-
+duced unit cells, Acta Crystallogr. Sect. A 60, 1 (2004).
+[59] R. W. Zwanzig, High-temperature equation of state by a
+perturbation method. I. Nonpolar gases, J. Chem. Phys.
+22, 1420 (1954).
+[60] A. Isihara, The Gibbs–Bogoliubov inequality, J. Phys. A:
+Gen. Phys. 1, 539 (1968).
+[61] A. Togo, K. Shinohara, and I. Tanaka, Spglib: a software
+library for crystal symmetry search, Sci. Technol. Adv.
+Mater.: Methods 4, 2384822 (2024).
+[62] P. J. Steinhardt, D. R. Nelson, and M. Ronchetti, Bond-
+orientational order in liquids and glasses, Phys. Rev. B
+28, 784 (1983).
+[63] P. Vinet, J. R. Smith, J. Ferrante, and J. H. Rose, Tem-
+perature effects on the universal equation of state of
+solids, Phys. Rev. B 35, 1945 (1987).
+[64] F. Birch, Finite elastic strain of cubic crystals, Phys. Rev.
+71, 809 (1947).
+[65] H. Flyvbjerg and H. G. Petersen, Error estimates on av-
+erages of correlated data, J. Chem. Phys. 91, 461 (1989).
+[66] I.-C. Yeh and G. Hummer, System-size dependence of
+diffusion coefficients and viscosities from molecular dy-
+namics simulations with periodic boundary conditions,
+J. Phys. Chem. B 108, 15873 (2004).
+[67] R. A. Fischer, A. J. Campbell, G. A. Shofner, O. T. Lord,
+P. Dera, and V. B. Prakapenka, Equation of state and
+phase diagram of FeO, Earth Planet. Sci. Lett. 304, 496
+(2011).
+[68] G. Bussi, D. Donadio, and M. Parrinello, Canonical sam-
+pling through velocity rescaling, J. Chem. Phys. 126,
+014101 (2007).
+[69] A. Dal Corso, Pseudopotentials periodic table: From H
+to Pu, Comput. Mater. Sci. 95, 337 (2014).
+[70] A. Dal Corso, pslibrary:
+a library of ultrasoft and
+PAW pseudopotentials, https://dalcorso.github.io/
+pslibrary (2013), version 1.0.0, released 17 December
+2013.
+[71] P. Giannozzi, S. Baroni, N. Bonini, M. Calandra, R. Car,
+C. Cavazzoni, D. Ceresoli, G. L. Chiarotti, M. Cococ-
+cioni, I. Dabo, et al., QUANTUM ESPRESSO: a modu-
+lar and open-source software project for quantum simula-
+tions of materials, J. Phys.: Condens. Matter 21, 395502
+(2009).
+[72] P. Giannozzi, O. Andreussi, T. Brumme, O. Bunau,
+M. Buongiorno Nardelli, M. Calandra, R. Car, C. Cavaz-
+zoni,
+D. Ceresoli,
+M. Cococcioni,
+et al., Advanced
+capabilities
+for
+materials
+modelling
+with
+Quantum
+ESPRESSO, J. Phys.:
+Condens. Matter 29, 465901
+(2017).
+[73] J.
+Kolafa,
+Time-reversible
+always
+stable
+predictor–
+corrector method for molecular dynamics of polarizable
+molecules, J. Comput. Chem. 25, 335 (2004).
+[74] T. D. K¨uhne, M. Krack, F. R. Mohamed, and M. Par-
+rinello, Efficient and accurate Car-Parrinello-like ap-
+proach to Born-Oppenheimer molecular dynamics, Phys.
+Rev. Lett. 98, 066401 (2007).
+[75] N. C. Nguyen and A. Rohskopf, Proper orthogonal de-
+scriptors for efficient and accurate interatomic potentials,
+J. Comput. Phys. 480, 112030 (2023).
+[76] N. C. Nguyen, Proper orthogonal descriptors for multi-
+element chemical systems, J. Comput. Phys. 511, 113102
+(2024).
+[77] H. Wang, L. Zhang, J. Han, and W. E, DeePMD-kit:
+A deep learning package for many-body potential energy
+representation and molecular dynamics, Comput. Phys.
+Commun. 228, 178 (2018).
+
+
+14
+[78] J. Zeng, D. Zhang, D. Lu, P. Mo, Z. Li, Y. Chen,
+M. Rynik, L. Huang, Z. Li, S. Shi, et al., DeePMD-kit v2:
+A software package for deep potential models, J. Chem.
+Phys. 159, 054801 (2023).
+[79] L. Zhang, J. Han, H. Wang, W. A. Saidi, R. Car, and
+W. E, End-to-end symmetry preserving inter-atomic po-
+tential energy model for finite and extended systems, in
+Advances in Neural Information Processing Systems 31
+(NeurIPS 2018) (2018) pp. 4436–4446, arXiv:1805.09003.
+[80] J. F. Ziegler, J. P. Biersack, and U. Littmark, The Stop-
+ping and Range of Ions in Solids, The Stopping and
+Ranges of Ions in Matter, Vol. 1 (Pergamon, New York,
+1985).

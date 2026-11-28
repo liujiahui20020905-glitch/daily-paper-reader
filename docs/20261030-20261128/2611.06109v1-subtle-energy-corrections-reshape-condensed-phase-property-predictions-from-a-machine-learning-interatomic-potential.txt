@@ -1,0 +1,902 @@
+Subtle Energy Corrections Reshape Condensed-Phase
+Property Predictions from a Machine-Learning
+Interatomic Potential
+Haihui Wang1,3,‡, Xinyan Wang1, Jiashu Liang2, Yuanheng Wang1, Chang Han1,
+Wen Yan2, Tianze Zheng1,∗, Kuang Yu1,∗
+1ByteDance Seed, Beijing, China, 2ByteDance Seed, Bellevue, WA, USA, 3Department of
+Chemistry, The Chinese University of Hong Kong, Hong Kong SAR, China
+‡Work done as intern at ByteDance, ∗Corresponding authors
+Abstract
+As one of the most accurate broadly applicable range-separated hybrid meta-GGA function-
+als, ωB97M-V has become a widely adopted reference method for training recent pretrained
+molecular machine-learning interatomic potentials. Although these models can reproduce their
+electronic-structure labels with high accuracy, this agreement does not necessarily guarantee reli-
+able condensed-phase thermodynamic and transport properties. Here, we investigate two possible
+sources of systematic overbinding in molecular liquids: basis-set superposition error (BSSE) in finite-
+basis reference calculations and the absence of an explicit Axilrod–Teller–Muto (ATM) three-body
+dispersion contribution. Starting from the publicly available MACELES-OFF model, we obtain a
+baseline potential, MACELES@ωB97M-V/def2-TZVPD, by fine-tuning against energies and forces
+at this reference level. A separate CP correction branch is subsequently trained using ∆-learning
+against counterpoise energy and force corrections for selected multifragment configurations, while
+an explicit D4-parametrized ATM contribution is added during molecular-dynamics inference.
+The reference counterpoise corrections and ATM energy contributions are predominantly positive
+for the analyzed configurations from the SPICE2 subset of OMol25, with atom-normalized mean
+values of 0.222 and 0.205 meV/atom, respectively. We evaluate baseline, CP-only, ATM-only, and
+CP + ATM variants for 39 organic liquids. Relative to the baseline model, the mean system-wise
+changes induced by the CP-only, ATM-only, and CP + ATM treatments are −1.17%, −10.38%,
+and −11.93% for liquid density; +17.66%, +203.02%, and +230.36% for self-diffusion; and −2.79%,
+−14.74%, and −18.32% for enthalpy of vaporization, respectively. Thus, both corrections lower the
+predicted densities and enthalpies of vaporization while increasing molecular mobility on average.
+ATM produces the dominant changes, whereas the learned CP correction provides a smaller but
+measurable contribution, and their combination yields the largest overall shifts. These results
+demonstrate that sub-meV/atom modifications to intermolecular energetics can materially reshape
+the predicted structural, thermodynamic, and transport properties of molecular liquids.
+Correspondence: Tianze Zheng at zhengtianze@bytedance.com; Kuang Yu at kuangyu.2025@bytedance.
+com
+1
+arXiv:2611.06109v1  [physics.chem-ph]  4 Nov 2026
+
+
+1
+Introduction
+Machine-learning interatomic potentials (MLIPs) have emerged as a powerful tool for atomistic simulation,
+offering an accuracy that can approach that of density-functional theory (DFT) at a computational cost closer
+to that of empirical force fields.[4, 5, 8–10, 52, 53, 57] Among these methods, pretrained or universal MLIPs
+(UMLIPs), which are trained on chemically diverse datasets and applied without system-specific parametriza-
+tion, have attracted considerable interest.[6, 64] For molecular applications, many current pretrained models
+use reference energies and forces generated with the widely recognized, highly accurate range-separated hybrid
+meta-GGA functional ωB97M-V.[19, 34, 40] Large-scale assessments have identified ωB97M-V as one of
+the most accurate broadly applicable hybrid density functionals for main-group thermochemistry, kinetics,
+and noncovalent interactions.[41, 44] The latter analysis was based on the chemically diverse GMTKN55
+benchmark database.[23] Its balance of accuracy and computational cost makes it practical to generate training
+datasets containing millions of molecular configurations. Consequently, large-scale molecular datasets such as
+OMol25 have been established at the ωB97M-V/def2-TZVPD level of theory,[34, 50, 62] making this reference
+level central to recent pretrained molecular MLIPs.
+The widespread adoption of this reference level is evident in a recent benchmark of 15 pretrained potentials,
+including AceFF, AIMNet2, Egret-1, FeNNix-Bio1, several MACE variants, Orb-v3-omol, and UMA.[1, 5,
+19, 20, 32, 39, 48, 51, 64] Although these models differ substantially in architecture, parameter count, and
+training-set size, the most recent generation of molecular UMLIPs is increasingly trained at the ωB97M-V
+level, typically in combination with a triple-ζ basis set.[19, 34] The benchmark further showed that errors with
+respect to the corresponding DFT references generally decrease as model and training-set sizes increase.[19]
+This trend underscores the importance of data scale, but it also highlights a limitation that is particularly
+relevant to condensed-phase simulations: accurate reproduction of electronic-structure labels does not, by
+itself, guarantee accurate condensed-phase observables. A model may inherit systematic deficiencies of the
+reference method or of the sampled configuration distribution, and errors established on static benchmark
+structures need not transfer uniformly to a particular dynamical or condensed-phase application.[55, 63]
+Moreover, because the benchmark evaluated agreement with DFT energies and forces for molecular structures,
+including isolated molecules and clusters, its reported accuracy cannot by itself establish the reliability of
+thermodynamic or transport properties of liquids.[19]
+This gap between molecular benchmark accuracy and condensed-phase performance also depends critically on
+the composition of the training data. In particular, the chemical and configurational coverage of intermolecular
+and many-molecule environments is as important as the overall size of the dataset.[55] Earlier molecular
+datasets, such as the SPICE-based training set used by MACE-OFF, contain molecular conformations,
+DES370K monomers and dimers, peptides, solvated amino-acid configurations, and a comparatively small
+number of water clusters, with labels at the ωB97M-D3(BJ)/def2-TZVPPD level.[16–18, 26, 27, 32] In contrast,
+the more recent OMol25 dataset substantially expands both chemical and configurational coverage. It provides
+more than 100 million calculations at the ωB97M-V/def2-TZVPD level, including explicit-solvation structures,
+molecular dimers, randomly generated molecular clusters, and water clusters.[34]
+The expanded use of cluster configurations in datasets such as OMol25 makes it increasingly important
+to explicitly consider basis-set superposition error (BSSE) in finite-basis reference calculations. BSSE can
+arise both within individual molecules (intramolecular BSSE) and between molecules (intermolecular BSSE).
+Although intramolecular BSSE can influence conformational energetics even in small molecules, its magnitude
+is generally smaller than in large, compact systems, where contributions from multiple intramolecular contacts
+can accumulate.[3, 47] Moreover, quantifying intramolecular BSSE using counterpoise corrections is challenging
+due to the ambiguity in partitioning covalently bonded molecules into fragments.[59] Therefore, in this work,
+we focus on intermolecular BSSE in molecular clusters, where each molecule can be naturally treated as an
+individual fragment.
+When two or more molecules approach one another, each fragment can lower its energy by using basis functions
+centered on neighboring fragments.[11, 58] This artificial stabilization can increase the apparent intermolecular
+binding energy and shift the potential toward shorter intermolecular separations.[54] Although BSSE is
+substantially reduced with triple-ζ basis sets, it can remain relevant for cluster configurations containing
+numerous close intermolecular contacts, particularly because the correction can accumulate over many
+2
+
+
+fragments.[25, 45] If BSSE-affected reference energies and forces are used for training, an MLIP may reproduce
+the calculated labels while inheriting the same artificial stabilization. Counterpoise correction provides the
+standard means of estimating and reducing this basis-set-dependent contribution in intermolecular interaction
+energies.[11, 58] When training targets include forces, the correction should also be applied consistently to the
+corresponding energy gradients.
+A second limitation concerns higher-order many-body dispersion in the reference theory. VV10 was designed to
+describe two-body dispersion interactions and does not explicitly include nonadditive three-body dispersion.[60,
+61] Here, we use a D4-parametrized Axilrod–Teller–Muto (ATM) term, with the approximations described in
+Methods, as a simple treatment of the leading-order three-body dispersion contribution to assess its impact on
+condensed-phase predictions.[2, 12, 43] Recent benchmark studies provide direct evidence that this distinction
+is consequential. Adding the D4-ATM three-body term, using parameters from ωB97M-D4, to ωB97M-V
+substantially reduces its errors for benchmark sets of nonadditive three-body interactions and improves its
+aggregate performance for intramolecular noncovalent interactions.[36] The same treatment was subsequently
+found to be essential for obtaining good results for large noncovalent complexes.[37] These findings support the
+explicit treatment of ATM dispersion in large molecular and condensed-phase environments, where three-body
+contributions can accumulate over many compact local configurations.[15, 56]
+These limitations become important when pretrained MLIPs are transferred from molecular energy benchmarks
+to condensed-phase simulations. Density overestimation is not limited to a single model architecture: MACE-
+OMol, the MACE-POLAR series, and UMA-S-1P1, which are trained on OMol25 at the ωB97M-V/def2-
+TZVPD level of theory, have also been reported to systematically overestimate densities for a common set
+of organic liquids.[7, 34, 64] More generally, recent studies have shown that low energy and force errors
+for cluster-trained MLIPs do not necessarily translate into reliable liquid densities and diffusivities.[55] In
+our simulations of organic liquids, the uncorrected baseline model exhibits the same systematic density
+overestimation. This bias cannot be diagnosed solely from errors with respect to the DFT level used for
+training: agreement with those labels measures the fidelity of the surrogate model, rather than the physical
+accuracy of the underlying potential-energy surface. Liquid density is particularly sensitive to small systematic
+errors in the balance between intermolecular attraction and short-range repulsion.
+BSSE and the absence of explicit higher-order many-body dispersion arise from different aspects of the
+reference calculations but can have related condensed-phase consequences. BSSE artificially stabilizes close
+intermolecular configurations in finite-basis reference data, whereas the absence of an explicit ATM term omits
+a contribution that is often repulsive in compact molecular environments. Both effects may therefore favor
+excessive intermolecular cohesion and molecular packing. This interpretation also explains why increasing the
+number of model parameters or the overall training-set size need not eliminate the density bias: additional
+data can improve reproduction of the chosen reference potential-energy surface, but they do not by themselves
+remove systematic reference-data artifacts or introduce a physical contribution that is absent from the reference
+model.
+Alongside the quality of reference electronic-structure calculations, the treatment of long-range interactions is
+important for transferring MLIPs to condensed-phase environments. Models such as ByteFF-Pol and BAMBOO
+incorporate explicit electrostatics alongside learned or physically motivated interaction terms, improving
+predictions of molecular interactions and condensed-phase properties across various benchmarks.[7, 24, 29, 65]
+A particularly relevant approach is latent Ewald summation (LES), which incorporates long-range electrostatics
+into otherwise short-range MLIPs. Studies by Cheng and co-workers have shown that LES can recover molecular
+binding curves, long-range dipolar correlations, and interfacial electrostatic behavior that short-range MLIPs
+fail to describe accurately, even with message passing.[14, 31]
+Building on these advances, we employ MACELES@ωB97M-V/def2-TZVPD, fine-tuned from the publicly
+available MACELES-OFF foundation model[30] using reference data recomputed at the ωB97M-V/def2-
+TZVPD level of theory. With long-range electrostatics already incorporated through LES, this framework
+allows us to examine the effects of reference-data corrections and explicit three-body dispersion on condensed-
+phase properties. We investigate two physically motivated modifications at complementary stages of the
+workflow: a dedicated CP correction branch trained using ∆-learning against counterpoise energy and force
+corrections for selected multifragment configurations, and an explicit ATM three-body dispersion contribution
+3
+
+
+during molecular-dynamics inference. The latter employs parameters and a damping prescription consistent
+with the D4 framework.[12, 37] The individual and combined effects of these modifications are evaluated for a
+chemically diverse set of organic liquids using density, self-diffusion coefficients, and enthalpies of vaporization
+as complementary structural, transport, and thermodynamic properties. The explicit ATM term accounts
+for most of the downward shift in predicted liquid density and the upward shift in self-diffusion, whereas
+both CP and ATM produce measurable changes in the predicted enthalpies of vaporization. These results
+illustrate that condensed-phase predictions depend not only on model capacity and dataset size, but also on
+the treatment of reference-data artifacts and explicit many-body interactions during model construction and
+deployment.
+2
+Methods
+2.1
+Counterpoise Correction
+As discussed in the Introduction, this work focuses exclusively on intermolecular BSSE in clusters. Therefore,
+counterpoise corrections were applied to selected multifragment cluster configurations from the SPICE2 subset
+of OMol25 to reduce basis-set superposition error in the reference energies and forces.[11, 58] Each cluster
+was partitioned into Nfrag molecular fragments according to molecular connectivity. For a cluster C, the
+counterpoise-corrected energy was defined as
+ECP
+C
+= EBC
+C
++
+Nfrag
+X
+i=1
+
+EBi
+i
+−EBC
+i
+
+,
+(1)
+where EBC
+C
+is the energy of the complete cluster evaluated in the full cluster basis, EBi
+i
+is the energy of
+fragment i evaluated in its own basis, and EBC
+i
+is the energy of the same fragment evaluated in the full cluster
+basis, with atoms belonging to the other fragments represented by ghost basis centers. Fragment geometries
+were extracted directly from the corresponding cluster configurations and were not reoptimized.
+The selected dataset comprised 419,838 cluster configurations containing the elements H, C, N, O, F, P,
+S, Cl, and Br. Counterpoise corrections were restricted to clusters with an overall charge of zero, and all
+complete clusters were treated as closed-shell singlets. Individual fragments were allowed to carry nonzero
+formal charges, provided that their charges summed to zero. Fragment formal charges and spin multiplicities
+were determined from the corresponding SMILES representations.
+All quantities required to construct the counterpoise-corrected labels were calculated at the ωB97M-V/def2-
+TZVPD level of theory[40, 50, 62] using GPU4PySCF 1.8.1.[35] The corrected force labels were obtained
+consistently as the negative gradients of the counterpoise-corrected energies:
+FCP
+A
+= −∂ECP
+C
+∂RA
+= FBC
+A,C +
+Nfrag
+X
+i=1
+
+FBi
+A,i −FBC
+A,i
+
+.
+(2)
+Here, FBC
+A,C is the force on atom A obtained from the full-cluster calculation, whereas FBi
+A,i and FBC
+A,i are
+the corresponding force contributions from fragment i, evaluated in its own basis and in the full cluster
+basis, respectively. Rather than using ECP
+C
+and FCP
+A
+directly as training targets, we trained a CP correction
+branch using ∆-learning[49] to predict the counterpoise corrections to the reference energies and forces.
+Isolated-molecule configurations were excluded from the CP correction dataset because their counterpoise
+corrections are zero.
+To assess transferability to larger molecular environments, an additional evaluation set comprising 379 ten-
+molecule clusters was extracted from the NPT trajectories of the 39 organic liquids at sampling intervals of
+100 ps. Reference CP energy, force, and virial corrections were calculated at the same ωB97M-V/def2-TZVPD
+level of theory used for the training data. None of these clusters were included in the training of the CP
+correction branch.
+4
+
+
+2.2
+Fine-Tuning of MACELES-OFF and ∆-Learning of the CP Correction
+The fine-tuning dataset contained exactly the same molecular configurations as the dataset used to train
+the publicly available MACELES-OFF model.[30] To obtain a complete and internally consistent dataset at
+the ωB97M-V/def2-TZVPD level of theory, reference energies and forces that were not available from the
+corresponding OMol25 data were recomputed at the same level of theory. The resulting dataset therefore
+preserved the chemical and configurational coverage of the original MACELES-OFF training dataset while
+providing a consistent set of reference labels.
+Model construction proceeded in two stages. In the first stage, the publicly available MACELES-OFF
+foundation model was fine-tuned for 40 epochs using the uncorrected ωB97M-V/def2-TZVPD energies and
+forces. A learning rate of 1 × 10−6 and a batch size of 192 were used. The energy and force contributions to
+the loss function were assigned weights of wE = 1000 and wF = 10, respectively, corresponding to the weights
+used in the final epoch of the original MACELES-OFF training procedure. We denote the resulting model
+MACELES@ωB97M-V/def2-TZVPD (abbreviated MACELES@ωB97M-V), where the functional and basis
+set after @ specify the reference level used for fine-tuning.
+In the second stage, a separate CP correction branch was trained using ∆-learning[49] to predict the
+counterpoise corrections to the reference energies and forces of the selected multifragment configurations. All
+parameters of the baseline model were frozen during this stage. The correction branch operated on the atomic
+representations generated by the frozen MACE message-passing layers and used the same architecture as the
+original energy readout, with its final layer initialized to zero. Only the parameters of the CP correction
+branch were optimized, and all computations within this branch were performed in double precision. During
+inference, the predicted energy correction was added to the energy of the frozen baseline model, and the
+corresponding force correction was obtained as the negative gradient of the predicted correction energy. The
+resulting composite model is denoted MACELES@ωB97M-V + CP.
+2.3
+Axilrod--Teller--Muto Correction
+To account explicitly for nonadditive three-body dispersion, an Axilrod–Teller–Muto (ATM) contribution[2, 43]
+was added to the MLIP energy during inference. The ATM-augmented total energy was defined as
+Etot = EMLIP + EATM,
+(3)
+where EMLIP denotes the energy predicted by either MACELES@ωB97M-V or MACELES@ωB97M-V + CP.
+The ATM contribution was evaluated over atomic triplets according to
+EATM = s9
+X
+i<j<k
+f (9)
+damp (Rij, Rjk, Rki) C9,ijk (1 + 3 cos θi cos θj cos θk)
+(RijRjkRki)3
+,
+(4)
+where Rij, Rjk, and Rki are the three interatomic distances; θi, θj, and θk are the corresponding internal
+angles of the atomic triangle; C9,ijk is the three-body dispersion coefficient; and f (9)
+damp is the short-range
+damping function. The scaling factor s9 and damping parameters were taken from the D4 parametrization for
+ωB97M.[12, 37]
+To enable efficient evaluation of the ATM contribution in periodic molecular-dynamics simulations, we extended
+tad-dftd4[21, 22] with a CUDA implementation that supports periodic boundary conditions. Atomic triplets
+were evaluated using a cutoff of 10 Å. The ATM energy was evaluated at every molecular-dynamics step and
+added to the MLIP energy. The corresponding forces were obtained as
+Ftot
+A = −∂Etot
+∂RA
+= FMLIP
+A
++ FATM
+A
+.
+(5)
+The ATM contribution to the virial was evaluated consistently from the same three-body energy expression and
+included in the instantaneous pressure used by the Martyna–Tobias–Klein barostat during NPT simulations.
+5
+
+
+For simulations using the CP-corrected model, the virial contribution associated with the learned CP energy
+correction was likewise included in the instantaneous pressure. No additional optimization of the MLIP
+parameters was performed when the ATM correction was introduced.
+2.4
+Molecular Dynamics Simulations
+All molecular-dynamics simulations were performed using the Atomic Simulation Environment (ASE).[33] The
+initial configuration of each liquid was taken directly from the final frame of the corresponding MACELES-OFF
+trajectory.[30] The same initial configurations were used for all models and correction schemes considered in
+this work. Following the protocol of the original MACELES-OFF study,[30] each system was first relaxed for
+5,000 steps in the NVT ensemble using a Nosé–Hoover thermostat[28, 46] and a time step of 1.0 fs. Production
+simulations were subsequently performed for 1 ns in the NPT ensemble at 298 K and 1 atm, using the same
+Nosé–Hoover thermostat coupled to a Martyna–Tobias–Klein barostat.[42] The first 500 ps were treated as
+equilibration, and liquid densities and potential energies were averaged over the final 500 ps.
+Although all simulated systems were charge neutral, the latent atomic charges predicted by the LES module
+did not always sum exactly to zero, resulting in a small residual net charge. To enforce charge neutrality
+and maintain numerical stability during periodic molecular-dynamics simulations, the predicted charges were
+corrected independently for each system at every simulation step. For a system containing N atoms, let qraw
+i
+denote the latent charge predicted for atom i. The corrected charge was defined as
+qi = qraw
+i
+−1
+N
+N
+X
+j=1
+qraw
+j
+,
+i = 1, . . . , N,
+(6)
+where N is the total number of atoms in the simulation cell. This uniform correction guarantees that
+N
+X
+i=1
+qi = 0,
+(7)
+while preserving all pairwise differences between the predicted latent charges. The corrected charges were
+subsequently used to evaluate the LES long-range electrostatic contribution.
+2.4.1
+Calculation of Liquid Properties
+The equilibrium liquid density was calculated by averaging the instantaneous density over the final 500 ps of
+each NPT trajectory:
+⟨ρ⟩=
+1
+Nframes
+Nframes
+X
+n=1
+Mcell
+V (tn),
+(8)
+where Mcell is the total mass of the molecules in the simulation cell, V (tn) is the instantaneous cell volume at
+frame n, and Nframes is the number of frames included in the average.
+The enthalpy of vaporization was calculated from the difference between the ensemble-averaged potential
+energies of the gas and liquid phases.[13, 30] Gas-phase potential energies were obtained from simulations of
+isolated molecules in nonperiodic simulation cells using the same interatomic potential as in the corresponding
+liquid-phase simulations. Assuming ideal-gas behavior and neglecting the molar volume of the liquid relative
+to that of the gas, the enthalpy of vaporization was evaluated as
+∆Hvap = ⟨Ugas⟩−⟨Uliq⟩
+Nmol
++ RT,
+(9)
+6
+
+
+where ⟨Ugas⟩is the mean potential energy of an isolated molecule, ⟨Uliq⟩is the mean potential energy of the
+liquid simulation cell, Nmol is the number of molecules in the liquid cell, R is the molar gas constant, and T is
+the simulation temperature. Liquid-phase potential energies were averaged over the final 500 ps of each NPT
+trajectory.
+The self-diffusion coefficient was calculated from the mean-squared displacement (MSD) of the molecular
+centers of mass using the Einstein relation.[38]
+MSD(τ) =
+*
+1
+Nmol
+Nmol
+X
+i=1
+|Ri(t0 + τ) −Ri(t0)|2
++
+t0
+,
+(10)
+D = 1
+6
+d
+dτ MSD(τ),
+(11)
+where Ri is the unwrapped center-of-mass position of molecule i, and the average was taken over all molecules
+and multiple time origins. The first 500 ps of each trajectory was discarded, and the overall center-of-mass
+motion of the system was removed.
+No finite-size correction was applied to the reported self-diffusion
+coefficients.
+3
+Results and Discussion
+3.1
+Magnitude of the Counterpoise and ATM Corrections
+We first quantified the magnitudes of the counterpoise and ATM corrections for configurations drawn from
+the SPICE2 subset of OMol25.
+Figure 1 Counterpoise energy corrections for selected multifragment configurations from different data sources within
+the SPICE2 subset of OMol25. The numbers in parentheses indicate the number of configurations included from each
+data source. The dashed black line denotes zero correction, and the solid red line denotes the mean total correction
+over all configurations. The corresponding atom-normalized mean correction is 0.222 meV/atom.
+Figure 1 shows the counterpoise corrections for the selected overall-neutral, closed-shell, multifragment
+configurations. The corrections are consistently positive, with a mean value of 0.222 meV/atom, indicating that
+removal of BSSE raises the reference energies and reduces the artificial stabilization caused by basis-function
+sharing between fragments. The corrections are relatively modest for most DES370K and amino-acid–ligand
+configurations but become substantially larger for the solvated subsets, which contain more fragments and a
+greater number of close intermolecular contacts. These results demonstrate that BSSE can remain appreciable
+in multimolecular configurations even when the def2-TZVPD triple-ζ basis set is used.
+Figure 2 shows the distribution of EATM across the different SPICE2 data sources. The ATM correction has
+a mean value of 0.205 meV/atom and is predominantly positive, although negative values are also observed,
+consistent with the geometry-dependent sign of the ATM interaction. Both the magnitude and spread of the
+7
+
+
+Figure 2 Axilrod–Teller–Muto (ATM) energy corrections for selected configurations from different data sources within
+the SPICE2 subset of OMol25. The numbers in parentheses indicate the number of configurations included from each
+data source. The dashed black line denotes zero correction, and the solid red line denotes the mean total correction
+over all configurations. The corresponding atom-normalized mean ATM contribution is 0.205 meV/atom.
+correction vary substantially among the data sources. Larger molecular systems, including amino-acid–ligand,
+dipeptide, and solvated configurations, generally exhibit broader distributions and larger positive corrections
+than smaller molecular and dimer configurations. This behavior is consistent with the larger number and
+greater geometric diversity of atomic triplets present in these systems.
+Although the mean counterpoise and ATM corrections are similar in magnitude, 0.222 and 0.205 meV/atom,
+respectively, they were evaluated over different sets of configurations and therefore should not be interpreted
+as directly equivalent contributions. Nevertheless, their predominantly positive values indicate that both
+treatments tend to reduce the effective stabilization of compact molecular configurations. Their cumulative
+effects may therefore become significant in condensed phases, where each molecule participates in many
+simultaneous intermolecular interactions. These observations motivate the following evaluation of the individual
+and combined effects of the learned CP correction and explicit ATM dispersion on liquid properties.
+3.2
+Test-Set Accuracy after Fine-Tuning and ∆-Learning
+Table 1
+Category-resolved test-set errors. Energy and force MAEs are reported in meV/atom and meV · Å
+−1,
+respectively. MACELES-OFF was evaluated against its original ωB97M-D3(BJ)/def2-TZVPPD reference labels,
+MACELES@ωB97M-V against the uncorrected ωB97M-V/def2-TZVPD labels, and MACELES@ωB97M-V + CP,
+comprising the frozen baseline model and the learned CP correction branch, against the corresponding counterpoise-
+corrected labels.
+MACELES-OFF
+MACELES@ωB97M-V
+MACELES@ωB97M-V + CP
+Category
+E MAE
+F MAE
+E MAE
+F MAE
+E MAE
+F MAE
+(meV/atom)
+(meV · Å
+−1)
+(meV/atom)
+(meV · Å
+−1)
+(meV/atom)
+(meV · Å
+−1)
+DES370K dimers
+0.47
+7.48
+0.70
+9.94
+0.71
+9.94
+DES370K monomers
+0.53
+7.65
+0.78
+9.87
+0.73
+9.89
+Dipeptides
+0.52
+11.46
+0.42
+13.58
+0.42
+13.56
+PubChem
+0.72
+18.18
+0.95
+19.10
+0.99
+19.11
+QMugs
+0.71
+20.11
+0.61
+21.87
+0.57
+21.87
+Solvated amino acids
+0.83
+18.37
+1.15
+21.75
+0.77
+21.69
+Water
+0.68
+12.54
+0.95
+17.21
+1.12
+17.05
+Before evaluating the condensed-phase properties, we assessed whether the composite model obtained by
+adding the learned CP correction to the frozen baseline potential retained comparable test-set accuracy against
+the corresponding counterpoise-corrected reference labels. Table 1 reports the energy and force MAEs resolved
+8
+
+
+by data category. Against the uncorrected ωB97M-V/def2-TZVPD reference labels, MACELES@ωB97M-V
+yields energy MAEs between 0.42 and 1.15 meV/atom and force MAEs between 9.87 and 21.87 meV · Å
+−1.
+After addition of the CP correction branch, the resulting composite model exhibits similar test-set errors against
+the corresponding counterpoise-corrected references. The force MAEs differ from those of the uncorrected
+model by no more than 0.16 meV · Å
+−1 across all categories. The energy MAEs differ by no more than
+0.05 meV/atom for the DES370K dimers and monomers, dipeptides, PubChem, and QMugs subsets.
+Overall, the composite CP-corrected model retains a level of test-set accuracy comparable to that of the
+baseline model relative to their respective reference labels. The energy MAEs of the composite model remain
+between 0.42 and 1.12 meV/atom, while the force MAEs remain between 9.89 and 21.87 meV · Å
+−1. These
+results indicate that the learned CP correction can be incorporated while maintaining the overall predictive
+accuracy of the composite potential, providing a basis for evaluating its effects on condensed-phase properties.
+Because the virial contribution of the learned CP correction directly enters the pressure during NPT simulations,
+we further evaluated the accuracy and transferability of the predicted CP virial corrections. Figure 3 compares
+the predicted and reference corrections for the DES370K dimer subset of the test set and for a size- and
+environment-extrapolation set comprising 379 ten-molecule clusters extracted from the NPT trajectories
+of the 39 organic liquids studied here. On the DES370K dimer test subset, the model yields a total MAE
+of 1.475 meV, corresponding to 0.10 meV/atom, with a Pearson correlation coefficient of r = 0.801. For
+the ten-molecule liquid clusters, the total MAE is 14.52 meV, while the atom-normalized MAE remains
+comparatively small at 0.14 meV/atom, with r = 0.721. Although the total MAE increases with system
+size, the atom-normalized error increases only moderately. The small atom-normalized error and retained
+correlation support the applicability of the learned CP correction to larger condensed-phase-like clusters
+containing multiple simultaneous intermolecular contacts.
+Figure 3 Predicted versus reference CP corrections to the isotropic configurational virial for (a) the DES370K dimer
+subset of the test set and (b) an extrapolation set comprising 379 ten-molecule clusters extracted from the NPT
+trajectories of the 39 organic liquids studied here. The dashed lines denote perfect agreement, and the shaded regions
+indicate deviations of one total MAE from the parity line in each panel. For the DES370K dimers, the total and
+atom-normalized MAEs are 1.475 meV and 0.10 meV/atom, respectively, with a Pearson correlation coefficient of
+r = 0.801. For the ten-molecule clusters, the corresponding MAEs are 14.52 meV and 0.14 meV/atom, respectively,
+with r = 0.721.
+9
+
+
+3.3
+Condensed-Phase Properties of Organic Liquids
+We next evaluated the individual and combined effects of the learned CP correction and explicit ATM dispersion
+on the condensed-phase properties of organic liquids. We compared MACELES@ωB97M-V with three variants
+incorporating CP, ATM, or both corrections. The same initial configurations and molecular-dynamics protocol
+were used for all variants, allowing the effects of the CP and ATM corrections to be assessed separately and
+in combination.
+Figure 4 Effects of the learned CP correction and explicit ATM dispersion on the simulated densities of 39 organic
+liquids. Each panel compares MACELES@ωB97M-V with (a) MACELES@ωB97M-V + CP, (b) MACELES@ωB97M-
+V + ATM, and (c) MACELES@ωB97M-V + CP + ATM. The dashed lines denote equality between simulated and
+experimental values. The corresponding MAEs are 0.0725, 0.0636, 0.0490, and 0.0547 g · cm−3, respectively.
+Figure 4 shows that both corrections shift the predicted liquid densities toward lower values. Relative to the
+baseline model, the mean system-wise density changes are −1.17%, −10.38%, and −11.93% for the CP-only,
+ATM-only, and CP + ATM variants, respectively. The CP correction lowers the density for 37 of the 39
+liquids, whereas ATM and CP + ATM lower it for all 39 liquids. The substantially larger shift induced by
+ATM shows that explicit three-body dispersion dominates the density response, although the learned CP
+correction provides an additional contribution in the same direction. The corresponding MAEs relative to
+experiment are 0.0725, 0.0636, 0.0490, and 0.0547 g · cm−3, respectively. Thus, all three corrected variants
+reduce the aggregate density error.
+Because molecular mobility is sensitive to changes in liquid structure and intermolecular interactions, we
+next examined the self-diffusion coefficients. Self-diffusion coefficients were calculated for all 39 liquids, but
+experimental reference values were available for only 11 systems. Figure 5 therefore presents the comparison
+with experiment for these 11 liquids. For the 11 liquids shown, the mean system-wise changes relative to the
+baseline predictions are +17.66%, +203.02%, and +230.36% for the CP-only, ATM-only, and CP + ATM
+variants, respectively. CP therefore produces a comparatively modest average increase in molecular mobility,
+whereas the changes induced by ATM are substantially larger.
+The corresponding mean factor errors
+relative to experiment are 2.27, 1.96, 1.39, and 1.38, respectively, providing an aggregate measure of how the
+correction-induced changes affect the predicted molecular mobility.
+To determine how the energetic corrections affect liquid-phase cohesive energetics, we further examined the
+enthalpies of vaporization. As shown in Figure 6, the mean system-wise changes relative to the baseline
+predictions are −2.79%, −14.74%, and −18.32% for the CP-only, ATM-only, and CP + ATM variants,
+respectively. The learned CP correction raises the energies of configurations affected by BSSE and thereby
+reduces the energetic separation between the condensed and gas phases, leading to a modest decrease in
+∆Hvap on average. The predominantly positive ATM contribution has the same overall effect but produces a
+substantially larger decrease, consistent with the accumulation of three-body dispersion contributions in the
+condensed phase. The combined treatment produces the largest average change. Its effect is not expected to
+10
+
+
+Figure 5 Effects of the learned CP correction and explicit ATM dispersion on the self-diffusion coefficients of the 11
+organic liquids for which experimental reference values are available. Each panel compares MACELES@ωB97M-V with
+(a) MACELES@ωB97M-V + CP, (b) MACELES@ωB97M-V + ATM, and (c) MACELES@ωB97M-V + CP + ATM.
+The black dashed lines denote equality between simulated and experimental values, and the gray dashed lines indicate
+deviations by a factor of two. The corresponding mean factor errors are 2.27, 1.96, 1.39, and 1.38, respectively.
+be strictly equal to the sum of the CP-only and ATM-only changes because each NPT simulation samples a
+different equilibrium density and configurational distribution. The MAEs relative to experiment are 1.905,
+1.561, 1.310, and 1.363 kcal · mol−1 for the baseline, CP-only, ATM-only, and CP + ATM variants, respectively.
+Figure 6 Effects of the learned CP correction and explicit ATM dispersion on the simulated enthalpies of vaporization
+of 39 organic liquids.
+Each panel compares MACELES@ωB97M-V with (a) MACELES@ωB97M-V + CP, (b)
+MACELES@ωB97M-V + ATM, and (c) MACELES@ωB97M-V + CP + ATM. The dashed lines denote equality
+between simulated and experimental values. The corresponding MAEs are 1.905, 1.561, 1.310, and 1.363 kcal · mol−1,
+respectively.
+Taken together, the three observables show that the learned CP correction and explicit ATM dispersion produce
+coordinated changes in the predicted condensed-phase behavior. Both corrections lower the equilibrium
+density and enthalpy of vaporization while increasing self-diffusion on average, consistent with reduced effective
+cohesion and looser molecular packing. CP produces smaller average changes, whereas ATM dominates
+the response of all three properties, and their combination generally produces the largest deviation from
+the baseline predictions. These results show that sub-meV/atom changes in intermolecular energetics can
+propagate into substantial changes in structural, dynamical, and thermodynamic properties.
+11
+
+
+3.4
+Virial Response and the Origin of the Density Shift
+To clarify the mechanical origin of the lower predicted liquid densities, we evaluated the isotropic configurational
+virial of all four model variants using the same initial coordinates and simulation cell for each of the 39 liquids.
+The virial shift relative to the baseline model was defined as
+∆W = W −Wbaseline.
+(12)
+Figure 7 Isotropic configurational virials evaluated for the same initial configuration and simulation cell of each
+of the 39 liquids using MACELES@ωB97M-V, MACELES@ωB97M-V + CP, MACELES@ωB97M-V + ATM, and
+MACELES@ωB97M-V + CP + ATM models. Gray lines connect predictions for the same liquid. Relative to the
+baseline model, the CP-only, ATM-only, and CP + ATM variants increase the virial by averages of 0.743, 5.847, and
+6.591 eV, respectively.
+As shown in Figure 7, both the learned CP correction and the explicit ATM contribution shift the configurational
+virial toward higher values for the initial configurations examined. The mean shifts relative to the baseline
+model are 0.743 eV for CP, 5.847 eV for ATM, and 6.591 eV for their combination.
+Because all four virials were evaluated using identical atomic coordinates and cell dimensions, these differences
+arise directly from the added energy corrections rather than from structural relaxation or configurational
+sampling. Under the virial convention used here, a positive ∆W increases the expansive contribution to
+the configurational pressure. In an NPT simulation, this change favors expansion of the simulation cell and
+therefore provides a mechanical explanation for the lower equilibrium densities obtained with both corrections.
+The substantially larger ATM-induced virial shift is also consistent with its stronger effect on the predicted
+densities.
+The virial analysis directly explains the direction of the density response, but it does not by itself determine
+the effects of the corrections on self-diffusion or enthalpy of vaporization. Those properties additionally
+depend on the configurations sampled during the trajectories and on the resulting balance of intermolecular
+interactions. This analysis is based on one common initial configuration for each liquid and therefore provides
+a direct comparison of the instantaneous mechanical response rather than a converged ensemble average. The
+reported mean shifts should consequently be interpreted as mechanistic evidence for the direction and relative
+magnitude of the pressure response, rather than as ensemble-averaged virial corrections.
+12
+
+
+4
+Conclusions
+We investigated how two physically motivated energetic corrections affect the transfer of a molecular machine-
+learning interatomic potential from molecular electronic-structure data to condensed-phase simulations.
+Starting from the publicly available MACELES-OFF foundation model, we fine-tuned the baseline potential,
+MACELES@ωB97M-V/def2-TZVPD, against reference energies and forces. A separate CP correction branch
+was then trained using ∆-learning to reproduce counterpoise energy and force corrections for selected
+multifragment configurations, while the baseline model remained frozen. An explicit D4-parametrized ATM
+three-body dispersion contribution was independently introduced during molecular-dynamics inference. The
+resulting composite CP-corrected model retained test-set energy and force errors comparable in magnitude to
+those of the baseline model relative to their respective reference labels.
+Both corrections produced systematic changes in the predicted condensed-phase properties. Across the 39
+organic liquids, the mean system-wise density changes induced by CP, ATM, and CP + ATM were −1.17%,
+−10.38%, and −11.93%, respectively, while the corresponding changes in enthalpy of vaporization were −2.79%,
+−14.74%, and −18.32%. For the 11 liquids included in the self-diffusion comparison, the corresponding mean
+changes were +17.66%, +203.02%, and +230.36%. Thus, the learned CP correction produces smaller but
+measurable changes, whereas the explicit ATM contribution dominates the average response of all three
+properties. Their combination generally produces the largest deviation from the baseline predictions.
+The isotropic configurational virial provides a mechanical interpretation of the density response. At identical
+initial coordinates and cell dimensions, the CP-only, ATM-only, and CP + ATM variants increase the virial
+by averages of 0.743, 5.847, and 6.591 eV, respectively. Under the virial convention used here, these positive
+shifts increase the expansive contribution to the configurational pressure and are consistent with the lower
+equilibrium densities obtained in the NPT simulations. Although this fixed-configuration analysis does not
+constitute an ensemble-averaged virial comparison, it identifies the direction and relative magnitude of the
+mechanical response induced by the two corrections.
+Overall, the results demonstrate that energy contributions with atom-normalized mean magnitudes below
+1 meV/atom can propagate into substantial changes in the structural, dynamical, and thermodynamic
+properties of molecular liquids. The influence of CP and ATM should therefore be considered separately from
+model capacity and training-set size when assessing molecular MLIPs for condensed-phase applications. It is
+worth noting, however, that the CP correction examined in this work accounts only for intermolecular BSSE.
+Beyond this scope, intramolecular BSSE can also influence the relative stability of compact and extended
+conformations in larger, flexible molecules, and its potential impact on condensed-phase properties merits
+further investigation.
+Data and Software Availability
+The data, software libraries, computational scripts, and trained models from this study will be released upon
+acceptance of this paper.
+Acknowledgments
+We thank Dr. Xiaoyu Wang and the other authors of MACELES-OFF [30] for sharing the code and providing
+details of the model’s training procedure.
+References
+[1] Dylan M. Anstine, Roman Zubatyuk, and Olexandr Isayev. AIMNet2: A Neural Network Potential to Meet Your
+Neutral, Charged, Organic, and Elemental-Organic Needs. Chemical Science, 16(23):10228–10244, 2025. doi:
+10.1039/D4SC08572H.
+[2] B. M. Axilrod and E. Teller. Interaction of the van der Waals Type Between Three Atoms. The Journal of
+Chemical Physics, 11(6):299–300, 1943. doi: 10.1063/1.1723844.
+13
+
+
+[3] Roman M. Balabin. Enthalpy difference between conformations of normal alkanes: Intramolecular basis set
+superposition error (BSSE) in the case of n-butane and n-hexane. The Journal of Chemical Physics, 129:164101,
+2008. doi: 10.1063/1.2997349.
+[4] Albert P. Bartók, Mike C. Payne, Risi Kondor, and Gábor Csányi. Gaussian Approximation Potentials: The
+Accuracy of Quantum Mechanics, without the Electrons. Physical Review Letters, 104(13):136403, 2010. doi:
+10.1103/PhysRevLett.104.136403.
+[5] Ilyes Batatia, Dávid Péter Kovács, Gregor N. C. Simm, Christoph Ortner, and Gábor Csányi. MACE: Higher
+Order Equivariant Message Passing Neural Networks for Fast and Accurate Force Fields. In Advances in Neural
+Information Processing Systems, volume 35, pages 11423–11436, 2022. doi: 10.52202/068431-0830.
+[6] Ilyes Batatia, Philipp Benner, Yuan Chiang, Alin M. Elena, Dávid P. Kovács, Janosh Riebesell, Xavier R.
+Advincula, Mark Asta, et al. A Foundation Model for Atomistic Materials Chemistry. The Journal of Chemical
+Physics, 163(18):184112, 2025. doi: 10.1063/5.0297006.
+[7] Ilyes Batatia, William J. Baldwin, Domantas Kuryla, Joseph Hart, Elliott Kasoar, Alin M. Elena, Harry Moore,
+Mikołaj J. Gawkowski, Benjamin X. Shi, Venkat Kapil, Panagiotis Kourtis, Ioan-Bogdan Magdău, and Gábor
+Csányi. MACE-POLAR-1: A Polarisable Electrostatic Foundation Model for Molecular Chemistry. arXiv, 2026.
+doi: 10.48550/arXiv.2602.19411.
+[8] Simon Batzner, Albert Musaelian, Lixin Sun, Mario Geiger, Jonathan P. Mailoa, Mordechai Kornbluth, Nicola
+Molinari, Tess E. Smidt, and Boris Kozinsky. E(3)-Equivariant Graph Neural Networks for Data-Efficient and
+Accurate Interatomic Potentials. Nature Communications, 13(1):2453, 2022. doi: 10.1038/s41467-022-29939-5.
+[9] Jörg Behler. Four Generations of High-Dimensional Neural Network Potentials. Chemical Reviews, 121(16):
+10037–10072, 2021. doi: 10.1021/acs.chemrev.0c00868.
+[10] Jörg Behler and Michele Parrinello. Generalized Neural-Network Representation of High-Dimensional Potential-
+Energy Surfaces. Physical Review Letters, 98(14):146401, 2007. doi: 10.1103/PhysRevLett.98.146401.
+[11] S. F. Boys and F. Bernardi. The Calculation of Small Molecular Interactions by the Differences of Separate
+Total Energies. Some Procedures with Reduced Errors. Molecular Physics, 19(4):553–566, 1970. doi: 10.1080/
+00268977000101561.
+[12] Eike Caldeweyher, Sebastian Ehlert, Andreas Hansen, Hagen Neugebauer, Sebastian Spicher, Christoph Bannwarth,
+and Stefan Grimme. A Generally Applicable Atomic-Charge Dependent London Dispersion Correction. The
+Journal of Chemical Physics, 150(15):154122, 2019. doi: 10.1063/1.5090222.
+[13] Carl Caleman, Paul J. van Maaren, Minyan Hong, Jochen S. Hub, Luciano T. Costa, and David van der Spoel.
+Force Field Benchmark of Organic Liquids: Density, Enthalpy of Vaporization, Heat Capacities, Surface Tension,
+Isothermal Compressibility, Volumetric Expansion Coefficient, and Dielectric Constant. Journal of Chemical
+Theory and Computation, 8(1):61–74, 2012. doi: 10.1021/ct200731v.
+[14] Bingqing Cheng. Latent Ewald summation for machine learning of long-range interactions. npj Computational
+Materials, 11:80, 2025. doi: 10.1038/s41524-025-01577-7.
+[15] Robert A. DiStasio, O. Anatole von Lilienfeld, and Alexandre Tkatchenko. Collective Many-Body van der Waals
+Interactions in Molecular Systems. Proceedings of the National Academy of Sciences, 109(37):14791–14795, 2012.
+doi: 10.1073/pnas.1208121109.
+[16] Alexander G. Donchev, Andrew G. Taube, Elizabeth Decolvenaere, Cory Hargus, Robert T. McGibbon, Ka-Hei
+Law, Brent A. Gregersen, Je-Luen Li, Kim Palmo, Karthik Siva, Michael Bergdorf, John L. Klepeis, and David E.
+Shaw. Quantum Chemical Benchmark Databases of Gold-Standard Dimer Interaction Energies. Scientific Data, 8
+(1):55, 2021. doi: 10.1038/s41597-021-00833-x.
+[17] Peter Eastman, Pavan Kumar Behara, David L. Dotson, Raimondas Galvelis, John E. Herr, Joshua T. Horton,
+Yuezhi Mao, John D. Chodera, Benjamin P. Pritchard, Yuanqing Wang, Gianni De Fabritiis, and Thomas E.
+Markland. SPICE, A Dataset of Drug-like Molecules and Peptides for Training Machine Learning Potentials.
+Scientific Data, 10(1):11, 2023. doi: 10.1038/s41597-022-01882-6.
+[18] Peter Eastman, Benjamin P. Pritchard, John D. Chodera, and Thomas E. Markland. Nutmeg and SPICE: Models
+and Data for Biomolecular Machine Learning. Journal of Chemical Theory and Computation, 20(19):8583–8593,
+2024. doi: 10.1021/acs.jctc.4c00794.
+14
+
+
+[19] Peter Eastman, Evan Pretti, and Thomas E. Markland. Accuracy and Efficiency Benchmarks of Pretrained
+Machine Learning Potentials for Molecular Simulations. Journal of Chemical Theory and Computation, 22(12):
+6108–6117, 2026. doi: 10.1021/acs.jctc.6c00130.
+[20] Stephen E. Farr, Stefan Doerr, Antonio Mirarchi, Francesc Sabanés Zariquiey, and Gianni De Fabritiis. AceFF: A
+State-of-the-Art Machine Learning Potential for Small Molecules. arXiv, 2026. doi: 10.48550/arXiv.2601.00581.
+[21] Marvin Friede. tad-dftd4: PyTorch Autodiff DFT-D4 Implementation, 2026. URL https://github.com/dftd4/
+tad-dftd4. Version 0.8.0.
+[22] Marvin Friede, Christian Hölzer, Sebastian Ehlert, and Stefan Grimme. dxtb—An Efficient and Fully Differentiable
+Framework for Extended Tight-Binding. The Journal of Chemical Physics, 161(6):062501, 2024. doi: 10.1063/5.
+0216715.
+[23] Lars Goerigk, Andreas Hansen, Christoph Bauer, Stephan Ehrlich, Asim Najibi, and Stefan Grimme. A Look at the
+Density Functional Theory Zoo with the Advanced GMTKN55 Database for General Main Group Thermochemistry,
+Kinetics and Noncovalent Interactions. Physical Chemistry Chemical Physics, 19(48):32184–32215, 2017. doi:
+10.1039/C7CP04913G.
+[24] Sheng Gong, Yumin Zhang, Zhenliang Mu, Zhichen Pu, Hongyi Wang, Xu Han, Zhiao Yu, Mengyi Chen, Tianze
+Zheng, Zhi Wang, Lifei Chen, Zhenze Yang, Xiaojie Wu, Shaochen Shi, Weihao Gao, Wen Yan, and Liang Xiang. A
+predictive machine learning force-field framework for liquid electrolyte development. Nature Machine Intelligence,
+7(4):543–552, 2025. doi: 10.1038/s42256-025-01009-7.
+[25] Montgomery Gray, Paige E. Bowling, and John M. Herbert. Systematic Evaluation of Counterpoise Correction
+in Density Functional Theory. Journal of Chemical Theory and Computation, 18(11):6742–6756, 2022. doi:
+10.1021/acs.jctc.2c00883.
+[26] Stefan Grimme, Jens Antony, Stephan Ehrlich, and Helge Krieg. A Consistent and Accurate Ab Initio Parametriza-
+tion of Density Functional Dispersion Correction (DFT-D) for the 94 Elements H–Pu. The Journal of Chemical
+Physics, 132(15):154104, 2010. doi: 10.1063/1.3382344.
+[27] Stefan Grimme, Stephan Ehrlich, and Lars Goerigk. Effect of the Damping Function in Dispersion Corrected
+Density Functional Theory. Journal of Computational Chemistry, 32(7):1456–1465, 2011. doi: 10.1002/jcc.21759.
+[28] William G. Hoover. Canonical Dynamics: Equilibrium Phase-Space Distributions. Physical Review A, 31(3):
+1695–1697, 1985. doi: 10.1103/PhysRevA.31.1695.
+[29] Alexey Illarionov, Serzhan Sakipov, Leonid Pereyaslavets, Igor V. Kurnikov, Ganesh Kamath, Oleg Butin,
+Ekaterina Voronina, Ilya Ivahnenko, Igor Leontyev, Grzegorz Nawrocki, Mikhail Darkhovskiy, Michael Olevanov,
+Yevhen K. Cherniavskyi, Christopher Lock, Sean Greenslade, Subramanian K. R. S. Sankaranarayanan, Maria G.
+Kurnikova, Jeffrey Potoff, Roger D. Kornberg, Michael Levitt, and Boris Fain. Combining Force Fields and Neural
+Networks for an Accurate Representation of Chemically Diverse Molecular Interactions. Journal of the American
+Chemical Society, 145(43):23620–23629, 2023. doi: 10.1021/jacs.3c07628.
+[30] Dongjin Kim, Xiaoyu Wang, Santiago Vargas, Peichen Zhong, Daniel S. King, Theo Jaffrelot Inizan, and Bingqing
+Cheng. A Universal Augmentation Framework for Long-Range Electrostatics in Machine Learning Interatomic
+Potentials. Journal of Chemical Theory and Computation, 21(24):12709–12724, 2025. doi: 10.1021/acs.jctc.5c01400.
+[31] Daniel S. King, Dongjin Kim, Peichen Zhong, and Bingqing Cheng. Machine learning of charges and long-range
+interactions from energies and forces. Nature Communications, 16:8763, 2025. doi: 10.1038/s41467-025-63852-x.
+[32] Dávid Péter Kovács, J. Harry Moore, Nicholas J. Browning, Ilyes Batatia, Joshua T. Horton, Yixuan Pu, Venkat
+Kapil, William C. Witt, Ioan-Bogdan Magdău, Daniel J. Cole, and Gábor Csányi. MACE-OFF: Short-Range
+Transferable Machine Learning Force Fields for Organic Molecules. Journal of the American Chemical Society,
+147(21):17598–17611, 2025. doi: 10.1021/jacs.4c07099.
+[33] Ask Hjorth Larsen, Jens Jørgen Mortensen, Jakob Blomqvist, Ivano E. Castelli, Rune Christensen, Marcin Dułak,
+Jesper Friis, Michael N. Groves, Bjørk Hammer, Cory Hargus, Eric D. Hermes, Paul C. Jennings, Peter Bjerre
+Jensen, James Kermode, John R. Kitchin, Esben L. Kolsbjerg, Joseph Kubal, Kristen Kaasbjerg, Steen Lysgaard,
+Jón Bergmann Maronsson, Tristan Maxson, Thomas Olsen, Lars Pastewka, Andrew Peterson, Carsten Rostgaard,
+Jakob Schiøtz, Ole Schütt, Mikkel Strange, Kristian S. Thygesen, Tejs Vegge, Lasse Vilhelmsen, Michael Walter,
+Zhenhua Zeng, and Karsten W. Jacobsen. The Atomic Simulation Environment—A Python Library for Working
+with Atoms. Journal of Physics: Condensed Matter, 29(27):273002, 2017. doi: 10.1088/1361-648X/aa680e.
+15
+
+
+[34] Daniel S. Levine, Muhammed Shuaibi, Evan Walter Clark Spotte-Smith, Michael G. Taylor, Muhammad R.
+Hasyim, Kyle Michel, Ilyes Batatia, Gábor Csányi, Misko Dzamba, Peter Eastman, Nathan C. Frey, Xiang Fu,
+Vahe Gharakhanyan, Aditi S. Krishnapriyan, Joshua A. Rackers, Sanjeev Raja, Ammar Rizvi, Andrew S. Rosen,
+Zachary W. Ulissi, Santiago Vargas, C. Lawrence Zitnick, Samuel M. Blau, and Brandon M. Wood. The Open
+Molecules 2025 (OMol25) Dataset, Evaluations, and Models. arXiv, 2025. doi: 10.48550/arXiv.2505.08762.
+[35] Rui Li, Qiming Sun, Xing Zhang, and Garnet Kin-Lic Chan. Introducing GPU Acceleration into the Python-Based
+Simulations of Chemistry Framework. The Journal of Physical Chemistry A, 129(5):1459–1468, 2025. doi:
+10.1021/acs.jpca.4c05876.
+[36] Jiashu Liang and Martin Head-Gordon. Gold-Standard Chemical Database 137 (GSCDB137): A Diverse Set of
+Accurate Energy Differences for Assessing and Developing Density Functionals. Journal of Chemical Theory and
+Computation, 21(24):12601–12621, 2025. doi: 10.1021/acs.jctc.5c01380.
+[37] Jiashu Liang and Martin Head-Gordon. Reaching for the Performance Limit of Hybrid Density Functional Theory
+for Molecular Chemistry, 2026. URL https://arxiv.org/abs/2603.23466.
+[38] Edward J. Maginn, Richard A. Messerly, Daniel J. Carlson, Daniel R. Roe, and J. Richard Elliott. Best Practices
+for Computing Transport Properties 1. Self-Diffusivity and Viscosity from Equilibrium Molecular Dynamics.
+Living Journal of Computational Molecular Science, 1(1):6324, 2018. doi: 10.33011/livecoms.1.1.6324.
+[39] Elias L. Mann, Corin C. Wagen, Jonathon E. Vandezande, Arien M. Wagen, and Spencer C. Schneider. Egret-1:
+Pretrained Neural Network Potentials for Efficient and Accurate Bioorganic Simulation.
+arXiv, 2025.
+doi:
+10.48550/arXiv.2504.20955.
+[40] Narbe Mardirossian and Martin Head-Gordon. ωB97M-V: A Combinatorially Optimized, Range-Separated Hybrid,
+Meta-GGA Density Functional with VV10 Nonlocal Correlation. The Journal of Chemical Physics, 144(21):
+214110, 2016. doi: 10.1063/1.4952647.
+[41] Narbe Mardirossian and Martin Head-Gordon. Thirty Years of Density Functional Theory in Computational
+Chemistry: An Overview and Extensive Assessment of 200 Density Functionals. Molecular Physics, 115(19):
+2315–2372, 2017. doi: 10.1080/00268976.2017.1333644.
+[42] Glenn J. Martyna, Douglas J. Tobias, and Michael L. Klein. Constant Pressure Molecular Dynamics Algorithms.
+The Journal of Chemical Physics, 101(5):4177–4189, 1994. doi: 10.1063/1.467468.
+[43] Yoshio Muto. Force between Nonpolar Molecules. Proceedings of the Physico-Mathematical Society of Japan, 17:
+629–631, 1943.
+[44] Asim Najibi and Lars Goerigk. The Nonlocal Kernel in van der Waals Density Functionals as an Additive
+Correction: An Extensive Analysis with Special Emphasis on the B97M-V and ωB97M-V Approaches. Journal of
+Chemical Theory and Computation, 14(11):5725–5738, 2018. doi: 10.1021/acs.jctc.8b00842.
+[45] Anh L. P. Nguyen and Ekaterina I. Izgorodina. Behavior of Counterpoise Correction in Many-Body Molecular
+Clusters of Organic Compounds: Hartree–Fock Interaction Energy Perspective.
+Journal of Computational
+Chemistry, 43(8):568–576, 2022. doi: 10.1002/jcc.26814.
+[46] Shuichi Nosé. A Unified Formulation of the Constant Temperature Molecular Dynamics Methods. The Journal of
+Chemical Physics, 81(1):511–519, 1984. doi: 10.1063/1.447334.
+[47] Quentin Pitteloud, Peter Wind, Stig Rune Jensen, Luca Frediani, and Frank Jensen. Quantifying Intramolecular
+Basis Set Superposition Errors.
+Journal of Chemical Theory and Computation, 19:5863–5871, 2023.
+doi:
+10.1021/acs.jctc.3c00693.
+[48] Thomas Plé, Olivier Adjoua, Anouar Benali, Evgeny Posenitskiy, Corentin Villot, Louis Lagardère, and Jean-Philip
+Piquemal. A Foundation Model for Accurate Atomistic Simulations in Drug Design. ChemRxiv, 2025. doi:
+10.26434/chemrxiv-2025-f1hgn-v3.
+[49] Raghunathan Ramakrishnan, Pavlo O. Dral, Matthias Rupp, and O. Anatole von Lilienfeld. Big Data Meets
+Quantum Chemistry Approximations: The ∆-Machine Learning Approach. Journal of Chemical Theory and
+Computation, 11(5):2087–2096, 2015. doi: 10.1021/acs.jctc.5b00099.
+[50] Dmitrij Rappoport and Filipp Furche. Property-Optimized Gaussian Basis Sets for Molecular Response Calcula-
+tions. The Journal of Chemical Physics, 133(13):134105, 2010. doi: 10.1063/1.3484283.
+16
+
+
+[51] Benjamin Rhodes, Sander Vandenhaute, Vaidotas Šimkus, James Gin, Jonathan Godwin, Tim Duignan, and
+Mark Neumann. Orb-v3: Atomistic Simulation at Scale. arXiv, 2025. doi: 10.48550/arXiv.2504.06231.
+[52] Kristof T. Schütt, Huziel E. Sauceda, Pieter-Jan Kindermans, Alexandre Tkatchenko, and Klaus-Robert Müller.
+SchNet: A Deep Learning Architecture for Molecules and Materials. The Journal of Chemical Physics, 148(24):
+241722, 2018. doi: 10.1063/1.5019779.
+[53] Justin S. Smith, Olexandr Isayev, and Adrian E. Roitberg. ANI-1: An Extensible Neural Network Potential
+with DFT Accuracy at Force Field Computational Cost. Chemical Science, 8(4):3192–3203, 2017. doi: 10.1039/
+C6SC05720A.
+[54] Rebecca Sure, Jan Gerit Brandenburg, and Stefan Grimme. Small Atomic Orbital Basis Set First-Principles
+Quantum Chemical Methods for Large Molecular and Periodic Systems: A Critical Analysis of Error Sources.
+ChemistryOpen, 5(2):94–109, 2016. doi: 10.1002/open.201500192.
+[55] Viktor Svahn, Ioan-Bogdan Magdău, Samuel P. Niblett, Gábor Csányi, Kersti Hermansson, and Jolla Kullgren.
+Limitations of Cluster-Trained MLIPs for Liquid Density and Diffusivity. Journal of Chemical Theory and
+Computation, 22(7):3660–3671, 2026. doi: 10.1021/acs.jctc.5c02043.
+[56] Alexandre Tkatchenko, Robert A. DiStasio, Roberto Car, and Matthias Scheffler.
+Accurate and Efficient
+Method for Many-Body van der Waals Interactions.
+Physical Review Letters, 108(23):236402, 2012.
+doi:
+10.1103/PhysRevLett.108.236402.
+[57] Oliver T. Unke, Stefan Chmiela, Huziel E. Sauceda, Michael Gastegger, Igor Poltavsky, Kristof T. Schütt,
+Alexandre Tkatchenko, and Klaus-Robert Müller. Machine Learning Force Fields. Chemical Reviews, 121(16):
+10142–10186, 2021. doi: 10.1021/acs.chemrev.0c01111.
+[58] Frans B. van Duijneveldt, Jeanne G. C. M. van Duijneveldt-van de Rijdt, and Joop H. van Lenthe. State of the
+Art in Counterpoise Theory. Chemical Reviews, 94(7):1873–1885, 1994. doi: 10.1021/cr00031a007.
+[59] Ángel Vidal Vidal, Luis Carlos de Vicente Poutás, Olalla Nieto Faza, and Carlos Silva López. On the Use of
+Popular Basis Sets: Impact of the Intramolecular Basis Set Superposition Error. Molecules, 24:3810, 2019. doi:
+10.3390/molecules24203810.
+[60] Oleg A. Vydrov and Troy Van Voorhis. Dispersion interactions from a local polarizability model. Physical Review
+A, 81:062708, 2010. doi: 10.1103/PhysRevA.81.062708.
+[61] Oleg A. Vydrov and Troy Van Voorhis. Nonlocal van der Waals Density Functional: The Simpler the Better. The
+Journal of Chemical Physics, 133(24):244103, 2010. doi: 10.1063/1.3521275.
+[62] Florian Weigend and Reinhart Ahlrichs. Balanced Basis Sets of Split Valence, Triple Zeta Valence and Quadruple
+Zeta Valence Quality for H to Rn: Design and Assessment of Accuracy. Physical Chemistry Chemical Physics, 7
+(18):3297–3305, 2005. doi: 10.1039/B508541A.
+[63] Thomas Weymuth and Markus Reiher. The Transferability Limits of Static Benchmarks. Physical Chemistry
+Chemical Physics, 24(24):14692–14698, 2022. doi: 10.1039/D2CP01725C.
+[64] Brandon M. Wood, Misko Dzamba, Xiang Fu, Meng Gao, Muhammed Shuaibi, Luis Barroso-Luque, Kareem
+Abdelmaqsoud, Vahe Gharakhanyan, John R. Kitchin, Daniel S. Levine, Kyle Michel, Anuroop Sriram, Taco
+Cohen, Abhishek Das, Ammar Rizvi, Sushree Jagriti Sahoo, Zachary W. Ulissi, and C. Lawrence Zitnick. UMA:
+A Family of Universal Models for Atoms. In Advances in Neural Information Processing Systems, volume 38,
+2025. doi: 10.48550/arXiv.2506.23971.
+[65] Tianze Zheng, Xingyuan Xu, Zhi Wang, Zhenze Yang, Yuanheng Wang, Xu Han, Lei Chen, Zhenliang Mu, Ziqing
+Zhang, Siyuan Liu, Sheng Gong, Kuang Yu, and Wen Yan. Bridging quantum mechanics to liquid properties via
+a universal organic force field. Nature Communications, 17:8276, 2026. doi: 10.1038/s41467-026-73566-3.
+17

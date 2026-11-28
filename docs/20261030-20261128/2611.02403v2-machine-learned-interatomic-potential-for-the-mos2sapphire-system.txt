@@ -1,0 +1,3677 @@
+1 
+ 
+Machine-Learned Interatomic Potential for the MoS2/Sapphire System 
+Emir Bilgili1*, Nicholas Taormina1, Simon R. Phillpot2, Youping Chen1 
+1 Department of Mechanical and Aerospace Engineering, University of Florida, Gainesville, FL, 32611 
+2 Department of Materials Science and Engineering, University of Florida, Gainesville, FL, 32611 
+*Corresponding author: emir.bilgili@ufl.edu 
+Abstract 
+We develop a machine-learned neuroevolution potential (NEP) for the MoS₂/α-Al₂O₃(0001) 
+system. The potential is trained on 63,611 PBE+D3 structures distilled from ~1.1 million curated 
+density-functional-theory (DFT) calculations, using an energy-difference loss function that 
+directly targets interfacial and orientation-dependent energies. On 2,820 held-out test structures 
+from the DFT pool, the energy and force errors are 29 meV/atom and 0.23 eV/Å. Validated against 
+DFT on a suite of physical properties, the NEP reproduces the lattice constants within 0.3 %, the 
+elastic constants within 17 %, the phonon dispersions with mean deviations below 2.5 %, and the 
+surface energies within 1.3 %. At the MoS₂/sapphire interface, it reproduces the adhesion energy 
+minimum within 0.8 %, the interfacial energy within 2.2 % and the most stable orientation of the 
+monolayer. It preserves the DFT-predicted energetic ordering of point defects (Spearman ρ = 
+0.995) and mirror-twin boundaries (ρ = 1.0), and reproduces tilt grain-boundary energies within 8 
+% (ρ = 0.98) and stacking-fault energy barriers within 14 %.  
+ 
+I. Introduction 
+   As silicon field-effect transistors approach their fundamental scaling limits[1,2], two-
+dimensional (2D) transition metal dichalcogenides (TMDs), especially MoS₂, have emerged as 
+leading channel materials for post-silicon nanoelectronics[3,4]. Heteroepitaxy, the growth of 
+crystalline thin films on oriented substrates, is the only commercially viable manufacturing method 
+for atomically sharp interfaces required for solid-state devices[5,6]; c-plane sapphire, α-
+Al₂O₃(0001), is the state-of-the-art substrate for MoS₂[7–10]. Despite many laboratory 
+demonstrations of highly crystalline MoS₂ overlayers on sapphire[8–11], no commercial TMD 
+devices yet exist. The critical bottleneck remains the formation of defects, particularly grain 
+boundaries, which form during domain coalescence: low-angle tilt boundaries between slightly 
+misoriented domains and, most commonly, mirror-twin boundaries between antiparallel domains 
+rotated by 60°[12–14].  
+      Atomistic simulations are natural and powerful tools for studying such processes, but their 
+success depends on the fidelity of the available interatomic potentials. Classical potentials for 
+MoS2 (REBO, Stillinger–Weber, ReaxFF)[15–18] were parameterized for Mo–S only and do not 
+describe the MoS2/sapphire interface. Machine-learned interatomic potentials (MLIPs) fit energies 
+and forces from DFT as functions of local atomic environments and offer near-DFT accuracy at a 
+
+
+2 
+ 
+fraction of its cost[19,20]. Representative frameworks include neural-network[21,22] and 
+Gaussian approximation potentials[23], linear[24–26] and equivariant models[27–29], which 
+differ in their balance of accuracy, data efficiency and computational cost, and hence in the 
+problems for which they are best suited[30]. Universal MLIPs[31–33] cover most of the periodic 
+table but systematically soften the potential energy surface and underestimate surface and defect 
+energies[34]. Significant system- and application-specific effort therefore remains necessary for 
+the development of reliable potentials[33,34], and we have previously developed such MLIPs for 
+AlN[35] and MoS2[36]. 
+The MoS2/sapphire system, though, is considerably more challenging, as it is a four-
+component system with covalent, ionic and van der Waals (vdW) bonding. An appropriate 
+potential must accurately describe the sapphire substrate, single- and multilayer MoS2 and the 
+interface between them, and be efficient enough to reach the length and time scales required to 
+realistically model extended defects and interfaces. MLIPs have been used to study Mo deposition 
+and sulfurization on monolayer WS₂ in small cells without a sapphire substrate[37] and to pre-
+screen 2D Mo–S phases on sapphire for DFT[38]. To our knowledge, however, no general-purpose 
+MLIP for the MoS2/Al2O3 heterosystem has yet been developed and comprehensively validated 
+against DFT across bulk, interfacial and defect properties. Low energy and force errors on training 
+or test data do not guarantee accurate defect energies or other derived properties[39], which must 
+therefore be validated directly[40].  
+The neuroevolution potential (NEP) framework[41–44] combines a compact radial/angular 
+descriptor with a single-hidden-layer neural network trained by a separable natural evolution 
+strategy, runs natively on GPUs and maintains comparable accuracy to other state-of-the-art 
+MLIPs at order(s)-of-magnitude lower computational cost[41,43,44]. The potential developed here 
+runs molecular dynamics simulations of a 55,404-atom MoS₂/Al₂O₃(0001) superlattice at 300 K at 
+7.8 ns/day on a single RTX PRO 6000 Blackwell GPU.  
+       In this work, we develop a neuroevolution potential (NEP) for the MoS₂/c-plane sapphire, α-
+Al₂O₃(0001), system. The training set covers bulk phases, surfaces, MoS₂/Al₂O₃ interfaces, flakes, 
+defects and high-temperature configurations. We validate the NEP against DFT for (i) lattice 
+parameters and equations of state; (ii) elastic constants and phonon dispersions; (iii) surface, 
+adhesion and interfacial energies; (iv) the rotation energetics of MoS₂ monolayers and flakes on 
+sapphire; and (v) the energies of edges, point defects, grain boundaries and stacking faults, both 
+freestanding and on sapphire. The resulting potential provides a DFT-validated atomistic 
+description of the MoS₂/sapphire system. Combining NEP with the concurrent atomistic-
+continuum (CAC) method[45–47], we open the way to mechanistic studies of MoS₂/sapphire 
+interfaces, extended defects, and growth at device-relevant length scales. 
+ 
+ 
+
+
+3 
+ 
+II. Methodology 
+The NEP model was developed for α-Al₂O₃, single- and multilayer MoS₂, and the 
+MoS₂/Al₂O₃(0001) interface. DFT data were generated, curated and subsampled into a training set 
+(Secs. 2.1–2.2); NEP models were fit (Sec. 2.3); and each candidate was screened against a suite 
+of DFT validation metrics (Sec. 2.4). Failures were addressed by targeted DFT data, by active-
+learning data or by changes to the training-set composition and weights or to the loss. 
+2.1 DFT reference calculations 
+All reference data were computed with the projector augmented-wave (PAW) method[48,49] as 
+implemented in VASP 6.4.1[50,51], using the PBE exchange–correlation functional[52] and the 
+PAW potentials Al, O, Mo_sv and S. Dispersion was included through the DFT-D3 correction with 
+zero damping[53]. A plane-wave cutoff of 520 eV, PREC = Accurate, an electronic convergence 
+criterion of 10⁻⁶ eV, and Gaussian smearing of 0.05 eV were used throughout, without spin 
+polarization. Brillouin zones were sampled with Γ-centered meshes with k-point spacings of about 
+0.13–0.38 Å⁻¹ (mean 0.23 Å⁻¹), depending on the configuration; large supercells used the Γ point 
+only (Note S1). The NEP was trained on DFT energies referenced to spin-polarized isolated atoms. 
+All energies reported here, and those of the released model, are instead referenced to non-spin-
+polarized isolated atoms, consistent with the non-spin-polarized DFT data. The two references 
+differ by a constant per element (Note S1), which leaves forces, stresses, and dynamics, as well as 
+all energy differences at fixed composition, unchanged. Most training ab initio molecular dynamics 
+(aiMD) trajectories used PREC = Normal and a 10⁻⁵ eV criterion. Equations of state, elastic 
+constants, and phonons were computed with EDIFF = 10⁻⁸ eV and projection operators evaluated 
+in reciprocal space. We refer the reader to Note S1 and Table S1 of the Supplemental Material for 
+more information. 
+2.2 Training data 
+    Before filtering, all ionic steps of the DFT calculations were collected into a single database; 
+calculations performed with settings other than those of Sec. 2.1 (e.g., with a lower plane-wave 
+cutoff) were excluded. Spurious or corrupted frames were then discarded. Frames with 
+unconverged electronic steps, unphysically short interatomic contacts, atomic forces above 50 
+eV/Å, a net force above 1 eV/Å along any axis, or energies more than 0.3 eV/atom below the 
+convex hull of reference structures, or energies more than 0.5 eV/atom above the spin-polarized 
+isolated-atom reference used in training (except isolated atom pairs) were discarded, as were steps 
+of structure-search relaxations whose volume had changed by more than 20 %, for which the fixed 
+plane-wave basis no longer matches the cell. For the same reason, the stresses of later steps of 
+variable-cell relaxations, which carry Pulay (incomplete-basis) errors, were removed from the 
+virial loss (2,812 training structures); for those whose volume had changed by more than 5 %, the 
+energy was also removed from the loss (1,581 structures), so that only their forces are fitted. 
+The resulting pool of 1,090,322 frames was distilled into the training set by stratified 
+subsampling. Frames were grouped into 11 strata by origin and physical type, each with a frame 
+
+
+4 
+ 
+quota and a per-structure weight. Within a stratum, the quota was divided among its subsets in 
+proportion to the square root of their size. Within each subset, frames were selected by farthest-
+point sampling (FPS) in a per-structure feature space built from the per-species mean and standard 
+deviation of the 49-dimensional NEP descriptor vectors and from the composition, standardized 
+within the stratum. The test set consists of 2,820 structures drawn from entire trajectories held out 
+from the training set.  
+The curated dataset was designed to cover both near-equilibrium and highly non-
+equilibrium environments. It comprises: (1) distorted crystals of α-Al₂O₃ and of the MoS₂ 
+polytypes (1H, 1T, 1T′, 2H, 3R), including strained, equation-of-state, elastic and phonon-
+displacement cells and targeted interlayer compression, shear and sliding sets; (2) stable and 
+metastable structures from grand-canonical genetic-algorithm searches (GASP)[54,55] over all 
+Mo–S–Al–O binaries, ternaries and the quaternary, together with Materials Project 
+compounds[56]; (3) static and heated Al₂O₃ and MoS₂ slabs; (4) isolated and sapphire-supported 
+MoS₂ flakes, including rotation scans and point defects; (5) MoS₂/Al₂O₃ heterostructures, random 
+epilayers, solid solutions and aiMD trajectories of the interface at 300–1600 K; (6) rigid layer–
+substrate separation scans of MoS₂ monolayers, flakes and bilayers on sapphire, which sample the 
+adhesion as a function of distance; (7) adatom potential-energy-surface scans, Mo–S nanoparticles, 
+deposition snapshots, and targeted interfacial cells; (8) active-learning cells from MD simulations 
+(see below); and (9) the MoS₂ dataset of our previous UF3 potential[36]. The composition of the 
+training set is summarized in Table I. 
+TABLE I. Composition of the training set of the final model: 62,182 distinct structures (7.09 million atoms) and 1,429 copies, i.e. 
+63,611 entries (7.18 million atoms); the test set contains 2,820 structures from whole held-out runs. Per-structure weights enter the 
+loss squared. The entries with weight 0.3 within the categories are the 102 reference structures of the energy-difference 
+combinations (Sec. 2.3). 
+Category 
+Contents 
+Structures 
+Weight 
+Bulk crystals 
+α-Al2O3 and MoS2 polytypes (1H, 1T, 1T′, 2H, 3R) under strain, 
+compression, shear and sliding; elastic and phonon displacements; 
+α-S (S8) under pressure 
+13,958 
+0.3–8 
+Structure search and 
+compounds 
+GASP structures over all Mo–S–Al–O binaries, ternaries and the 
+quaternary; Materials Project compounds; elemental phases 
+3,030 
+1–2 
+Bulk aiMD 
+aiMD of α-Al2O3, MoS2 and other Mo–S–Al–O compounds 
+4,500 
+1 
+Surfaces 
+static and heated α-Al2O3(0001) and MoS2(0001) slabs, stepped and 
+passivated surfaces 
+13,512 
+0.3–2 
+MoS2 flakes 
+isolated and sapphire-supported 1H flakes, rotation scans, edges, 
+grain boundaries and point defects 
+6,111 
+0.3–1.5 
+MoS2/Al2O3 interfaces 
+periodic heterostructures, random epilayers, solid solutions, 
+interface aiMD (300–1600 K) 
+13,905 
+0.3–2 
+Layer–substrate 
+separation scans 
+rigid adhesion scans of MoS2 monolayers, flakes and bilayers on 
+sapphire 
+426 
+0.3–3 
+Growth-relevant 
+configurations 
+adatom energy-surface scans, Mo–S clusters and nanoparticles, 
+deposition snapshots, targeted interface and wall-scan cells 
+4,790 
+2–3 
+Active learning 
+extrapolative growth environments cut into periodic cells and 
+labeled by DFT 
+885 
+2 
+MoS2 dataset of Ref.[36] 
+the MoS2 training data of our previous UF3 potential 
+1,065 
+1 
+Copies for energy-
+difference batching 
+renamed duplicates of structures shared by energy-difference 
+combinations in different mini-batches (Sec. 2.3) 
+1,429 
+0.3 
+Total 
+ 
+63,611 
+ 
+ 
+
+
+5 
+ 
+        The dataset was iteratively extended via active learning on finite-temperature MD simulations 
+including deposition trajectories. The most extrapolative, non-redundant environments were 
+embedded into periodic cells of a few hundred atoms with a periodic substrate-window cutter, 
+labeled by DFT single-point calculations, and added to the training set, and the cycle was repeated. 
+The final training set contains 885 active-learning structures (Table I). The methodological details 
+of the active-learning procedure and of the periodic substrate-window cutter will be presented in 
+a forthcoming paper and are not discussed further here. 
+2.3 NEP model and training 
+     In the NEP framework[41–43], the total energy is a sum of site energies Ui, each given by a 
+feed-forward neural network with one hidden layer of Nneu neurons that acts on a descriptor vector 
+qi of atom i: 
+ 
+𝐸= ∑𝑈𝑖(𝑞𝑖)
+𝑖
+, 𝑈𝑖= ∑
+𝑤𝜇
+(1) tanh(∑𝑤𝜇𝜈
+(0)𝑞𝜈
+𝑖
+𝜈
+−𝑏𝜇
+(0))
+𝑁neu
+𝜇=1
+−𝑏(1)                  (1) 
+The radial descriptor components are built from radial functions of the neighbor distances, each a 
+linear combination of Chebyshev-polynomial basis functions with trainable coefficients that 
+depend on the pair of elements; the angular components combine the same type of radial functions 
+with spherical harmonics of the bond directions into three-body and four-body invariants[42]. In 
+NEP4[43], the network parameters w(0), b(0) and w(1) are specific to the element of atom i, whereas 
+the output bias b(1) is shared by all elements. 
+We use NEP4 with element-specific radial and angular cutoffs. Several cutoff schemes 
+were tested. Per-element cutoffs are efficient because a long interaction range is unnecessary inside 
+the stiff oxide substrate but is essential across the interface and, even more so, within and between 
+MoS₂ layers. The final cutoffs are 9.5 Å (radial) and 5.0 Å (angular) for Mo and S, and 5.5 Å and 
+3.5 Å for Al and O; a pair of different elements uses the mean of the two cutoffs, i.e. 7.5 Å and 
+4.25 Å across the MoS₂/Al₂O₃ interface. The descriptor uses nmax = 8 (7) and basis sizes of 12 (7) 
+for the radial (angular) part, three-body angular terms up to lmax = 4 and the default four-body term, 
+which gives 9 radial and 40 angular, i.e. 49, components. The network has 46 hidden neurons, and 
+the model has 12,281 trainable parameters, of which 2,896 are in the descriptor. The universal 
+Ziegler–Biersack–Littmark (ZBL) potential[57] is added to the NEP energy at short interatomic 
+distances[58]: it acts in full below 0.75 Å and is smoothly switched off at 1.5 Å. The 
+hyperparameters were chosen heuristically over the development period; the complete input file is 
+given in Table S2 (Note S2) of the Supplemental Material. 
+ 
+The parameters are optimized with the separable natural evolution strategy (SNES)[41,59] on the 
+loss 
+ 
+𝐿= 𝜆eRMSE𝐸+ 𝜆fRMSE𝐹+ 𝜆vRMSE𝑊+ 𝜆1
+1
+𝑁par ∑|𝑤𝑛|
+𝑛
++ 𝜆2√
+1
+𝑁par ∑𝑤𝑛2
+𝑛
++ 𝜆dRMSE𝛥𝐸                  (2) 
+where RMSEE and RMSEW are the root-mean-square errors of the energies and virials per atom, 
+and RMSEF that of the force components. The two regularization terms are the mean absolute 
+value and the root-mean-square value of the Npar parameters wn[41], with the nep 5.9.1 default 
+weights λ1 = λ2 = √(Npar/Ntypes)/1000 = 0.055 (Npar = 12,281, Ntypes = 4). Per-structure weights 
+
+
+6 
+ 
+(Table I) enter the energy, force and virial terms squared. The shear components of the virial are 
+weighted by λs = 5, so that they enter with an effective weight λv λs[60]. The force term is mildly 
+biased toward small forces[60]: the squared force error of atom i is multiplied by δ/(δ + |FiDFT|) 
+with δ = 60 eV/Å, which reduces the weight of an atom with a 10 eV/Å reference force by 14 %. 
+In NEP4, SNES evaluates Eq. (2) separately for each element, over the structures containing it and 
+that element's parameters, and updates each element's parameters by its own loss[43]. 
+        The last term of Eq. (2) is the energy-difference loss, available since GPUMD 5.9[61]. Most 
+interfacial properties are defined by energy differences between related structures, including 
+adhesion, rotation, surface, stacking-fault and defect energies. The accuracy with which a potential 
+reproduces them therefore depends on how well the errors of the individual structures cancel. The 
+energy-difference term instead fits user-defined linear combinations of total energies directly[60]: 
+ 
+RMSE𝛥𝐸= √
+1
+𝑁c ∑𝑤𝑘(∑𝑐𝑘𝑖(𝐸𝑖
+NEP −𝐸𝑖
+DFT)
+𝑖
+)2
+𝑘
+,    ∑𝑐𝑘𝑖𝑁𝑖
+𝛼
+𝑖
+= 0   ∀𝛼                           (3) 
+where cki is the coefficient of structure i in combination k, wk the weight of the combination, Niα 
+the number of atoms of element α in structure i, and Nc the number of combinations in the current 
+mini-batch. The second condition, which the code enforces, makes each combination balanced in 
+every element, so that isolated-atom references cancel. GPUMD keeps all structures of a 
+combination in the same mini-batch, and the per-structure weights do not enter this term. We scale 
+the cki by the inverse number of atoms of the target structure, so that each residual is an energy per 
+target atom, and set wk = (1 meV/atom/τ)2, where τ is a tolerance of 0.15–1 meV/atom for most 
+families, set per family, and up to 8 and 35 meV/atom for individual surface and edge 
+combinations. The combinations were built automatically: separation, registry, rotation and sliding 
+series whose references are rigid copies of subsystems of the target cell; equation-of-state, small-
+strain and stacking-fault series relative to a structure of the same composition; and surface, edge 
+and defect energies relative to bulk or chemical-potential references. The final model uses λd = 2.5 
+with 1,302 training combinations in 32 families; a further 116 combinations are held out and 
+evaluated with the test set. The 102 reference structures that were not already in the training set 
+were added with a per-structure weight of 0.3. Because combinations that share a structure must 
+be in the same mini-batch, a structure shared by combinations in different mini-batches was 
+duplicated under another name, also with a weight of 0.3 (1,429 copies). 
+Training used the nep executable of GPUMD 5.9.1[42] with λe = 1, λf = 0.9, λv = 1, λs = 5, 
+a population of 50 and mini-batches of about 1,000 structures (64 per pass through the training 
+set). The final model was obtained in three consecutive runs of 3×10⁵ generations each (9×10⁵ in 
+total): (1) a model trained from scratch, without the energy-difference term, on an earlier version 
+of the training set (67,118 structures); (2) a continuation of this model on the same structures after 
+the stresses of later steps of variable-cell relaxations had been removed (Sec. 2.2); and (3) a 
+continuation with the energy-difference term on the final training set. Each run took 12–13 h on a 
+single NVIDIA RTX PRO 6000 Blackwell GPU. The final training set contains 63,611 entries 
+(62,182 distinct structures with 7.09 million atoms, plus the 1,429 copies), and the test set contains 
+2,820 structures. 
+
+
+7 
+ 
+2.4 Validation protocol 
+     Every property was computed with DFT and NEP on identical structures or with identical 
+protocols. NEP statics and relaxations used calorine[62] and ASE[63]; phonons used phonopy[64]; 
+molecular dynamics used LAMMPS[65]. In property validation, NEP was evaluated as a single 
+point on the DFT-relaxed geometry and, where applicable, by relaxing that geometry with NEP.  
+      Quantities that change the Mo:S ratio, such as the energies of off-stoichiometric edges and 
+grain boundaries, depend on the sulfur chemical potential, μS, and are reported at its two limits: 
+the Mo-rich limit, in which MoS₂ is in equilibrium with bcc-Mo, and the S-rich limit, in which it 
+is in equilibrium with α-sulfur. With 𝜇𝑀𝑜𝑆2 the energy per formula unit of the 1H monolayer, these 
+limits are 
+𝜇𝑆
+𝑀𝑜−𝑟𝑖𝑐ℎ= 1
+2 (𝜇𝑀𝑜𝑆2 −𝜇𝑀𝑜
+𝑏𝑐𝑐),
+𝜇𝑆
+𝑆−𝑟𝑖𝑐ℎ= 𝜇𝑆
+𝛼−𝑆
+ 
+In DFT, the formation enthalpy, 𝛥𝐻𝑓, of 1H-MoS₂ relative to bcc-Mo and α-S is −2.399 eV per 
+formula unit, which defines the window 𝛥𝜇𝑆 = 𝜇𝑆 − 𝜇𝑆
+𝛼−𝑆∈ [−1.20, 0] eV. Relaxing the 
+reference structures with NEP gives 𝛥𝐻𝑓 = −2.543 eV per formula unit and hence the window 
+[−1.27, 0] eV. In validation, each method is evaluated at its own two limits. Comparisons are 
+therefore between the same equilibrium conditions (MoS₂ coexisting with bcc Mo or with α-S), as 
+predicted by each model, i.e., DFT references do not enter NEP predictions for such calculations.  
+        Unless stated otherwise, the substrate is an Al-terminated α-Al₂O₃(0001) slab one hexagonal 
+unit cell thick (six O₃ planes, i.e. 18 atomic layers, ≈12 Å). In finite-sized interfacial configurations, 
+the bottom two O₃ planes, together with the Al atoms below and between them, are held fixed at 
+bulk positions. The DFT settings of the validation calculations are given in Note S1, and the cells 
+and computational details of each property in Notes S4–S9 of the Supplemental Material. 
+III. Results and Discussion 
+3.1 Energy, force and virial accuracy 
+        We compare the NEP with DFT on the 63,611 training entries (Sec. 2.2) and on a test set of 
+2,820 held-out structures. The test set consists of entire runs from the ~1.1-million DFT pool held 
+out from the training data, so that test structures are not correlated with training structures through 
+a shared trajectory. As shown in Fig. 1a–c, the NEP reaches root-mean-square errors (RMSEs) on 
+the test set of 29.2 meV/atom in energy, 0.230 eV/Å in force and 43.0 meV/atom in virial; on the 
+training set, the values are 33.4 meV/atom, 0.276 eV/Å and 75.1 meV/atom. Only two training 
+structures, Mo–Al dimers on the repulsive wall at 1.6 and 1.7 Å, lie above the isolated-atom 
+reference (+1.9 and +0.4 eV/atom). 
+The error distributions of the two sets are centered at zero and nearly coincide as shown in 
+Fig. 1d–f. Table II provides the test errors by category. The global energy RMSE is dominated by 
+the structure-search category, which contains strongly distorted, high-energy structures and has 
+the largest errors (93.9 meV/atom and 0.494 eV/Å): with 5 % of the test structures, it carries 55 % 
+of the squared energy error, but only 3 % and 9 % of the squared force and virial errors. For most 
+
+
+8 
+ 
+other categories, including those associated with heterostructures, the energy errors are much 
+smaller: 7.6 meV/atom for bulk crystals, 9.5 meV/atom for MoS₂ flakes, 14.7 meV/atom for 
+MoS₂/Al₂O₃ interfaces, 8.6 meV/atom for growth-relevant configurations and 1.3 meV/atom for 
+the scans of the layer–substrate separation (Sec. 3.3.1). The surface category, which is dominated 
+by heated slabs, reaches 33.9 meV/atom. The NEP also reproduces 300 high-temperature (273–
+1729 K) interface configurations from aiMD with errors of 3.5 meV/atom and 0.136 eV/Å (see 
+Note S3, Figs. S1 and S2, and Table S3 of the Supplemental Material). 
+ 
+FIG. 1.  Accuracy of the NEP against DFT. (a–c) Parity of energies, force components, and virial components for 
+the training set, shown as the number of points per bin on a logarithmic color scale, with every test-set point overlaid 
+in red. Dashed lines mark perfect agreement; RMSEs are given in each panel. (d–f) Distributions of the NEP − DFT 
+errors for the training (filled) and test (outline) sets on a logarithmic scale, over all 63,611 training and 2,820 test 
+structures (21.5 M and 1.49 M force components; 321,984 and 13,326 virial components). 
+TABLE II. Test-set root-mean-square errors of the NEP by data category (categories as in Table I; whole held-out runs). Energies 
+and virials are per atom. Virial errors are computed over the structures that carry a DFT stress tensor (last column); stresses of 
+heated slabs and of later steps of variable-cell relaxations are not used. 
+Category 
+Structures 
+E (meV/atom) 
+F (eV/Å) 
+W (meV/atom) 
+Structures with 
+W 
+Bulk crystals 
+420 
+7.6 
+0.061 
+51.1 
+420 
+Structure search and 
+compounds 
+150 
+93.9 
+0.494 
+146.7 
+17 
+Bulk aiMD 
+225 
+13.5 
+0.453 
+59.7 
+225 
+Surfaces 
+675 
+33.9 
+0.402 
+44.2 
+250 
+MoS2 flakes 
+290 
+9.5 
+0.141 
+15.7 
+290 
+MoS2/Al2O3 interfaces 
+662 
+14.7 
+0.170 
+30.7 
+660 
+Layer–substrate 
+separation scans 
+10 
+1.3 
+0.084 
+8.7 
+10 
+Growth-relevant 
+configurations 
+285 
+8.6 
+0.241 
+12.8 
+246 
+Active learning 
+15 
+30.4 
+0.251 
+22.4 
+15 
+MoS2 dataset of Ref.[36] 
+88 
+19.1 
+0.361 
+82.8 
+88 
+All test data 
+2,820 
+29.2 
+0.230 
+43.0 
+2,221 
+ 
+
+
+9 
+ 
+3.2 Bulk properties of MoS2 and Al2O3  
+3.2.1 Lattice Constants and Equations of State 
+The lattice constants of MoS₂ and Al₂O₃ determine the lattice mismatch and strain in the 
+MoS₂ film on the sapphire substrate. Lattice constants for α-Al₂O₃ and the 1H (monolayer), 2H 
+(bulk) and 3R (bulk) polytypes of MoS₂ were obtained by relaxing the cell and atomic positions 
+of each structure. The van der Waals gap, 𝑑vdW, was measured as the distance between the S planes 
+of adjacent layers in the relaxed 2H and 3R crystals. Equation of state (EOS) curves were obtained 
+by computing the energy at volumes 𝑉/𝑉0 = 0.94–1.06 with the cell shape and the atoms relaxed 
+at each volume (Fig. 2a-c). The curves were fit to the third-order Birch–Murnaghan form[66] to 
+obtain the equilibrium volume 𝑉0 and the bulk modulus 𝐵0 (see Note S4 and Fig. S3 of the 
+Supplemental Material). Because the binding of MoS₂ multilayers is dominated by van der Waals 
+forces, we also compute the energy of 2H- and 3R-MoS₂ as a function of the interlayer lattice 
+parameter 𝑐 at fixed in-plane lattice parameter 𝑎 (Fig. 2e-f). For the 1H monolayer, we also 
+consider its energy as a function of biaxial strain (Fig. 2d).  
+       Table III lists the structural parameters and EOS constants predicted by both NEP and DFT. 
+The NEP reproduces the DFT lattice constants of all four systems within 0.3 % (Table III). The 
+van der Waals gaps of 2H- and 3R-MoS₂ are 0.018 and 0.014 Å (0.6 % and 0.5 %) larger than in 
+DFT, and this small excess accounts for the slightly larger c of the NEP. As shown in Fig. 2, the 
+NEP energy curves follow DFT closely in all six EOS curves. The equilibrium volumes agree 
+within 0.1 %, and the bulk moduli of α-Al₂O₃ and 2H-MoS₂ within 0.7 %. The largest deviation is 
+the bulk modulus of 3R-MoS₂, which the NEP overestimates by 8 %. Consistently, the NEP energy 
+of 3R-MoS₂ rises slightly too steeply when the layers are pushed together, lying about 2.5 
+meV/atom above DFT at c/c0 = 0.92 as shown in Fig. 2f.   
+
+
+10 
+ 
+FIG. 2. Equations of state computed with identical protocols for DFT (circles) and the NEP (squares; lines are 
+guides to the eye). (a–c) E(V) of α-Al₂O₃, 2H-MoS₂ and 3R-MoS₂ for V/V₀ = 0.94–1.06, with cell shape and ions 
+relaxed at each volume. (d) Biaxial strain of the 1H-MoS₂ monolayer, a/a₀ = 0.96–1.04. (e, f) Interlayer compression 
+and expansion of 2H- and 3R-MoS₂, c/c₀ = 0.92–1.15 at fixed a with ions relaxed. All axes are normalized to the DFT 
+equilibrium cell, and each curve is referenced to its own minimum, ΔE = E − Emin. The strip below each panel shows 
+the residual ΔEDFT − ΔENEP (meV/atom), the difference between the two curves above. 
+ 
+TABLE III. Lattice parameters from full relaxation, van der Waals gap, dvdW, between the S planes of adjacent layers in the relaxed 
+2H and 3R crystals, and equilibrium volume V0 and bulk modulus B0 from third-order Birch–Murnaghan fits. 
+System 
+Quantity 
+Unit 
+DFT 
+NEP 
+Error (%) 
+α-Al2O3 
+a 
+Å 
+4.786 
+4.789 
+0.0 
+ 
+c 
+Å 
+13.06 
+13.04 
+−0.1 
+ 
+V/atom 
+Å3 
+8.637 
+8.635 
+0.0 
+ 
+V0/atom (EOS) 
+Å3 
+8.647 
+8.635 
+−0.1 
+ 
+B0 
+GPa 
+238.4 
+237.4 
+−0.4 
+2H-MoS2 
+a 
+Å 
+3.163 
+3.163 
+0.0 
+ 
+c 
+Å 
+12.33 
+12.37 
++0.3 
+ 
+dvdW (S–S) 
+Å 
+3.040 
+3.058 
++0.6 
+ 
+V/atom 
+Å3 
+17.81 
+17.86 
++0.3 
+ 
+V0/atom (EOS) 
+Å3 
+17.84 
+17.86 
++0.1 
+ 
+B0 
+GPa 
+38.20 
+38.47 
++0.7 
+3R-MoS2 
+a 
+Å 
+3.165 
+3.164 
+0.0 
+ 
+c 
+Å 
+18.42 
+18.47 
++0.2 
+ 
+dvdW (S–S) 
+Å 
+3.017 
+3.031 
++0.5 
+ 
+V/atom 
+Å3 
+17.76 
+17.79 
++0.2 
+ 
+V0/atom (EOS) 
+Å3 
+17.79 
+17.79 
+0.0 
+ 
+B0 
+GPa 
+36.24 
+39.14 
++8.0 
+1H-MoS2 
+(monolayer) 
+a 
+Å 
+3.167 
+3.165 
+0.0 
+ 
+3.2.2 Elastic Constants  
+Elastic constants describe the anisotropic behavior of MoS₂ and sapphire to applied stress; 
+accurate elastic constants are essential for the reliable modeling of mechanical properties and the 
+simulation of deformation processes. The relaxed-ion elastic tensors were computed with the same 
+finite-strain protocol for both NEP and DFT, each on its own relaxed cell. Strains of ±0.5 % and 
+±1 % were applied to one Voigt component at a time, the ions were relaxed, and the elastic 
+constants were obtained from linear fits of the stress–strain relation σᵢ = Cᵢⱼεⱼ.  
+       As shown in Table IV, all 23 elastic constants agree with DFT within 17 %. The largest 
+deviations are C₁₃ and C₃₃ of α-Al₂O₃ (+16.9 % and −14.8 %), C₁₂ of the monolayer (−14.6 %) and 
+C₃₃ of 3R-MoS₂ (+14.3 %), consistent with the stiffer interlayer response of 3R-MoS₂ seen in its 
+bulk modulus (Sec. 3.2.1). The constants that describe the interlayer response of 2H-MoS₂, 𝐶33, 
+𝐶13 and 𝐶44, agree with DFT within 13.2 %.  
+
+
+11 
+ 
+TABLE IV. Predicted elastic constants of α-Al2O3, 2H-MoS2, 3R-MoS2, and 1H-MoS2. C₆₆ is computed directly and satisfies 
+C₆₆ = (C₁₁ − C₁₂)/2 within 0.2 %. Errors are (NEP − DFT)/|DFT|.  
+System 
+Constant 
+Unit 
+DFT 
+NEP 
+Error (%) 
+α-Al2O3 
+C11 
+GPa 
+466.8 
+465.7 
+−0.2 
+ 
+C12 
+GPa 
+153.1 
+153.7 
++0.4 
+ 
+C13 
+GPa 
+112.5 
+131.6 
++16.9 
+ 
+C33 
+GPa 
+466.8 
+397.9 
+−14.8 
+ 
+C44 
+GPa 
+138.8 
+131.3 
+−5.4 
+ 
+C66 = (C11 − C12)/2 
+GPa 
+156.8 
+155.9 
+−0.5 
+ 
+C14 
+GPa 
+−20.06 
+−20.72 
+−3.3 
+2H-MoS2 
+C11 
+GPa 
+221.8 
+217.9 
+−1.7 
+ 
+C12 
+GPa 
+52.85 
+48.47 
+−8.3 
+ 
+C13 
+GPa 
+9.148 
+7.937 
+−13.2 
+ 
+C33 
+GPa 
+47.95 
+49.82 
++3.9 
+ 
+C44 
+GPa 
+15.10 
+13.13 
+−13.0 
+ 
+C66 = (C11 − C12)/2 
+GPa 
+84.36 
+84.80 
++0.5 
+3R-MoS2 
+C11 
+GPa 
+222.7 
+218.3 
+−2.0 
+ 
+C12 
+GPa 
+54.17 
+47.95 
+−11.5 
+ 
+C13 
+GPa 
+12.03 
+11.62 
+−3.4 
+ 
+C33 
+GPa 
+42.80 
+48.93 
++14.3 
+ 
+C44 
+GPa 
+15.46 
+14.32 
+−7.4 
+ 
+C66 = (C11 − C12)/2 
+GPa 
+84.18 
+85.20 
++1.2 
+ 
+C14 
+GPa 
+3.527 
+3.806 
++7.9 
+1H-MoS2 
+(monolayer) 
+C11 
+N/m 
+135.3 
+135.8 
++0.4 
+ 
+C12 
+N/m 
+31.08 
+26.54 
+−14.6 
+ 
+C66 = (C11 − C12)/2 
+N/m 
+52.06 
+54.65 
++5.0 
+ 
+3.2.3 Phonon Dispersion  
+      Phonon dispersions measure the curvature of the potential-energy surface for the vibrational 
+modes of a crystal, governing the atomic vibrations and lattice dynamics in molecular dynamics 
+simulations. Accurate phonon spectra are therefore essential for the reliable modeling and 
+simulation of thermal transport processes.  
+         Phonons were computed by finite displacements of 0.01 Å with phonopy[64]. The NEP 
+dispersions were computed both on the NEP-relaxed cell and on the DFT-relaxed cell, to separate 
+errors in the forces from errors in the lattice constants. We quantify the deviation at each point of 
+the band path by 𝛿𝑝=
+|𝑓NEP−𝑓DFT|
+max(𝑓DFT, 1 THz), where 𝑓 is the phonon frequency; the 1 THz floor prevents 
+the near-zero acoustic frequencies close to Γ from dominating the error. As shown in Fig. 3, the 
+NEP reproduces the DFT dispersions of all four systems, with mean deviations of 1.7–2.4 % and 
+no imaginary modes. The acoustic and low-frequency branches agree closely. The largest absolute 
+errors occur in the highest optical branches, which the NEP places too low, at about 13.1–13.2 
+versus 13.8–14.0 THz at Γ for MoS₂ and about 23 versus 26 THz near Z for α-Al₂O₃, and in the 
+longitudinal acoustic branch at the zone boundary (M), which is about 0.7–0.9 THz too low in all 
+MoS₂ polytypes. The supercells used in the phonon calculations are shown in Fig. S3(e–h) of the 
+Supplemental Material. 
+
+
+12 
+ 
+ 
+FIG. 3. Phonon dispersions of (a) α-Al₂O₃, (b) the 1H-MoS₂ monolayer, (c) 2H-MoS₂ and (d) 3R-MoS₂ from 
+DFT (black, solid) and the NEP, evaluated on the NEP-relaxed cell (blue, dashed) and on the DFT-relaxed cell 
+(orange, dotted). The two NEP curves differ by less than 0.05 THz and largely overlap. 
+ 
+ 
+3.3 Interfacial Properties   
+3.3.1 Surface, Adhesion, and Interfacial Energies 
+        Surface energy quantifies the work required to create a surface per unit area and is an 
+important physical property, governing processes such as fracture, epitaxial growth, and wetting. 
+Surface energies, 𝛾𝑠, were computed for slabs of increasing thickness for Al₂O₃(0001) and 2H-
+MoS₂(0001), as  
+𝛾𝑠= 𝐸𝑠𝑙𝑎𝑏−𝐸𝑏𝑢𝑙𝑘
+2𝐴
+, 
+where 𝐸𝑠𝑙𝑎𝑏 is the energy of the slab, 𝐸𝑏𝑢𝑙𝑘 is the energy of an equivalent amount of bulk crystal, 
+and 𝐴 is the surface area (see Note S5.1 and Fig. S4). Both surface energies converge within a few 
+layers, and the NEP reproduces the relaxed values of the thickest slabs within 1.3 % as shown in 
+Fig. 4c-d (1.927 versus 1.941 J/m² for Al₂O₃ and 0.239 versus 0.242 J/m² for MoS₂).  
+The binding strength of a MoS₂ monolayer on sapphire was quantified by computing the 
+adhesion energy, 𝐸𝑎𝑑, per MoS2 unit:  
+𝐸ad =
+𝐸het −𝐸slab −𝐸layer
+𝑁MoS2
+, 
+
+
+13 
+ 
+where 𝐸het, 𝐸slab, and 𝐸layer are the energies of the heterostructure, the bare slab, and the free 
+monolayer, respectively, all computed in the same cell, and 𝑁MoS2 is the number of MoS₂ 
+formula units. The potential energy surface of the binding was probed by rigidly displacing a 
+relaxed monolayer along the surface normal, plotting 𝐸𝑎𝑑 as a function of the gap, d, between the 
+lower S plane and the topmost O atom (see Note S5.2 and Fig. S5 for details). As shown in Fig. 
+4a, the NEP reasonably reproduces the binding curve of the monolayer. The depth of the 
+adhesion minimum agrees with DFT within 0.8 % at θ = 0° (−375.5 versus −378.4 meV/MoS₂) 
+and within 6.5 % at θ = 10.9°, and the gap at the minimum within 0.01 Å. The only systematic 
+discrepancy occurs at large interlayer gaps, where DFT-D3 retains an attraction of approximately 
+−17 meV/MoS₂ beyond the NEP cutoff. For the fully relaxed monolayer at θ = 0°, the NEP gives 
+𝐸ad = −312.6 meV/MoS₂, compared with −313.1 meV/MoS₂ in DFT.  
+The interfacial energy, 𝛾int, was obtained from a periodic superlattice of four 2H-MoS₂ layers 
+and the Al₂O₃(0001) slab, which contains two interfaces per cell, 
+𝛾int =
+𝐸SL −𝑛1𝑒Al2O3 −𝑛2𝑒MoS2
+2𝐴
+, 
+where 𝐸SL is the energy of the superlattice, 𝑛1 and 𝑛2 the numbers of Al₂O₃ and MoS₂ formula 
+units, and 𝑒Al2O3 and 𝑒MoS2 the corresponding bulk energies per formula unit. Three lateral 
+positions (registries) of the MoS₂ block relative to the substrate were considered (see Note S5.3 
+and Fig. S6 for details). As shown in Fig. 4b, the DFT-predicted interfacial energy varies by less 
+than 1 % between the three registries (1.613–1.627 J/m²), and the NEP reproduces it within 2.2 
+%, both on the DFT-relaxed superlattices (1.595–1.601 J/m²) and after its own relaxation (1.584–
+1.591 J/m²).  
+ 
+ 
+
+
+14 
+ 
+ 
+FIG. 4. Surface, adhesion, and interfacial energetics of MoS₂ on Al₂O₃(0001). (a) Rigid adhesion scan of a full 
+MoS₂ monolayer on the Al-terminated Al₂O₃(0001) slab: adhesion energy versus the S–O interlayer gap d, for twist 
+angles θ = 0° (DFT circles, NEP solid line) and 10.9° (DFT diamonds, NEP dashed line). Insets: side views of the 0° 
+cell at the circled points (i) d = 2.36 Å (compressed), (ii) 2.86 Å (minimum) and (iii) 5.36 Å (separated). (b) 
+Interfacial energy of a periodic superlattice of four 2H-MoS₂ layers and the Al₂O₃(0001) slab (228 atoms), for three 
+lateral registries r0–r2. Inset: side view of the superlattice. (c, d) Relaxed surface energies of (c) Al₂O₃(0001) and (d) 
+2H-MoS₂(0001) as a function of slab thickness.  
+ 
+3.3.2 Rotation Energetics 
+MoS₂ grown on c-plane sapphire is aligned, i.e., epitaxial. Depending on growth 
+conditions, its domains adopt either the 0°/60° orientation family[12,13,67,68] or the 30°/90° 
+family[8–10,69,70]. Which family forms has been linked to the S/Mo precursor ratio and the 
+resulting interfacial structure[67,71]. DFT calculations attribute the alignment to the orientation 
+dependence of the MoS₂–sapphire interaction. This dependence differs between continuous 
+layers and finite flakes and is sensitive to the surface termination[11,69,72,73]. A potential for 
+this interface must therefore reasonably reproduce how the interfacial energy changes with the 
+relative in-plane orientation of the two lattices. We define the twist angle θ such that θ = 0° 
+denotes MoS₂[112̅0]∥ Al₂O₃[112̅0].  
+
+
+15 
+ 
+Full monolayers were computed in commensurate cells at eleven twist angles between 0° 
+and 120°, with 111–1002 atoms and biaxial strains of −1.66 % to +0.94 % in the layer. The 
+adhesion energy 𝐸ad (Sec. 3.3.1) is referenced to the free layer at the same strain, so the elastic 
+energy of the strained layer cancels. For each cell, 16 lateral registries were screened (4 for the 
+1002-atom 30° cell) and the two lowest relaxed (only the lowest for 30°). In DFT, θ = 0° is the 
+most stable orientation of the full monolayer. The antiparallel orientation, θ = 60°, lies 2.4 
+meV/MoS₂ higher, 79.1° and 100.9° lie 3.6 and 4.2 meV/MoS₂ higher, and all other angles lie 
+11–16 meV/MoS₂ above the minimum (Fig. 5a). Relaxations of the same cell started from 
+different registries differ by up to 1.3 meV/MoS₂ (6.5 meV/MoS₂ for −10.9°), so differences of a 
+few meV/MoS₂ are at the resolution of these calculations. After its own relaxation, the NEP 
+keeps θ = 0° as the most stable orientation and reproduces the four lowest orientations (0°, 60°, 
+79.1° and 100.9°) in the DFT order. For eight of the ten non-zero angles, it agrees with DFT 
+within 5 meV/MoS₂. At +10.9° and 30°, it overestimates the energy penalty about twofold and 
+threefold (30.4 versus 15.8 and 37.1 versus 13.9 meV/MoS₂). Over all ten angles, the mean 
+absolute error is 5.9 meV/MoS₂. 
+Furthermore, a triangular Mo₂₁S₆₆ flake with S-dimer-terminated zigzag Mo edges was 
+placed on a 6×6 Al₂O₃(0001) slab (1167 atoms) and rotated in steps of 30°. Its rotation energy is 
+quantified as ΔE(φ) = E(φ) − E(φ = 0), where the rotation angle φ follows the same convention 
+as θ, so that at φ = 0° the flake lattice has the orientation of the full layer at θ = 0°. As shown in 
+Fig. 5b, the rotation energetics of this finite flake differ from those of a full layer. In DFT, φ = 0°, 
+the most stable orientation of the full layer, is the least stable of the four flake orientations: 
+rotating the flake to φ = 30°, 90° and 60° lowers its energy by 0.42, 0.27 and 0.07 eV, 
+respectively. These differences amount to at most 5 meV per flake atom. After relaxation, the 
+NEP also favors φ = 30° and 90° and reproduces the energy gain at 30° (−0.40 versus −0.42 eV), 
+but it overestimates the gain at 90° (−0.48 versus −0.27 eV), so that 90° rather than 30° becomes 
+the lowest orientation, and it gives the wrong sign at φ = 60° (+0.16 versus −0.07 eV). Thus, 
+although the NEP does not reproduce the energy differences quantitatively, it favors the same 
+30°/90° family as DFT for this flake on sapphire. 
+Notes S5.4 and S5.5 and Figs. S7–S9 of the Supplemental Material provide the 
+structures, the computational details, and a comparison with previous DFT studies of the rotation 
+energetics of both the commensurate layers and the finite flakes. 
+
+
+16 
+ 
+ 
+FIG. 5. Rotational energetics of MoS2 on Al2O3(0001). (a) Adhesion energy Ead = [Ehet − Eslab − Elayer]/NMoS₂ of a 
+full MoS2 monolayer versus the twist angle θ between the MoS2 and sapphire lattices, computed in commensurate 
+cells at eleven angles between 0° and 120° (109.1° ≡ −10.9°); for each cell the lowest-energy relaxed registry is 
+used. DFT is shown as black circles, and the NEP after its own relaxation (blue squares) and as a single point on the 
+DFT-relaxed structures (orange triangles). The right axis gives the corresponding work of adhesion, Wad = −Ead/A 
+(mJ/m2), with A = 8.69 Å2 the area per formula unit of the unstrained DFT monolayer. The strip below shows the 
+residual EadDFT − EadNEP (meV/MoS2); negative values mean that the NEP underbinds. Insets: top views of the MoS2 
+layer and the topmost substrate layer of the cells circled in the plot (supercell outlined, each drawn at its own scale): 
+(i) θ = 0°, 3×3 MoS2 on 2×2 Al2O3 (147 atoms, +0.94 % strain on MoS2); (ii) θ = 10.9°, √7×√7 on √3×√3 (111 
+atoms, −0.88 %); (iii) θ = 30°, 8×8 on 3√3×3√3 (1002 atoms, −1.66 %). (b) Rotation energy ΔE(φ) = E(φ) − E(φ = 
+0) of a triangular Mo21S66 flake with S-dimer-terminated zigzag Mo edges on the 6×6 Al2O3(0001) slab (1167 
+atoms), versus the angle φ, defined as in (a). Insets: top views of the relaxed flake at φ = 0° and 30° (substrate atoms 
+faded). 
+The NEP MLIP also reproduces the MoS₂–Al₂O₃ gap within 0.035 Å for the full monolayer at all 
+eleven twist angles and for both interfaces of the superlattices, and places the interior of the 
+supported Mo₂₁S₆₆ flake up to 0.1 Å closer to the substrate than DFT (Note S5.6 and Fig. S10). 
+The data shown in Figs. 4 and 5 are listed in Table S4 (Note S5.7) of the Supplemental Material. 
+ 
+ 
+3.4 Edges, point defects, grain boundaries and stacking faults 
+3.4.1 Edge Energies  
+The equilibrium shapes of MoS2 flakes are determined by the energies of their exposed edges, 
+which govern anisotropic crystal growth and morphological evolution. MoS₂ has two zigzag edges, 
+terminated by Mo or by S atoms, which can carry different amounts of sulfur, and the armchair 
+edge, which is stoichiometric. We label the zigzag edges by their S coverage, from the bare Mo 
+edge (0 %) to one S₂ dimer per edge Mo atom (100 %). Edges that add or remove sulfur depend 
+on the sulfur chemical potential 𝜇S, which we vary between the Mo-rich and the S-rich limit (Sec. 
+2.4). Because a zigzag ribbon always has one Mo edge and one S edge, the individual zigzag edge 
+
+
+17 
+ 
+energies were obtained from triangular flakes, whose three edges are identical. For triangles with 
+𝑛 = 4–8 Mo atoms along each edge we assume, 
+𝐸𝑛−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S = 3𝛾𝑛𝑎+ 3𝐸c, 
+where 𝐸𝑛 is the total energy of the flake, 𝑁Mo its number of Mo atoms, 𝜇MoS2 the energy per 
+formula unit of the monolayer, 𝛥𝑁S = 𝑁S −2𝑁Mo the excess of S atoms, 𝑎 the lattice constant and 
+𝐸c the energy of one corner. The edge energy, 𝛾, is thus obtained from the slope of a linear fit over 
+𝑛. The armchair edge was computed from stoichiometric ribbons with two identical edges, 𝛾AC =
+(𝐸−𝑁Mo 𝜇MoS2)/2𝐿, where 𝐿 is the length of the cell along the edge. The same calculations were 
+repeated for flakes and ribbons on the Al₂O₃(0001) slab. 
+       As shown in Fig. 6, the NEP reproduces the edge energies of the freestanding monolayer and 
+of the monolayer on sapphire. Over all 18 values, nine edges at the two limits of 𝜇S, it deviates 
+from DFT by 9.4 % on average and by at most 25 %. The largest relative error occurs for the 
+smallest edge energy, that of the Mo edge with 100 % S coverage on sapphire under S-rich 
+conditions (0.149 versus 0.119 eV/Å). The NEP also reproduces which edge is most stable. In both 
+methods, the Mo edge with 50 % S coverage has the lowest energy under Mo-rich conditions and 
+the Mo edge with 100 % S coverage under S-rich conditions. On sapphire, the Mo edge with 100 
+% S coverage is again the most stable edge under S-rich conditions. The atomic structures of the 
+relaxed edges are shown in Fig. 6c,d. We refer the reader to Note S6, Figs. S11–S16 and Tables 
+S5–S7 of the Supplemental Material for further details regarding the modeling and computation 
+of edge energies.   
+
+
+18 
+ 
+ 
+FIG. 6.  Edge energies of 1H-MoS₂ versus the sulfur chemical potential, ΔμS = μS − μSα-S, from DFT (solid 
+lines) and the NEP (dashed lines): (a) for the freestanding monolayer and (b) on Al₂O₃(0001). Each method is 
+evaluated between its own limits, from Mo-rich (ΔμS = −1.20 eV in DFT and −1.27 eV in the NEP) to S-rich (ΔμS = 
+0). Because the computed edge energy depends on μS only through its excess or deficit of S atoms, it is exactly 
+linear in ΔμS, and each line connects the values at the two limits. Zigzag edges are labelled by their S coverage. 
+Individual zigzag edge energies are obtained from triangular flakes of increasing size, and armchair edge energies 
+from ribbons (Note S6). (c, d) Relaxed DFT structures of the edges, in tilted views and color-matched to the lines: 
+(c) on Al₂O₃(0001), with the topmost substrate layer, and (d) in the freestanding monolayer. Ringed atoms are S 
+atoms outside the edge Mo row. 
+3.4.2 Point Defects  
+Point defects, such as vacancies and antisites, are commonly observed in MoS2 films and have a 
+strong influence on their electronic and chemical properties[74–76]. Thirteen point defects, 
+comprising vacancies, vacancy complexes and antisites, were placed in a 6×6 1H-MoS₂ 
+monolayer on a 4×4 Al₂O₃(0001) slab (Note S7, Fig. S17). Ten of them have been observed 
+experimentally[74,75]. We compute the defect energy as 𝛥𝐸= 𝐸(defect) −𝐸(pristine), where 
+E(defect) and E(pristine) are the total energies of the relaxed defective and pristine cells, with all 
+energies on the DFT total-energy scale (NEP energies, which are trained relative to isolated 
+atoms, are shifted back by the isolated-atom energies).  
+As shown in Fig. 7a-b, the NEP ranks the defects in nearly the same order as DFT: the 
+Spearman rank correlation is 0.995 for both DFT-relaxed and NEP-relaxed defective 
+heterostructures. The mean absolute error in 𝛥𝐸 is 0.57 eV on the DFT-relaxed structures and 
+0.60 eV after NEP relaxation. The largest errors are +1.5 eV for a Mo atom on an S₂ site at the 
+
+
+19 
+ 
+DFT geometry and −2.6 eV for the Mo vacancy after relaxation. In the latter case, the NEP-
+relaxed MoS₂ layer slides by about 1.6 Å over the substrate, which accounts for much of the 
+difference. Figure 7c–f shows the DFT-relaxed structures of two experimentally observed 
+defects, the S vacancy and a Mo atom on an S site of the top layer. For the S vacancies, the NEP-
+relaxed structures agree with DFT within 0.11 Å. The defect energies are listed in Table S8 of 
+the Supplemental Material, and the formation energies (𝐸𝑓 = 𝛥𝐸 + 𝛴𝑖 𝑛𝑖 𝜇𝑖, where 𝑛𝑖 is the 
+number of atoms of species removed and 𝜇𝑖 its chemical potential) of both methods are 
+compared in Fig. S18. 
+ 
+FIG. 7.  NEP versus DFT point-defect energies, ΔE = E(defect) − E(pristine), (a) with the NEP evaluated on the 
+DFT-relaxed structures and (b) after NEP relaxation from the same starting structures. The defects are placed in a 
+6×6 1H-MoS₂ monolayer on a 4×4 Al-terminated Al₂O₃(0001) slab (588 atoms in the pristine cell). ‘Top’ and 
+‘interface’ denote the S layer facing the vacuum or the sapphire, and an asterisk marks defects observed 
+experimentally. (c–f) DFT-relaxed structures of the two experimentally observed defects shown in bold in (a, b). (c) 
+S vacancy in the top S layer: top view of the Mo layer, the upper S layer and the topmost substrate layer around the 
+defect (dashed circle: removed S atom). (d) Side view of a thin slice through the defect. (e, f) The same for a Mo 
+atom on an S site of the top layer (ring: antisite Mo). Shading in the side views marks the fixed substrate atoms. 
+ 
+
+
+20 
+ 
+3.4.3 Mirror-Twin and Tilt Boundaries 
+     Grain boundaries form where MoS₂ domains of different orientation meet, and mirror-twin 
+boundaries (MTBs), between domains rotated by 60°, are common in MoS₂ films on 
+sapphire[12,70]. We computed the 4|4P and 4|4E MTBs[77] and symmetric tilt boundaries with 
+misorientations of 21.8° (Σ7), 13.2° (Σ19) and 9.4° (Σ37), freestanding and, for the 4|4P and 4|4E 
+MTBs and a Σ7 boundary between ±10.9° grains, on the Al₂O₃(0001) slab. The MTBs were 
+computed in ribbons that contain one boundary and two S-passivated Mo edges, and the energy 
+per lattice constant is 
+𝐸MTB = [𝐸−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S −2𝛾Mo𝐿] 𝑎
+𝐿, 
+where 𝐸 is the total energy of the ribbon, 𝛾Mo the energy of its outer Mo edges (Sec. 3.4.1), 𝐿 the 
+length of the cell along the boundary, and the other symbols are as in Sec. 3.4.1. The tilt 
+boundaries were computed in periodic cells that contain two boundaries, 
+𝛾GB =
+𝐸−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S
+2𝐿
+. 
+   As shown in Fig. 8a, the NEP evaluated on DFT-relaxed structures reproduces the 4|4P MTB 
+within 4–12 %, freestanding and on sapphire, but overestimates the 4|4E MTB by 9–27 %. It keeps 
+the DFT order in every case: the 4|4P boundary is the lower-energy MTB, both freestanding and 
+on sapphire and at both limits of 𝜇𝑆, and the Spearman rank correlation over all eight MTB energies 
+is 1.0. As shown in Fig. 8b, the NEP reproduces the tilt-boundary energies within 8 %, with a mean 
+absolute error of 0.021 eV/Å and a Spearman rank correlation of 0.98 over all boundaries, 
+terminations and 𝜇𝑆 limits. The stoichiometric boundaries agree within 3.6 %. The NEP reproduces 
+the decrease of 𝛾𝐺𝐵 with decreasing misorientation, from Σ7 (21.8°) through Σ19 (13.2°) to Σ37 
+(9.4°) (0.620, 0.512 and 0.413 versus 0.624, 0.496 and 0.410 eV/Å). The S-deficient cores are 
+slightly less accurate (up to +7.4 %). Even so, the NEP selects the same lowest-energy core as 
+DFT in five of the six cases. The exception is Σ19 at the Mo-rich limit, where DFT separates the 
+two cores by only 0.014 eV/Å. On sapphire, DFT lowers the energy of the Σ7 boundary between 
+±10.9° grains by 0.10 eV/Å relative to the same boundary freestanding at equal strain. The NEP 
+reproduces this stabilization but overestimates it by about one third (0.13 eV/Å). For the S-rich 
+core at the S-rich limit, it overestimates it by about 50 % (0.14 versus 0.09 eV/Å). The 
+computational details and all numerical values are given in Note S8, Figs. S19–S21, and Table S9 
+of the Supplemental Material. 
+ 
+
+
+21 
+ 
+ 
+FIG. 8.  Grain-boundary energies of 1H-MoS₂, NEP versus DFT, with the NEP evaluated on the DFT-relaxed 
+structures. (a) Mirror-twin boundaries (4|4P, 4|4E), EMTB per lattice constant a, freestanding (circles) and on 
+Al₂O₃(0001) (triangles). (b) Symmetric tilt boundaries, γGB: Σ7 (21.8°), Σ19 (13.2°) and Σ37 (9.4°) freestanding, and 
+a Σ7 boundary between ±10.9° grains freestanding and on Al₂O₃(0001) at equal strain, for the stoichiometric and the 
+lowest non-stoichiometric translations (S-deficient for Σ7 (21.8°), Σ19 and Σ37; S-rich core for the ±10.9° 
+boundary). Filled symbols denote the Mo-rich limit and open symbols the S-rich limit (α-S); stoichiometric 
+boundaries do not depend on μS and are drawn once, half-filled. (c–f) Relaxed DFT structures of the supported 
+boundaries. (c) 4|4P MTB in a MoS₂ ribbon with S-passivated Mo edges on the Al₂O₃(0001) slab (816 atoms), top 
+view showing three periods along the boundary, and (d) side view along the boundary. (e) Σ7 boundary between 
+±10.9° grains on the slab (882 atoms), top view, and (f) side view along the boundary. Dashed red lines mark the 
+boundaries. Shaded triangles mark the orientation of each mirror domain in (c), drawn through the three upper-layer 
+S atoms around one Mo atom, and of each grain in (e), drawn as a unit triangle of Mo lattice sites. The top views 
+show the MoS₂ layer and the topmost substrate layer, and shading in the side views marks the fixed substrate atoms. 
+ 
+ 
+ 
+
+
+22 
+ 
+3.4.4 Stacking Faults 
+The energy needed to slide one MoS₂ layer over the next controls the stacking of multilayer films, 
+the formation of stacking faults, and the resistance of the layers to shear. We describe it by the 
+generalized stacking-fault energy 
+𝛾(𝑡) = 𝐸(𝑡) −𝐸(0)
+𝐴
+, 
+where 𝐸(𝑡) is the total energy when the upper part of the cell is displaced by a fraction 𝑡 of one 
+lattice period along the sliding direction, and 𝐴 is the area of the faulted interface. Paths along the 
+zigzag and armchair directions, starting from 2H or 3R stacking, were computed for a freestanding 
+bilayer, a bulk crystal with one faulted interface and a bilayer on sapphire. Each path was computed 
+rigidly, with all atoms at the spacing of the unfaulted cell, and with the atoms relaxed only 
+perpendicular to the layers.  
+Across all paths, the NEP reproduces the highest energy along each path, 𝛾max, with a mean 
+deviation of 3.5 % for the rigid and 6.0 % for the relaxed curves, and by at most 14 %. For the 
+bilayer on sapphire (Fig. 9a–c), 𝛾max along the 2H armchair path is 17.84 meV/Å² in the NEP and 
+17.85 meV/Å² in DFT, and along the 2H zigzag path 7.77 versus 8.11 meV/Å² (rigid). Figure 9d–
+h shows how the stacking changes along the 2H armchair path. The interface passes from 2H 
+stacking through a stacking with the Mo atoms of the two layers on top of each other, which is a 
+local energy minimum at 𝑡 = 1/3, to a stacking with the S atoms on top of each other, which is the 
+maximum at 𝑡 = 2/3. The NEP reproduces this local minimum at the same position in all armchair 
+curves, but places it lower relative to 2H than DFT: on sapphire, it lies 1.50 meV/Å² above 2H in 
+DFT and 0.11 meV/Å² below 2H in the NEP. Note S9 describes the sliding convention and all 
+sliding paths used; Figs. S22 and S23 and Table S10 of the Supplemental Material give the curves 
+and the values of 𝛾max. 
+
+
+23 
+ 
+ 
+FIG. 9.  Generalized stacking-fault energy of a MoS₂ bilayer on Al₂O₃(0001) (0° registry, 174 atoms) for sliding 
+the upper layer (a) along the zigzag direction from 2H stacking (t in units of a), and along the armchair direction (t in 
+units of √3a) from (b) 2H and (c) 3R stacking. (d–h) Sliding sequence of the 2H bilayer along the armchair path at t 
+= 0, 1/6, 1/3, 1/2 and 2/3 (red circles in (b)). The rigid DFT cells are viewed along the zigzag direction, with the 
+upper layer sliding to the right. The red ring follows one Mo atom of the upper layer, the dashed line marks its 
+position at t = 0, and the shaded region marks the fixed substrate atoms. The stacking passes from 2H (d) through a 
+stacking with the Mo atoms of the two layers on top of each other, the local minimum at t = 1/3 (f), to a stacking 
+with the S atoms on top of each other, the maximum at t = 2/3 (h). The γ values below the snapshots are the rigid 
+DFT energies. 
+IV. Conclusion and Outlook  
+We have developed a neuroevolution potential (NEP) for the MoS2/α-Al2O3(0001) system. It 
+is trained on 63,611 PBE+D3 configurations distilled from about 1.1 million DFT-labeled 
+configurations. These cover bulk phases, surfaces, MoS₂/Al₂O₃ interfaces, flakes, defects and high-
+temperature configurations. An energy-difference loss which fits interfacial energies directly was 
+used. We validated the developed model against DFT, from the bulk crystals through the 
+MoS₂/sapphire interface to extended defects. 
+
+
+24 
+ 
+On the held-out test set, its errors are 29 meV/atom in energy and 0.23 eV/Å in force. The 
+NEP model reproduces the lattice constants within 0.3 %, all 23 elastic constants within 17 %, the 
+phonon dispersions with mean deviations of 1.7–2.4 %, and surface energies within 1.3 %. At the 
+heterointerface, the NEP predicts the depth of the monolayer adhesion minimum within 0.8 % and 
+the interfacial energy within 2.2 %. It maintains θ = 0° as the most stable orientation of the full 
+monolayer, with the four lowest orientations in the DFT order. For extended defects, the NEP 
+preserves the energetic ordering: it identifies the most stable edge at both limits of the sulfur 
+chemical potential and ranks thirteen point defects (Spearman ρ = 0.995), the mirror-twin 
+boundaries (ρ = 1.0) and the tilt boundaries (ρ = 0.98) in close agreement with DFT. It reproduces 
+the tilt-boundary energies within 8 % and the maximum energy of each stacking-fault path within 
+14 %. Nonetheless, for a triangular Mo₂₁S₆₆ flake on sapphire the NEP reproduces only the 
+preferred 30°/90° orientation family; it does not resolve the energy differences between 
+orientations, which amount to a few meV per atom. Furthermore, the NEP model lacks the weak 
+dispersion attraction beyond its cutoff and overestimates the energy of the 4|4E mirror-twin 
+boundary.  
+Two directions follow. First, the potential serves as an extensively validated base model for 
+the MoS2/Al2O3(0001) system; in forthcoming work, the model will be fine-tuned by active 
+learning on configurations sampled during growth, enabling molecular dynamics simulations of 
+MoS2 epitaxy on sapphire in which crystallization of nuclei, growth and coalescence of domains, 
+and the formation of grain boundaries can be followed atom by atom. Second, NEP has been 
+implemented in our GPU-accelerated concurrent atomistic-continuum (CAC) code[47]. CAC 
+enables accurate modeling of mesoscopic substrates using finite elements, while the interface and 
+epilayer are modeled with atoms; this allows the epitaxial growth process, including defect 
+formation, to be simulated with atomic resolution[78,79]. Like MD, the CAC method does not rely 
+on additional assumptions or empirical rules (e.g., defect nucleation criteria or diffusion constants) 
+beyond an interatomic potential; both atomic and finite-element regions are governed by Newton’s 
+second law. Combining NEP with CAC opens the route to atomically resolved mechanistic studies 
+of MoS2 heteroepitaxial growth at device-relevant scales.  
+ 
+Acknowledgements 
+This work is based on research supported by the US National Science Foundation under Award 
+No. CMMI-2349160. The work of S. R. Phillpot is supported by NSF Award No. DMR-2121895, 
+and the work of Y. Chen is also partially supported by the same award. Computational resources 
+were provided by the Advanced Cyberinfrastructure Coordination Ecosystem: Services & Support 
+(ACCESS) under allocation DMR190008, with further support under allocation MAT260001 for 
+E. Bilgili.  
+ 
+
+
+25 
+ 
+AI Disclosure 
+Claude Opus 5.5 (Anthropic) was used to assist with Python scripting for data processing, 
+property evaluation, and plotting, as well as manuscript editing. All outputs were reviewed and 
+verified by the authors, who take full responsibility for the content of this work. 
+Data Availability 
+The NEP model as well as its training and test data will be publicly available on Zenodo 
+(https://doi.org/10.5281/zenodo.24233698) upon journal publication. Two equivalent versions of 
+the model are provided: nep.txt gives energies relative to non-spin-polarized isolated atoms, as 
+reported here, and nep_as_trained.txt gives energies relative to spin-polarized isolated atoms, as 
+used in training. The two differ only by a constant energy per element and produce identical 
+dynamics.  
+References 
+[1] M.M. Waldrop, The chips are down for Moore’s law, Nat. News 530 (2016) 144. 
+https://doi.org/10.1038/530144a. 
+[2] W. Cao, H. Bu, M. Vinet, M. Cao, S. Takagi, S. Hwang, T. Ghani, K. Banerjee, The future 
+transistors, Nature 620 (2023) 501–515. https://doi.org/10.1038/s41586-023-06145-x. 
+[3] S. Manzeli, D. Ovchinnikov, D. Pasquier, O.V. Yazyev, A. Kis, 2D transition metal 
+dichalcogenides, Nat. Rev. Mater. 2 (2017) 17033. 
+https://doi.org/10.1038/natrevmats.2017.33. 
+[4] Y. Liu, X. Duan, H.-J. Shin, S. Park, Y. Huang, X. Duan, Promises and prospects of two-
+dimensional transistors, Nature 591 (2021) 43–53. https://doi.org/10.1038/s41586-021-
+03339-z. 
+[5] Z. Zhang, X. Yang, K. Liu, R. Wang, Epitaxy of 2D Materials toward Single Crystals, Adv. 
+Sci. 9 (2022) 2105201. https://doi.org/10.1002/advs.202105201. 
+[6] G. Xue, B. Qin, C. Ma, P. Yin, C. Liu, K. Liu, Large-Area Epitaxial Growth of Transition 
+Metal Dichalcogenides, Chem. Rev. 124 (2024) 9785–9865. 
+https://doi.org/10.1021/acs.chemrev.3c00851. 
+[7] A.K. Singh, R.G. Hennig, A.V. Davydov, F. Tavazza, Al2O3 as a suitable substrate and a 
+dielectric layer for n-layer MoS2, Appl. Phys. Lett. 107 (2015) 053106. 
+https://doi.org/10.1063/1.4928179. 
+[8] T. Li, W. Guo, L. Ma, W. Li, Z. Yu, Z. Han, S. Gao, L. Liu, D. Fan, Z. Wang, Y. Yang, W. 
+Lin, Z. Luo, X. Chen, N. Dai, X. Tu, D. Pan, Y. Yao, P. Wang, Y. Nie, J. Wang, Y. Shi, X. 
+Wang, Epitaxial growth of wafer-scale molybdenum disulfide semiconductor single crystals 
+on sapphire, Nat. Nanotechnol. 16 (2021) 1201–1207. https://doi.org/10.1038/s41565-021-
+00963-8. 
+[9] L. Li, Q. Wang, F. Wu, Q. Xu, J. Tian, Z. Huang, Q. Wang, X. Zhao, Q. Zhang, Q. Fan, X. 
+Li, Y. Peng, Y. Zhang, K. Ji, A. Zhi, H. Sun, M. Zhu, J. Zhu, N. Lu, Y. Lu, S. Wang, X. Bai, 
+Y. Xu, W. Yang, N. Li, D. Shi, L. Xian, K. Liu, L. Du, G. Zhang, Epitaxy of wafer-scale 
+single-crystal MoS2 monolayer via buffer layer control, Nat. Commun. 15 (2024) 1825. 
+https://doi.org/10.1038/s41467-024-46170-6. 
+[10] H. Yu, L. Huang, L. Zhou, Y. Peng, X. Li, P. Yin, J. Zhao, M. Zhu, S. Wang, J. Liu, H. Du, 
+J. Tang, S. Zhang, Y. Zhou, N. Lu, K. Liu, N. Li, G. Zhang, Eight In. Wafer-Scale Epitaxial 
+
+
+26 
+ 
+Monolayer MoS2, Adv. Mater. 36 (2024) 2402855. 
+https://doi.org/10.1002/adma.202402855. 
+[11] H. Chen, C. Ji, Y. Chen, H. Hou, W. Li, J. Shen, C. Cao, H. Zhu, H. Li, W. Kong, Interfacial 
+Atomic Mechanisms of Single-Crystalline MoS2 Epitaxy on Sapphire, Adv. Mater. 37 
+(2025) 2414317. https://doi.org/10.1002/adma.202414317. 
+[12] D. Dumcenco, D. Ovchinnikov, K. Marinov, P. Lazić, M. Gibertini, N. Marzari, O.L. 
+Sanchez, Y.-C. Kung, D. Krasnozhon, M.-W. Chen, S. Bertolazzi, P. Gillet, A. Fontcuberta i 
+Morral, A. Radenovic, A. Kis, Large-Area Epitaxial Monolayer MoS2, ACS Nano 9 (2015) 
+4611–4620. https://doi.org/10.1021/acsnano.5b01281. 
+[13] H. Yu, M. Liao, W. Zhao, G. Liu, X.J. Zhou, Z. Wei, X. Xu, K. Liu, Z. Hu, K. Deng, S. 
+Zhou, J.-A. Shi, L. Gu, C. Shen, T. Zhang, L. Du, L. Xie, J. Zhu, W. Chen, R. Yang, D. Shi, 
+G. Zhang, Wafer-Scale Growth and Transfer of Highly-Oriented Monolayer MoS2 
+Continuous Films, ACS Nano 11 (2017) 12001–12007. 
+https://doi.org/10.1021/acsnano.7b03819. 
+[14] C. Chen, N. Trainor, S. Kumari, H. Myja, T. Kümmell, Z. Zhang, Y. Zhang, A. Bisht, 
+M.U.K. Sadaf, N.U. Sakib, Y. Han, T.V. Mc Knight, A.R. Graves, M.E. Leger, N.D. 
+Redwing, M. Kim, D.A. Kowalczyk, G. Bacher, N. Alem, Y. Yang, S. Das, J.M. Redwing, 
+Effect of growth temperature on the microstructure and properties of epitaxial MoS2 
+monolayers grown by metalorganic chemical vapor deposition, J. Vac. Sci. Technol. A 42 
+(2024) 022201. https://doi.org/10.1116/6.0003296. 
+[15] T. Liang, S.R. Phillpot, S.B. Sinnott, Parametrization of a reactive many-body potential for 
+Mo-S systems, Phys. Rev. B 79 (2009) 245110. 
+https://doi.org/10.1103/PhysRevB.79.245110. 
+[16] J.-W. Jiang, H.S. Park, T. Rabczuk, Molecular dynamics simulations of single-layer 
+molybdenum disulphide (MoS2): Stillinger-Weber parametrization, mechanical properties, 
+and thermal conductivity, J. Appl. Phys. 114 (2013) 064307. 
+https://doi.org/10.1063/1.4818414. 
+[17] A. Ostadhossein, A. Rahnamoun, Y. Wang, P. Zhao, S. Zhang, V.H. Crespi, A.C.T. van 
+Duin, ReaxFF Reactive Force-Field Study of Molybdenum Disulfide (MoS2), J. Phys. 
+Chem. Lett. 8 (2017) 631–640. https://doi.org/10.1021/acs.jpclett.6b02902. 
+[18] I. Ponomarev, T. Polcar, P. Nicolini, New Reactive Force Field for Simulations of MoS2 
+Crystallization, J. Phys. Chem. C 126 (2022) 9475–9481. 
+https://doi.org/10.1021/acs.jpcc.2c01075. 
+[19] V.L. Deringer, M.A. Caro, G. Csányi, Machine Learning Interatomic Potentials as 
+Emerging Tools for Materials Science, Adv. Mater. 31 (2019) 1902765. 
+https://doi.org/10.1002/adma.201902765. 
+[20] O.T. Unke, S. Chmiela, H.E. Sauceda, M. Gastegger, I. Poltavsky, K.T. Schütt, A. 
+Tkatchenko, K.-R. Müller, Machine Learning Force Fields, Chem. Rev. 121 (2021) 10142–
+10186. https://doi.org/10.1021/acs.chemrev.0c01111. 
+[21] J. Behler, M. Parrinello, Generalized Neural-Network Representation of High-Dimensional 
+Potential-Energy Surfaces, Phys. Rev. Lett. 98 (2007) 146401. 
+https://doi.org/10.1103/PhysRevLett.98.146401. 
+[22] L. Zhang, J. Han, H. Wang, R. Car, W. E, Deep Potential Molecular Dynamics: A Scalable 
+Model with the Accuracy of Quantum Mechanics, Phys. Rev. Lett. 120 (2018) 143001. 
+https://doi.org/10.1103/PhysRevLett.120.143001. 
+
+
+27 
+ 
+[23] A.P. Bartók, M.C. Payne, R. Kondor, G. Csányi, Gaussian Approximation Potentials: The 
+Accuracy of Quantum Mechanics, without the Electrons, Phys. Rev. Lett. 104 (2010) 
+136403. https://doi.org/10.1103/PhysRevLett.104.136403. 
+[24] A.P. Thompson, L.P. Swiler, C.R. Trott, S.M. Foiles, G.J. Tucker, Spectral neighbor analysis 
+method for automated generation of quantum-accurate interatomic potentials, J. Comput. 
+Phys. 285 (2015) 316–330. https://doi.org/10.1016/j.jcp.2014.12.018. 
+[25] A.V. Shapeev, Moment Tensor Potentials: A Class of Systematically Improvable 
+Interatomic Potentials, Multiscale Model. Simul. 14 (2016) 1153–1173. 
+https://doi.org/10.1137/15M1054183. 
+[26] R. Drautz, Atomic cluster expansion for accurate and transferable interatomic potentials, 
+Phys. Rev. B 99 (2019) 014104. https://doi.org/10.1103/PhysRevB.99.014104. 
+[27] S. Batzner, A. Musaelian, L. Sun, M. Geiger, J.P. Mailoa, M. Kornbluth, N. Molinari, T.E. 
+Smidt, B. Kozinsky, E(3)-equivariant graph neural networks for data-efficient and accurate 
+interatomic potentials, Nat. Commun. 13 (2022) 2453. https://doi.org/10.1038/s41467-022-
+29939-5. 
+[28] A. Musaelian, S. Batzner, A. Johansson, L. Sun, C.J. Owen, M. Kornbluth, B. Kozinsky, 
+Learning local equivariant representations for large-scale atomistic dynamics, Nat. 
+Commun. 14 (2023) 579. https://doi.org/10.1038/s41467-023-36329-y. 
+[29] I. Batatia, D.P. Kovacs, G. Simm, C. Ortner, G. Csanyi, MACE: Higher Order Equivariant 
+Message Passing Neural Networks for Fast and Accurate Force Fields, in: Adv. Neural Inf. 
+Process. Syst. 35, Neural Information Processing Systems Foundation, Inc. (NeurIPS), New 
+Orleans, Louisiana, USA, 2022: pp. 11423–11436. https://doi.org/10.52202/068431-0830. 
+[30] Y. Zuo, C. Chen, X. Li, Z. Deng, Y. Chen, J. Behler, G. Csányi, A.V. Shapeev, A.P. 
+Thompson, M.A. Wood, S.P. Ong, Performance and Cost Assessment of Machine Learning 
+Interatomic Potentials, J. Phys. Chem. A 124 (2020) 731–745. 
+https://doi.org/10.1021/acs.jpca.9b08723. 
+[31] C. Chen, S.P. Ong, A universal graph deep learning interatomic potential for the periodic 
+table, Nat. Comput. Sci. 2 (2022) 718–728. https://doi.org/10.1038/s43588-022-00349-3. 
+[32] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C.J. Bartel, G. Ceder, CHGNet as a 
+pretrained universal neural network potential for charge-informed atomistic modelling, Nat. 
+Mach. Intell. 5 (2023) 1031–1041. https://doi.org/10.1038/s42256-023-00716-3. 
+[33] I. Batatia, P. Benner, Y. Chiang, A.M. Elena, D.P. Kovács, J. Riebesell, X.R. Advincula, M. 
+Asta, M. Avaylon, W.J. Baldwin, F. Berger, N. Bernstein, A. Bhowmik, F. Bigi, S.M. Blau, 
+V. Cărare, M. Ceriotti, S. Chong, J.P. Darby, S. De, F. Della Pia, V.L. Deringer, R. Elijošius, 
+Z. El-Machachi, E. Fako, F. Falcioni, A.C. Ferrari, J.L.A. Gardner, M.J. Gawkowski, A. 
+Genreith-Schriever, J. George, R.E.A. Goodall, J. Grandel, C.P. Grey, P. Grigorev, S. Han, 
+W. Handley, H.H. Heenen, K. Hermansson, C.H. Ho, S. Hofmann, C. Holm, J. Jaafar, K.S. 
+Jakob, H. Jung, V. Kapil, A.D. Kaplan, N. Karimitari, J.R. Kermode, P. Kourtis, N. Kroupa, 
+J. Kullgren, M.C. Kuner, D. Kuryla, G. Liepuoniute, C. Lin, J.T. Margraf, I.-B. Magdău, A. 
+Michaelides, J.H. Moore, A.A. Naik, S.P. Niblett, S.W. Norwood, N. O’Neill, C. Ortner, 
+K.A. Persson, K. Reuter, A.S. Rosen, L.A.M. Rosset, L.L. Schaaf, C. Schran, B.X. Shi, E. 
+Sivonxay, T.K. Stenczel, C. Sutton, V. Svahn, T.D. Swinburne, J. Tilly, C. van der Oord, S. 
+Vargas, E. Varga-Umbrich, T. Vegge, M. Vondrák, Y. Wang, W.C. Witt, T. Wolf, F. Zills, G. 
+Csányi, A foundation model for atomistic materials chemistry, J. Chem. Phys. 163 (2025) 
+184110. https://doi.org/10.1063/5.0297006. 
+
+
+28 
+ 
+[34] B. Deng, Y. Choi, P. Zhong, J. Riebesell, S. Anand, Z. Li, K. Jun, K.A. Persson, G. Ceder, 
+Systematic softening in universal machine learning interatomic potentials, Npj Comput. 
+Mater. 11 (2025) 9. https://doi.org/10.1038/s41524-024-01500-6. 
+[35] N. Taormina, E. Bilgili, J. Gibson, R. Hennig, S. Phillpot, Y. Chen, Machine-learning 
+interatomic potential for AlN for epitaxial simulation, Comput. Mater. Sci. 263 (2026) 
+114473. https://doi.org/10.1016/j.commatsci.2025.114473. 
+[36] E. Bilgili, N. Taormina, R. Hennig, S.R. Phillpot, Y. Chen, Machine-learned interatomic 
+potential for predictive simulation of MoS2 epitaxy, Phys. Rev. Mater. 10 (2026) 054002. 
+https://doi.org/10.1103/71xp-pjb6. 
+[37] L. Zhao, H. Liu, Y. Chang, X. Shi, J. Zhao, F. Ding, J. Gao, Intermediates of forming 
+transition metal dichalcogenide heterostructures revealed by machine learning simulations, 
+Nat. Commun. 17 (2026) 3086. https://doi.org/10.1038/s41467-026-69977-x. 
+[38] A. Mazitov, I. Kruglov, A.V. Yanilkin, A.V. Arsenin, V.S. Volkov, D.G. Kvashnin, A.R. 
+Oganov, K.S. Novoselov, Substrate-aware computational design of two-dimensional 
+materials, Npj Comput. Mater. 11 (2025) 270. https://doi.org/10.1038/s41524-025-01754-8. 
+[39] Y. Liu, X. He, Y. Mo, Discrepancies and error evaluation metrics for machine learning 
+interatomic potentials, Npj Comput. Mater. 9 (2023) 174. https://doi.org/10.1038/s41524-
+023-01123-3. 
+[40] J.D. Morrow, J.L.A. Gardner, V.L. Deringer, How to validate machine-learned interatomic 
+potentials, J. Chem. Phys. 158 (2023) 121501. https://doi.org/10.1063/5.0139611. 
+[41] Z. Fan, Z. Zeng, C. Zhang, Y. Wang, K. Song, H. Dong, Y. Chen, T. Ala-Nissila, 
+Neuroevolution machine learning potentials: Combining high accuracy and low cost in 
+atomistic simulations and application to heat transport, Phys. Rev. B 104 (2021) 104309. 
+https://doi.org/10.1103/PhysRevB.104.104309. 
+[42] Z. Fan, Y. Wang, P. Ying, K. Song, J. Wang, Y. Wang, Z. Zeng, K. Xu, E. Lindgren, J.M. 
+Rahm, A.J. Gabourie, J. Liu, H. Dong, J. Wu, Y. Chen, Z. Zhong, J. Sun, P. Erhart, Y. Su, T. 
+Ala-Nissila, GPUMD: A package for constructing accurate machine-learned potentials and 
+performing highly efficient atomistic simulations, J. Chem. Phys. 157 (2022) 114801. 
+https://doi.org/10.1063/5.0106617. 
+[43] K. Song, R. Zhao, J. Liu, Y. Wang, E. Lindgren, Y. Wang, S. Chen, K. Xu, T. Liang, P. Ying, 
+N. Xu, Z. Zhao, J. Shi, J. Wang, S. Lyu, Z. Zeng, S. Liang, H. Dong, L. Sun, Y. Chen, Z. 
+Zhang, W. Guo, P. Qian, J. Sun, P. Erhart, T. Ala-Nissila, Y. Su, Z. Fan, General-purpose 
+machine-learned potential for 16 elemental metals and their alloys, Nat. Commun. 15 
+(2024) 10208. https://doi.org/10.1038/s41467-024-54554-x. 
+[44] P. Ying, C. Qian, R. Zhao, Y. Wang, K. Xu, F. Ding, S. Chen, Z. Fan, Advances in modeling 
+complex materials: The rise of neuroevolution potentials, Chem. Phys. Rev. 6 (2025) 
+011310. https://doi.org/10.1063/5.0259061. 
+[45] Y. Chen, S. Shabanov, D.L. McDowell, Concurrent atomistic-continuum modeling of 
+crystalline materials, J. Appl. Phys. 126 (2019) 101101. https://doi.org/10.1063/1.5099653. 
+[46] A. Diaz, B. Gu, Y. Li, S.J. Plimpton, D.L. McDowell, Y. Chen, A parallel algorithm for the 
+concurrent atomistic-continuum methodology, J. Comput. Phys. 463 (2022) 111140. 
+https://doi.org/10.1016/j.jcp.2022.111140. 
+[47] uf-chenlab/GPU-CAC, (n.d.). https://github.com/uf-chenlab/GPU-CAC (accessed October 
+30, 2026). 
+[48] P.E. Blöchl, Projector augmented-wave method, Phys. Rev. B 50 (1994) 17953–17979. 
+https://doi.org/10.1103/PhysRevB.50.17953. 
+
+
+29 
+ 
+[49] G. Kresse, D. Joubert, From ultrasoft pseudopotentials to the projector augmented-wave 
+method, Phys. Rev. B 59 (1999) 1758–1775. https://doi.org/10.1103/PhysRevB.59.1758. 
+[50] G. Kresse, J. Hafner, Ab initio molecular dynamics for liquid metals, Phys. Rev. B 47 
+(1993) 558–561. https://doi.org/10.1103/PhysRevB.47.558. 
+[51] G. Kresse, J. Furthmüller, Efficient iterative schemes for ab initio total-energy calculations 
+using a plane-wave basis set, Phys. Rev. B 54 (1996) 11169–11186. 
+https://doi.org/10.1103/PhysRevB.54.11169. 
+[52] J.P. Perdew, K. Burke, M. Ernzerhof, Generalized Gradient Approximation Made Simple, 
+Phys. Rev. Lett. 77 (1996) 3865–3868. https://doi.org/10.1103/PhysRevLett.77.3865. 
+[53] S. Grimme, J. Antony, S. Ehrlich, H. Krieg, A consistent and accurate ab initio 
+parametrization of density functional dispersion correction (DFT-D) for the 94 elements H-
+Pu, J. Chem. Phys. 132 (2010) 154104. https://doi.org/10.1063/1.3382344. 
+[54] W.W. Tipton, R.G. Hennig, A grand canonical genetic algorithm for the prediction of multi-
+component phase diagrams and testing of empirical potentials, J. Phys. Condens. Matter 25 
+(2013) 495401. https://doi.org/10.1088/0953-8984/25/49/495401. 
+[55] B.C. Revard, W.W. Tipton, A. Yesypenko, R.G. Hennig, Grand-canonical evolutionary 
+algorithm for the prediction of two-dimensional materials, Phys. Rev. B 93 (2016) 054117. 
+https://doi.org/10.1103/PhysRevB.93.054117. 
+[56] A. Jain, S.P. Ong, G. Hautier, W. Chen, W.D. Richards, S. Dacek, S. Cholia, D. Gunter, D. 
+Skinner, G. Ceder, K.A. Persson, Commentary: The Materials Project: A materials genome 
+approach to accelerating materials innovation, APL Mater. 1 (2013) 011002. 
+https://doi.org/10.1063/1.4812323. 
+[57] J.F. Ziegler, J.P. Biersack, The Stopping and Range of Ions in Matter, in: D.A. Bromley 
+(Ed.), Treatise Heavy-Ion Sci. Vol. 6 Astrophys. Chem. Condens. Matter, Springer US, 
+Boston, MA, 1985: pp. 93–129. https://doi.org/10.1007/978-1-4615-8103-1_3. 
+[58] J. Liu, J. Byggmästar, Z. Fan, P. Qian, Y. Su, Large-scale machine-learning molecular 
+dynamics simulation of primary radiation damage in tungsten, Phys. Rev. B 108 (2023) 
+054312. https://doi.org/10.1103/PhysRevB.108.054312. 
+[59] T. Schaul, T. Glasmachers, J. Schmidhuber, High dimensions and heavy tails for natural 
+evolution strategies, in: Proc. 13th Annu. Conf. Genet. Evol. Comput., Association for 
+Computing Machinery, New York, NY, USA, 2011: pp. 845–852. 
+https://doi.org/10.1145/2001576.2001692. 
+[60] nep executable — GPUMD documentation, (n.d.). https://gpumd.org/nep/index.html 
+(accessed October 26, 2026). 
+[61] Release GPUMD-v5.9 · brucefan1983/GPUMD, GitHub (n.d.). 
+https://github.com/brucefan1983/GPUMD/releases/tag/v5.9 (accessed October 31, 2026). 
+[62] E. Lindgren, M. Rahm, E. Fransson, F. Eriksson, N. Österbacka, Z. Fan, P. Erhart, calorine: 
+A Python package for constructing and sampling neuroevolution potential models, J. Open 
+Source Softw. 9 (2024) 6264. https://doi.org/10.21105/joss.06264. 
+[63] A. Hjorth Larsen, J. Jørgen Mortensen, J. Blomqvist, I.E. Castelli, R. Christensen, M. 
+Dułak, J. Friis, M.N. Groves, B. Hammer, C. Hargus, E.D. Hermes, P.C. Jennings, P. Bjerre 
+Jensen, J. Kermode, J.R. Kitchin, E. Leonhard Kolsbjerg, J. Kubal, K. Kaasbjerg, S. 
+Lysgaard, J. Bergmann Maronsson, T. Maxson, T. Olsen, L. Pastewka, A. Peterson, C. 
+Rostgaard, J. Schiøtz, O. Schütt, M. Strange, K.S. Thygesen, T. Vegge, L. Vilhelmsen, M. 
+Walter, Z. Zeng, K.W. Jacobsen, The atomic simulation environment—a Python library for 
+
+
+30 
+ 
+working with atoms, J. Phys. Condens. Matter 29 (2017) 273002. 
+https://doi.org/10.1088/1361-648X/aa680e. 
+[64] A. Togo, L. Chaput, T. Tadano, I. Tanaka, Implementation strategies in phonopy and 
+phono3py, J. Phys. Condens. Matter 35 (2023) 353001. https://doi.org/10.1088/1361-
+648X/acd831. 
+[65] A.P. Thompson, H.M. Aktulga, R. Berger, D.S. Bolintineanu, W.M. Brown, P.S. Crozier, 
+P.J. in ’t Veld, A. Kohlmeyer, S.G. Moore, T.D. Nguyen, R. Shan, M.J. Stevens, J. 
+Tranchida, C. Trott, S.J. Plimpton, LAMMPS - a flexible simulation tool for particle-based 
+materials modeling at the atomic, meso, and continuum scales, Comput. Phys. Commun. 
+271 (2022) 108171. https://doi.org/10.1016/j.cpc.2021.108171. 
+[66] F. Birch, Finite Elastic Strain of Cubic Crystals, Phys. Rev. 71 (1947) 809–824. 
+https://doi.org/10.1103/PhysRev.71.809. 
+[67] Y. Sakuma, K. Atsumi, T. Hiroto, J. Nara, A. Ohtake, Y. Ono, T. Matsumoto, Y. Muta, K. 
+Takeda, E. Kano, T. Yasuno, X. Yang, N. Ikarashi, A. Suzuki, M. Ikezawa, S. Li, T. 
+Nishimura, K. Kanahashi, K. Nagashio, Self-aligned and self-limiting van der Waals 
+epitaxy of monolayer MoS2 for scalable 2D electronics, Nat. Commun. 17 (2026) 602. 
+https://doi.org/10.1038/s41467-026-68320-8. 
+[68] A. Ohtake, J. Nara, Y. Sakuma, Epitaxial configuration of unidirectionally aligned MoS2 
+monolayer on sapphire, J. Appl. Phys. 139 (2026) 024303. 
+https://doi.org/10.1063/5.0303598. 
+[69] J.-H. Fu, J. Min, C.-K. Chang, C.-C. Tseng, Q. Wang, H. Sugisaki, C. Li, Y.-M. Chang, I. 
+Alnami, W.-R. Syong, C. Lin, F. Fang, L. Zhao, T.-H. Lo, C.-S. Lai, W.-S. Chiu, Z.-S. Jian, 
+W.-H. Chang, Y.-J. Lu, K. Shih, L.-J. Li, Y. Wan, Y. Shi, V. Tung, Oriented lateral growth of 
+two-dimensional materials on c-plane sapphire, Nat. Nanotechnol. 18 (2023) 1289–1294. 
+https://doi.org/10.1038/s41565-023-01445-9. 
+[70] H. Ahn, G. Moon, H.G. Jung, B. Deng, D.H. Yang, S. Yang, C. Han, H. Cho, Y. Yeo, C.J. 
+Kim, C.H. Yang, J. Kim, S.Y. Choi, H. Park, J. Jeon, J.H. Park, M.H. Jo, Integrated 1D 
+epitaxial mirror twin boundaries for ultrascaled 2D MoS2 field-effect transistors, Nat. 
+Nanotechnol. 19 (2024) 955–961. https://doi.org/10.1038/s41565-024-01706-1. 
+[71] C. Li, F. Zheng, J. Min, N. Yang, Y.-M. Chang, H. Liu, Y. Zhang, P. Yang, Q. Yu, Y. Li, Z. 
+Luo, A. Aljarb, K. Shih, J.-K. Huang, L.-J. Li, Y. Wan, Revisiting the Epitaxial Growth 
+Mechanism of 2D TMDC Single Crystals, Adv. Mater. 36 (2024) 2404923. 
+https://doi.org/10.1002/adma.202404923. 
+[72] X. Zou, L. Liu, R. Dong, S. Gao, W. Sun, X. Zhang, Y. Nie, Y. Shi, L. Ma, J. Wang, T. Li, 
+X. Wang, Screening Crystallographic Planes on Sapphire for Single-Crystal MoS2 Epitaxy, 
+ACS Nano 20 (2026) 13116–13125. https://doi.org/10.1021/acsnano.6c01064. 
+[73] Y. Park, C. Ahn, J.-G. Ahn, J.H. Kim, J. Jung, J. Oh, S. Ryu, S. Kim, S.C. Kim, T. Kim, H. 
+Lim, Critical Role of Surface Termination of Sapphire Substrates in Crystallographic 
+Epitaxial Growth of MoS2 Using Inorganic Molecular Precursors, ACS Nano 17 (2023) 
+1196–1205. https://doi.org/10.1021/acsnano.2c08983. 
+[74] W. Zhou, X. Zou, S. Najmaei, Z. Liu, Y. Shi, J. Kong, J. Lou, P.M. Ajayan, B.I. Yakobson, 
+J.-C. Idrobo, Intrinsic Structural Defects in Monolayer Molybdenum Disulfide, Nano Lett. 
+13 (2013) 2615–2622. https://doi.org/10.1021/nl4007479. 
+[75] J. Hong, Z. Hu, M. Probert, K. Li, D. Lv, X. Yang, L. Gu, N. Mao, Q. Feng, L. Xie, J. 
+Zhang, D. Wu, Z. Zhang, C. Jin, W. Ji, X. Zhang, J. Yuan, Z. Zhang, Exploring atomic 
+
+
+31 
+ 
+defects in molybdenum disulphide monolayers, Nat. Commun. 6 (2015) 6293. 
+https://doi.org/10.1038/ncomms7293. 
+[76] H.-P. Komsa, A.V. Krasheninnikov, Native defects in bulk and monolayer MoS2 from first 
+principles, Phys. Rev. B 91 (2015) 125304. https://doi.org/10.1103/PhysRevB.91.125304. 
+[77] H.-P. Komsa, A.V. Krasheninnikov, Engineering the Electronic Properties of Two-
+Dimensional Transition Metal Dichalcogenides by Introducing Mirror Twin Boundaries, 
+Adv. Electron. Mater. 3 (2017) 1600468. https://doi.org/10.1002/aelm.201600468. 
+[78] Y. Li, B. Gu, A. Diaz, S.R. Phillpot, D.L. McDowell, Y. Chen, Dislocation formation in the 
+heteroepitaxial growth of PbSe/PbTe systems, Acta Mater. 260 (2023) 119308. 
+https://doi.org/10.1016/j.actamat.2023.119308. 
+[79] E. Bilgili, N. Taormina, Y. Li, A. Diaz, S.R. Phillpot, Y. Chen, Effect of misfit and threading 
+dislocations on surface energies of PbTe-PbSe interfaces, Scr. Mater. 277 (2026) 117251. 
+https://doi.org/10.1016/j.scriptamat.2026.117251. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+32 
+ 
+Supplemental Material  
+Machine-Learned Interatomic Potential for the MoS2/Sapphire System 
+Emir Bilgili1*, Nicholas Taormina1, Simon R. Phillpot2, Youping Chen1 
+1 Department of Mechanical and Aerospace Engineering, University of Florida, Gainesville, FL, 32611 
+2 Department of Materials Science and Engineering, University of Florida, Gainesville, FL, 32611 
+Note S1. DFT Calculations and Energy Reference 
+The PAW potentials were the VASP PAW_PBE datasets Al (04Jan2001), O (08Apr2002), 
+Mo_sv (02Feb2006) and S (06Sep2000), and dispersion was included with the D3 correction in 
+its zero-damping form (IVDW = 11). Reported DFT energies are the free energies of the final 
+ionic step, including the D3 contribution. Ions were relaxed with the conjugate-gradient 
+algorithm, except for a few edge and grain-boundary cells that were finished with the quasi-
+Newton algorithm. 
+    The validation calculations fall into two convergence classes, which differ only in the settings 
+listed in Table S1. The tight class is used for the bulk and monolayer reference cells, whose 
+lattice constants, equations of state, elastic constants and phonons require well-converged 
+stresses and forces. The data-collection class reproduces the settings of the training data and is 
+used for all surface, interface, rotation, edge, defect, grain-boundary and stacking-fault cells. 
+Within this class, the force criterion is tightened to 0.01 eV/Å for some edge and grain-boundary 
+cells, to 0.005 eV/Å for the z-relaxed stacking-fault cells and to 10⁻³ eV/Å for the chemical-
+potential references. 
+ 
+k-point meshes 
+All meshes were Γ-centered. Bulk and monolayer cells used dense meshes (e.g., 6×6×2 for α-
+Al₂O₃, 15×15×4 for 2H-MoS₂ and 18×18×1 for the monolayer), and slab, interface and rotation 
+cells used 2×2×1 to 4×4×1 in the plane (6×6×1 and 15×15×1 for the bare Al₂O₃ and MoS₂ slabs). 
+Cells with all periodic lengths above about 15 Å, i.e., isolated flakes, point-defect cells and large 
+supercells, used the Γ point only. The k-point spacing along each sampled direction, 2π|bᵢ|/Nᵢ, is 
+0.13–0.38 Å⁻¹ for 90% of the calculations (mean 0.23 Å⁻¹) and at most 0.47 Å⁻¹. 
+ 
+Isolated-atom energy reference 
+The NEP was trained on DFT energies minus the energies of spin-polarized isolated atoms, E₀,sp 
+(Mo −4.6484, S −1.0804, O −1.9079, Al −0.3144 eV). All energies in this work are instead given 
+relative to non-spin-polarized isolated atoms, E₀,nsp, computed with the reference DFT settings 
+(main text, Sec. 2.1) in a 15 Å cubic cell (Mo −0.2622, S −0.0930, O −0.0905, Al −0.0582 eV), 
+consistent with the non-spin-polarized reference data. The released model nep.txt is the trained 
+model with the constant [E₀,sp(X) − E₀,nsp(X)] added to the energy of each atom of element X, 
+implemented as one additional hidden neuron per element with zero input weights; its forces, 
+stresses and dynamics are identical to those of the as-trained model, which is also released 
+(nep_as_trained.txt). 
+ 
+
+
+33 
+ 
+ 
+TABLE S1. DFT settings used for “tight” and “data-collection” classes. 
+ 
+Tight class 
+Data-collection class 
+Properties 
+lattice constants, equations of state, 
+elastic constants, phonons 
+surfaces, adhesion, interface, rotation, edges, point 
+defects, grain boundaries, stacking faults 
+Calculations 
+188 
+899 
+Electronic 
+convergence (eV) 
+10⁻⁸ 
+10⁻⁶ 
+Real-space projection 
+(LREAL) 
+.FALSE. 
+Auto 
+Ionic force criterion 
+(eV/Å) 
+10⁻³ 
+≤0.02 
+ 
+ 
+ 
+Note S2. NEP Input File 
+Table S2 lists the complete input file of the final model described in Sec. 2.3 of the main text. 
+TABLE S2. Complete NEP input file (nep.in) of the final model. The cutoff line lists radial and angular cutoffs (Å) per element in 
+the order of the type line; zbl gives the outer ZBL cutoff (Å); save_potential and seed only control output and the random-number 
+seed. The model was continued from a model trained for 6×10⁵ generations without the energy-difference term (Sec. 2.3).  
+Keyword 
+Value 
+type 
+4 Al O Mo S 
+cutoff 
+5.5 3.5 5.5 3.5 9.5 5.0 9.5 5.0 
+n_max 
+8 7 
+basis_size 
+12 7 
+neuron 
+46 
+zbl 
+1.5 
+lambda_e 
+1.0 
+lambda_f 
+0.9 
+lambda_v 
+1.0 
+lambda_shear 
+5 
+force_delta 
+60 
+batch 
+1000 
+population 
+50 
+generation 
+300000 
+save_potential 
+10000 1 1 
+seed 
+1 
+lambda_d 
+2.5 
+ 
+ 
+ 
+ 
+ 
+
+
+34 
+ 
+Note S3. High-Temperature Configurations 
+To test the potential on strongly distorted interface configurations, we used 300 frames from 20 
+DFT ab initio MD heating runs of fully periodic MoS₂/Al₂O₃(0001) cells between 273 and 1729 
+K (Table S3, Fig. S2). The runs comprise one or two MoS₂ layers on the Al₂O₃(0001) slab at 
+several twist angles, and periodic superlattices of four 2H- or 3R-MoS₂ layers and the slab that 
+differ in twist angle, lateral registry and in how the lattice mismatch is shared between the two 
+materials. Energies in Fig. S1 are given relative to non-spin-polarized isolated atoms (Note S1). 
+Over all frames, the NEP errors are 3.5 meV/atom in energy, 0.136 eV/Å in force and 16.0 
+meV/atom in virial.   
+ 
+FIG. S1. NEP versus DFT on high-temperature configurations. (a) Energy parity colored by the aiMD temperature; 
+(b) force-component parity. RMSE: energy 3.5 meV/atom, forces 0.136 eV/Å.   
+ 
+ 
+ 
+ 
+
+
+35 
+ 
+ 
+FIG. S2. Representative frames of the high-temperature set (the hottest recomputed frame of each cell family, side 
+views). All cells are periodic in z (dashed: cell boundaries; about 3 Å to the next slab image, no vacuum): (a) one, 
+(b, c) two (2H, 3R) MoS₂ layers on an Al-terminated Al₂O₃(0001) slab, and (d–f) four-layer superlattices of 
+increasing cell size. 
+TABLE S3. High-temperature validation runs. Each run is a DFT ab initio MD heating ramp of a fully periodic MoS₂/Al₂O₃(0001) 
+cell; about 15 frames per run were taken along the ramp and recomputed as single points with the data-collection settings. 'MoS₂ 
+on slab': one or two MoS₂ layers on the Al₂O₃(0001) slab; '4L superlattice': four MoS₂ layers and the slab, periodic along z. MoS₂ 
+layers: number and stacking; θ: twist angle of MoS₂ relative to the substrate; registry: lateral translation of the MoS₂ block as in 
+Note S5.3 (r0–r2); mismatch: the material that takes the coincidence-cell lattice mismatch (0° cells: +0.94 % on MoS₂, −0.93 % on 
+Al₂O₃, or ±0.47 % shared; 30° cell: +2.45 % on MoS₂ and −2.33 % on Al₂O₃). 
+Family 
+MoS₂ layers 
+θ 
+Registry 
+Mismatch 
+Atoms 
+T (K) 
+Frames 
+MoS₂ on slab 
+1L 
+0° 
+– 
+– 
+147 
+372–1634 
+15 
+ 
+1L 
+60° 
+– 
+– 
+147 
+345–1711 
+15 
+ 
+1L 
++10.9° 
+– 
+– 
+111 
+340–1729 
+15 
+ 
+1L 
+−10.9° 
+– 
+– 
+111 
+352–1631 
+15 
+ 
+1L 
++19.1° 
+– 
+– 
+258 
+320–1066 
+15 
+ 
+1L 
+30° 
+– 
+– 
+435 
+399–1626 
+15 
+ 
+2L 2H 
+0° 
+– 
+– 
+174 
+341–1500 
+15 
+ 
+2L 2H 
+30° 
+– 
+– 
+510 
+369–1583 
+15 
+ 
+2L 3R 
+0° 
+– 
+– 
+174 
+341–1561 
+15 
+4L superlattice 
+4L 2H 
+0° 
+r0 
+MoS₂ 
+228 
+368–1587 
+15 
+ 
+4L 2H 
+0° 
+r0 
+shared 
+228 
+363–1613 
+15 
+ 
+4L 2H 
+0° 
+r0 
+Al₂O₃ 
+228 
+306–1552 
+15 
+ 
+4L 2H 
+0° 
+r1 
+shared 
+228 
+357–1569 
+15 
+ 
+4L 2H 
+0° 
+r2 
+shared 
+228 
+354–1686 
+15 
+ 
+4L 2H 
+60° 
+r0 
+shared 
+228 
+273–1541 
+15 
+ 
+4L 3R 
+0° 
+r0 
+shared 
+228 
+313–1697 
+15 
+ 
+4L 3R 
+60° 
+r0 
+shared 
+228 
+401–1543 
+15 
+ 
+4L 2H 
++10.9° 
+r0 
+shared 
+174 
+309–1540 
+15 
+ 
+4L 2H 
+−10.9° 
+r0 
+shared 
+174 
+293–1565 
+15 
+ 
+4L 2H 
+30° 
+r0 
+shared 
+660 
+354–1521 
+15 
+ 
+
+
+36 
+ 
+Note S4. Bulk Properties 
+The bulk properties of Sec. 3.2 were computed on α-Al₂O₃ in its 30-atom hexagonal 
+conventional unit cell, 2H-MoS₂, 3R-MoS₂ and the 1H-MoS₂ monolayer (Fig. S3). For the three 
+bulk crystals, the energy was computed at 13 volumes between V/V₀ = 0.94 and 1.06, with the 
+cell shape and the ions relaxed at each fixed volume, and fitted to the third-order Birch–
+Murnaghan equation of state[1], 
+𝐸(𝑉) = 𝐸0 + 9𝑉0𝐵0
+16
+{[(𝑉0 𝑉
+⁄ )2/3 −1]
+3𝐵0′ + [(𝑉0 𝑉
+⁄ )2/3 −1]
+2[6 −4(𝑉0 𝑉
+⁄ )2/3]}, 
+where E₀ and V₀ are the equilibrium energy and volume, B₀ is the bulk modulus and B₀′ its 
+pressure derivative. We report V₀ and B₀ only, because the energy–volume curves of the layered 
+crystals are too flat to determine B₀′ reliably. To probe the van der Waals interlayer binding 
+directly, the energy of 2H- and 3R-MoS₂ was also computed as a function of the interlayer lattice 
+parameter over c/c₀ = 0.92–1.15 (11 points) at fixed a with the ions relaxed, and that of the 
+monolayer as a function of its in-plane lattice parameter over a/a₀ = 0.96–1.04 (11 points). 
+ 
+FIG. S3. DFT reference cells of the bulk properties (Sec. 3.2). (a–d) Relaxed reference cells, side views with the cell 
+outlined: α-Al₂O₃ in the hexagonal setting (Al₁₂O₁₈, 30 atoms; a = 4.786 Å, c = 13.059 Å), 2H-MoS₂ (Mo₂S₄, 6 
+atoms; a = 3.163 Å, c = 12.334 Å), 3R-MoS₂ (Mo₃S₆, 9 atoms; a = 3.165 Å, c = 18.423 Å) and the 1H-MoS₂ 
+monolayer (3 atoms; a = 3.167 Å; about 20 Å of vacuum along z, not drawn). The equation-of-state and elastic-
+constant calculations strain exactly these cells. (e–h) Phonon supercells: 3×3×1 α-Al₂O₃ (270 atoms), 4×4×1 2H 
+(96), 5×5×1 3R (225) and 7×7×1 1H (147); top views with the supercell outlined. Arrows give the common 
+hexagonal frame (a₁ along ⟨11-20⟩) of all panels. 
+ 
+ 
+
+
+37 
+ 
+Note S5. Interfacial Properties 
+Note S5.1. Slab Geometries 
+The surface energies were computed from series of slabs (Fig. S4). Each slab was computed both as cut from the 
+bulk and after relaxation of the ions at fixed cell. 
+ 
+FIG. S4. Atomic structures of Al₂O₃(0001) and 2H-MoS₂(0001) slabs with varying thicknesses used to compute 
+surface energy. Relaxed geometries, side views along ⟨1-100⟩ of an orthogonal 3a × √3a window; the vacuum 
+(about 18 Å) is not drawn. A dipole correction is applied along z. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+38 
+ 
+Note S5.2. Adhesion Energies 
+The adhesion energy of the 1H-MoS₂ monolayer is computed as  
+𝐸ad =
+𝐸het −𝐸slab −𝐸layer
+𝑁MoS2
+, 
+where Ehet, Eslab and Elayer are the total energies of the heterostructure, the bare slab and the free 
+MoS₂ layer, each relaxed in the same supercell, and NMoS₂ is the number of MoS₂ formula units. 
+Because the free layer carries the same biaxial strain as the supported one, the strain energy 
+cancels. The 0° cell consists of 3×3 MoS₂ on 2×2 Al₂O₃ (147 atoms, +0.94 % strain on MoS₂), 
+and the 10.9° cell of √7×√7 MoS₂ on √3×√3 Al₂O₃ (111 atoms, −0.88 %) (Fig. S5). For each cell, 
+16 lateral registries of the layer were screened with single-point calculations, the two lowest 
+were relaxed, and the lower relaxed energy is used. The rigid adhesion scans of Fig. 4(a) use the 
+same three terms without relaxation: the layer of the relaxed heterostructure is displaced rigidly 
+along z by −0.5 to +10 Å from its relaxed height, and the gap d is measured between the lowest S 
+plane and the topmost O plane. 
+ 
+FIG. S5. DFT simulation cells of the adhesion energy of a 1H-MoS₂ monolayer on Al-terminated Al₂O₃(0001). (a) 
+Ead = [Ehet − Eslab − Elayer]/NMoS₂: the heterostructure, the bare slab and the free MoS₂ layer are each relaxed in the 
+same supercell; the bottom 36 of the 120 slab atoms (shaded) are fixed, and the lowest-energy registry of the 
+screened in-plane offsets is used. d is the gap between the lowest S plane and the topmost O plane. The rigid scan of 
+Fig. 4(a) uses the same three terms with the layer displaced rigidly along z, without relaxation, all in one 55 Å box. 
+(b, c) Top views (2×2 repeated, supercell outlined) of the commensurate 0° (3×3 MoS₂ on 2×2 Al₂O₃, +0.94 % 
+strain on MoS₂) and 10.9° (√7×√7 MoS₂ on √3×√3 Al₂O₃, −0.88 %) cells; only the MoS₂ layer and the topmost 
+substrate layers are shown. All panels share one length scale. Arrows give the Al₂O₃(0001) crystallographic 
+directions. 
+ 
+ 
+
+
+39 
+ 
+Note S5.3. Interfacial Energy 
+The interfacial energy was obtained from fully periodic superlattices of the Al₂O₃(0001) slab 
+(Al₄₈O₇₂, n₁ = 24 formula units) and four 2H-MoS₂ layers (Mo₃₆S₇₂, n₂ = 36), with 3×3 MoS₂ on 2×2 
+Al₂O₃ at 0° twist and 228 atoms per cell (Fig. S6), 
+𝛾int = 𝐸SL −𝑛1 𝑒Al2O3 −𝑛2 𝑒MoS2
+2𝐴
+, 
+where ESL is the total energy of the superlattice, eAl₂O₃ and eMoS₂ the energies per formula unit of the 
+relaxed bulk crystals, A the in-plane cell area, and the factor 2 accounts for the two interfaces per 
+cell. The superlattice was relaxed with the cell free and then recomputed as a single point; it contains 
+no vacuum, so γint includes the residual coherency strain energy. Three lateral registries were 
+considered, in which the MoS₂ block is translated by 0, 0.92 and 1.84 Å along a₁ + a₂ (r0–r2). 
+ 
+FIG. S6. DFT simulation cells of the MoS₂/Al₂O₃(0001) interfacial energy. (a) γint = [ESL − n₁eAl₂O₃ − n₂eMoS₂]/2A, 
+where ESL is the energy of a fully periodic superlattice of an Al-terminated Al₂O₃(0001) slab (Al₄₈O₇₂, n₁ = 24) and 
+four 2H-MoS₂ layers (Mo₃₆S₇₂, n₂ = 36) at 0° twist (228 atoms, in-plane cell 9.59 Å, area A), and eAl₂O₃, eMoS₂ are the 
+energies per formula unit of relaxed bulk α-Al₂O₃ and 2H-MoS₂. The superlattice is drawn with the periodic 
+boundary (dashed lines) in the middle of the sapphire slab, so that both MoS₂/Al₂O₃ interfaces of the cell (dotted 
+lines) are visible; hence the factor 2A. (b–d) Top views of the interface for the three registries, aligned on the 
+substrate. In r1 and r2 the entire MoS₂ stack is displaced rigidly by 0.92 and 1.84 Å along a₁ + a₂; the arrow shows 
+the displacement of one tracked S atom from its r0 position (dashed circle). Arrows give the Al₂O₃(0001) 
+crystallographic directions. 
+
+
+40 
+ 
+Note S5.4. Full-Layer Rotations 
+The twist-angle series of Fig. 5(a) uses commensurate cells at eleven angles θ between the MoS₂ 
+and sapphire lattices (Fig. S7). For each angle, the adhesion energy Ead(θ) is computed as in Note 
+S5.2, and ΔE(θ) = Ead(θ) − Ead(0°). Four cell families are used, listed below; for each cell, 16 
+lateral registries were screened (4 for the 1002-atom 30° cell) and the two lowest relaxed (only 
+the lowest for 30°). Because the MoS₂/Al₂O₃ pair is 120° periodic, −10.9° is equivalent to 
+109.1°. 
+Angles 
+Cell 
+Atoms 
+Strain on MoS₂ 
+Fixed atoms 
+0°, 60° 
+3×3 MoS₂ on 2×2 Al₂O₃ 
+147 
++0.94 % 
+36 
+±10.9°, 49.1°, 70.9° 
+√7×√7 MoS₂ on √3×√3 Al₂O₃ 
+111 
+−0.88 % 
+27 
+19.1°, 40.9°, 79.1°, 100.9° 
+4×4 MoS₂ on √7×√7 Al₂O₃ 
+258 
++0.15 % 
+63 
+30° 
+8×8 MoS₂ on 3√3×3√3 Al₂O₃ 
+1002 
+−1.66 % 
+243 
+ 
+The 0° and 60° cells share the supercell, strain and reference energies, so their difference 
+contains no strain contribution. At their best registries they differ rigidly by only 0.05 
+meV/MoS₂, consistent with the ≤ 0.1 meV/MoS₂ reported previously[2]. The 2.4 meV/MoS₂ 
+between them after relaxation is of the same order as the scatter between relaxations of the same 
+cell started from different registries, 0.1–1.3 meV/MoS₂ for 0°, 60° and +10.9° and 6.5 
+meV/MoS₂ for −10.9°, so relaxed full-layer differences of a few meV/MoS₂ may mark only the 
+resolution of these calculations. 
+Comparison with previous DFT studies 
+Previous DFT calculations of commensurate MoS₂ monolayers on Al-terminated 
+Al₂O₃(0001), with PBE-D2, also find θ = 0° lower in energy than the other orientations 
+considered[2,3]. They find the antiparallel 0° and 60° orientations degenerate within about 0.1 
+meV/MoS₂. In our relaxed cells, θ = 60° lies 2.4 meV/MoS₂ above θ = 0°. This is about twice the 
+spread between relaxations from different registries (main text, Sec. 3.3.2), so the two 
+orientations are nearly degenerate here as well. The magnitudes differ: Sakuma et al.[2] obtain 
+35 meV/MoS₂ between 10.9° and 0° compared with 15.8 meV/MoS₂ here with PBE-D3. 
+Computed orientation energies on sapphire depend on the coincidence cell and the strain 
+it imposes on the layer[3,4]. They also depend on the lateral registry[3], the surface 
+termination[5], whether a finite flake or an infinite layer is modeled[6], and the DFT functional 
+and dispersion correction. In a coincidence cell, the elastic energy of the strained layer can be 
+comparable to its van der Waals interaction with the substrate. The energies of strained full 
+layers therefore do not by themselves determine the epitaxial orientation[3,4]. Ohtake et al., for 
+example, find the 0° orientation 0.164 eV/MoS₂ below the 90° orientation (the 30° family in our 
+convention); the 90° cell carries a lattice mismatch of 4.18 %, compared with 0.42 % for 0°, and 
+the authors conclude that DFT gives no definitive answer on their relative stability[3]. Here, 
+𝐸𝑎𝑑(𝜃) is referenced to a free layer at the same strain, so the elastic energy of the layer 
+approximately cancels and ΔE(θ) contains its interaction only with the substrate. The full-layer 
+rotation series therefore tests the interface energy landscape described by the NEP; it does not 
+necessarily predict the epitaxial orientation. 
+ 
+
+
+41 
+ 
+ 
+FIG. S7. Commensurate DFT cells of the full-layer twist-angle series (Fig. 5a; Table S4). For each twist angle θ, 
+Ead(θ) = [Ehet(θ) − Eslab − Elayer(θ)]/NMoS₂(θ), with the heterostructure, the bare Al-terminated Al₂O₃(0001) slab and 
+the free MoS₂ layer relaxed in the same supercell (Note S5.2). Top views of the relaxed heterostructures (MoS₂ layer 
+and topmost substrate layers; one supercell outlined), all at the same length scale. Labels give the MoS₂ supercell 
+on the sapphire supercell, the number of MoS₂ units, the total number of atoms and the biaxial strain applied to 
+MoS₂. The MoS₂/sapphire pair is 120° periodic, so −10.9° is drawn as 109.1°; for every angle the lowest-energy 
+relaxed registry is used. All cells are drawn in a common frame with the Al₂O₃ ⟨11-20⟩ direction horizontal. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+42 
+ 
+Note S5.5. Supported Flake Rotations 
+The rotation energy of Fig. 5(b) uses a triangular Mo₂₁S₆₆ flake (87 atoms) whose zigzag Mo 
+edges are fully covered by S dimers (100 % S; Note S6), on the 6×6 Al₂O₃(0001) slab (1080 
+atoms; 1167 atoms in total, bottom 324 fixed). The flake was first relaxed in vacuum. For every 
+angle φ, it was then rotated rigidly about its centroid, placed on the relaxed slab and relaxed (Fig. 
+S9). The rotation energy, 
+𝛥𝐸(𝜑) = 𝐸(𝜑) −𝐸(𝜑= 0), 
+is the difference between the total energies E(φ) of cells of identical composition, so no reference 
+energies enter. The angle φ follows the convention of the twist angle θ of the full layer (Sec. 
+3.3.2): at φ = 0°, the flake lattice has the orientation of the full layer at θ = 0°, and its zigzag 
+edges are parallel to Al₂O₃[112̅0], as they are at φ = 60°. At φ = 30° and 90°, the edges are 
+parallel to Al₂O₃⟨1̄100⟩. One lateral registry was used for each of φ = 0, 30, 60 and 90°, taken as 
+the lowest-energy registry of a screening over the five C₃-inequivalent registries on a thinner 
+Al₂O₃(0001) slab (½ the thickness of the conventional cell). The relaxed cells are shown in Fig. 
+S8. 
+Comparison with previous DFT studies 
+Unlike the full layer, the supported flake is most stable in the 30° orientation family (φ = 
+30° and 90°), in which its zigzag edges run along the sapphire ⟨1-100⟩ direction. Previous DFT 
+calculations of triangular MoS₂ flakes on c-plane sapphire also favor this family, all with PBE-
+D3. Fu et al. find a single minimum at 30° between 0° and 120° on an O-terminated surface[6]. 
+Chen et al. find two equivalent minima at 30° and 90° on single-Al-terminated α-Al₂O₃(0001)[7]. 
+Zou et al. also find minima at 30° and 90° on an Al-terminated surface, about 0.08 eV/MoS₂ 
+below 0° and differing from each other by only 0.01 meV/MoS₂[8]. Fu et al. also showed that a 
+periodic layer gives nearly equal energies at 30° and 90°, and that the edge and corner atoms of a 
+finite triangular seed make the two orientations inequivalent[6]. For the flake considered in this 
+study, φ = 30° lies 0.15 eV below φ = 90°. We compare only the preferred family with these 
+studies, not the order of 30° and 90°, which depends on how the triangle is oriented on the 
+substrate. Calculations of a smaller Mo₁₂S₂₄ seed instead find 0° and 60° most stable on half-Al-
+terminated and OH-terminated surfaces, with an additional metastable 30° configuration on the 
+OH-terminated one[5]. The preferred family therefore depends on the surface termination and on 
+the size and edges of the flakes. In the Mo₂₁S₆₆ flake, 15 of the 21 Mo atoms lie on its edges or 
+corners, so that its orientation preference is dominated by the edges and corners rather than by 
+the interior, consistent with its differing from that of the full layer. The energy differences 
+between orientations are small, at most 5 meV per flake atom (Table S4). 
+ 
+ 
+
+
+43 
+ 
+ 
+FIG. S8. DFT cells for the rotation energy of a Mo₂₁S₆₆ flake on the 6×6 Al-terminated Al₂O₃(0001) slab, one unit 
+cell thick (1080 atoms; 1167 atoms in total). ΔE(φ) = E(φ) − E(φ = 0) is the total-energy difference of the same 
+supercell with the flake rotated in plane by φ about its center; the slab and the flake are identical in all cells, so no 
+reference energies enter. (a) Side view of the φ = 0 cell (bottom 324 atoms fixed, shaded). (b-e): top views of the 
+relaxed flake on the topmost substrate layers for each φ (supercell outlined).  
+ 
+
+
+44 
+ 
+ 
+FIG. S9. Construction of the Mo₂₁S₆₆ flake cells on the Al₂O₃(0001) slab (6×6, 1080 atoms; 1167 atoms in total). (a) 
+The isolated flake as built (cut from the 1H monolayer with S-dimer-passivated zigzag edges) and (b) after 
+relaxation in vacuum (RMS / maximum displacement 0.42 / 0.65 Å; the flake bows, with the edge S dimers about 0.7 
+Å below the center). (c) Relaxed bare slab (fixed atoms shaded). (d) The relaxed flake placed on the relaxed slab at 
+φ = 0 and (e) the relaxed heterostructure (flake atoms move by 0.22 Å RMS, 0.35 Å maximum; the median height d 
+of the bottom-S plane above the top O layer changes from 3.42 to 3.07 Å). (f, g) Top views of the relaxation inputs at 
+φ = 0 and 30°: for every φ the relaxed flake (b) is rotated rigidly about its centroid, placed as in (d), and relaxed as 
+in (d) → (e). 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+45 
+ 
+Note S5.6. Interlayer Gaps 
+Figure S10 compares the gap, d, between the MoS₂ and the Al₂O₃(0001) surface in the NEP-relaxed and the DFT-
+relaxed structures of all interfaces of Sec. 3.3 of the main text. The NEP reproduces the gap within 0.035 Å for the 
+full monolayer at all eleven twist angles and for both interfaces of the three superlattices. For the supported Mo₂₁S₆₆ 
+flake, it places the interior of the flake 0.02–0.10 Å closer to the substrate than DFT. 
+ 
+FIG. S10. Gap, d, between MoS₂ and the Al-terminated Al₂O₃(0001) surface, NEP versus DFT, each in its own 
+relaxed structure (the NEP relaxed from the DFT structure): the full monolayer at the eleven twist angles of Fig. 
+5(a) (circles; lowest-energy registry; Note S5.4), both interfaces of the four-layer 2H-MoS₂ superlattices in 
+registries r0–r2 (squares; Note S5.3), and the Mo₂₁S₆₆ flake at φ = 0, 30, 60 and 90° (triangles; Note S5.5). d is the 
+distance between the mean height of the S plane facing the substrate and the mean height of the topmost O plane; 
+for the flake, only atoms within 6 Å of its centroid are used, away from the bent edges. Dashed line: perfect 
+agreement; shaded band: ±0.05 Å. Over all 21 interfaces, the mean absolute error is 0.024 Å (0.8 %) and the largest 
+error 0.095 Å (3.3 %; flake at φ = 60°). 
+ 
+
+
+46 
+ 
+Note S5.7. Numerical Values of Interfacial Calculations 
+TABLE S4. Surface, adhesion, interface and rotation energetics. “NEP (DFT geom.)” is a single-point NEP evaluation 
+on the DFT-relaxed structures; “NEP (relaxed)” is the NEP after its own relaxation from the DFT geometry. Rigid 
+scans are unrelaxed by construction. Errors refer to the relaxed NEP where available and are given in % or, for energy 
+differences (†), in the unit of the row; they are computed from unrounded values. ΔE(θ) = Ead(θ) − Ead(0°); flake 
+energies are relative to φ = 0°, with φ defined as θ (Note S5.5). Adhesion, rotation and flake cells use Al-terminated 
+Al2O3(0001) slabs one unit cell thick; γint = [ESL − n1e1 − n2e2]/2A is obtained from periodic four-layer 2H-MoS2/Al2O3 
+superlattices (3×3 MoS2 on 2×2 sapphire, two interfaces per cell) in three lateral registries, in which the MoS2 block 
+is translated by (0, 0), (1/9, 1/9) and (2/9, 2/9) of the sapphire 1×1 cell (r0, r1 and r2; 0, 0.92 and 1.84 Å). 
+System 
+Quantity 
+Unit 
+DFT 
+NEP (DFT 
+geom.) 
+NEP (relaxed) 
+Error 
+Al2O3(0001), 
+Al-terminated 
+γs (relaxed) 
+J/m2 
+1.941 
+1.931 
+1.927 
+−0.7 
+2H-MoS2(0001) 
+γs (relaxed) 
+J/m2 
+0.242 
+0.239 
+0.239 
+−1.3 
+Rigid scan, θ = 
+0° 
+Ead at minimum 
+meV/MoS2 
+−378.4 
+−375.5 
+– 
++0.8 
+ 
+equilibrium S–
+O gap 
+Å 
+2.860 
+2.852 
+– 
+−0.3 
+ 
+Ead tail, gap ≥ 6 
+Å 
+meV/MoS2 
+−16.8 
+0.7 
+– 
++17.5† 
+Rigid scan, θ = 
+10.9° 
+Ead at minimum 
+meV/MoS2 
+−325.6 
+−304.3 
+– 
++6.5 
+ 
+equilibrium S–
+O gap 
+Å 
+2.888 
+2.898 
+– 
++0.3 
+ 
+Ead tail, gap ≥ 6 
+Å 
+meV/MoS2 
+−16.4 
+0.6 
+– 
++17.0† 
+Relaxed full 
+layer 
+Ead(0°) 
+meV/MoS2 
+−313.1 
+−309.8 
+−312.6 
++0.2 
+ 
+ΔE(+10.9°) 
+meV/MoS2 
+15.8 
+28.9 
+30.4 
++14.6† 
+ 
+ΔE(19.1°) 
+meV/MoS2 
+11.0 
+11.7 
+12.9 
++1.8† 
+ 
+ΔE(30°) 
+meV/MoS2 
+13.9 
+37.3 
+37.1 
++23.2† 
+ 
+ΔE(40.9°) 
+meV/MoS2 
+11.0 
+11.7 
+13.1 
++2.1† 
+ 
+ΔE(49.1°) 
+meV/MoS2 
+16.1 
+29.8 
+21.0 
++4.9† 
+ 
+ΔE(60°) 
+meV/MoS2 
+2.4 
+4.9 
+3.2 
++0.8† 
+ 
+ΔE(70.9°) 
+meV/MoS2 
+15.5 
+28.4 
+11.2 
+−4.2† 
+ 
+ΔE(79.1°) 
+meV/MoS2 
+3.6 
+6.5 
+7.0 
++3.4† 
+ 
+ΔE(100.9°) 
+meV/MoS2 
+4.2 
+7.5 
+8.2 
++4.0† 
+ 
+ΔE(−10.9°) ≡ 
+109.1° 
+meV/MoS2 
+11.7 
+31.2 
+11.6 
+−0.1† 
+MoS2/Al2O3 
+interface 
+γint, r0 
+J/m2 
+1.627 
+1.601 
+1.591 
+−2.2 
+ 
+γint, r1 
+J/m2 
+1.613 
+1.595 
+1.584 
+−1.8 
+ 
+γint, r2 
+J/m2 
+1.627 
+1.600 
+1.591 
+−2.2 
+Mo21S66 
+triangular flake 
+on Al2O3(0001) 
+ΔE(φ = 30°) 
+eV/flake 
+−0.42 
+1.17 
+−0.40 
++0.02† 
+ 
+ΔE(φ = 60°) 
+eV/flake 
+−0.07 
+0.29 
+0.16 
++0.23† 
+ 
+ΔE(φ = 90°) 
+eV/flake 
+−0.27 
+0.74 
+−0.48 
+−0.21† 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+47 
+ 
+Note S6. Edge Energies 
+A Mo edge ends in a row of Mo atoms, and its S coverage counts the S atoms added outside that 
+row: 0 % for a bare Mo edge, 50 % for one S atom and 100 % for one S₂ dimer per edge Mo atom, 
+each S bonded to a single Mo. An S edge ends in lattice S columns, either complete (100 %, each 
+S bonded to two Mo) or with every second column removed (50 %). 
+Isolated ribbons are periodic along the edge, with length L per cell, and separated from 
+their images by vacuum in the other two directions (Fig. S11). Armchair ribbons of widths w = 6, 
+8 and 10 are stoichiometric and have two equivalent edges, so that 
+𝛾AC = 𝐸−𝑁 𝜇MoS2
+2𝐿
+, 
+where E is the total energy of the ribbon cell and N the number of formula units. Zigzag ribbons 
+always have one Mo edge and one S edge and therefore give only the sum of the two edge energies, 
+𝛾Mo + 𝛾S = 𝐸−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S
+𝐿
+. 
+       Ribbons of different widths agree within 0.002 eV/Å, so the ribbon energies are converged 
+with respect to width. Table S5 reports the energy per edge length relative to the pristine 
+monolayer, Eedge = (Eribbon − NMoS₂ εML − ΔNS μSα)/Ledges, where εML is the energy per formula unit 
+of the monolayer, Ledges the total edge length in the cell, and excess or missing S is referenced to 
+α-S. For stoichiometric ribbons, this is exactly the energy of the ribbon relative to the pristine 
+monolayer per edge length. 
+     Individual Mo-edge and S-edge energies were obtained from triangular flakes with three 
+identical edges of n Mo atoms each (Figs. S12–S14). Each of the five terminations was computed 
+for n = 4–8 and relaxed in vacuum, and 
+𝑋𝑛= 𝐸𝑛−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S = 𝛾⋅3𝑛𝑎+ 3𝐸c 
+was fitted linearly against the perimeter 3na at both limits of μS. Here En is the total energy of the 
+flake, a the lattice constant, γ the edge energy (the slope) and Ec the corner energy (the intercept 
+is three corner energies); NMo and ΔNS are counted from each relaxed structure. Each method is 
+evaluated at its own limits (Sec. 2.4): the Mo-rich limit lies at ΔμS = −1.20 eV in DFT and at −1.27 
+eV with the NEP. The largest fit residuals are listed in Table S6. We note that for the 100 % S 
+edge, the n = 5 flake relaxed to a less symmetric edge. 
+       On Al₂O₃(0001), armchair ribbons (w = 6 and 8, 1014–1032 atoms), zigzag ribbons (w = 6, 
+534–540 atoms) and Mo-edge and S-edge triangles with 100 % S (n = 4–6, 1114–1167 atoms) 
+were computed on the slab (Figs. S15 and S16). In the supported cells, E is replaced by E − Eslab, 
+with Eslab the energy of the bare slab in the same cell, and the monolayer reference by ε, the energy 
+per formula unit of the full monolayer on the same substrate, taken from the 0° adhesion cell of 
+Note S5.2: 
+𝛾AC
+sub = 𝐸−𝐸slab −𝑁𝜀
+2𝐿
+,  𝐸𝑛−𝐸slab −𝛥𝑁S 𝜇S = 𝑁Mo 𝜀+ 𝛾⋅3𝑛𝑎+ 3𝐸c. 
+
+
+48 
+ 
+ε is fixed rather than fitted, because a three-parameter fit over three flake sizes is ill-conditioned. 
+Even so, the supported Mo-edge triangle fit leaves a DFT residual of 1.05 eV, and the supported 
+Mo-edge energy used for the grain boundaries (Note S8) is therefore obtained from a zigzag ribbon 
+instead. Tables S5 and S7 list the ribbon and individual edge energies. 
+ 
+FIG. S11. DFT ribbon cells of the isolated edges. (a) Armchair ribbon (w = 10, periodic along ⟨1-100⟩ with length 
+L, three periods drawn): stoichiometric with two equivalent armchair edges, so γAC = [E − NμMoS₂]/2L is 
+independent of μS. (b) Zigzag ribbon (w = 6, Mo edge 100 % S | S edge 100 % S; periodic along ⟨11-20⟩, two 
+periods drawn): a zigzag ribbon always has one Mo edge and one S edge, so it yields only γMo + γS = [E − NMo μMoS₂ 
+− ΔNS μS]/L; individual values come from the triangles. (c) End-on view of (b) along the edges: the Mo edge carries 
+S₂ dimers (S–S 1.98 Å, 2.23 Å outside the last Mo row, one Mo neighbor), the S edge ends in lattice S (1.02 Å 
+outside, two Mo neighbors). In top views the two S of a dimer or column overlap, so both edge types end in yellow; 
+the end-on view distinguishes them. 
+
+
+49 
+ 
+ 
+FIG. S12. Construction of the isolated edge cells and the triangle-size fit (DFT). (a) The relaxed 1H monolayer 
+defines μMoS₂. (b) A triangular flake with n Mo per edge is cut from it and two S are placed on every edge Mo at the 
+lattice S positions (Mo₂₁S₆₆, n = 6; tilted view, edge S circled), and (c) relaxed in vacuum. (d) End-on view of one 
+edge Mo with its two edge S: the relaxation is almost purely out of plane (S move up to 0.58 Å in z, ≤ 0.31 Å in 
+plane) and pinches each S pair from 3.13 Å (unbonded, lattice heights ±1.57 Å) into an S₂ dimer (2.01 Å, ±1.00 Å 
+from the Mo plane); because the two S overlap in a top view, the change is invisible from above. (e) For n = 4–8, Xn 
+= En − NMo μMoS₂ − ΔNS μS is linear in the perimeter 3na; the slope is the edge energy γ and the intercept 3Ec, shown 
+at the Mo-rich and S-rich limits. (f–j) Tilted views of one edge for the five terminations (each with its own n = 4–8 
+series); circled: S outside the last Mo row (Mo edges) or the terminating S row (S edges). 
+
+
+50 
+ 
+ 
+FIG. S13. DFT cells for the individual edge energies of isolated 1H-MoS₂ (Fig. 6). (a) Triangular flakes with three 
+identical edges of n Mo atoms (Mo edge, 100 % S, n = 4–8); NMo and ΔNS = NS − 2NMo, counted from each relaxed 
+structure, are given below each flake. (b) The five edge terminations, each fitted with its own n = 4–8 series, shown 
+on one edge of the n = 6 triangle: Mo edge with 0 %, 50 % and 100 % S, and S edge with 50 % and 100 % S. Top 
+views; the two S layers overlap in projection. Arrows give the MoS₂ crystallographic directions. 
+
+
+51 
+ 
+ 
+FIG. S14. All relaxed triangular flakes used for the individual edge energies of isolated 1H-MoS₂ (DFT). Rows: the 
+five edge terminations; columns: n = 4–8 Mo per edge (tilted views, common length scale; Mo count and S excess 
+ΔNS given under each). Right: for each termination, Xn = En − NMo μMoS₂ − ΔNS μS versus the perimeter 3na at the 
+Mo-rich (circles) and S-rich (squares) limits, with linear fits Xn = γ·3na + 3Ec; the slopes γ are the edge energies of 
+Fig. 6. 
+
+
+52 
+ 
+ 
+FIG. S15. DFT cells for the edge energies on Al₂O₃(0001). (a) Mo-edge (100 % S) triangles with n = 4–6 on the 
+6×6 Al₂O₃(0001) slab (1126–1167 atoms, bottom 324 fixed; MoS₂ and topmost substrate layers shown): En − Eslab − 
+ΔNS μS = NMo ε + γ·3na + 3Ec, with ε the energy per MoS₂ of the full monolayer on the same sapphire (fixed, not 
+fitted). (b) Armchair ribbon (w = 8, 1032 atoms) on the slab, side view along the ribbon: γAC = [E − Eslab − Nε]/2L. 
+S-edge triangles and zigzag ribbons on sapphire use the same cells and are not drawn. Arrows give the Al₂O₃ 
+crystallographic directions. 
+ 
+ 
+
+
+53 
+ 
+ 
+FIG. S16. Construction of the edge cells on Al₂O₃(0001). Armchair ribbon (top): (a) relaxed Al₂O₃(0001) slab (960 
+atoms), (b) relaxed isolated w = 8 ribbon placed on it, (c) relaxed heterostructure (1032 atoms; MoS₂ atoms move 
+0.09 Å RMS, 0.26 Å maximum), oblique view, (d) top view and (e) side view along the ribbon (fixed slab atoms 
+shaded). Mo-edge triangle (bottom): (f) 6×6 slab (1080 atoms), (g) Mo₂₁S₆₆ placed, (h) relaxed (1167 atoms; 0.61 Å 
+RMS, 2.10 Å maximum). 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+54 
+ 
+TABLE S5. Edge energies of 1H-MoS2 nanoribbons, ΔEedge = (Eribbon − N·εML)/2L, where εML is the energy per MoS2 of the pristine 
+monolayer (on sapphire: of the supported monolayer, with the slab energy subtracted from Eribbon) and 2L the total edge length per 
+cell. For stoichiometric ribbons (ΔNS = 0, S atoms beyond 2N per ribbon cell) no chemical potential enters. A zigzag ribbon has 
+one Mo edge and one S edge, so its value is their average; edges are labeled by S coverage. †Off-stoichiometric ribbons: the excess 
+(missing) S is referenced to α-S (S-rich limit), −ΔNS·μS(α-S) is added to the numerator. 
+Ribbon 
+Edges 
+ΔNS 
+DFT (eV/Å) 
+NEP (eV/Å) 
+Error (%) 
+Zigzag ribbon, 
+isolated 
+Mo edge 0 % / S 
+edge 100 % 
+0 
+0.790 
+0.714 
+−9.6 
+ 
+Mo edge 50 % / S 
+edge 50 % 
+0 
+0.548 
+0.530 
+−3.3 
+Armchair ribbon, 
+isolated 
+armchair (both 
+edges) 
+0 
+0.790 
+0.774 
+−2.0 
+Zigzag ribbon, on 
+Al2O3(0001) 
+Mo edge 0 % / S 
+edge 100 % 
+0 
+0.714 
+0.659 
+−7.6 
+Armchair ribbon, 
+on Al2O3(0001) 
+armchair (both 
+edges) 
+0 
+0.751 
+0.697 
+−7.2 
+Zigzag ribbon, 
+isolated † 
+Mo edge 0 % / S 
+edge 50 % 
+−4 
+0.905 
+0.868 
+−4.1 
+ 
+Mo edge 50 % / S 
+edge 100 % 
++4 
+0.442 
+0.376 
+−14.9 
+ 
+Mo edge 100 % / 
+S edge 50 % 
++4 
+0.504 
+0.498 
+−1.1 
+ 
+Mo edge 100 % / 
+S edge 100 % 
++8 
+0.392 
+0.342 
+−12.7 
+Zigzag ribbon, on 
+Al2O3(0001) † 
+Mo edge 50 % / S 
+edge 100 % 
++3 
+0.391 
+0.272 
+−30.6 
+ 
+Mo edge 100 % / 
+S edge 50 % 
++3 
+0.443 
+0.442 
+−0.3 
+ 
+Mo edge 100 % / 
+S edge 100 % 
++6 
+0.281 
+0.287 
++2.0 
+ 
+TABLE S6. Largest residuals of the linear fits of the triangular-flake energies against the perimeter (n = 4–8) used to obtain the 
+individual edge energies of isolated 1H-MoS₂ (DFT). 
+Termination 
+Mo 0 % 
+Mo 50 % 
+Mo 100 % 
+S 50 % 
+S 100 % 
+Largest residual (eV) 
+1.13 
+0.43 
+0.26 
+0.23 
+1.56 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+55 
+ 
+TABLE S7. Individual edge energies γ (eV/Å) of 1H-MoS2 at the Mo-rich and S-rich limits, as plotted in Fig. 6. Mo and S edges 
+are obtained from triangular flakes of increasing size (n = 4–8 Mo per edge isolated, 4–6 on sapphire) by fitting En − N·εML − 
+ΔNS·μS = γ·3na + 3Ecorner; armchair values come from stoichiometric ribbons and are independent of μS. Edges are labeled by their 
+S coverage. Each method is evaluated at its own limits (Mo-rich ΔμS = −1.20 eV in DFT and −1.27 eV in the NEP). 
+ 
+ 
+Mo-rich  
+S-rich (ΔμS = 0) 
+Environment 
+Edge 
+DFT 
+NEP 
+Err. (%) 
+DFT 
+NEP 
+Err. (%) 
+Isolated 
+monolayer 
+Mo edge, 0 
+% S 
+0.862 
+0.775 
+−10.0 
+1.114 
+1.043 
+−6.4 
+ 
+Mo edge, 50 
+% S 
+0.480 
+0.461 
+−4.0 
+0.354 
+0.327 
+−7.6 
+ 
+Mo edge, 
+100 % S 
+0.780 
+0.836 
++7.2 
+0.275 
+0.300 
++9.3 
+ 
+S edge, 50 % 
+S 
+0.586 
+0.566 
+−3.5 
+0.713 
+0.700 
+−1.8 
+ 
+S edge, 100 
+% S 
+0.760 
+0.651 
+−14.4 
+0.507 
+0.383 
+−24.5 
+ 
+armchair 
+0.790 
+0.774 
+−2.0 
+0.790 
+0.774 
+−2.0 
+On 
+Al2O3(0001) 
+Mo edge, 
+100 % S 
+0.624 
+0.684 
++9.7 
+0.119 
+0.149 
++25.2 
+ 
+S edge, 100 
+% S 
+0.610 
+0.560 
+−8.3 
+0.358 
+0.292 
+−18.4 
+ 
+armchair 
+0.751 
+0.697 
+−7.2 
+0.751 
+0.697 
+−7.2 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+56 
+ 
+Note S7. Point Defects 
+All point defects were placed in a 6×6 1H-MoS₂ monolayer on a 4×4 Al₂O₃(0001) slab (588 
+atoms in the pristine cell, bottom 144 slab atoms fixed), with the same 3:2 commensuration and 
+strain as the 0° adhesion cell (Fig. S17). The thirteen defects are single S vacancies on the 
+vacuum side and on the interface side, a vacancy of both S atoms of one column (VS₂), two 
+separated S vacancies on opposite sides, the Mo vacancy (VMo), the VMoS₃ complex on the 
+vacuum side and on the interface side, VMoS₆, a Mo atom on an S site on either side (MoS), a Mo 
+atom on an S₂ column (MoS₂), an S atom on a Mo site (SMo) and an S₂ dimer on a Mo site 
+((S₂)Mo). Each defect cell was relaxed from the as-cut structure with the same fixed atoms, and 
+the defect energy is the total-energy difference of the relaxed defective and pristine cells, ΔE = 
+E(defect) − E(pristine). The formation energy is 
+𝐸𝑓= ∆𝐸+ ∑𝑛𝑖𝜇𝑖
+𝑖
+ 
+where ni is the number of atoms of species i removed (negative if added) and μi its chemical 
+potential, with μMo + 2μS = μMoS₂ and μS at the Mo-rich or S-rich limit. Table S8 lists the defect 
+energies of Fig. 7 of the main text, and Fig. S18 shows the formation energies. 
+ 
+ 
+
+
+57 
+ 
+ 
+FIG. S17. DFT cells of the point-defect calculations (Fig. 7). (a) All defects are placed in a 6×6 1H-MoS₂ 
+monolayer on a 4×4 Al-terminated Al₂O₃(0001) slab (588 atoms pristine; bottom 144 slab atoms fixed, shaded). ΔE 
+= E(defect) − E(pristine) and Ef = ΔE + Σi ni μi, with ni the number of atoms of species i removed (negative if 
+added) and μMo + 2μS = μMoS₂. (b–n) Relaxed structures of the 13 defects around the defect site. Only the Mo layer 
+and the S layer facing the viewer are drawn, because the two S layers overlap in plan view: vacuum-side (‘top’) 
+defects are viewed from above, interface-side defects from below (mirrored). Dashed circles mark removed atoms of 
+the drawn layers, dotted grey circles removed S atoms of the hidden S layer (pristine positions); antisite atoms are 
+drawn at their relaxed positions. 
+ 
+ 
+ 
+ 
+
+
+58 
+ 
+ 
+ 
+ 
+FIG. S18. Point-defect formation energies of 1H-MoS₂ on Al₂O₃(0001) at the (a) Mo-rich and (b) S-rich limits: DFT 
+(filled circles), NEP evaluated on the DFT-relaxed structures (open triangles) and after NEP relaxation (filled 
+squares). Ef = E(defect) − E(pristine) + Σᵢ nᵢμᵢ, with nᵢ the number of atoms of species i removed (negative if added) 
+and μMo + 2μS = μMoS₂ (1H monolayer). Each method uses its own reference energies; NEP gives ΔHf = −2.543 eV 
+per formula unit versus −2.399 eV in DFT. Mean absolute errors 0.54–0.64 eV. 
+ 
+ 
+TABLE S8. Point-defect energies ΔE = E(defect) − E(pristine) (eV) in a 6×6 1H-MoS2 monolayer on a 4×4 Al-terminated 
+Al2O3(0001) slab (588 atoms pristine, bottom 144 slab atoms fixed). ΔE is the total-energy difference of the same two cells in both 
+methods (not atom-balanced; NEP energies on the DFT absolute scale via the isolated-atom energies). NEP is evaluated on the 
+DFT-relaxed cells and after NEP relaxation of both cells from the same starting structures; errors are NEP − DFT. 'Top' and 
+'interface' denote the S layer facing vacuum or sapphire. 
+Class 
+Defect 
+DFT 
+NEP (DFT 
+geom.) 
+Error 
+NEP (relaxed) 
+Error 
+S vacancies 
+VS (top) 
+7.08 
+7.20 
++0.12 
+7.11 
++0.03 
+ 
+VS (interface) 
+7.20 
+7.35 
++0.15 
+7.26 
++0.07 
+ 
+VS2 
+14.24 
+14.74 
++0.50 
+14.58 
++0.34 
+ 
+2VS (separated) 
+14.32 
+14.44 
++0.12 
+14.29 
+−0.02 
+Mo-site 
+vacancies 
+VMo 
+18.39 
+17.03 
+−1.35 
+15.77 
+−2.62 
+ 
+VMoS3 (top) 
+33.94 
+34.69 
++0.75 
+34.45 
++0.51 
+ 
+VMoS3 
+(interface) 
+34.49 
+35.47 
++0.98 
+35.21 
++0.72 
+ 
+VMoS6 
+56.06 
+55.88 
+−0.19 
+55.25 
+−0.82 
+Antisites 
+MoS2 
+3.24 
+4.72 
++1.48 
+3.62 
++0.39 
+ 
+(S2)Mo 
+9.78 
+9.83 
++0.05 
+9.01 
+−0.77 
+ 
+MoS (top) 
+−1.56 
+−1.41 
++0.15 
+−2.05 
+−0.49 
+ 
+MoS (interface) 
+−4.43 
+−3.05 
++1.38 
+−3.55 
++0.89 
+ 
+SMo 
+12.85 
+13.06 
++0.21 
+12.75 
+−0.10 
+ 
+Mean absolute 
+error 
+ 
+ 
+0.57 
+ 
+0.60 
+ 
+
+
+59 
+ 
+Note S8. Grain Boundaries 
+Following Komsa and Krasheninnikov[9], mirror-twin boundary energies are computed per 
+lattice constant along the boundary, from ribbons that are periodic along the boundary (length L) 
+and contain one MTB between two mirror domains and two S-passivated Mo edges (Fig. S19): 
+𝐸MTB = [𝐸−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S −2𝛾Mo𝐿] 𝑎
+𝐿, 
+where E is the total energy of the ribbon cell and γMo the Mo-edge energy of the same method 
+and the same outer S coverage from the triangle fit of Note S6. The freestanding 4|4P and 4|4E 
+ribbons contain 112–176 atoms; on sapphire, the ribbons contain 816 atoms, of which 216 of the 
+720 slab atoms are fixed, and 
+𝐸MTB
+sub = [𝐸−𝐸slab −𝑁Mo 𝜀−𝛥𝑁S 𝜇S −2𝛾Mo
+sub𝐿] 𝑎
+𝐿. 
+The supported Mo-edge energy is γMosub = Σzzsub − γSsub, where Σzzsub is the edge-energy sum of 
+the zigzag ribbon on sapphire and γSsub the S-edge energy from the supported S-edge triangles. 
+The difference ΔE(4|4E − 4|4P) = [E(4|4E) − E(4|4P)]·a/L compares cells of identical 
+composition and needs neither a chemical potential nor an edge reference. 
+Symmetric tilt boundaries were computed in fully periodic bicrystals that contain two boundaries 
+of opposite polarity (Fig. S20), 
+𝛾GB =
+𝐸−𝑁Mo 𝜇MoS2 −𝛥𝑁S 𝜇S
+2𝐿
+, 
+where E is the total energy of the bicrystal and L the length of each boundary, so that γGB is the 
+average over the two boundaries. The Σ7 (21.8°), Σ19 (13.2°) and Σ37 (9.4°) bicrystals contain 
+160–165, 216–221 and 429–431 atoms, and for each the stoichiometric translation and the lowest 
+non-stoichiometric translations (S-deficient or S-rich core) were computed. The Σ7 boundary 
+between ±10.9° grains was also computed freestanding and on the Al₂O₃(0001) slab at the same 
+strain (−1.04 %; 882–884 atoms, bottom 216 fixed); on sapphire, E − Eslab − NMo ε±10.9 replaces E 
+− NMo μMoS₂, where ε±10.9 is the energy per formula unit of the supported monolayer at the same 
+strain. Each method is evaluated at its own limits (Sec. 2.4): the Mo-rich limit lies at ΔμS = −1.20 
+eV in DFT and at −1.27 eV with the NEP. Table S9 lists the boundary energies of Fig. 8 of the 
+main text together with the NEP-relaxed values, which are also plotted in Fig. S21. 
+ 
+ 
+
+
+60 
+ 
+ 
+FIG. S19. DFT cells of the mirror-twin boundary (MTB) energies (Fig. 8, Table S9). (a) EMTB = [E − NMo μMoS₂ − 
+ΔNS μS − 2γMo L]·a/L: E is the energy of a ribbon periodic along the boundary (length L, two periods drawn) 
+containing one MTB (dashed red) between two mirror domains and two S-passivated Mo edges; γMo is the energy of 
+the 100 %-S Mo edge of the same method from the triangle-size fit (Note S6); a is the lattice constant. (b, c) Relaxed 
+cores of the freestanding 4|4P and 4|4E boundaries (top view, two periods; dashed line: boundary). (d) 4|4P ribbon 
+on the Al₂O₃(0001) slab (816 atoms, bottom 216 fixed, shaded), viewed along the boundary; on sapphire the slab 
+and supported-monolayer energies replace NMo μMoS₂ and the supported Mo-edge energy replaces γMo. Arrows give 
+the MoS₂ (a–c) and Al₂O₃ (d) crystallographic directions. 
+ 
+ 
+ 
+ 
+ 
+
+
+61 
+ 
+ 
+ 
+ 
+ 
+FIG. S20. DFT cells of the symmetric tilt grain boundaries (Fig. 8, Table S9). γGB = [E − NMo μMoS₂ − ΔNS μS]/2L, 
+where E is the energy of a fully periodic MoS₂ bicrystal containing two boundaries of length L (dashed red; the two 
+boundaries have opposite polarity, so γGB is their average). (a–c) Relaxed stoichiometric Σ7 (21.8°), Σ19 (13.2°) 
+and Σ37 (9.4°) bicrystals (two periods along the boundary; cell outlined); misorientations measured from the Mo–
+Mo bond directions of the two grains. The grains are rotated by ±θ/2 from a common bisecting orientation, and the 
+boundaries run along its ⟨1-100⟩ direction. (d) Σ7 boundary between ±10.9° grains, freestanding, and (e) the same 
+boundary on the Al₂O₃(0001) slab (882 atoms, bottom 216 fixed), at equal strain (−1.04 %); (f) side view of (e) 
+along the boundary. On sapphire the slab and supported-monolayer energies replace NMo μMoS₂. 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+62 
+ 
+ 
+ 
+FIG. S21. Grain-boundary energies of 1H-MoS₂ from DFT (filled circles), the NEP evaluated on the DFT-relaxed 
+structures (open triangles) and the NEP after relaxation from the same structures (filled squares). (a, b) Mirror-twin 
+boundary energies per lattice constant a along the boundary (Note S8); ΔE(4|4E − 4|4P) compares cells of identical 
+composition and needs no chemical potential or edge reference. (c, d) Tilt grain-boundary energies from periodic 
+bicrystals with two boundaries; S-deficient and S-rich-core variants are the lowest non-stoichiometric translations. 
+Lower block: Σ7 between ±10.9° grains, freestanding and on Al₂O₃(0001) at the same strain (−1.04 %). Left: Mo-
+rich limit; right: S-rich limit (α-S). On sapphire, NEP relaxation shifts the MoS₂ laterally by about 0.5 Å relative to 
+the substrate in these cells, which lowers the NEP-relaxed supported values.  
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+63 
+ 
+TABLE S9. Grain-boundary energies of 1H-MoS2 at the Mo-rich and S-rich (α-S) limits. NEPa: NEP evaluated on the DFT-relaxed 
+structure; NEPb: NEP relaxed from it. Mirror-twin boundaries (MTB) are given per lattice constant a along the boundary, EMTB = 
+[E − NMoμMoS2 − ΔNSμS − 2γMoL]·a/L, from ribbons with one MTB and two S-passivated (or bare) Mo edges, γMo being the Mo-
+edge energy of the same method; on Al2O3(0001) the slab and supported-monolayer energies replace NMoμMoS2. ΔE(4|4E − 4|4P) 
+compares cells of identical composition and needs no chemical potential or edge reference. Tilt boundaries: γGB = [E − NMoμMoS2 − 
+ΔNSμS]/2L from periodic bicrystals with two boundaries; stoichiometric rows are independent of μS. The ±10.9° rows compare the 
+same Σ7 boundary freestanding and on Al2O3 at equal strain (−1.04 %). Each method is evaluated at its own limits (Mo-rich ΔμS 
+= −1.20 eV in DFT and −1.27 eV in the NEP). 
+ 
+ 
+Mo-rich 
+S-rich (α-S) 
+Group 
+Boundary 
+DFT 
+NEPa 
+NEPb 
+DFT 
+NEPa 
+NEPb 
+MTB, 
+freestanding 
+(eV/a) 
+4|4P 
+0.635 
+0.662 
+0.628 
+1.434 
+1.510 
+1.476 
+ 
+4|4E 
+1.047 
+1.333 
+1.259 
+1.846 
+2.181 
+2.107 
+ 
+ΔE(4|4E − 4|4P) 
+0.426 
+0.657 
+0.631 
+0.426 
+0.657 
+0.631 
+MTB, bare outer 
+edges (eV/a) 
+4|4P 
+0.456 
+0.677 
+0.608 
+1.256 
+1.525 
+1.456 
+ 
+4|4E 
+0.807 
+1.343 
+1.233 
+1.606 
+2.190 
+2.081 
+MTB, on 
+Al2O3(0001) 
+(eV/a) 
+4|4P 
+0.900 
+1.006 
+0.562 
+1.681 
+1.835 
+1.390 
+ 
+4|4E 
+1.515 
+1.666 
+1.160 
+2.297 
+2.494 
+1.988 
+ 
+ΔE(4|4E − 4|4P) 
+0.616 
+0.659 
+0.597 
+0.616 
+0.659 
+0.597 
+Tilt GB, 
+freestanding 
+(eV/Å) 
+Σ7 (21.8°) 
+0.624 
+0.620 
+0.596 
+0.624 
+0.620 
+0.596 
+ 
+Σ7 (21.8°), S-deficient 
+0.572 
+0.580 
+0.485 
+0.715 
+0.732 
+0.637 
+ 
+Σ19 (13.2°) 
+0.496 
+0.512 
+0.499 
+0.496 
+0.512 
+0.499 
+ 
+Σ19 (13.2°), S-deficient 
+0.482 
+0.517 
+0.502 
+0.656 
+0.702 
+0.686 
+ 
+Σ37 (9.4°) 
+0.410 
+0.413 
+0.401 
+0.410 
+0.413 
+0.401 
+ 
+Σ37 (9.4°), S-deficient 
+0.379 
+0.407 
+0.397 
+0.504 
+0.539 
+0.529 
+Tilt GB, ±10.9° 
+grains (eV/Å) 
+Σ7, freestanding 
+0.676 
+0.700 
+0.682 
+0.676 
+0.700 
+0.682 
+ 
+Σ7, on Al2O3 
+0.579 
+0.570 
+0.523 
+0.579 
+0.570 
+0.523 
+ 
+Σ7, S-rich core, freestanding 
+0.705 
+0.724 
+0.691 
+0.562 
+0.572 
+0.540 
+ 
+Σ7, S-rich core, on Al2O3 
+0.614 
+0.587 
+0.505 
+0.470 
+0.434 
+0.351 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+64 
+ 
+Note S9. Stacking Faults 
+Generalized stacking-fault energies were computed for sliding one MoS₂ layer over the next, 
+starting from 2H or 3R stacking, in three systems (Fig. S22): a freestanding bilayer (6 atoms, 
+about 25 Å of vacuum), a bulk crystal with one faulted interface (2H: four layers, 12 atoms; 3R: 
+six layers, 18 atoms) and a bilayer on the Al₂O₃(0001) slab (3×3 MoS₂ on 2×2 Al₂O₃, 174 atoms, 
+0° registry, bottom 36 atoms fixed). The upper part of the cell is displaced by s = t·a along the 
+zigzag direction ⟨11-20⟩ or by s = t·√3a along the armchair direction ⟨1-100⟩, for t = 0–1 in steps 
+of 1/12. In the bulk cells, the c vector is tilted, c′ = c + s, so that only the interface across the 
+periodic boundary is faulted. The fault energy is 
+𝛾(𝑡) = 𝐸(𝑡) −𝐸(0)
+𝐴
+, 
+where E(t) is the total energy at displacement t and A the in-plane area of a cell with one faulted 
+interface. Every point was computed both rigidly, at the interlayer spacing of the unfaulted cell, 
+and with the atoms relaxed along z at fixed x and y (force criterion 0.005 eV/Å). The unstable 
+stacking-fault energy γmax is the maximum of γ(t) along a path. 
+All curves are reported for the same sliding direction relative to the faulted interface, with the 
+upper layer moving against the in-plane Mo→S direction of the lower layer. Figure S23 shows 
+all twelve sets of curves, of which Fig. 9 of the main text shows three, and Table S10 lists γmax 
+and the energy of the 2H-armchair metastable stacking. The cells of all calculations of Notes S6–
+S9 are summarized in Table S11. 
+ 
+ 
+ 
+
+
+65 
+ 
+ 
+FIG. S22. DFT cells of the generalized stacking-fault energy (Fig. 9, Table S10). γ(t) = [E(t) − E(0)]/A is the 
+energy per in-plane area A of a cell containing one faulted interface whose upper side is displaced by s = t·a along 
+⟨11-20⟩ (shown) or s = t·√3a along ⟨1-100⟩, t = 0–1 in 12 steps; each point is computed rigidly and with z relaxed 
+(x, y fixed). (a–c) Freestanding 2H bilayer (6 atoms, vacuum along z) at t = 0, 1/4 and 1/2: the upper layer is 
+displaced (red arrow; dashed and solid circles: one Mo before and after). (d, e) Bulk crystal with one faulted 
+interface: four layers in a cell whose c vector is tilted, c′ = c + s, so that all atoms keep their positions and only the 
+interface across the periodic boundary is faulted. (f) Bilayer on the Al₂O₃(0001) slab (174 atoms, 0° registry, bottom 
+36 fixed), full cell at t = 0; (g–i) close-ups at t = 0, 1/4 and 1/2: only the upper MoS₂ layer is displaced (0.80 and 
+1.60 Å); the lower layer and the substrate stay in place. Side views along ⟨1-100⟩. 
+
+
+66 
+ 
+ 
+FIG. S23. Generalized stacking-fault energies of MoS₂, DFT versus NEP. Rows: freestanding bilayer, bulk crystal 
+with one faulted interface, bilayer on Al₂O₃(0001) (0° registry). γ(t) = [E(t) − E(0)]/A for sliding one layer over the 
+next along the zigzag (t in units of a) and armchair (t in units of √3a) directions, from 2H or 3R stacking. Rigid: all 
+atoms at the spacing of the unfaulted cell; z-relaxed: x, y fixed and z relaxed with DFT. DFT: black circles (filled 
+rigid, open z-relaxed); NEP: blue squares (rigid) and orange triangles (z-relaxed), evaluated on the identical 
+structures. Numbers give the maxima γmax of each curve (meV/Å²): DFT in black, NEP in color. All curves are drawn 
+for the upper layer of the faulted pair sliding against the in-plane Mo→S direction of the lower layer; armchair 
+paths computed in the opposite direction are plotted as γ(1 − t), which is exact because each path spans one lattice 
+vector. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+67 
+ 
+TABLE S10. Stacking-fault energies (meV/Å2) of MoS2: unstable stacking-fault energy γmax, the maximum of γ(t) = [E(t) − E(0)]/A 
+for sliding one layer over the next along the zigzag or armchair direction from 2H or 3R stacking, and, for 2H armchair, the energy 
+of the metastable intermediate stacking (local minimum of γ). Rigid: atoms at the equilibrium spacing of the unfaulted cell; z-
+relaxed: x, y fixed, z relaxed in DFT. The NEP is evaluated on the identical structures (for z-relaxed, the DFT-relaxed ones). 
+ 
+ 
+Rigid 
+z-relaxed 
+System 
+Stacking, 
+direction 
+DFT 
+NEP 
+Err. (%) 
+DFT 
+NEP 
+Err. (%) 
+Freestanding 
+bilayer 
+2H, zigzag 
+8.46 
+8.31 
+−1.8 
+5.15 
+5.15 
+0.0 
+ 
+2H, armchair 
+18.31 
+18.71 
++2.2 
+7.34 
+7.09 
+−3.5 
+ 
+3R, zigzag 
+8.84 
+8.71 
+−1.4 
+5.00 
+5.07 
++1.4 
+ 
+3R, armchair 
+21.65 
+20.21 
+−6.7 
+7.64 
+7.27 
+−4.8 
+ 
+2H, armchair, 
+metastable 
+min. 
+1.79 
+0.09 
+−95.2 
+1.59 
+0.28 
+−82.5 
+Bulk, one 
+faulted 
+interface 
+2H, zigzag 
+8.43 
+8.43 
+0.0 
+6.17 
+7.04 
++14.1 
+ 
+2H, armchair 
+18.26 
+17.93 
+−1.8 
+9.74 
+10.82 
++11.1 
+ 
+3R, zigzag 
+8.88 
+8.57 
+−3.5 
+6.06 
+6.26 
++3.4 
+ 
+3R, armchair 
+21.66 
+19.67 
+−9.2 
+9.83 
+9.87 
++0.5 
+ 
+2H, armchair, 
+metastable 
+min. 
+1.75 
+1.10 
+−37.5 
+1.72 
+1.23 
+−28.5 
+Bilayer on 
+Al2O3(0001) 
+2H, zigzag 
+8.11 
+7.77 
+−4.2 
+5.84 
+5.28 
+−9.6 
+ 
+2H, armchair 
+17.85 
+17.84 
+−0.1 
+7.64 
+7.18 
+−5.9 
+ 
+3R, zigzag 
+8.67 
+8.47 
+−2.3 
+5.62 
+5.22 
+−7.1 
+ 
+3R, armchair 
+21.29 
+19.48 
+−8.5 
+8.91 
+7.96 
+−10.6 
+ 
+2H, armchair, 
+metastable 
+min. 
+1.50 
+−0.11 
+−107.3 
+1.44 
+−0.12 
+−108.4 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+68 
+ 
+TABLE S11. DFT calculations of the edges, point defects, grain boundaries and stacking faults (Notes S6–S9), all with the data-
+collection settings of Table S1. Atoms: range over the set; in-plane cell: |a| (× |b| if different); vacuum: empty gap along z of the 
+final structure; relaxation: degrees of freedom relaxed ('static': single points, including the screening calculations); fixed: atoms 
+fixed in all directions; N: calculations used. 
+Property 
+Cell set 
+Atoms 
+In-plane cell 
+(Å) 
+Vacuum 
+(Å) 
+Relaxation 
+Fixed 
+N 
+Edges 
+Isolated ribbons (zigzag, 
+armchair) 
+36–120 
+12.67–29.25 
+× 10.97–
+40.60 
+14.9–15 
+ions 
+0 
+16 
+ 
+Isolated triangles n = 4–8 
+22–140 
+24.50–40.33 
+× 23.23–
+36.94 
+14.2–15 
+ions 
+0 
+25 
+ 
+Ribbons on sapphire 
+534–
+1032 
+9.57–38.29 × 
+16.58–33.16 
+15.5 
+ions 
+144–
+288 
+6 
+ 
+Triangles n = 4–6 on sapphire 
+1114–
+1167 
+28.72 
+15.4–
+15.7 
+ions 
+324 
+6 
+ 
+Sapphire slab references 
+(edges) 
+480–
+1080 
+9.57–38.29 × 
+16.58–33.16 
+20.9 
+static 
+144–
+324 
+3 
+Chem. 
+potentials 
+Chemical-potential references 
+2–128 
+3.13–10.68 × 
+3.13–13.05 
+– 
+static, ions + 
+cell 
+0 
+7 
+Point defects 
+Defect-cell references (slab, 
+strained 1H) 
+108–480 
+19.15 
+20–20.7 
+ions 
+0–144 
+2 
+ 
+Pristine 1H/Al2O3 defect cell 
+588 
+19.15 
+25.1 
+ions 
+144 
+1 
+ 
+13 point defects on sapphire 
+581–589 
+19.15 
+24–25.2 
+ions, static 
+144 
+15 
+Grain 
+boundaries 
+Freestanding MTB ribbons 
+(4|4P, 4|4E) 
+112–176 
+12.67 × 
+39.07–53.69 
+14.9 
+ions 
+0 
+8 
+ 
+Freestanding tilt bicrystals 
+Σ7/19/37 
+160–431 
+8.38–19.26 × 
+47.01–66.72 
+19.8–20 
+ions 
+0 
+8 
+ 
+MTB ribbons on sapphire 
+816 
+9.57 × 49.74 
+15.4 
+ions 
+216 
+2 
+ 
+Σ7 bicrystal on sapphire 
+882–884 
+8.29 × 57.44 
+15.2–
+15.4 
+ions 
+216 
+2 
+ 
+Sapphire slab references (GB) 
+720 
+8.29–9.57 × 
+49.74–57.44 
+20.9 
+static 
+216 
+2 
+Stacking 
+faults 
+Freestanding bilayers (2H, 3R) 
+6 
+3.16 
+24.4–25 
+static, ions (z 
+only) 
+0 
+300 
+ 
+Bulk with one fault, tilted c 
+(2H, 3R) 
+12–18 
+3.16 
+– 
+static, ions (z 
+only) 
+0 
+104 
+ 
+Bilayer on sapphire (2H, 3R) 
+174 
+9.57 
+15.1–
+15.5 
+static, ions (z 
+only) 
+36 
+104 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+69 
+ 
+Supplemental Material References  
+[1] F. Birch, Finite Elastic Strain of Cubic Crystals, Phys. Rev. 71 (1947) 809–824. 
+https://doi.org/10.1103/PhysRev.71.809. 
+[2] Y. Sakuma, K. Atsumi, T. Hiroto, J. Nara, A. Ohtake, Y. Ono, T. Matsumoto, Y. Muta, K. 
+Takeda, E. Kano, T. Yasuno, X. Yang, N. Ikarashi, A. Suzuki, M. Ikezawa, S. Li, T. 
+Nishimura, K. Kanahashi, K. Nagashio, Self-aligned and self-limiting van der Waals 
+epitaxy of monolayer MoS2 for scalable 2D electronics, Nat. Commun. 17 (2026) 602. 
+https://doi.org/10.1038/s41467-026-68320-8. 
+[3] A. Ohtake, J. Nara, Y. Sakuma, Epitaxial configuration of unidirectionally aligned MoS2 
+monolayer on sapphire, J. Appl. Phys. 139 (2026) 024303. 
+https://doi.org/10.1063/5.0303598. 
+[4] D. Dumcenco, D. Ovchinnikov, K. Marinov, P. Lazić, M. Gibertini, N. Marzari, O.L. 
+Sanchez, Y.-C. Kung, D. Krasnozhon, M.-W. Chen, S. Bertolazzi, P. Gillet, A. Fontcuberta i 
+Morral, A. Radenovic, A. Kis, Large-Area Epitaxial Monolayer MoS2, ACS Nano 9 (2015) 
+4611–4620. https://doi.org/10.1021/acsnano.5b01281. 
+[5] Y. Park, C. Ahn, J.-G. Ahn, J.H. Kim, J. Jung, J. Oh, S. Ryu, S. Kim, S.C. Kim, T. Kim, H. 
+Lim, Critical Role of Surface Termination of Sapphire Substrates in Crystallographic 
+Epitaxial Growth of MoS2 Using Inorganic Molecular Precursors, ACS Nano 17 (2023) 
+1196–1205. https://doi.org/10.1021/acsnano.2c08983. 
+[6] J.-H. Fu, J. Min, C.-K. Chang, C.-C. Tseng, Q. Wang, H. Sugisaki, C. Li, Y.-M. Chang, I. 
+Alnami, W.-R. Syong, C. Lin, F. Fang, L. Zhao, T.-H. Lo, C.-S. Lai, W.-S. Chiu, Z.-S. Jian, 
+W.-H. Chang, Y.-J. Lu, K. Shih, L.-J. Li, Y. Wan, Y. Shi, V. Tung, Oriented lateral growth of 
+two-dimensional materials on c-plane sapphire, Nat. Nanotechnol. 18 (2023) 1289–1294. 
+https://doi.org/10.1038/s41565-023-01445-9. 
+[7] H. Chen, C. Ji, Y. Chen, H. Hou, W. Li, J. Shen, C. Cao, H. Zhu, H. Li, W. Kong, Interfacial 
+Atomic Mechanisms of Single-Crystalline MoS2 Epitaxy on Sapphire, Adv. Mater. 37 
+(2025) 2414317. https://doi.org/10.1002/adma.202414317. 
+[8] X. Zou, L. Liu, R. Dong, S. Gao, W. Sun, X. Zhang, Y. Nie, Y. Shi, L. Ma, J. Wang, T. Li, 
+X. Wang, Screening Crystallographic Planes on Sapphire for Single-Crystal MoS2 Epitaxy, 
+ACS Nano 20 (2026) 13116–13125. https://doi.org/10.1021/acsnano.6c01064. 
+[9] H.-P. Komsa, A.V. Krasheninnikov, Engineering the Electronic Properties of Two-
+Dimensional Transition Metal Dichalcogenides by Introducing Mirror Twin Boundaries, 
+Adv. Electron. Mater. 3 (2017) 1600468. https://doi.org/10.1002/aelm.201600468. 
+ 
+ 

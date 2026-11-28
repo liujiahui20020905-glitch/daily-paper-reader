@@ -1,0 +1,2797 @@
+Prior-guided adaptive local refinement of
+foundation interatomic potentials
+Yunlong Wang1†, Jianzhen Ma2†, Yusu Zhang1, Jiahang Li1,
+Qinqiu Cheng1, Junjie Yuan1, Wenrui Yan1, Yucheng Zhang3,
+Chen Yu3, Weibin Chu2*, Hongxia Hao1*, Jielan Li1*
+1Shanghai Artificial Intelligence Laboratory, Shanghai, 200232, P. R.
+China.
+2Key Laboratory for Computational Physical Sciences (MOE), State
+Key Laboratory of Surface Physics, Institute of Computational Physical
+Sciences and Department of Physics, Fudan University, 200433,
+Shanghai, P. R. China.
+3Hangzhou Research Center, Huawei Technologies Co., Ltd., 310052,
+Hangzhou, P. R. China.
+*Corresponding author(s). E-mail(s): wbchu@fudan.edu.cn;
+haohongxia@pjlab.org.cn; lijielan@pjlab.org.cn;
+†These authors contributed equally to this work.
+Abstract
+Foundation interatomic potentials enable simulations across diverse materials,
+but task-specific inaccuracies can require additional first-principles data. Obtain-
+ing these data is challenging when the relevant local environments arise in
+large simulation cells. Here we introduce the Prior-guided Adaptive Refinement
+Scheme (PARS), which identifies weakly supported environments during molec-
+ular dynamics by comparing their frozen representations with prototypes of
+pretraining environments, without requiring initial task labels or model ensem-
+bles. Selected environments are reconstructed as compact periodic cells for
+first-principles labelling and iterative refinement. Applications to phase stability,
+surface migration and vacancy clustering show improvements in target proper-
+ties, including an 81% reduction in the mean absolute error of Ti vacancy-cluster
+energies per vacancy relative to the pretrained model. For Si/Ge, a foundation
+potential refined using 800 labelled cells containing 10–128 atoms is subsequently
+distilled into a compact potential without additional first-principles training
+labels. In simulations containing approximately 362,880 atoms, the distilled
+1
+arXiv:2611.22626v1  [cond-mat.mtrl-sci]  17 Nov 2026
+
+
+model predicts an interfacial thermal resistance consistent with that of a poten-
+tial trained directly on density-functional theory data. These results demonstrate
+a route for adapting foundation potentials to target applications through local
+reference calculations.
+Introduction
+Machine-learned interatomic potentials (MLIPs) approximate the density-functional
+theory (DFT) potential-energy surface at a cost that permits long molecular dynamics
+(MD), and derive conservative forces from a learned energy[1–3]. Equivariant graph
+models have improved their data efficiency[4, 5], and foundation MLIPs trained on
+large materials datasets now provide a broad starting point for new tasks[6–11]. Broad
+coverage does not guarantee task accuracy. Universal potentials systematically soften
+surface, defect, migration-barrier and high-energy configurations[12]; frozen-transfer
+studies still require task-specific data[13]; and ionic and interfacial systems can depend
+on long-range interactions that local architectures omit[14–16]. Refining a foundation
+potential raises two practical questions: which task environments need additional first-
+principles labels, and how can those labels be obtained at an affordable computational
+cost?
+Active learning (AL) addresses data acquisition through selective reference cal-
+culations and model updates. D-optimality extrapolation grades for moment-tensor
+potentials, ensemble deviations in DP-GEN, Gaussian-process variances in FLARE
+and distances in a model’s own latent space provide different indicators for select-
+ing new training data[17–22]. Batch, bias-driven and multiscale variants extend this
+strategy[23–26]. Recent workflows extend active learning to pretrained potentials. DP-
+EVA combines shallow-ensemble uncertainty with sampling in pretrained descriptor
+space to select fine-tuning data[27]. Bayesian on-the-fly fine-tuning instead incorpo-
+rates pretrained parameters into a prior and uses predictive uncertainty to trigger
+reference calculations during MD[28]. Three considerations motivate the design of
+a foundation-potential refinement workflow. First, acquisition criteria derived from
+the evolving model change during refinement. Although this adaptation is useful for
+tracking what the current model has learned, it does not provide a fixed measure of
+support relative to the original pretraining distribution. Second, constructing informa-
+tive uncertainty estimates for pretrained potentials requires additional choices. Shared
+pretrained initialisation can limit the diversity of fine-tuned ensembles[29], while read-
+out ensembles and quantile estimates provide alternative approaches to uncertainty
+assessment[30]. A fixed pretraining-support reference offers a complementary diagnos-
+tic without requiring initial task labels or an ensemble. Third, the environments that
+need labels often arise in cells too large for DFT. Local reference calculations have been
+enabled by amorphous-matrix embedding in the Si–O system[26]. IDEAL embeds high-
+uncertainty substructures into low-uncertainty environments[31]. The reconstruction
+procedure and its computational cost remain important design choices when converting
+selected local environments into compact periodic cells for first-principles labelling.
+2
+
+
+The computational challenge extends beyond labelling. Many properties that moti-
+vate refinement require length and time scales far beyond DFT and costly even for a
+foundation model. The thermal boundary resistance (TBR) of a semiconductor het-
+erointerface is a demanding example. It is obtained from non-equilibrium MD over tens
+of nanometres and nanoseconds, and it depends on how the phonon spectra on the two
+sides of the interface overlap. Empirical potentials tend to stiffen phonon dispersions
+and underestimate the TBR of Si/Ge interfaces relative to time-domain thermore-
+flectance measurements[32, 33]. Compact MLIPs such as neuroevolution potentials
+(NEPs) are fast enough for such simulations[34–36], but they must be trained on data
+that cover the relevant environments. Distillation offers a route: a foundation model
+adapted with a limited set of DFT reference data generates labels on which a compact
+model is trained[37], and compact models can also be distilled by matching energy
+Hessians[38]. The distilled potential can only learn what the labelling model describes,
+which returns the problem to the first question: which DFT labels are needed to
+improve the foundation potential for the target application.
+Pretrained representations have already been used for data selection. DIRECT
+combines pretrained descriptors with dimensionality reduction and stratified sam-
+pling to obtain representative training structures[39]. More recently, activation and
+neural tangent kernels derived from a pretrained MACE model have been used as
+acquisition signals for MLIP fine-tuning[40]. A frozen pretrained foundation model
+offers a reference that does not move. Its representation already organises the envi-
+ronments seen in pretraining. Studies of foundation-model representations show that
+their latent geometry contains information about chemical similarity and atypical
+structures[41]. A frozen copy of the model therefore fixes a coordinate system in which
+pretraining support can be mapped once, before any task label is computed. The ques-
+tion posed to AL changes accordingly. Instead of asking where the current model is
+uncertain, it asks which sampled task environments have weak support in a fixed pre-
+trained representation. The support definition does not depend on the model being
+refined; frame-level selection and geometric deduplication separately control which of
+those environments are sent for labelling. This support diagnostic is distinct from a
+prediction-error estimate.
+Here we introduce the Prior-guided Adaptive Refinement Scheme (PARS), which
+connects a fixed pretraining-support reference with periodic local data acquisi-
+tion (Fig. 1 and Table 1). PARS has two central methodological components.
+(i) Prior-guided acquisition. A frozen teacher and element-conditioned prototypes
+of the pretraining distribution define support scores without initial task labels or
+an ensemble. Both the representation and reference set remain fixed during refine-
+ment, separating the assessment of pretraining support from updates to the student
+potential. (ii) Periodic local reconstruction. Selected environments are converted into
+compact periodic cells through a search over boundary placements constrained by local
+geometry and chemistry, followed by relaxation of the movable surroundings using
+the current student potential with the core fixed. DFT calculations on the resulting
+cells provide energy, force and stress labels without requiring DFT calculations on
+the full parent configurations. Together, these components use pretrained knowledge
+to guide where additional reference data are acquired and prepare local environments
+3
+
+
+for first-principles labelling. The labels refine a student initialised from the foundation
+checkpoint, which continues MD exploration while the acquisition reference remains
+unchanged.
+We examine the reference in high-pressure silicon, where support crossings track
+coordination changes before any task label exists. We then test refined potentials on a
+silicon benchmark and four property tests spanning phase stability, surface hopping,
+vacancy clustering and interfacial exchange. Finally, we distil a PARS-refined potential
+into a NEP without additional DFT training labels and compute the TBR of a Si/Ge
+interface in a 362,880-atom cell. The predicted TBR agrees with that obtained using a
+potential trained directly on DFT data. Together these tests separate what the fixed
+reference detects, what refinement corrects, and how far the resulting labels carry.
+Results
+Separating the acquisition reference from the learner
+PARS assigns two roles to two copies of one foundation model (Fig. 1). The student is
+initialised from the pretrained checkpoint, drives MD, repairs reconstructed cells and
+is refined. The teacher is an unchanged copy of the same checkpoint and only embeds
+atomic environments. For each element, prototypes of teacher embeddings drawn from
+the pretraining data form a prior bank (Fig. 1a). An atom whose embedding lies far
+from every same-element prototype, relative to the prototype radii, has weak support.
+Its support score sP (Eq. 1) is compared with an element threshold that is calibrated
+once on the starting configuration and then frozen. An atom therefore becomes unsup-
+ported when the dynamics carry it beyond the support level typical of its starting
+environments.
+In each round PARS flags atoms whose support score exceeds the frozen element
+threshold (Eq. 2). Each sampled frame supplies at most one representative centre,
+selected by its threshold-normalised support score, and the frame representatives are
+ranked within each stream. This construction separates two decisions (Table 1). The
+support reference exists before the first label and needs one teacher forward pass per
+sampled frame; no ensemble is trained. Accepted labels change the student but neither
+this score nor its threshold, so labels cannot relax the criterion that judges them. The
+event and geometry controls are separate: a frame is reserved at most once within a
+cycle, and reconstructed geometries matching previously committed labels are rejected
+before DFT. Acquired embeddings are retained for provenance and optional distance
+diagnostics, not as an exclusion gate in teacher space.
+Different frames may therefore supply geometrically different cells with simi-
+lar embeddings. No packing-number bound on the total acquisitions is claimed. A
+complete sampled cycle without an unsupported candidate is an observation about
+those sampled frames, not a certificate that a region of configuration space has been
+exhausted. Reaching a configured label, time or generation limit is recorded as a budget
+stop, not as coverage convergence.
+Selected atoms become labels through periodic reconstruction (Fig. 1c). PARS
+does not label the parent cell. Instead, it encloses a fixed core of radius R around the
+centre in a periodic closure chosen from six face extensions. Closures that break the
+4
+
+
+Table 1 Selected acquisition strategies for interatomic potential development and
+refinement. Entries describe the mechanisms used in the cited works; implementations and
+extensions vary. A fixed pretrained representation does not necessarily imply a fixed acquisition
+reference: selection may also depend on task labels, selected samples or an evolving predictive
+model. The comparison concerns methodological design, not a matched-budget assessment of
+accuracy or computational cost.
+Approach
+Acquisition signal
+Reference used for
+acquisition
+Local
+reconstruction
+D-optimality
+(MTP)[17]
+Extrapolation grade
+Active set updated during
+learning
+Not part of the
+cited acquisition
+criterion
+DP-GEN[18, 19]
+Force disagreement across an
+ensemble
+Models retrained on
+accumulated labels
+Not part of the
+cited workflow
+FLARE[20]
+Gaussian-process predictive
+variance
+Posterior updated with
+reference observations
+Not part of the
+cited workflow
+Latent-distance
+estimators[21, 22]
+Distance in a learned
+representation
+Reference training data in
+model-dependent coordinates
+Not part of the
+cited acquisition
+criteria
+DIRECT[39]
+Representative sampling
+through dimensionality
+reduction, clustering and
+stratification
+Candidate structures
+represented by pretrained
+descriptors
+Not part of the
+sampling method
+Pretrained-kernel
+acquisition[40]
+Activation and neural tangent
+kernels
+Similarity information derived
+from a pretrained MACE
+model
+Not part of the
+acquisition
+method
+DP-EVA[27]
+Shallow-ensemble uncertainty
+combined with DIRECT
+sampling
+Fine-tuned decoder ensembles
+and pretrained encoder
+descriptors
+Not a focus of
+the cited
+framework
+Bayesian on-the-fly
+fine-tuning[28]
+Predictive uncertainty
+Posterior updated from a prior
+informed by pretrained
+parameters
+Not part of the
+cited workflow
+IDEAL[31]
+Force-field uncertainty
+Uncertainty assessment with
+the current force field
+Embedding of
+selected
+substructures
+PARS (this work)
+Distance to
+element-conditioned
+pretraining prototypes
+Frozen teacher representation
+and fixed pretraining
+prototypes; thresholds
+calibrated before refinement
+Boundary
+search, fixed-
+core relaxation
+and validation
+core, alter the centre’s local chemistry or create short periodic contacts are rejected,
+and the movable buffer is relaxed with the current student before DFT. The resulting
+cells keep the parent core geometry and the declared boundary conditions, and provide
+stresses as well as energies and forces. In the Ti test, for example, 60–96-atom cells were
+labelled from 768-site parent cells (Supplementary Table S1). Each MD stream, defined
+as one structure at one temperature, pressure and phase, receives an equal initial
+share of the candidate budget. Unused shares may be redistributed when explicitly
+enabled; otherwise they remain unused. Candidates are interleaved across streams
+before reconstruction. Labels update the student at configured training milestones,
+with a final update of any untrained tail on normal termination. Each trajectory
+continues from its final state using the active student, whether or not that cycle
+triggered an update.
+5
+
+
+Frozen Foundation Model
+Raw
+Datasets
+Prior bank
+Ti
+O
+Si
+𝑐𝑘
+𝑟𝑘
+Prototype clusters
+Substructure
+DFT
+Stress
+Force
+Energy
+Refine
+MD
+Student potential
+OOD
+Prior bank
+Frozen Foundation Model
+Relaxation
+Fixed
+…
+…
+Candidates
+Cut
+a
+b
+c
+PARS refinement cycle
+Physics-adaptive periodic cutting
+Score 1
+Score 2
+OOD
+Local environment
+Prior bank
+Periodic interface
+Size
+Coordination
+Cell shape
+Composition
+Density
+Short-cycle contact
+Local chemistry mismatch
+Physically reasonable
+Score 3
+Six-axis extension
+Task memory
+Fig. 1 PARS (Prior-guided Adaptive Refinement Scheme) framework. (a) A frozen foun-
+dation model, the teacher, maps raw, element-labelled environments from the pretraining data to an
+element-conditioned prior bank of prototype centres and radii. (b) The refinement cycle. MD environ-
+ments sampled by the student are scored against the frozen prior. At most one representative centre
+is retained per sampled frame; within-stream support ranking, interleaving and geometric deduplica-
+tion control the batch. Acquisition records retain centre embeddings for provenance and diagnostics,
+not as a latent-distance gate. Selected centres are converted into periodic substructures, relaxed with
+a fixed core, labelled for energy, force and stress by first-principles calculations, and used to refine
+the student; the teacher and prior bank are never updated. (c) Physics-adaptive periodic cutting
+enumerates lower and upper face extensions along each non-preserved cell axis, rejects closures with
+short periodic contacts or a changed local chemistry around the centre, and ranks surviving closures
+by periodic-interface, size, coordination, cell-shape, composition and density terms. DFT denotes
+density-functional theory, and OOD denotes out-of-distribution.
+6
+
+
+Fixed support detects structural change before task labelling
+Because the reference precedes labelling, it can be examined on trajectories that no
+refined model has seen. Figure 2 uses a 512-prototype Si support bank constructed
+from the deduplicated OMat24 training distribution. Panel (a) compares support-score
+distributions for prototype 445 in training environments and 20/80 GPa isothermal–
+isobaric (NPT) trajectories. Among the 2,012 atom–frame evaluations assigned to this
+prototype at 20 GPa, none crossed the monitoring threshold (sP > 0.99). At 80 GPa,
+269 monitoring events included 41 crossings of the strict out-of-distribution (OOD)
+boundary (sP > 1.00) among 43,416 atom–frame evaluations. The first monitoring
+crossing occurred near 0.35 ps (Fig. 2a,b; Supplementary Table S3). Prototype radii
+were estimated from finite cluster quantiles, so 2.2% of the sampled training envi-
+ronments also scored above one. The strict threshold therefore defines an operational
+support boundary rather than absence from training, and the crossing frequency alone
+does not separate this trajectory from training. The relevance of the score rests on
+what the crossing atoms look like. These monitoring and strict scores are sP relative
+to the prototype radius; the calibrated acquisition threshold of Supplementary Eq. S5
+need not coincide with them, and only that threshold selects candidates.
+Within the 80 GPa trajectory, crossings followed local structure rather than instan-
+taneous pressure or temperature (Fig. 2c). Relative to same-frame atoms with sP <
+0.99, events showed a median 13.7% increase in coordination number (CN) within 2.6 ˚A
+(95% bootstrap confidence interval, 12.4–16.9%). The mean first-to-fourth neighbour
+distance increased by 3.3%. Spearman correlations with the support score were 0.65 for
+CN and 0.69 for this neighbour-distance metric, but only 0.02 for instantaneous pres-
+sure and −0.003 for temperature. The fixed reference therefore resolves which atoms
+enter weakly supported coordination environments, at atomic and frame resolution,
+before any task label is computed. This is the information an acquisition step needs; it
+is distinct from the predictive error of the model, which is assessed separately below.
+Two features of these crossings matter for acquisition. They were rare within the
+trajectory: the 41 strict crossings correspond to 0.09% of atom–frame evaluations and
+the 269 monitoring events to 0.6%, so the atom-wise diagnostics flag a small fraction
+of the sampled environments rather than entire configurations. They were also tran-
+sient and distributed, appearing in 100 of 201 frames and on 151 of 216 atoms rather
+than accumulating on a few sites (Fig. 2b). Repeated excursions into similar local
+motifs motivate batch controls. In the current workflow, the per-frame cap prevents
+a single sampled configuration from providing multiple labels, and geometric dedupli-
+cation rejects reconstructed cells already committed. Similar embeddings in distinct
+geometries are not automatically excluded; the crossing statistics do not measure label
+savings.
+7
+
+
+0.2
+0.4
+0.6
+0.8
+1.0
+Normalised support score
+0
+5
+10
+15
+20
+25
+Density
+0.99
+1.00
+a
+Support distribution
+0.90
+0.95
+1.00
+Support score
+10−5
+10−3
+10−1
+Tail fraction
+20 GPa
+80 GPa
+0
+5
+10
+15
+20
+Median relative shift (%)
+mean
+d1–d4
+CN within
+2.6 Å
+c
+Structural shift
++3.3%
++4.3%
++13.7%
++13.0%
+95% CI
+score > 0.99
+score > 1.00
+0.0
+0.2
+0.4
+0.6
+0.8
+Spearman r with support score
+mean d1–d4
+CN within 2.6 Å
+pressure
+temperature
+0.692
+0.645
+0.023
+-0.003
+Support-score correlations
+−4.7
+−4.6
+−4.5
+−4.4
+−4.7
+−4.6
+−4.5
+−4.4
+d
+Energy per atom
+MAE
+Pretrained  0.0147
+From scratch  0.0179
+PARS  0.00189
+−2
+0
+2
+DFT (eV/Å)
+−2
+0
+2
+Predicted (eV/Å)
+Force components
+MAE
+Pretrained  0.077
+From scratch  0.122
+PARS  0.0489
+−5
+0
+5
+DFT (GPa)
+−5.0
+−2.5
+0.0
+2.5
+5.0
+Predicted (GPa)
+Stress components
+MAE
+Pretrained  0.381
+From scratch  0.363
+PARS  0.0938
+0
+50
+100
+150
+200
+Atom index
+b
+80 GPa atom–time map
+0.80
+0.85
+0.90
+0.95
+1.00
+Support
+score
+>0.99: 269 events   |   >1.00: 41 events
+0
+2
+4
+6
+8
+10
+Time (ps)
+75
+80
+P
+(GPa)
+Fixed-split benchmark, 24 structures excluded from fitting.
+Energy offset fitted on 168 training structures; force and stress are unshifted.
+OMat24 (proto. 445)
+DFT (eV/atom)
+Predicted (eV/atom)
+Fig. 2 High-pressure Si support diagnostics. (a) Normalised support-score distributions for
+Si prototype 445 in the deduplicated Open Materials 2024 (OMat24) training set and 20/80 GPa
+trajectories. The 0.99–1.00 interval is the monitoring band; scores above 1.00 cross the operational
+strict OOD boundary. (b) Atom–time map for the 80 GPa trajectory (216 atoms, 201 frames). (c)
+Relative changes in coordination and neighbour geometry, with Spearman correlations to the support
+score. The d1–d4 metric is the mean distance to the first through fourth nearest neighbours. (d) DFT
+energy, force and stress parity for a refined checkpoint on 24 structures excluded from fitting. The
+energy metric uses a constant offset fitted only on the 168 training structures; forces and stresses are
+unshifted. MAE denotes mean absolute error, CN denotes coordination number, and OOD denotes
+out-of-distribution.
+8
+
+
+Refinement corrects biases of the foundation potential
+We next evaluate previously generated refined potentials against DFT references
+and physical observables. Each property model started from the same pretrained
+checkpoint, with support-guided local labelling and periodic reconstruction, using the
+historical, system-specific acquisition and training protocols (Supplementary Table S1
+and Notes 3–6). These checkpoint evaluations assess the refined potentials, rather than
+providing controlled comparisons of individual acquisition and training choices. The
+property models used 756 (NaCl), 384 (NH3/Pt), 192 (Ti) and 128 (LiI/Li2S) DFT
+labels, a few hundred small periodic cells per system.
+Silicon accuracy. In a transfer benchmark (Fig. 2d), 24 structures of a 192-
+structure Si dataset were excluded from fitting and used as a fixed validation set.
+The refined checkpoint achieved energy, force and stress mean absolute errors (MAEs)
+of 0.0019 eV atom−1, 0.049 eV ˚A
+−1 and 0.094 GPa, respectively. Corresponding pre-
+trained errors were 0.0147, 0.077 and 0.381 in the same units, and from-scratch errors
+were 0.0179, 0.122 and 0.363. These values correspond to reductions of 87%, 36% and
+75% relative to pretraining (Supplementary Table S4).
+Four property tests probe how refinement changes task-relevant properties (Fig. 3):
+a Gibbs-free-energy crossing in NaCl, an NH3 hopping barrier on Pt(111), Ti vacancy-
+cluster energetics and interfacial exchange between LiI and Li2S. They span the
+classes of configuration in which universal potentials are known to be least reli-
+able: compressed phases with changed coordination, migration saddle points, defects,
+and interfaces in which long-range electrostatics matter[12, 14, 15]. The first three
+depend on small differences between large total energies and are therefore sensitive to
+systematic bias.
+NaCl phase equilibrium. Refinement shifted the estimated B1–B2 coexistence
+boundary towards higher pressure by 4.5–4.9 GPa over 300–2,000 K, while retaining
+its temperature dependence (Fig. 3a). The competing phases are rock-salt B1 with
+sixfold coordination and CsCl-type B2 with eightfold coordination. A variable-cell
+enthalpy crossing anchored the PARS curve at 28.2 GPa at 0 K. Estimated coexistence
+pressures were 27.2, 25.9, 22.9 and 18.3 GPa at 300, 600, 1,200 and 2,000 K, respec-
+tively. The Perdew–Burke–Ernzerhof (PBE) quasi-harmonic reference gives 27.1, 25.6
+and 21.1 GPa at the first three temperatures[42]. Against these values, the nominal
+three-point MAE decreased from 4.13 to 0.74 GPa; the largest residual discrepancy
+was 1.83 GPa at 1,200 K. The refined boundary also moved towards the loading–
+unloading constraints of Li and Jeanloz[43] and the X-ray fit of Nishiyama et al.[44].
+Over 1,200–2,000 K, the range of the X-ray fit, its average slope was −0.0058 GPa K−1,
+compared with the experimental −0.0053 GPa K−1. Both potentials were evaluated
+with the same thermodynamic-integration protocol and cell, and neither contains an
+explicit long-range term; statistical uncertainties and protocol details are given in
+Supplementary Note 3 and Table S5.
+NH3/Pt(111) hopping. Refinement raised the raw hopping barrier from 0.518
+to 0.747 eV and the zero-point-energy (ZPE)-corrected barrier from 0.471 to 0.670 eV
+(Fig. 3b), an increase of 0.199 eV (42%). The discrepancy from the 4×4 PBE reference
+of 0.700 eV[45] decreased from 0.229 to 0.030 eV, and the refined value approached the
+lower edge of the experimental interval, 0.71±0.04 eV[45]. The refined model used 384
+9
+
+
+labels selected from ten MD streams of adsorbed, rotated and desorbing NH3 between
+300 and 1,500 K. The benchmark used adjacent on-top sites 2.77 ˚A apart on a rigid
+four-layer, 4×4 Pt(111) slab at 0.0625 monolayer coverage. Constrained relaxation and
+reaction-force bisection located the saddle with Pt fixed; ZPE corrections included
+only NH3 modes. The shift is consistent with correcting the barrier softening reported
+for universal potentials[12] (Supplementary Note 4 and Table S6).
+Ti vacancy-cluster energetics. Refinement improved vacancy-cluster formation
+energies and their size dependence in hexagonal close-packed (hcp) Ti (Fig. 3c). The
+test contained one cluster for each size from one to six vacancies in a 96-atom supercell.
+Both potentials were evaluated on the same DFT-relaxed geometries, each using its
+own perfect-cell energy reference. The refined model used 192 validated labels from
+300 K trajectories seeded with single-plane vacancies; no test cell entered training. The
+per-vacancy MAE decreased from 0.568 to 0.108 eV, an 81% reduction. The pretrained
+potential underestimated formation energies by 0.38–0.79 eV per vacancy, whereas
+PARS overestimated them by 0.01–0.15 eV. From one to six vacancies, DFT formation
+energy per vacancy decreased from 1.976 to 1.433 eV. The pretrained potential gave
+a shallower decrease, from 1.189 to 1.050 eV, while PARS decreased from 2.129 to
+1.542 eV. Six-vacancy binding energies relative to isolated vacancies were 3.26 eV for
+DFT, 0.84 eV for pretraining and 3.53 eV for PARS. The n = 2, 5 and 6 clusters
+spanned two adjacent basal planes, a motif absent from the refinement seeds, and
+retained comparable PARS errors (Supplementary Note 5 and Table S7).
+LiI-to-Li2S
+interfacial
+exchange.
+We
+simulated
+a
+1026-atom
+Li2S/LiI/Li6PS5Cl/LiI slab for 1 ns with each potential at five temperatures from
+293 to 373 K. Phase assignments used the nearest anion and required persistence
+for 2 ps. The MD response was the probability that Li initially in LiI occupied Li2S
+after a lag, normalised by its value at 100 ps. The experimental response was the
+6Li two-dimensional exchange spectroscopy (2D-EXSY) cross-peak intensity from
+Liu et al.[46], normalised by its value at 20 s. Scaling the two observation windows
+independently compares curve shapes without equating physical times; the common
+unit endpoint is imposed by normalisation. At 373 K, refinement changed the nor-
+malised response from an approximately linear rise to an initially steeper curve that
+flattened towards the experimental shape, and the root-mean-square error (RMSE)
+in normalised shape decreased from 0.196 to 0.035 (Fig. 3d). At 333 and 353 K, shape
+RMSE decreased from 0.135 to 0.031 and from 0.073 to 0.041, respectively (Supple-
+mentary Fig. S1). At 293 and 313 K, it increased from approximately 0.066 to 0.109
+and 0.120 (Supplementary Table S8). Training used 103 structures from 313–373 K,
+with all 25 structures at 293 K held out, and the refined model was trained on PBE-D3
+labels together with a long-range electrostatic term with learned atomic charges[47],
+which the pretrained model lacks. The improved exchange response at 333–373 K is
+therefore that of the refined model with its long-range term (Supplementary Note 6).
+Taken together, the first three tests share a pattern. In each, the pretrained
+potential underestimated a quantity set by the energy of a higher-energy or higher-
+coordinated configuration: the B1–B2 transition pressure, the hopping barrier and the
+vacancy formation energy. This is consistent with the systematic softening reported
+for universal potentials[12]. Refinement removed most of the bias in all three cases,
+10
+
+
+leaving residuals of 0.74 GPa (nominal MAE), 0.030 eV and 0.108 eV per vacancy,
+respectively, and in the Ti test it slightly overcorrected. The LiI test differs in kind: it
+probes ion exchange at an interface with a long-range contribution, and the improve-
+ment was confined to 333–373 K. In every case the correction was obtained with a few
+hundred small periodic labels.
+11
+
+
+12
+16
+20
+24
+28
+32
+Pressure (GPa)
+0
+500
+1000
+1500
+2000
+Temperature (K)
+a
+NaCl B1–B2
+B1 · CN 6
+Na
+Cl
+B2 · CN 8
+Na
+Cl
+PARS
+Pretrained
+PBE-QHA
+Equilibrium
+Loading
+Unloading
+Nishiyama
+Triple point
+ΔP = +4.5–4.9 GPa
+Pretrained
+PARS
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+Barrier (eV)
++0.199 eV (+42%)
+0.71 ± 0.04
+PBE 0.700
+b
+NH₃ hop barrier
+0.471
+0.670
+IS
+TS
+FS
+Pt(111), fixed · hop 2.77 Å
+1
+2
+3
+4
+5
+6
+Vacancies, n
+1.0
+1.2
+1.4
+1.6
+1.8
+2.0
+2.2
+Ef/n (eV)
+c
+hcp Ti vacancy clusters
+Ti · n = 6
+DFT
+Pretrained · MAE 0.568
+PARS · MAE 0.108
+0.0
+0.5
+1.0
+Window fraction
+0.0
+0.5
+1.0
+Response / endpoint
+RMSE: Pretrained 0.196 → PARS 0.035
+d
+LiI → Li₂S exchange · 373 K
+Li₂S
+LiI
+LPSC
+LiI
+Li
+S
+I
+P
+Cl
+Experiment
+Pretrained
+PARS
+Fig. 3 Property benchmarks after task-specific refinement. (a) NaCl coexistence boundary
+with PBE quasi-harmonic points [42], Li–Jeanloz data [43] and the Nishiyama X-ray fit and triple
+point [44]. The background marks B1/B2 fields; the band spans loading–unloading hysteresis. The
+PARS boundary is anchored at 28.2 GPa at 0 K; error bars are statistical. Insets show Na-centred
+conventional cells: rock-salt B1 (six Cl neighbours, octahedral coordination) and CsCl-type B2 (eight
+Cl neighbours, cubic coordination). Purple and green mark Na and Cl; dashed radial lines highlight
+their nearest-neighbour contacts. CN denotes coordination number. Drawings are independently sized.
+(b) NH3 hopping on a rigid four-layer, 4×4 Pt(111) slab. Bars are ZPE-corrected barriers; open circles
+are raw barriers. The dashed line is the PBE reference (0.700 eV); the band is 0.71 ± 0.04 eV [45].
+In the inset, arrows connect adjacent on-top sites. IS, TS and FS denote initial, transition and final
+states. Translucent endpoint molecules are translated copies of the calculated TS pose, illustrating
+one molecule’s hop; the upper Pt layers are shown and the slab remains fixed. (c) Formation energy
+per vacancy for n = 1–6 hcp Ti clusters in a 96-atom cell, on common DFT-relaxed geometries with
+each method’s perfect-cell reference. Diamonds denote PBE/Ti pv, triangles the pretrained potential
+and open circles PARS; legend errors are MAEs in eV per vacancy. The local n = 6 inset marks
+missing perfect-lattice sites with dashed rings; fine lines connect neighbouring Ti atoms. (d) LiI-to-
+Li2S exchange at 373 K, with an inset side view of the initial coated slab (LPSC denotes Li6PS5Cl).
+Squares denote EXSY intensities I(t)/I(20 s) [46]; circles and triangles denote pretrained and PARS
+MD probabilities P(τ)/P(100 ps). The window fraction is t/(20 s) or τ/(100 ps); physical times are
+not equated. Each MD curve uses one 1 ns trajectory; Root-mean-square error (RMSE) values list
+pretrained then PARS. Structural arrows are guides. The 333/353 K curves are in Supplementary
+Fig. S1; lower-temperature shape errors are in Supplementary Table S8.
+12
+
+
+Periodic labels carry to a 362,880-atom interface
+The tests above were evaluated at scales where the refined foundation model itself can
+be run. Properties that need larger cells and longer times favour a faster potential.
+The TBR of a Si/Ge interface is one: heat must cross the interface between tempera-
+ture gradients that develop over tens of nanometres and nanoseconds, and the result
+depends on how the Si and Ge phonon spectra overlap. We therefore asked whether
+labels from small periodic cells carry to such a simulation once the refined poten-
+tial is distilled into a fast architecture (Fig. 4a). The historical PARS campaign on
+Si/Ge interfaces refined MatterSim through four model updates, during which DFT
+was evaluated only on 800 reconstructed periodic cells of 10–128 atoms. The refined
+MatterSim then labelled 1,347 Si/Ge configurations (194,624 atoms) with energies
+and forces. A compact NEP, denoted PARS (NEP distillation), was fitted to them
+without further DFT labels in 4.6 h on eight GPUs, and its checkpoint was selected
+by a stability and DFT diagnostic gate that involved no thermal-transport quantity
+(Methods). As a reference we used CPL, a NEP trained directly on 739 DFT con-
+figurations generated by empirical-potential annealing[32]. Both potentials were run
+through identical simulations, so differences between them reflect the potentials rather
+than the protocol.
+Non-equilibrium MD (NEMD) was performed on a 362,880-atom Si/Ge (001)
+cell, 76.0 nm long, with heat source and sink held at 325 and 275 K (Fig. 4b). Both
+potentials produced linear temperature profiles in each material and a sharp drop at
+the interface (Fig. 4c). Over 2–4 ns, PARS (NEP distillation) carried a heat flux of
+4.86 GW m−2 across a temperature jump of 21.7 K, and CPL carried 5.15 GW m−2
+across 23.0 K. The TBR evaluated in 100 ps windows settled after a 0.5 ns transient
+(Fig. 4d), and the final TBR was 4.47 m2 K GW−1 for both potentials (Fig. 4e).
+Across averaging windows their difference ranged from −0.1% to +2.1%, compara-
+ble to the standard error of block averages, about 0.06 m2 K GW−1 for each potential
+(Supplementary Table S11).
+The agreement is not inherited from identical bulk behaviour. The two poten-
+tials differ by 6% in heat flux, and their bulk temperature gradients differ in opposite
+directions: relative to CPL, the distilled potential gives a shallower gradient in Si and
+a steeper one in Ge (Supplementary Table S11). The apparent conductivities of the
+33 nm Si and Ge segments therefore differ by about 20% in each material, whereas
+the interfacial resistance agrees to within statistical uncertainty. A plausible reading is
+that the TBR is governed by vibrational states within a few nanometres of the inter-
+face, which the interface configurations of both training sets sample directly, whereas
+bulk conduction over tens of nanometres also depends on long-wavelength phonons and
+their anharmonic scattering, which neither potential was fitted to reproduce. Both val-
+ues lie 5–9% above the time-domain thermoreflectance (TDTR) measurements of 4.24
+and 4.10 m2 K GW−1[33]. Because the offset is shared, it cannot be attributed to distil-
+lation; common approximations, such as the PBE reference, classical phonon statistics
+or the atomically sharp model interface, are more likely sources. The lower NEMD
+value of 3.41 m2 K GW−1 reported with CPL was obtained for a 45 nm nanowire[32].
+Direct comparison with DFT, bypassing the refined MatterSim, supports the
+same picture. Energies of Si/Ge interface cells deviated from DFT by +0.2 to
+13
+
+
++0.4 meV atom−1 (Supplementary Table S10). On a 24-atom Si6Ge6 superlattice, with
+one DFT-relaxed geometry for all methods (Fig. 4f–h), the mean absolute deviation of
+phonon frequencies from DFT along the high-symmetry path was 0.23 THz for PARS
+(NEP distillation) and 0.18 THz for CPL. Below 10 THz, where the acoustic and low-
+lying optical branches that carry most of the heat at 300 K reside, the deviations were
+0.17 and 0.19 THz, respectively. The larger overall deviation of the distilled poten-
+tial comes from optical branches above 10 THz, which it places low by 0.38 THz on
+average, with the highest Γ mode at 13.93 instead of 14.94 THz; it has no imaginary
+modes away from Γ. The densities of states of both potentials overlap that of DFT
+to the same extent, 0.82 (Supplementary Table S12). Interfacial modes near 12 THz,
+which contribute about 5% of the conductance across epitaxial Si–Ge interfaces at
+300 K[33], lie in the softened band. That the TBR nevertheless agrees suggests that
+this softening has a limited effect at 300 K; a spectral decomposition of the interfacial
+heat current would be needed to confirm it.
+DFT training labels thus enter the TBR calculation only through periodic cells
+more than three orders of magnitude smaller than the production simulation. The pro-
+duction architecture is chosen afterwards and, for the quantities tested here, remained
+close to DFT or to the DFT-trained reference.
+14
+
+
+① PARS refinement
+cycle in Fig. 1
+frozen
+teacher
+periodic
+cells
+DFT
+E, F, S
+refined
+MatterSim
+4 updates
+② Distillation set
+Si
+Si/Ge
+Ge
+1,347 configurations
+E, F labelled by refined MatterSim
+③ NEP
+PARS (NEP
+distillation)
+④ Production
+362,880 atoms
+4 ns NEMD (b–e)
+Si6Ge6 phonons (f–h)
+label
+fit
+run
+E
+F
+S
+Si
+Ge
+325 K
+275 K
+heat source
+heat sink
+76.0 nm
+9.77 nm
+heat flux J
+Si
+Ge
+interface
+as-built (001) interface
+0
+20
+40
+60
+78
+x (nm)
+280
+300
+320
+T (K)
+ΔT
+steady state, 2–4 ns
+CPL
+PARS (NEP distillation)
+PARS
+CPL
+J (GW m−2)
+4.86
+5.15
+ΔT (K)
+21.7
+23.0
+TBR = ΔT/J
+4.47
+4.47
+TBR in m2 K GW−1
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5
+4.0
+Window centre (ns)
+−2
+0
+2
+4
+6
+TBR (m2 K GW−1)
+fit window
+sliding 100 ps window
+PARS (NEP distillation)
+CPL
+Expt. (TDTR)
+Yue et al. (NEMD)
+3.5
+4.0
+4.5
+5.0
+TBR (m2 K GW−1)
+PARS (NEP
+distillation)
+CPL
+Expt. (TDTR)
+Yue et al.
+(NEMD, nanowire)
+4.47 ± 0.34
+4.47 ± 0.32
+4.10
+3.41
+6 ML
+Si
+6 ML
+Ge
+24 atoms
+c = 17.28 Å
+Γ
+X
+M
+Γ
+Z
+R
+A
+Z
+0
+3
+6
+9
+12
+15
+Frequency (THz)
+DFT
+Γ
+X
+M
+Γ
+Z
+R
+A
+Z
+CPL
+grey: DFT
+Γ
+X
+M
+Γ
+Z
+R
+A
+Z
+PARS (NEP distillation)
+0
+10
+20
+DOS (THz−1)
+a From small DFT cells to a 362,880-atom simulation
+b 362,880-atom Si/Ge NEMD cell
+181,440 Si + 181,440 Ge  ·  periodic in y, z  ·  4 ns
+c Temperature profile
+d TBR convergence
+e Final TBR
+f
+Si6Ge6
+g Phonon dispersion
+h DOS
+window SD
+Fig. 4 Distilling a PARS-refined foundation potential for Si/Ge interfacial heat trans-
+port. (a) DFT training labels enter only through PARS refinement (Fig. 1), in which fixed-core
+periodic cells receive DFT energy, force and stress labels. The refined MatterSim student then supplied
+energy and force labels for 1,347 configurations, to which a neuroevolution potential (NEP)[34], PARS
+(NEP distillation), was fitted without further DFT labels (Methods). Card structures are represen-
+tative. (b) NEMD cell, periodic along y and z, with fixed ends (hatched) and 325/275 K thermostats;
+the inset shows the as-built interface. (c) Temperature profiles averaged over 2–4 ns for PARS (NEP
+distillation) and the reference CPL, a NEP trained directly on DFT data[32]; dotted lines are the Si
+and Ge fits (6–24 nm from the interface) that define ∆T. (d) TBR in sliding 100 ps windows; the final
+value is fitted over the shaded 2–4 ns window. (e) Final TBR with experiment (4.10 m2 K GW−1; a
+second TDTR measurement gives 4.24)[33] and nanowire NEMD[32]. Error bars are the standard
+deviation of 100 ps window estimates after 1.2 ns and show window-to-window fluctuation, not the
+standard error of the mean. (f) DFT-relaxed Si6Ge6 superlattice. (g) Phonon dispersions on this
+geometry, plotted separately for DFT, CPL and PARS (NEP distillation); grey lines repeat DFT.
+(h) Total density of states (8 × 8 × 8 q mesh, 0.08 THz broadening). Force constants are from the
+24-atom cell. NEMD denotes non-equilibrium MD, TBR thermal boundary resistance and TDTR
+time-domain thermoreflectance.
+15
+
+
+Discussion
+PARS changes the reference of active learning rather than the learner. A frozen founda-
+tion representation and prototypes of its pretraining distribution define where sampled
+task environments are unsupported. Acquisition records retain centre embeddings,
+and periodic reconstruction turns selected atoms into validated labels with stress. The
+acquisition signal depends on the frozen prior, not the evolving student or a memory-
+distance veto. Acquisition can start without task labels and its score cannot be relaxed
+by the labels it produces. Frame-level selection, geometric deduplication and explicit
+resource budgets control the campaign; they do not provide a sampling-independent
+bound on the number of distinct environments that could be labelled. The results
+trace this design through three levels: the reference detected coordination changes in
+high-pressure silicon before any label existed, refinement corrected systematic ener-
+getic biases of the foundation model, and a potential distilled from the refined model
+reproduced an interfacial transport property at a scale that DFT cannot reach.
+The conventional AL criteria outlined above use an active training set, an
+evolving predictive model or both to guide acquisition[17, 18, 20–22]. Foundation-
+potential refinement also permits acquisition based on pretrained knowledge, as
+demonstrated by pretrained-descriptor sampling and uncertainty-aware fine-tuning
+workflows[27, 28, 39, 40]. PARS uses the same functional form as latent-distance esti-
+mators, a distance to reference embeddings, but fixes both the representation and
+the reference set: a frozen pretrained model defines the coordinates, and prototypes
+of pretraining environments define support. This construction separates the assess-
+ment of pretraining support from updates to the student potential and does not
+require initial task labels. Whereas IDEAL selects local substructures using force-field
+uncertainty[31], PARS uses fixed pretraining support to identify candidate environ-
+ments. Its reconstruction procedure combines boundary-placement search, fixed-core
+relaxation and validation before DFT calculations provide energy, force and stress
+labels. At fixed core protection and output budgets, PARS has lower measured
+prepared-embedding time and peak process memory than the tested IDEAL implemen-
+tation (Supplementary Note 8, Supplementary Fig. S2). This isolates the embedding
+step rather than the complete acquisition–repair workflow and does not establish equal
+electronic-structure fidelity.
+The Si/Ge result places PARS within a hierarchy of models. DFT labels small peri-
+odic cells, the refined foundation model generalises them across configurations, and a
+compact potential takes that description to production scale. Distillation of founda-
+tion models into faster architectures has been demonstrated with synthetic data[37]
+and with Hessian matching[38]; in these approaches, the DFT data come from exist-
+ing datasets or a separate sampling step, and distillation itself does not choose them.
+PARS supplies that step with a fixed criterion and periodic labels, and the distilled
+potential matched a potential trained directly on DFT for the quantity of interest.
+Interfacial resistance agreed although bulk conduction did not, which indicates that
+agreement on one transport property does not certify others. Scoring candidate dis-
+tillation frames in the same frozen coordinates would place the distillation set under
+the same fixed support diagnostic as the DFT labels.
+16
+
+
+The support score measures representation support, not predictive error. In sil-
+icon it resolved coordination changes that instantaneous pressure and temperature
+did not, which is the role required for acquisition. A fixed reference has a comple-
+mentary blind spot. Environments that are well represented in pretraining but poorly
+predicted, for example because the task uses a different exchange–correlation treat-
+ment from the pretraining data, do not cross the support boundary. Conversely, fixed
+support scores can remain high after a model has learned an environment, and geo-
+metrically distinct frames with similar embeddings may still be selected. Geometric
+deduplication does not guarantee novelty in representation space or low prediction
+error. Error-based estimators could be added as a separate trigger for supported but
+poorly predicted environments. The threshold is anchored to the starting configura-
+tions, so a poorly supported start raises it, and it must be recalibrated when the
+chemistry or thermodynamic range of a campaign changes.
+The property benchmarks were chosen to probe distinct failure modes of the foun-
+dation model, each with its own established protocol: thermodynamic integration for
+phase coexistence, a constrained saddle-point search on a fixed slab for surface hop-
+ping, single cells per cluster size for vacancy energetics, normalised exchange responses
+for interfacial transport and one sharp (001) interface for the thermal boundary resis-
+tance. Extending them to larger cells, rough or intermixed interfaces and independent
+trajectories, and comparing PARS with random, descriptor-based and ensemble selec-
+tion at equal label budgets, are natural next steps for quantifying label efficiency across
+chemistries.
+Separating a fixed acquisition reference from an evolving potential turns
+foundation-potential refinement into a campaign with a stable scoring target and
+explicit budget and stopping records, rather than a coverage certificate. Because the
+resulting labels are attached to small periodic cells rather than to one architecture,
+a refined foundation model can also serve as a label source for faster potentials,
+which brings properties such as interfacial heat transport within reach of simulations
+informed by DFT labels on small cells. The same separation could support refine-
+ment of other foundation models, multi-task campaigns that share one reference, and
+distillation sets assessed in the same frozen coordinates as the labels they derive from.
+Methods
+The workflow combines a frozen representation prior, local structure acquisition,
+first-principles labelling, property calculations and, for Si/Ge, distillation into a neu-
+roevolution potential. This section describes the PARS framework. The acquisition
+and training protocols used for the individual benchmarks are specified in the Supple-
+mentary Methods and system-specific Supplementary Notes. The complete formalism,
+parameter tables, system-specific benchmark protocols and the Si/Ge settings are
+given in Supplementary Methods S1–S6 and Supplementary Tables S1, S2 and S9–S12.
+Frozen reference and support score
+The student MLIP, Eθ(R, Z, h), represents the potential energy of a periodic config-
+uration with positions R, species Z and cell matrix h; forces and stresses are energy
+17
+
+
+derivatives. All refined potentials start from the same MatterSim-based checkpoint[9],
+pretrained on approximately seven million atomic configurations retained from
+OMat24[11] after similarity-based deduplication using smooth overlap of atomic posi-
+tions (SOAP) descriptors. The student drives production MD and local relaxation.
+The teacher is a frozen copy of this checkpoint and embeds atomic environments with
+its final graph-convolution layer. The prior bank stores, for each element, prototype
+centres ce,k and radii re,k obtained by offline clustering of teacher embeddings of envi-
+ronments sampled from the same deduplicated pretraining dataset. For an atom i with
+embedding zi and species ei, the normalised support score is
+sP(i) = min
+k
+∥zi −cei,k∥2
+2
+r2
+ei,k + ε
+,
+(1)
+with a small positive ε. Larger sP means weaker representation support relative to
+the fixed prototype scales; it is not an energy or force error. Element thresholds τe are
+derived once from the scores of the starting configurations (Supplementary Eq. S5)
+and then fixed, and an atom is unsupported when sP(i) > τei. The teacher, prior
+bank, thresholds and embedding code are verified before every round (Supplementary
+Methods S1).
+Event-level acquisition and acquisition records
+The unsupported atom set in sampled cycle t is
+At = { i : sP(i) > τei }.
+(2)
+Neither labels nor stored embeddings enter Eq. 1 or τe. Optional natural-neighbour
+grouping produces candidate medoids; without grouping, candidates are individual
+unsupported atoms. For each frame, only the candidate with the largest sP(i)/τei is
+retained. A bounded shortlist of frame representatives is ranked by within-element
+support percentile, with the normalised score and enumeration order breaking ties.
+There is no cosine-novelty term or task-memory distance exclusion. Each stream
+receives an equal initial candidate allocation; unused allocations may be redistributed
+when enabled, and selected candidates are interleaved. Frame-event reservation
+applies within one cycle. After reconstruction and repair, geometries duplicating
+committed labels or earlier prepared cells are rejected using a translation- and
+atom-order-invariant fingerprint. Centre embeddings are stored with accepted labels
+for provenance and optional distance diagnostics. These controls do not imply a
+packing-number acquisition bound (Supplementary Methods S1).
+Periodic reconstruction and labelling
+Around each selected centre, a fixed core of radius R and a movable buffer are enclosed
+in a periodic closure chosen from six face extensions of the parent cell. Closures
+with incomplete cores, a changed element-labelled environment of the centre, or short
+periodic contacts are rejected; the remaining closures are ranked by a physical score
+18
+
+
+(Supplementary Methods S2). The student relaxes the buffer with the core and cell
+fixed, and the structure is retained only if all force, stress, volume, distance and dis-
+placement checks pass. Energies, forces and stresses are computed with a consistent
+plane-wave projector augmented-wave setup in VASP[48, 49] and validated before
+use (Supplementary Methods S3). The student is fine-tuned cumulatively on a Huber
+objective over energies, forces and stresses at training milestones and is activated only
+after validation; each MD stream then continues from its final coordinates, cell and
+velocities with the active student. Existing validation members remain excluded from
+fitting, while newly added labels may enlarge the validation pool by a determinis-
+tic split. A campaign records sampled candidate absence, geometric duplication and
+resource budgets separately; reconstruction or labelling failures are not coverage con-
+vergence. On normal termination, enabled training performs a final update if accepted
+labels remain unused by the active model (Supplementary Methods S3).
+Property calculations
+NaCl coexistence pressures follow Frenkel–Ladd thermodynamic integration[50], with
+the B1–B2 boundary as the root of ∆G(P, T) = 0. The NH3/Pt(111) barrier is the
+energy difference between the constrained stationary point and the initial state, with
+a harmonic ZPE correction from NH3 modes. The formation energy of an n-vacancy
+Ti cluster is Ef(n) = EN−n −N−n
+N EN for N = 96, with each method referenced to its
+own perfect-cell energy on DFT-relaxed geometries. For the LiI/Li2S exchange, the
+MD endpoint probability and the 2D-EXSY intensity are each normalised by their
+window endpoint and compared through a shape RMSE. Protocols and settings are
+given in Supplementary Methods S4 and Table S1.
+Distillation and Si/Ge heat transport
+For Si/Ge, the MatterSim potential was refined over four model updates using 800
+fixed-core periodic cells containing 10–128 atoms, labelled with PBE[51]. The refined
+MatterSim labelled 1,347 configurations with energies and forces, on which a NEP4
+model[34, 36] with a Ziegler–Biersack–Littmark short-range term[52] was trained with
+GPUMD[35]; the virial was not fitted. The checkpoint was selected by the NVE sta-
+bility of a Si/Ge bilayer and by DFT diagnostics, not by training length or transport
+properties. NEMD used a 362,880-atom cell periodic along y and z with fixed ends
+and Langevin source and sink at 325 and 275 K; after 100 ps of NVT equilibration[53],
+4 ns were simulated with a 2 fs time step. The heat flux J and the temperature profile
+were obtained from linear fits and averages over 2–4 ns; ∆T is the gap at the inter-
+face between linear fits to the Si and Ge profiles 6–24 nm from it, and TBR = ∆T/J.
+Phonons of the 24-atom Si6Ge6 superlattice used finite-displacement force constants
+from phonopy[54] for DFT and from GPUMD for the NEPs, on the same cell. The
+CPL potential was taken from the authors’ public repository[32] and run with the
+same cell and protocol. Full settings are given in Supplementary Methods S6.
+The implementation combines MatterSim, LAMMPS, ASE[55], VASP, GPUMD
+and phonopy; software and provenance are summarised in Supplementary Methods S5
+and Table S2.
+19
+
+
+Author contributions.
+W.C., H.H. and J.L. conceived the study and jointly
+directed the project. Y.W., J.M., Y.Z., J.H.L., W.C., H.H. and J.L. implemented
+the methods and workflows and performed the computational tests and calculations.
+Q.C., J.Y., W.Y., Y.C.Z. and C.Y. contributed to low-level infrastructure develop-
+ment and computational kernel optimisation. All authors participated in discussions
+and contributed to revising the manuscript. J.L. led the research.
+Competing interests.
+The authors declare no competing interests.
+References
+[1] Behler, J., Parrinello, M.: Generalized neural-network representation of high-
+dimensional potential-energy surfaces. Physical Review Letters 98, 146401 (2007)
+https://doi.org/10.1103/PhysRevLett.98.146401
+[2] Bart´ok, A.P., Payne, M.C., Kondor, R., Cs´anyi, G.: Gaussian approximation
+potentials: The accuracy of quantum mechanics, without the electrons. Phys-
+ical Review Letters 104, 136403 (2010) https://doi.org/10.1103/PhysRevLett.
+104.136403
+[3] Drautz, R.: Atomic cluster expansion for accurate and transferable inter-
+atomic potentials. Physical Review B 99, 014104 (2019) https://doi.org/10.1103/
+PhysRevB.99.014104
+[4] Batzner, S., Musaelian, A., Sun, L., Geiger, M., Mailoa, J.P., Kornbluth, M.,
+Molinari, N., Smidt, T.E., Kozinsky, B.: E(3)-equivariant graph neural networks
+for data-efficient and accurate interatomic potentials. Nature Communications
+13, 2453 (2022) https://doi.org/10.1038/s41467-022-29939-5
+[5] Batatia, I., Kov´acs, D.P., Simm, G.N.C., Ortner, C., Cs´anyi, G.: Mace: Higher
+order equivariant message passing neural networks for fast and accurate force
+fields. In: Advances in Neural Information Processing Systems, vol. 35, pp. 11423–
+11436 (2022). https://doi.org/10.52202/068431-0830
+[6] Smith, J.S., Isayev, O., Roitberg, A.E.: Ani-1: An extensible neural network
+potential with dft accuracy at force field computational cost. Chemical Science
+8, 3192–3203 (2017) https://doi.org/10.1039/C6SC05720A
+[7] Chen, C., Ong, S.P.: A universal graph deep learning interatomic potential for
+the periodic table. Nature Computational Science 2, 718–728 (2022) https://doi.
+org/10.1038/s43588-022-00349-3
+[8] Deng, B., Zhong, P., Jun, K., Riebesell, J., Han, K., Bartel, C.J., Ceder, G.:
+Chgnet as a pretrained universal neural network potential for charge-informed
+atomistic modelling. Nature Machine Intelligence 5, 1031–1041 (2023) https://
+doi.org/10.1038/s42256-023-00716-3
+20
+
+
+[9] Yang, H., Hu, C., Zhou, Y., Liu, X., Shi, Y., Li, J., Li, G., Chen, Z., Chen, S., Zeni,
+C., Horton, M., Pinsler, R., Fowler, A., Z¨ugner, D., Xie, T., Smith, J., Sun, L.,
+Wang, Q., Kong, L., Liu, C., Hao, H., Lu, Z.: Mattersim: A deep learning atomistic
+model across elements, temperatures and pressures. arXiv e-prints (2024) https:
+//doi.org/10.48550/arXiv.2405.04967
+[10] Batatia, I., Benner, P., Chiang, Y., Elena, A.M., Kov´acs, D.P., Riebesell, J.,
+Advincula, X.R., Asta, M., Avaylon, M., Baldwin, W.J., Berger, F., Bernstein,
+N., Bhowmik, A., Bigi, F., Blau, S.M., C˘arare, V., Ceriotti, M., Chong, S., Darby,
+J.P., De, S., Della Pia, F., Deringer, V.L., Elijoˇsius, R., El-Machachi, Z., Fako, E.,
+Falcioni, F., Ferrari, A.C., Gardner, J.L.A., et al.: A foundation model for atom-
+istic materials chemistry. The Journal of Chemical Physics 163, 184110 (2025)
+https://doi.org/10.1063/5.0297006
+[11] Barros-Luque, L., Shuaibi, M., Fu, X., Wood, B.M., Dzamba, M., Gao, M.,
+Rizvi, A., Uyttendaele, M., Zitnick, C.L., Ulissi, Z.W.: The open materials 2024
+(omat24) inorganic materials dataset and models. Nature Computational Science
+6, 642–652 (2026) https://doi.org/10.1038/s43588-026-00996-w
+[12] Deng, B., Choi, Y., Zhong, P., et al.: Systematic softening in universal machine
+learning interatomic potentials. npj Computational Materials 11, 9 (2025) https:
+//doi.org/10.1038/s41524-024-01500-6
+[13] Radova, M., Stark, W.G., Allen, C.S., Maurer, R.J., Bart´ok, A.P.: Fine-tuning
+foundation models of materials interatomic potentials with frozen transfer
+learning. npj Computational Materials 11, 237 (2025) https://doi.org/10.1038/
+s41524-025-01727-x
+[14] Zhang, L., Wang, H., Muniz, M.C., Panagiotopoulos, A.Z., Car, R., E, W.: A
+deep potential model with long-range electrostatic interactions. The Journal of
+Chemical Physics 156, 124107 (2022) https://doi.org/10.1063/5.0083669
+[15] Cheng, B.: Latent ewald summation for machine learning of long-range inter-
+actions. npj Computational Materials 11, 80 (2025) https://doi.org/10.1038/
+s41524-025-01577-7
+[16] Mishin, Y.: Machine-learning interatomic potentials for materials science. Acta
+Materialia 214, 116980 (2021) https://doi.org/10.1016/j.actamat.2021.116980
+[17] Podryabinkin, E.V., Shapeev, A.V.: Active learning of linearly parametrized
+interatomic potentials. Computational Materials Science 140, 171–180 (2017)
+https://doi.org/10.1016/j.commatsci.2017.08.031
+[18] Zhang, L., Lin, D.-Y., Wang, H., Car, R., E, W.: Active learning of uniformly accu-
+rate interatomic potentials for materials simulation. Physical Review Materials
+3, 023804 (2019) https://doi.org/10.1103/PhysRevMaterials.3.023804
+21
+
+
+[19] Zhang, Y., Wang, H., Chen, W., Zeng, J., Zhang, L., Wang, H., E, W.: Dp-gen:
+A concurrent learning platform for the generation of reliable deep learning based
+potential energy models. Computer Physics Communications 253, 107206 (2020)
+https://doi.org/10.1016/j.cpc.2020.107206
+[20] Vandermause, J., Torrisi, S.B., Batzner, S., Xie, Y., Sun, L., Kolpak, A.M.,
+Kozinsky, B.: On-the-fly active learning of interpretable bayesian force fields for
+atomistic rare events. npj Computational Materials 6, 20 (2020) https://doi.org/
+10.1038/s41524-020-0283-z
+[21] Janet, J.P., Duan, C., Yang, T., Nandy, A., Kulik, H.J.: A quantitative uncer-
+tainty metric controls error in neural network-driven chemical discovery. Chemical
+Science 10, 7913–7922 (2019) https://doi.org/10.1039/C9SC02298H
+[22] Tan, A.R., Urata, S., Goldman, S., Dietschreit, J.C.B., G´omez-Bombarelli, R.:
+Single-model uncertainty quantification in neural network potentials does not
+consistently outperform model ensembles. npj Computational Materials 9, 225
+(2023) https://doi.org/10.1038/s41524-023-01180-8
+[23] Wilson, N., Willhelm, D., Qian, X., Arr´oyave, R., Qian, X.: Batch active learn-
+ing for accelerating the development of interatomic potentials. Computational
+Materials Science 208, 111330 (2022) https://doi.org/10.1016/j.commatsci.2022.
+111330
+[24] Kulichenko, M., Barros, K., Lubbers, N., Li, Y.W., Messerly, R., Tretiak, S.,
+Smith, J.S., Nebgen, B.: Uncertainty-driven dynamics for active learning of
+interatomic potentials. Nature Computational Science 3, 230–239 (2023) https:
+//doi.org/10.1038/s43588-023-00406-5
+[25] Vandermause, J., Xie, Y., Lim, J.S., Owen, C.J., Kozinsky, B.: Active learning
+of reactive bayesian force fields applied to heterogeneous catalysis dynam-
+ics of h/pt. Nature Communications 13, 5183 (2022) https://doi.org/10.1038/
+s41467-022-32294-0
+[26] Erhard, L.C., Rohrer, J., Albe, K., Deringer, V.L.: Modelling atomic and
+nanoscale structure in the silicon–oxygen system through active machine
+learning. Nature Communications 15, 1927 (2024) https://doi.org/10.1038/
+s41467-024-45840-9
+[27] Liu, Z., Deng, Z., Zhao, H., Wang, H., Chen, M., Jiang, H.: Dp-eva: Data-efficient
+fine-tuning framework via maximizing pre-trained knowledge of large atomistic
+models for developing domain-specific machine learning interatomic potentials.
+Clean Energy, 029 (2026)
+[28] Rensmeyer, T., Kramer, D., Niggemann, O.: On-the-fly fine-tuning of founda-
+tional neural network potentials: a bayesian neural network approach. Digital
+Discovery 5(4), 1845–1867 (2026)
+22
+
+
+[29] Chtchelkatchev, N.M., Magnitskaya, M.V., Ryltsev, R.E.: Adaptive fine-tuning
+of foundation models for crystal structure prediction: discovery of high-pressure
+phases in the CaFeNi system. arXiv e-prints (2026) https://doi.org/10.48550/
+arXiv.2606.30870
+[30] Bilbrey, J.A., Firoz, J.S., Lee, M.-S., Choudhury, S.: Uncertainty quantification
+for neural network potential foundation models. npj Computational Materials 11,
+109 (2025) https://doi.org/10.1038/s41524-025-01572-y
+[31] Kong, L., Li, J., Sun, L., Yang, H., Hao, H., Chen, C., Artrith, N., Garrido Torres,
+J.A., Lu, Z., Zhou, Y.: Overcoming the size limit of first principles molecu-
+lar dynamics simulations with an in-distribution substructure embedding active
+learner. arXiv e-prints (2023) https://doi.org/10.48550/arXiv.2311.08177
+[32] Yue, J., Chen, R., Ma, D., Hu, S.: Nanoparticle-assisted phonon transport modu-
+lation in Si/Ge heterostructures using neuroevolution potential machine learning
+models. Chinese Physics Letters 42(3), 036301 (2025) https://doi.org/10.1088/
+0256-307X/42/3/036301
+[33] Cheng, Z., Li, R., Yan, X., Jernigan, G., Shi, J., Liao, M.E., Hines, N.J., Gadre,
+C.A., Idrobo, J.C., Lee, E., Hobart, K.D., Goorsky, M.S., Pan, X., Luo, T., Gra-
+ham, S.: Experimental observation of localized interfacial phonon modes. Nature
+Communications 12, 6901 (2021) https://doi.org/10.1038/s41467-021-27250-3
+[34] Fan, Z., Zeng, Z., Zhang, C., Wang, Y., Song, K., Dong, H., Chen, Y., Ala-Nissila,
+T.: Neuroevolution machine learning potentials: Combining high accuracy and low
+cost in atomistic simulations and application to heat transport. Physical Review
+B 104, 104309 (2021) https://doi.org/10.1103/PhysRevB.104.104309
+[35] Fan, Z., Wang, Y., Ying, P., Song, K., Wang, J., Wang, Y., Zeng, Z., Xu, K.,
+Lindgren, E., Rahm, J.M., Gabourie, A.J., Liu, J., Dong, H., Wu, J., Chen, Y.,
+Zhong, Z., Sun, J., Erhart, P., Su, Y., Ala-Nissila, T.: GPUMD: A package for
+constructing accurate machine-learned potentials and performing highly efficient
+atomistic simulations. The Journal of Chemical Physics 157, 114801 (2022) https:
+//doi.org/10.1063/5.0106617
+[36] Song, K., Zhao, R., Liu, J., Wang, Y., Lindgren, E., Wang, Y., Chen, S., Xu, K.,
+Liang, T., Ying, P., Xu, N., Zhao, Z., Shi, J., Wang, J., Lyu, S., Zeng, Z., Liang,
+S., Dong, H., Sun, L., Chen, Y., Zhang, Z., Guo, W., Qian, P., Sun, J., Erhart, P.,
+Ala-Nissila, T., Su, Y., Fan, Z.: General-purpose machine-learned potential for
+16 elemental metals and their alloys. Nature Communications 15, 10208 (2024)
+https://doi.org/10.1038/s41467-024-54554-x
+[37] Gardner, J.L.A., Toit, D.F., Ben Mahmoud, C., Faure Beaulieu, Z., Juraskova,
+V., Pa¸sca, L.-B., Rosset, L.A.M., Duarte, F., Martelli, F., Pickard, C.J., Deringer,
+V.L.: Distillation of atomistic foundation models across architectures and chem-
+ical domains. arXiv e-prints (2025) https://doi.org/10.48550/arXiv.2506.10956
+23
+
+
+[38] Amin, I., Raja, S., Krishnapriyan, A.S.: Towards fast, specialized machine
+learning
+force
+fields:
+Distilling
+foundation
+models
+via
+energy
+Hes-
+sians.
+In:
+International
+Conference
+on
+Learning
+Representations
+(2025).
+https://openreview.net/forum?id=1durmugh3I
+[39] Qi, J., Ko, T.W., Wood, B.C., Pham, T.A., Ong, S.P.: Robust training of machine
+learning interatomic potentials with dimensionality reduction and stratified
+sampling. npj Computational Materials 10(1), 43 (2024)
+[40] Varga-Umbrich, E., Surana, S., Duckworth, P., Tilly, J., Peltre, O., Weller-Davies,
+Z.: Pretrained model representations as acquisition signals for active learning of
+mlips. arXiv preprint arXiv:2605.03964 (2026)
+[41] Li, Z., Walsh, A.: Platonic representation of foundation machine learning inter-
+atomic potentials. Nature Machine Intelligence 8, 830–840 (2026) https://doi.
+org/10.1038/s42256-026-01235-7
+[42] Marcondes, M.L., Wentzcovitch, R.M., Assali, L.V.C.: Importance of van der
+waals interaction on structural, vibrational, and thermodynamic properties of
+nacl. Solid State Communications 273, 11–16 (2018) https://doi.org/10.1016/j.
+ssc.2018.01.008
+[43] Li, X., Jeanloz, R.: Measurement of the b1-b2 transition pressure in nacl at high
+temperatures. Physical Review B 36, 474–479 (1987) https://doi.org/10.1103/
+PhysRevB.36.474
+[44] Nishiyama, N., Katsura, T., Funakoshi, K., Kubo, A., Kubo, T., Tange, Y., Sueda,
+Y., Yokoshi, S.: Determination of the phase boundary between the b1 and b2
+phases in nacl by in situ x-ray diffraction. Physical Review B 68, 134109 (2003)
+https://doi.org/10.1103/PhysRevB.68.134109
+[45] Borodin, D., Rahinov, I., Galparsoro, O., et al.: Kinetics of nh3 desorption and
+diffusion on pt: Implications for the ostwald process. Journal of the American
+Chemical Society 143, 18305–18316 (2021) https://doi.org/10.1021/jacs.1c09269
+[46] Liu, M., Wang, C., Zhao, C., Maas, E., Lin, K., Arszelewska, V.A., Li, B.,
+Ganapathy, S., Wagemaker, M.: Quantification of the li-ion diffusion over an
+interface coating in all-solid-state batteries via nmr measurements. Nature
+Communications 12, 5943 (2021) https://doi.org/10.1038/s41467-021-26190-2
+[47] Ji, Y., Liang, J., Xu, Z.: Machine-learning interatomic potentials for long-range
+systems. Physical Review Letters 135(17), 178001 (2025) https://doi.org/10.
+1103/ssp9-7s81
+[48] Kresse, G., Furthm¨uller, J.: Efficiency of ab-initio total energy calculations for
+metals and semiconductors using a plane-wave basis set. Computational Materials
+Science 6, 15–50 (1996) https://doi.org/10.1016/0927-0256(96)00008-0
+24
+
+
+[49] Kresse, G., Joubert, D.: From ultrasoft pseudopotentials to the projector
+augmented-wave method. Physical Review B 59, 1758–1775 (1999) https://doi.
+org/10.1103/PhysRevB.59.1758
+[50] Frenkel, D., Ladd, A.J.C.: New monte carlo method to compute the free energy of
+arbitrary solids. application to the fcc and hcp phases of hard spheres. The Journal
+of Chemical Physics 81, 3188–3193 (1984) https://doi.org/10.1063/1.448024
+[51] Perdew, J.P., Burke, K., Ernzerhof, M.: Generalized gradient approximation made
+simple. Physical Review Letters 77, 3865–3868 (1996) https://doi.org/10.1103/
+PhysRevLett.77.3865
+[52] Ziegler, J.F., Biersack, J.P., Littmark, U.: The Stopping and Range of Ions in
+Solids. Pergamon, New York (1985)
+[53] Bussi, G., Donadio, D., Parrinello, M.: Canonical sampling through velocity
+rescaling. The Journal of Chemical Physics 126, 014101 (2007) https://doi.org/
+10.1063/1.2408420
+[54] Togo, A., Chaput, L., Tadano, T., Tanaka, I.: Implementation strategies in
+phonopy and phono3py. Journal of Physics: Condensed Matter 35, 353001 (2023)
+https://doi.org/10.1088/1361-648X/acd831
+[55] Larsen, A.H., Mortensen, J.J., Blomqvist, J., et al.: The atomic simulation
+environment—a python library for working with atoms. Journal of Physics: Con-
+densed Matter 29, 273002 (2017) https://doi.org/10.1088/1361-648X/aa680e
+25
+
+
+Supplementary Information for “Prior-guided
+adaptive local refinement of foundation
+interatomic potentials”
+Yunlong Wang1†, Jianzhen Ma2†, Yusu Zhang1, Jiahang Li1,
+Qinqiu Cheng1, Junjie Yuan1, Wenrui Yan1, Yucheng Zhang3,
+Chen Yu3, Weibin Chu2*, Hongxia Hao1*, Jielan Li1*
+1Shanghai Artificial Intelligence Laboratory, Shanghai, 200232, P. R.
+China.
+2Key Laboratory for Computational Physical Sciences (MOE), State
+Key Laboratory of Surface Physics, Institute of Computational Physical
+Sciences and Department of Physics, Fudan University, 200433,
+Shanghai, P. R. China.
+3Hangzhou Research Center, Huawei Technologies Co., Ltd., 310052,
+Hangzhou, P. R. China.
+*Corresponding author(s). E-mail(s): wbchu@fudan.edu.cn;
+haohongxia@pjlab.org.cn; lijielan@pjlab.org.cn;
+†These authors contributed equally to this work.
+Abstract
+This Supplementary Information describes the PARS framework and the compu-
+tational protocols used to evaluate the reported models. Supplementary Methods
+detail representation-guided acquisition, periodic reconstruction, first-principles
+labelling, model refinement and property calculations. Supplementary Notes pro-
+vide numerical results and clarify the scope and limitations of the analyses
+presented in the main text.
+1
+
+
+Supplementary Methods S1: Representation-guided
+acquisition
+Pretrained model and reference dataset. The teacher and initial student share
+a MatterSim-based checkpoint[1] pretrained on approximately seven million atomic
+configurations. This pretraining dataset was obtained by deduplicating OMat24[2]
+using structural similarity assessed with smooth overlap of atomic positions (SOAP)
+descriptors.
+The prior bank is constructed from teacher embeddings of atomic environments
+sampled from this same deduplicated dataset. Accordingly, pretraining support in
+this work refers to support relative to the retained pretraining environments in the
+frozen model representation. SOAP descriptors are used for dataset deduplication; the
+PARS support score is computed from teacher embeddings, not from SOAP descriptor
+distances.
+Environment embedding. A periodic configuration is described by atomic posi-
+tions R = {ri}N
+i=1, species Z = {Zi}N
+i=1 and cell matrix h. The student MLIP
+represents a potential energy
+Eθ = Eθ(R, Z, h),
+Fi = −∇riEθ,
+(S1)
+with trainable parameters θ; the stress tensor is obtained from the cell derivative and
+is reported as six independent Voigt components using the positive-tension convention.
+The student performs production MD and local relaxation. A frozen teacher with
+parameters θT supplies the representation and is never updated during refinement. For
+atom i, let ρi denote the local periodic environment and fθT the final graph-convolution
+representation of the frozen teacher. The environment embedding is
+zi = fθT(ρi) ∈Rd.
+(S2)
+The MatterSim[1] extractor is environment-aware: embeddings are obtained from the
+final graph layer with a 5 ˚A graph cutoff and a 4 ˚A three-body cutoff. No student
+gradient is used to define the support score.
+Prior bank. The prior bank is organised per chemical element,
+Bprior = {Be}e∈Z,
+Be = {(ce,k, re,k)}Ke
+k=1,
+(S3)
+where ce,k is a prototype centre and re,k ≥0 is its scale. The offline builder clusters a
+reservoir of teacher embeddings of atomic environments sampled from the deduplicated
+OMat24 pretraining dataset, separately for each central element. Element conditioning
+restricts comparisons to environments with the same central species, while retaining
+sensitivity to local geometry and neighbouring chemical composition. Prototype radii
+are set from finite cluster quantiles, which is why a small fraction of training environ-
+ments can score above one (Supplementary Note 2). For the Fig. 2 analysis the bank
+holds K = 512 Si centres (k-means[3], seed 7); the production configuration uses a
+canonical bank of 256 centres per element (seed 42). The normalised support score for
+2
+
+
+a query atom i of species ei is
+sP(i) = min
+k
+∥zi −cei,k∥2
+2
+r2
+ei,k + ε
+,
+(S4)
+with positive numerical stabiliser ε. Larger sP means weaker representation support
+relative to the fixed prototype scales.
+Thresholds. For a finite score set Se collected during calibration, the threshold
+statistic is
+b(Se) = α percp(Se) + (1 −α)
+ mean(Se) + κ std(Se)
+
+,
+(S5)
+and the prior threshold is τP,e = aPb(Se), where p is the percentile level, α blends the
+percentile and mean–standard-deviation terms, κ is the standard-deviation multiplier
+and aP is the prior scale. Only the prior is calibrated; neither labels nor acquisition
+records re-tune the support boundary. By default Se contains the scores of all element-
+e atoms in the starting configurations of all MD streams; a declared calibration set or
+explicit thresholds can be supplied instead. The reference values are p = 95, α = 0.5,
+κ = 1 and aP = 1. An atom is therefore flagged when its support is weaker than is
+typical of the starting environments. Thresholds are computed once, recorded with the
+hashes of the calibration geometries, and then frozen; recalibration is required when
+the chemistry or thermodynamic range changes.
+Frozen prior mask. The acquisition mask for atom i of element e = ei depends
+on the prior alone,
+mi = 1{sP(i) > τP,e},
+(S6)
+so an atom is unsupported whenever its support is weak relative to the pretrained
+coverage. The mask is independent of the student revision and of the accumulated
+labels.
+Acquisition records and optional memory diagnostic. For each committed
+label, the dataset records the teacher embedding m of the acquired centre from its
+original parent frame. These records provide provenance, not a veto on future acqui-
+sitions. Let Me denote the stored element-e embeddings. The retained diagnostic
+class TaskMemory can reconstruct, for each stored embedding, the radius rm = re,k∗
+of its nearest prior prototype, k∗= argmink∥m −ce,k∥. If explicitly evaluated, the
+corresponding diagnostic distance is
+sM(i) =
+min
+m∈Mei
+∥zi −m∥2
+2
+r2m + ε
+,
+sM(i) = ∞if Mei = ∅.
+(S7)
+The acquisition procedure described here does not evaluate or threshold this distance.
+In particular, it does not reject candidates with sM ≤1, and does not reserve exclusion
+balls in teacher space within a round. Only accepted labels contribute stored acqui-
+sition records. Neither the records nor Eq. S7 enters the support score, threshold or
+ranking.
+Unsupported atom set. In sampled cycle t, atoms flagged by the frozen support
+mask form
+At = { i : mi = 1 }.
+(S8)
+3
+
+
+Accepted labels can neither widen nor narrow the region that the prior declares unsup-
+ported. The subset actually sent for reconstruction is restricted by grouping, frame
+selection and the finite candidate budget.
+Acquisition limits. Prototype radii are required to be positive, but the acqui-
+sition procedure imposes no minimum embedding-space separation between selected
+centres. Consequently, even positive prior radii and bounded embeddings do not
+establish a packing-number bound on the total number of its acquisitions. Finite cam-
+paign counts follow from explicit label, MD-time, generation and internal cycle limits,
+not from exhaustion of a latent-space memory. A no-candidate stop concerns the
+finite frames sampled in that cycle. It is not a coverage or predictive-accuracy cer-
+tificate. Failed reconstruction and labelling are recorded separately (Supplementary
+Methods S3).
+Optional grouping and medoid. The mask is atom-wise. When a dense local
+event should not produce one label per atom, candidate atoms can be grouped
+using Atomic Simulation Environment (ASE)[4] natural-neighbour adjacency. For a
+connected component C, the centre is the lexicographic medoid
+i∗= argmin
+i∈C
+
+X
+j∈C
+dMIC
+ij
+, max
+j∈C dMIC
+ij
+, i
+
+,
+(S9)
+where dMIC is the minimum-image distance and the final index makes ties determin-
+istic. Components larger than the allowed group size are split into bounded groups.
+Grouping is optional; without grouping, each atom in At is an initial candidate. In
+either case, the subsequent per-frame rule retains at most one candidate from each
+sampled frame.
+Per-frame representative and per-stream objective. Candidate scores are
+normalised by the frozen element threshold, vi = sP(i)/τei. Let Cf be the initial can-
+didates (individual atoms or grouping medoids) in sampled frame f. Its representative
+is
+if = argmax
+i∈Cf
+vi,
+Cf̸ = ∅.
+(S10)
+Ties retain the first enumerated candidate. Each stream maintains a bounded shortlist
+of its highest-scoring frame representatives. Within that shortlist, normalised scores
+are converted into within-element percentiles pi, and candidates are ranked by
+Ji = pi.
+(S11)
+Ties are broken by descending vi and then enumeration order. No cosine novelty term
+is evaluated. The legacy ood weight and novelty weight configuration fields are
+retained as metadata but are not used by the selection procedure described here.
+For a cycle label budget B, bounded by the remaining label allowance and the
+configured per-cycle cap, the candidate target is T = ⌈1.6B⌉. When the cap is null,
+the gap to the next training milestone sets B. Each of Ns streams receives an ini-
+tial share q = ⌈T/Ns⌉; the default shortlist length is max(4q, 32) unless explicitly
+overridden. The selector reserves each (stream, frame) event once within the cycle. If
+4
+
+
+redistribute unused is enabled and the initial pass yields fewer than T candidates,
+remaining representatives compete for the unused slots using the same support rank-
+ing. Otherwise those slots stay unused. The selected lists are interleaved in stream
+order. Rounded stream shares can initially exceed T; preparation processes at most T
+candidates and admits at most B cells, including any recycled deferred cells.
+After reconstruction and repair, a fingerprint of the cell, boundary conditions,
+species and coordinates rejects geometries already committed or already prepared in
+the batch. The fingerprint is invariant to atom order and global translation, with cell
+and fractional coordinates rounded to six decimal places. It does not establish that
+distinct geometries have distinct embeddings, and frame reservations do not persist
+as exclusions across cycles.
+Supplementary Methods S2: Physics-adaptive
+periodic reconstruction
+Closure enumeration. The parent cell is repeated so that a sphere of radius R
+around the selected medoid and a maximum buffer extension are represented. Six
+lower/upper face extensions δ = (δ−
+1 , δ+
+1 , δ−
+2 , δ+
+2 , δ−
+3 , δ+
+3 ) are generated from a finite
+distance grid. If ha is the perpendicular height of parent axis a, a repeated atom with
+fractional coordinate si,a is retained when
+−R −δ−
+a
+ha
+≤si,a < R + δ+
+a
+ha
+,
+a ∈{1, 2, 3},
+(S12)
+where R is the fixed-core radius. Atoms within R of the medoid form the fixed core;
+all other retained atoms form the movable buffer. Axes that are explicitly preserved,
+or are non-periodic in the parent, keep their original extent and do not contribute a
+pair of face extensions; a two-dimensional system therefore enumerates four extensions
+rather than six.
+Hard gates and physical ranking. Candidate closures are rejected for incom-
+plete cores, an empty movable buffer, atom-count violations, degenerate cells, a
+changed element-labelled environment of the centre (the species and relative coor-
+dinates of all atoms within R must match the parent), and periodic short contacts.
+Contact limits are set for each element pair as the parent minimum distance multiplied
+by a declared factor, bounded below by an absolute floor, and the check includes con-
+tacts between an atom and its own non-zero periodic images. Boundary coordination
+loss and the fixed-core fraction are recorded for every candidate as diagnostics and can
+optionally be bounded per system. Local composition and density enter the ranking
+below and can additionally be bounded, because interfaces, defects and cells containing
+vacuum should not be forced to reproduce the stoichiometry or density of the bulk. For
+surviving candidates, each physical term is min–max normalised over the valid set; a
+term whose spread is below 10−3 of its largest magnitude is treated as constant and set
+to zero, so that round-off cannot acquire full weight. Let Dpair denote the periodic-pair
+fidelity, the fraction of neighbour pairs joined across a periodic face of the closure for
+which the parent atom of the first member has a same-element neighbour at the same
+5
+
+
+separation vector, within 0.3 ˚A per Cartesian component (approximately the thermal
+displacement scale). This term penalises artificial contacts created by the periodic clo-
+sure, whereas the coordination term penalises lost parent neighbours. Write DN for
+target-size deviation and Dcoord, Dshape, Dcomp, Ddens for the coordination, cell-shape,
+composition and density terms, the ranking function is
+Φ = 2
+ 1 −norm Dpair
+
++ 2 norm DN + norm Dcoord
++ norm Dshape + norm Dcomp + norm Ddens,
+(S13)
+and the lowest-Φ valid closure is selected once per centre. The relative weights were
+fixed a priori for this study. Prepared-embedding time and peak process memory,
+compared with our implementation of the published IDEAL embedding procedure[5],
+are given in Supplementary Note 8 and Supplementary Fig. S2.
+Constrained repair. For cut j with fixed atoms Cj and movable atoms Mj,
+the student calculator performs the constrained minimisation of Eθ over the movable
+atoms subject to ri = r(0)
+i
+for i ∈Cj, using FIRE or BFGS. Reconstructions are
+retained only if the optimiser converges without violating finite-force, finite-stress,
+positive-volume, minimum-distance, core-displacement or movable-atom displacement
+criteria. The cell is held fixed during the repair, so the core keeps the parent coordinates
+and only the buffer is optimised.
+Supplementary Methods S3: First-principles labelling
+and student refinement
+Labelling contract. First-principles labels use raw total energies together with forces
+and stresses from a consistent plane-wave PAW–DFT setup in VASP[6, 7]. A structure
+is admitted only when these quantities are finite, obey the stated unit and positive-
+tension sign conventions, and use an energy reference compatible with the other labels;
+the calculator energy and the raw label energy must agree to 10−10 eV. Incompatible
+energy references are rejected. Only successful validated labels count towards training
+milestones and dataset targets.
+Training objective. For a labelled structure s with Ns atoms, the Huber
+objective[8] is
+L = wE Hδ
+Eθ,s −EDFT
+s
+Ns
+
++ wF meani,α Hδ
+ Fθ,s,iα −F DFT
+s,iα
+
++ wσ meana,b Hδ
+ σθ,s,ab −σDFT
+s,ab
+
+,
+(S14)
+where Hδ(x) is quadratic for |x| ≤δ and linear beyond. Stress enters as the symmetric
+tensor in training and is reported with six Voigt components (eV ˚A
+−3, converted to
+GPa for comparison). Hyperparameters and acquisition budgets are listed in Table S1.
+Model updates. Validated labels are retained cumulatively; each successful DFT
+result is committed incrementally, while the next sampling cycle still waits for the label
+stage, commit reconciliation and training gate. A refined model is activated only after
+6
+
+
+validation. A model generation contains the sampling cycles between training updates.
+Training updates are triggered at specified cumulative label counts. The initial update
+threshold and subsequent growth ratio or fixed increment are configurable. The stu-
+dent is fine-tuned from the previous checkpoint on cumulative training members; the
+selected checkpoint minimises validation loss, rather than necessarily improving every
+reported MAE. Each MD stream continues from the coordinates, cell and velocities
+of its final state, with thermostat and barostat states reinitialised.
+Growing validation pool. With the default stratified random strategy, the
+first update selects validation members within acquisition-stream strata using a seeded
+stable ranking. Existing validation members remain excluded from training. On later
+updates, each newly added sample is assigned deterministically by its stable identity
+and seed, with probability set by validation fraction; samples assigned to vali-
+dation enlarge that pool and never return to training. Thus membership decisions
+are persistent, but the validation set is not frozen to its first-update contents. The
+grouped option similarly keeps whole trajectory/cohort groups separated. These pools
+select checkpoints and are not independent test sets. Optional external test data are
+content-hash-pinned, checked for geometric overlap, and evaluated only after check-
+point selection. The fixed 24-structure Si transfer benchmark reported below is a
+separate historical evaluation, not this growing AL split.
+Stopping and final training. A complete cycle with no unsupported frame rep-
+resentative is recorded as no new candidates; a cycle whose reconstructed geometries
+all duplicate committed labels is recorded separately. Label, MD-time, generation
+and internal cycle budgets also have distinct stopping reasons. A cycle without new
+labels or a triggered update can terminate with no new labels, for example when all
+remaining work was deferred; this is an operational stop, not coverage convergence. If
+a bounded shortlist is exhausted without a usable candidate, or all reconstructions or
+DFT tasks fail, the implementation raises an error rather than interpreting failure as
+an empty unsupported set.
+On normal termination, if training is enabled and the dataset contains labels not
+yet used by the active model, a separate resumable finalize/update stage trains on
+the cumulative split even below the next growth milestone. Cancelled or failed cam-
+paigns do not automatically run this final stage. No stopping reason certifies absence of
+unsupported environments outside the finite sampled frames or supplies a latent-space
+packing bound.
+Supplementary Methods S4: Property calculations
+Thermodynamic integration. The switching construction follows the Frenkel–Ladd
+free-energy approach[9]. For coupling parameter λ, the reversible free-energy difference
+is
+∆F =
+Z 1
+0
+∂Uλ
+∂λ
+
+λ
+dλ,
+(S15)
+and the B1–B2 coexistence pressure is the root of ∆G(P, T) = 0. Model parame-
+ters are held fixed throughout each complete forward/backward switching round and
+its associated boundary correction; refinement is introduced only between complete
+7
+
+
+Table S1 Reference workflow settings and system-specific calculation settings. Reference
+settings describe the workflow in Supplementary Methods S1–S3 and should not be interpreted as
+the settings used for every benchmark. System-specific protocols are given in the corresponding
+rows and Supplementary Notes.
+Item
+Setting
+Pretraining dataset
+Approximately seven million OMat24 configurations retained after
+SOAP-based similarity deduplication; the same dataset supplies envi-
+ronments for prior-bank construction
+Frozen representation
+MatterSim final graph layer; 5/4 ˚A graph/three-body cutoffs for the
+stated model; 512 Si prototypes for Fig. 2 and 256 prototypes per
+element in the reference bank
+Support thresholds
+Monitoring/strict scores 0.99/1.00 for Fig. 2; reference acquisition
+threshold p = 95, α = 0.5, κ = 1, aP = 1 on the starting configura-
+tions
+Reference acquisition set-
+tings
+Prior-only mask; at most one representative per frame; support-
+percentile ranking; initial equal stream shares, candidate margin 1.6;
+singleton initial candidates; no latent-memory gate or cosine-novelty
+term
+Reference training settings
+Huber energy/force/stress weights 1/1/0.1, δ = 0.01; at most 800
+epochs, early-stop patience 5, mini-batch 64, learning rate 2 × 10−4;
+persistent membership with a growing validation pool (fraction 0.1)
+Reference update settings
+128 labels at the first update; 50% growth; final training of the
+untrained tail on normal termination when training is enabled
+NaCl refinement
+756 labels; isolated-atom-referenced energies; no long-range term
+NaCl dynamics
+4,000 atoms; timestep 1 fs; NPT equilibration/production 5/15 ps;
+thermostat/barostat damping 0.1/1 ps
+NaCl free energy
+Switching lengths 2/4/8 ps; spring 8 eV ˚A−2; one round and correc-
+tor; 2,000 bootstrap samples
+NH3/Pt(111)
+Four-layer 4 × 4 slab, coverage 0.0625 monolayer; Pt fixed during
+hopping; molecular finite-difference displacement 0.02 ˚A
+NH3/Pt refinement
+Ten MD streams, 300–1,500 K; core radius 4 ˚A; 384 labels
+NH3/Pt DFT
+PBE, 500 eV; k-spacing 0.15 ˚A−1; no dispersion correction
+Ti refinement
+300 K, 0 GPa; 768-site cells; cuts of 60–96 atoms, fixed core radius
+4 ˚A; 192 labels
+Ti DFT
+PBE, Ti pv, 400 eV, k-spacing 0.3 ˚A−1; smearing 0.1 eV; test relax-
+ation to 0.025 eV ˚A−1
+Li exchange MD
+1026-atom slab; NPT 15 ps, NVT equilibration 10 ps, production 1 ns;
+timestep 1 fs; one trajectory per model and temperature
+Li-interface DFT
+PBE-D3, Li sv/I/S/P/Cl projectors, 520 eV; k-spacing 0.2 ˚A−1,
+smearing 0.05 eV; 128 labels; long-range term included
+Li refinement
+NPT streams, 293–373 K, 0 GPa; core radius 3.5 ˚A; long-range term
+with learned charges
+rounds. The local slope of the boundary is related to the phase enthalpy and volume
+differences through the Clapeyron relation dP/dT = ∆H/(T ∆V ).
+Zero-point-energy correction. For the NH3/Pt(111) calculation, the raw hop-
+ping barrier is ∆E‡ = ETS −EIS, where IS and TS denote the initial and transition
+states. The NH3-only harmonic correction is
+∆E‡
+ZPE = ∆E‡ + 1
+2
+X
+m∈TS
+ℏωm −1
+2
+X
+m∈IS
+ℏωm,
+(S16)
+8
+
+
+with the single imaginary transition-state mode excluded from the real-frequency sum.
+Because the Pt slab is rigid during the hop, only molecular modes enter the correction.
+Vacancy-cluster formation energy. For a perfect periodic cell of N atoms with
+energy EN and a cell from which n atoms have been removed, with energy EN−n, the
+formation energy is
+Ef(n) = EN−n −N −n
+N
+EN,
+(S17)
+and Ef(n)/n is reported per vacancy. Each method, whether DFT or a potential,
+supplies both EN and EN−n, so a constant per-atom energy offset between methods
+cancels. The cells are relaxed at zero pressure, so Eq. S17 is the zero-pressure formation
+energy. The binding energy of the n-vacancy cluster relative to n isolated vacancies is
+Eb(n) = n Ef(1) −Ef(n), with positive values denoting attraction.
+Exchange-curve shape. Let P(τ) be the fraction of Li ions that are assigned to
+LiI at the start of the production trajectory and to Li2S after a lag τ. The molecular-
+dynamics response and the experimental response are
+yMD(x) = P(100x ps)
+P(100 ps) ,
+yexp(x) = I(20x s)
+I(20 s) ,
+(S18)
+with the window fraction x running from 0 to 1. The shape error is the root-mean-
+square difference between yMD, linearly interpolated in x, and yexp at the three mixing
+times digitised from each temperature in Liu et al.[10] Because both curves are divided
+by their own value at x = 1, that endpoint contributes a difference of zero. Equation
+S18 compares shape only. It does not set 100 ps equal to 20 s, and it does not convert
+a probability into an NMR intensity.
+Supplementary Methods S5: Software and
+reproducibility
+Table S2 summarises the software used in the calculations.
+Supplementary Methods S1–S3 describe the reference PARS workflow, includ-
+ing event-level selection, cumulative model refinement and validation. The model
+checkpoints evaluated in Figs. 2–4 were obtained using system-specific protocols.
+Their acquisition, energy-reference, data-split and training settings are specified where
+available in the corresponding tables and Supplementary Notes. These benchmark
+evaluations should not be interpreted as controlled comparisons of the reference
+acquisition rule.
+The numerical analyses below report support-score statistics, coexistence pres-
+sures, hopping barriers, vacancy energies, exchange responses and Si/Ge transport and
+phonon results.
+9
+
+
+Table S2 Software used for model refinement and property calculations.
+Software
+Role
+MatterSim-based
+potential[1]
+Model pretrained on the deduplicated OMat24 dataset; frozen
+teacher representations and student refinement
+PARS
+Support-guided selection, periodic reconstruction and model refine-
+ment
+LAMMPS[11] / ASE[4]
+Molecular dynamics, geometry optimisation and finite-difference
+analysis
+VASP 6.4.3[6, 7]
+PAW–PBE[12] reference energies, forces and stresses
+GPUMD 5.5[13] (nep)
+NEP training, NEMD heat transport and NEP force constants
+(Si/Ge)
+phonopy[14]
+Finite-displacement DFT force constants and phonon dispersion
+(Si/Ge)
+Supplementary Methods S6: Distillation and Si/Ge
+heat transport
+This section gives the full settings summarised in the main-text Methods. Data com-
+position, NEP settings, checkpoint diagnostics, TBR sensitivity and phonon metrics
+are listed in Tables S9–S12 (Supplementary Note 7).
+Si/Ge refinement campaign. The reported Si/Ge campaign used support-
+guided local labelling with MD of Si/Ge interface cells over a range of temperatures
+and pressures. Over four model updates, 800 fixed-core periodic cells containing 10–128
+atoms were labelled with VASP using the PBE functional[12] and a 520 eV plane-wave
+cutoff. The resulting checkpoint is referred to as the refined MatterSim.
+Distillation set. The refined MatterSim supplied energies and forces; no DFT
+label entered the NEP training set. The set contains 1,347 configurations with 194,624
+atoms (Table S9), drawn mainly from MD of Si/Ge interface, bulk and mixed-
+composition cells; 173 of them, from targeted sampling of unstable configurations,
+received a loss weight of 3. A validation set of 132 frames had no geometric overlap
+with the training set.
+NEP training. A NEP4 model (Fan et al., 2021; Song et al., 2024) for Si and
+Ge was trained with the nep executable of GPUMD 5.5[13]. Radial and angular
+cutoffs were 5 ˚A, with nmax = 12 and 8, basis sizes of 12 and lmax = 4 for three-
+body terms; four- and five-body terms were disabled. The network had one hidden
+layer of 50 neurons, deliberately small for speed. A Ziegler–Biersack–Littmark repul-
+sion (Ziegler, Biersack and Littmark, 1985) with a 2 ˚A outer cutoff was added and
+switched off smoothly between 1 and 2 ˚A, keeping short contacts analytically repulsive.
+The energy weight was 1 and the virial weight 0, so stresses were not fitted. Train-
+ing used a population of 48 and batches of 100 for 200,000 generations, which took
+16,460 s on eight GPUs; training-set root-mean-square errors at the end of training
+were 0.48 meV atom−1 and 34 meV ˚A−1.
+Checkpoint selection. The checkpoint was selected by a gate rather than by
+training length (Table S10). The gate combined NVE MD of a Si/Ge bilayer, checked
+10
+
+
+for temperature stability, energy drift and four-fold coordination of Ge, with DFT
+diagnostics, and contained no thermal-transport quantity.
+NEMD. Simulations used GPUMD[13]. The cell contained 70 conventional cells
+of Si and 70 of Ge along x (76.0 nm in total; 181,440 atoms of each element) and
+18×18 cells transversely (9.77 nm; lateral lattice parameter 5.43 ˚A for both materials),
+and was periodic along y and z, with 1 nm of vacuum beyond each end. End layers
+(9,720 atoms) were fixed. Source and sink groups of 20,736 atoms adjacent to them
+were coupled to Langevin thermostats at 325 and 275 K with a 0.1 ps coupling time.
+After energy minimisation and 100 ps of NVT equilibration at 300 K (Bussi–Donadio–
+Parrinello thermostat (Bussi, Donadio and Parrinello, 2007), 0.5 fs time step), 4 ns were
+simulated with a 2 fs time step. Temperatures were accumulated in 152 bins of 5 ˚A and
+written every 1 ps. The heat flux J is the mean of the source and sink energy-exchange
+rates, obtained by linear fits over 2–4 ns, divided by the 95.5 nm2 cross-section. ∆T is
+the gap at the nominal interface between linear fits to the Si and Ge profiles 6–24 nm
+from it, and TBR = ∆T/J. The windowed TBR applies the same estimator to 100 ps
+windows with a 25 ps step. Block uncertainties use non-overlapping 100 ps blocks after
+1.2 ns. The 100 ps equilibration of 362,880 atoms ran at 9.9 × 106 atom steps s−1 on
+eight GPUs. The CPL potential file was taken from the authors’ public repository[15]
+and run with the same cell and protocol.
+Phonons. The Si6Ge6 (001) superlattice (24 atoms, a = 5.43 ˚A, c = 17.276 ˚A) was
+relaxed with PBE. DFT force constants were obtained by finite displacements with
+phonopy[14] from 24 displaced structures (VASP, 520 eV, k-point spacing 0.2 ˚A−1,
+electronic convergence 10−6 eV). NEP force constants were computed with GPUMD
+on the same 24-atom cell with 0.01 ˚A displacements. Dispersions follow Γ–X–M–Γ–Z–
+R–A–Z. Densities of states use a Γ-centred 8 × 8 × 8 mesh with 0.08 THz Gaussian
+broadening and are normalised to 72 modes. Force constants of all three methods are
+computed on the same 24-atom cell, so the comparison is like for like.
+Supplementary Note 1: The PARS workflow (Fig. 1)
+The frozen teacher defines an element-conditioned coordinate system for acquisition.
+Atoms are flagged when the pretrained prior provides insufficient support (Eqs. S6
+and S8). Frame-level support selection, stream interleaving and post-repair geometric
+deduplication determine which candidates are labelled; no memory-distance exclusion
+is applied. Selected centres are reconstructed as periodic fixed-core/movable-buffer
+cells. Geometric screening and constrained relaxation precede DFT labelling. Accepted
+energy, force and stress labels enter cumulative student refinement; the teacher remains
+fixed. The construction and selection rules are given in Eqs. S3–S14. Figure 1 describes
+the workflow; its accuracy and property consequences are assessed separately in
+Figs. 2–4.
+11
+
+
+Supplementary Note 2: High-pressure silicon support
+diagnostics (Fig. 2)
+Support analysis. A 512-prototype Si bank is built from the deduplicated OMat24[2]
+training distribution using k-means (seed 7). The plotted distributions and event map
+refer to prototype 445. The training sample contains 2,602 scores, the 20 GPa trajec-
+tory 2,012, and the 80 GPa trajectory 43,416 atom–frame evaluations (216 atoms, 201
+frames). No monitoring crossing occurs at 20 GPa. At 80 GPa, 269 events cross 0.99
+and 41 cross 1.00 (Table S3). Finite cluster-quantile radii leave 56 of the 2,602 sampled
+training environments (2.2%) above one, so the threshold is an operational support
+boundary.
+Structural comparison. Relative to same-frame supported atoms, the monitor-
+ing events show increased coordination and mean first-to-fourth neighbour distance.
+Their rank correlations with the support score are 0.6454 and 0.6923, compared
+with 0.0234 for pressure and −0.0026 for temperature. The intervals in Table S3 are
+bootstrap 95% confidence intervals. These observations associate the score with local
+geometry rather than instantaneous pressure or temperature.
+Table S3 Si support-event statistics for the 80 GPa trajectory (prototype 445).
+Quantity
+Value
+Trajectory
+216 atoms × 201 frames, 0–10 ps
+Pressure range (mean)
+71.881–84.264 GPa (78.018 GPa)
+Temperature range (mean)
+1,244–1,779 K (1,496 K)
+Monitoring events (sP > 0.99)
+269 (100 frames, 151 atoms)
+Strict events (sP > 1.00)
+41 (37 frames, 37 atoms)
+First monitoring crossing
+≈0.35 ps
+Maximum support score
+1.021710
+CN(2.6 ˚A) median relative change
++13.701% (95% CI 12.363–16.894%)
+Mean d1–d4 relative change
++3.273% (95% CI 3.103–3.505%)
+Strict subset: CN / d1–d4 change
++12.999%
+(8.648–17.447%)
+/
++4.309% (3.798–4.764%)
+Spearman(score, CN)
+0.6454
+Spearman(score, mean d1–d4)
+0.6923
+Spearman(score, pressure)
+0.0234
+Spearman(score, temperature)
+−0.0026
+Transfer test. A separate 192-structure dataset is divided into 168 training and
+24 validation structures. A constant energy offset is fitted on the training subset only;
+forces and stresses are unshifted. Table S4 gives the errors on the fixed validation set.
+This test assesses transfer accuracy and does not directly validate the acquisition loop.
+The support events are candidate flags, not completed DFT labels, and acquisition
+efficiency requires separate comparisons at equal label budgets.
+12
+
+
+Table S4 Errors for the Si transfer benchmark on the fixed
+validation set (24 structures excluded from fitting). Relative
+reductions are given against the pretrained and from-scratch
+baselines.
+Model
+Energy
+Force
+Stress
+Units
+eV atom−1
+eV ˚A−1
+GPa
+Pretrained
+0.014723
+0.076958
+0.380857
+From scratch
+0.017897
+0.121930
+0.362866
+PARS
+0.001889
+0.048895
+0.093826
+Reduction vs pretrained
+87.17%
+36.47%
+75.36%
+Reduction vs from scratch
+89.44%
+59.90%
+74.14%
+Supplementary Note 3: NaCl B1–B2 coexistence
+boundary (Fig. 3a)
+Calculation. The boundary uses 4,000-atom cells and one forward/backward Frenkel–
+Ladd round followed by one corrector. A variable-cell enthalpy calculation gives a 0 K
+anchor of 28.217963 ± 0.003906 GPa. Settings are in Table S1. The NaCl model uses
+an isolated-atom-referenced energy convention, separate from the raw-energy label
+contract described above.
+Refinement. The refined model was trained on 756 DFT labels; its valida-
+tion mean absolute errors are 1.4 meV atom−1 for energy, 0.020 eV ˚A−1 for force and
+0.045 GPa for stress. Neither this model nor the pretrained model contains an explicit
+long-range term.
+Comparison. Table S5 gives coexistence pressures and references. The three-point
+MAE against PBE quasi-harmonic results decreases from 4.129 to 0.739 GPa. PARS
+shifts the pretrained curve by 4.55–4.92 GPa at the tabulated finite temperatures. Over
+1,200–2,000 K, the range of the X-ray fit, the secant slopes are −0.00584 (PARS) and
+−0.00558 GPa K−1 (pretrained), compared with the X-ray slope of −0.0053 GPa K−1.
+PARS remains 1.31 and 1.75 GPa below the X-ray fit at 1,200 and 2,000 K. The
+loading–unloading range represents experimental hysteresis.
+Uncertainties. Reported errors describe pressure sampling with 2,000 boot-
+strap samples. The pretrained and refined boundaries were computed with the same
+cell, switching schedule and corrector, so the shift between them is a like-for-like
+comparison.
+Supplementary Note 4: NH3/Pt(111) hopping barrier
+(Fig. 3b)
+Calculation. NH3 hops between adjacent on-top sites (2.771858 ˚A apart) on a four-
+layer 4 × 4 Pt(111) slab at 0.0625 monolayer coverage. Pt is fixed during the hop.
+Constrained relaxation and reaction-force bisection locate the saddle; molecular finite
+differences of ±0.02 ˚A give the ZPE correction (Eq. S16), excluding the imaginary
+transition-state mode.
+13
+
+
+Table S5 NaCl B1–B2 coexistence pressures (GPa). PBE quasi-harmonic values from
+Marcondes et al.[16]; the Nishiyama et al.[17] X-ray fit is P(GPa) = 30.6 −0.0053 T(K).
+T (K)
+PARS
+Pretrained
+PBE-QHA
+X-ray fit
+0
+28.218 (anchor)
+—
+—
+—
+300
+27.172
+22.250
+27.1
+—
+600
+25.918
+20.997
+25.6
+—
+1,200
+22.927
+18.166
+21.1
+24.2
+2,000
+18.254
+13.705
+—
+20.0
+MAE vs PBE-QHA
+0.739
+4.129
+—
+—
+Slope, 1,200–2,000 K (GPa K−1)
+−0.00584
+−0.00558
+—
+−0.0053
+Refinement. The refined model was trained on 384 labels from ten MD streams
+started from different adsorption sites and orientations of NH3, including desorbed
+configurations, at 300–1,500 K. Labels used PBE (500 eV cutoff, no dispersion correc-
+tion); settings are summarised in Table S1. The 0.700 eV PBE reference barrier is from
+Borodin et al.
+Comparison. Refinement raises the raw and corrected barriers. The corrected
+increase is 0.198768 eV (42.19%), reducing the discrepancy from the 0.700 eV PBE
+reference to 0.030 eV (Table S6). The refined barrier approaches the lower edge of the
+0.71±0.04 eV experimental interval. Both saddles are near the hop midpoint and have
+one significant imaginary molecular mode. This is a constrained rigid-slab benchmark;
+quantitative rates require slab/coverage convergence and a fully relaxed pathway.
+Table S6 NH3/Pt(111) on-top hopping benchmark (rigid four-layer 4 × 4 slab,
+0.0625 monolayer).
+Quantity
+Pretrained
+PARS
+Raw barrier (eV)
+0.518005
+0.747070
+ZPE-corrected barrier (eV)
+0.471071
+0.669839
+Saddle reaction coordinate
+0.501953
+0.503906
+Residual reaction force (eV ˚A−1)
+1.21 × 10−3
+9.41 × 10−6
+Imaginary frequency (meV)
+−14.30
+−14.92
+References
+PBE 4 × 4: 0.700 eV; experiment: 0.71 ± 0.04 eV
+Corrected increase
++0.198768 eV (+42.19%), PARS vs pretrained
+Supplementary Note 5: hcp Ti vacancy clusters
+(Fig. 3c)
+Structures and reference. The test contains one compact cluster for each size of
+1–6 vacancies in a 96-atom 4 × 4 × 3 hcp cell, selected through a preliminary screen
+of 869 configurations. The final reference uses non-spin-polarised PBE with Ti pv, a
+400 eV cutoff, 0.1 eV smearing and a 3×3×2 k-point mesh. Atomic positions and cells
+14
+
+
+are relaxed with DFT to 0.025 eV ˚A−1. Both potentials are then evaluated on these
+same geometries, each referenced to its own perfect-cell energy (Eq. S17).
+Refinement and comparison. The refined model was trained on 192 labels from
+300 K, 0 GPa NPT trajectories of vacancy-containing Ti cells, with no test cell used
+in training. Its per-vacancy MAE decreases from 0.568 to 0.108 eV and its six-vacancy
+binding energy approaches DFT (Table S7). Test clusters with 2, 5 and 6 vacancies
+span two basal planes, unlike the refinement seeds. The benchmark measures energetic
+predictions on common geometries. DFT relaxation starts from refined-model minima,
+and finite-size, additional k-point and functional convergence are untested; results
+apply to this six-structure reference protocol.
+Table S7 Formation energy per vacancy, Ef(n)/n (eV), for
+the hcp Ti test clusters, and binding energy of the largest
+cluster. All values are single points on the DFT-relaxed
+geometries.
+n
+DFT (Ti pv)
+Pretrained
+PARS
+1
+1.976
+1.189
+2.129
+2
+1.913
+1.236
+2.065
+3
+1.758
+1.180
+1.858
+4
+1.758
+1.178
+1.771
+5
+1.555
+1.151
+1.677
+6
+1.433
+1.050
+1.542
+MAE vs DFT
+—
+0.568
+0.108
+Mean signed error
+—
+−0.568
++0.108
+RMSE vs DFT
+—
+0.585
+0.118
+Eb(6) (eV)
+3.26
+0.84
+3.53
+Supplementary Note 6: LiI/Li2S lithium exchange
+(Fig. 3d and Supplementary Fig. S1)
+Simulation and response. A periodic 1026-atom Li2S/LiI/Li6PS5Cl/LiI slab is
+simulated at 293, 313, 333, 353 and 373 K. Each model has one 1 ns trajectory per
+temperature, with paired initial seeds. Li phase assignment uses the nearest non-
+Li neighbour and a 2 ps persistence requirement. Exchange responses are normalised
+by their 100 ps endpoint; EXSY intensities are normalised by their 20 s endpoint
+(Eq. S18). Experimental points are manually digitised near 2.5, 10 and 20 s from Liu
+et al., Fig. 4b; shorter overlapping markers are omitted and no measurement error
+bars are available. The shape RMSE uses these three points, including the normalised
+endpoint whose difference is zero.
+Refinement and long-range term. Candidates were sampled from NPT trajec-
+tories of the coated slab at 293–373 K and labelled with PBE[12]-D3[18] (Table S1); the
+plotted model used 128 labels, of which the 25 at 293 K were held out. Its long-range
+15
+
+
+term predicts atomic charges with a small neural network and adds a periodic electro-
+static energy; it was trained together with the short-range model during refinement,
+following the sum-of-Gaussians (SOG) construction[19].
+Comparison and scope. Table S8 reports all five temperatures. PARS improves
+the shape at 373 K (Fig. 3d), and at 333 and 353 K (Supplementary Fig. S1), but
+worsens it at 293 and 313 K. Training used 103 structures from 313–373 K; all 25
+structures at 293 K were held out. Refined runs include the long-range term described
+above, which pretrained runs lack. The comparison concerns the normalised exchange
+response over separately scaled time windows.
+Table S8 LiI→Li2S exchange at five
+temperatures. Shape errors use Eq. S18.
+Figure 3d shows 373 K; Supplementary
+Fig. S1 shows 333 and 353 K.
+T (K)
+Pretrained
+shape RMSE
+PARS
+shape RMSE
+293
+0.066014
+0.108598
+313
+0.065991
+0.120112
+333
+0.135163
+0.031464
+353
+0.072976
+0.041477
+373
+0.195734
+0.034941
+16
+
+
+0.0
+0.5
+1.0
+Window fraction
+0.0
+0.5
+1.0
+Response / endpoint
+333 K
+RMSE 0.135, 0.031
+a
+Experiment
+Pretrained
+PARS
+0.0
+0.5
+1.0
+Window fraction
+0.0
+0.5
+1.0
+Response / endpoint
+353 K
+RMSE 0.073, 0.041
+b
+Experiment
+Pretrained
+PARS
+Fig. S1 LiI-to-Li2S exchange responses at additional temperatures. (a) 333 K and (b) 353 K.
+Squares denote experimental 2D-EXSY intensities from Liu et al.; circles and triangles denote MD
+endpoint probabilities for the pretrained potential and PARS. The window fraction is the MD lag
+divided by 100 ps or the experimental mixing time divided by 20 s; each response is independently
+normalised by its window endpoint (Eq. S18). Physical times are not equated. Each MD curve uses
+one 1 ns trajectory; RMSE values list pretrained then PARS. The 373 K comparison is shown in main-
+text Fig. 3d.
+17
+
+
+Supplementary Note 7: Si/Ge distillation and heat
+transport (Fig. 4)
+Distillation chain. Settings are given in Supplementary Methods S6. The refined
+MatterSim labelled the distillation set with energies and forces (Table S9); the set
+contains no DFT labels and no virials. The reference potential CPL is the NEP of Yue
+et al.[15] (Chin. Phys. Lett. 42, 036301 (2025)), trained on 739 PBE configurations
+from Stillinger–Weber annealing of bulk Si, bulk Ge and Si/Ge heterostructures.
+Thermal boundary resistance. Both potentials were run in the same 362,880-
+atom cell with the same protocol (main-text Methods). The estimator of Fig. 4c–e uses
+linear fits of the thermostat energies and the mean temperature profile over 2–4 ns.
+Table S11 repeats the estimate for other windows and for block averages. The PARS–
+CPL difference ranges from −0.1% to +2.1% and is comparable to the combined
+standard error of the block means (0.07–0.08 m2 K GW−1). The two potentials differ
+more in the bulk temperature gradients than in the interfacial resistance. Fig. 4e
+error bars are the standard deviation of the overlapping 100 ps window estimates after
+1.2 ns (0.336 and 0.323 m2 K GW−1); they describe window-to-window fluctuation, not
+the uncertainty of the mean. Before 0.25 ns the windowed TBR is negative for both
+potentials because the temperature profile is still building up.
+Phonons. Table S12 summarises the comparison in Fig. 4g,h. Frequencies of CPL
+and PARS (NEP distillation) are interpolated onto the DFT path coordinates and
+compared band by band after sorting. The force constants of all three methods are
+computed on the same 24-atom cell, so the comparison is like for like.
+Table S9 Distillation set for PARS (NEP distillation). System counts are approximate.
+Item
+Value
+Label source
+Refined MatterSim (after the fourth update)
+Labels
+Energies and forces; no DFT labels; no virials
+Training set
+1,347 frames, 194,624 atoms
+Validation set
+132 frames, no geometric overlap with the training set
+Frame weights
+1 for MD samples; 3 for 173 frames from targeted sampling of unsta-
+ble configurations
+By system (approximate)
+Si/Ge interfaces
+≈460 (200–400 K; strained; intermixed)
+Bulk Si and Ge
+≈246
+Si1−xGex alloys
+280 (x = 0.25, 0.5, 0.75)
+Other
+≈361
+18
+
+
+Table S10 NEP architecture, training and checkpoint selection. Diagnostics refer to the selected
+checkpoint; DFT diagnostics compare the NEP directly with PBE.
+Item
+Value
+Model
+NEP4, species Si and Ge; ZBL outer cutoff 2.0 ˚A
+Descriptor
+Cutoffs 5/5 ˚A; nmax = 12/8; basis size 12/12; lmax = 4/0/0
+Network
+One hidden layer, 50 neurons
+Loss
+λe = 1, λv = 0; frame weights 1 and 3
+Optimiser
+SNES, population 48, batch 100, 200,000 generations
+Training cost
+GPUMD 5.5 nep, 8 GPUs, 16,460 s (4.6 h)
+Training RMSE (end of run)
+0.48 meV atom−1; 34 meV ˚A−1
+Checkpoint selection
+Gate on Si/Ge bilayer NVE stability and DFT diagnostics
+Selected checkpoint
+Bulk Si
+−5.4154 eV atom−1; max. residual force 6.5 × 10−6 eV ˚A−1
+Bulk Ge
+−4.4600 eV atom−1; max. residual force 5.4 × 10−6 eV ˚A−1
+Interface energy vs DFT
++0.2 to +0.4 meV atom−1
+Table S11 Sensitivity of the TBR to the averaging window. J in GW m−2, ∆T in K, TBR
+in m2 K GW−1; ∇T is the fitted bulk temperature gradient in K nm−1. Block rows give mean
+± standard error. The difference is (PARS−CPL)/CPL. aApparent conductivity of each
+33 nm segment in this cell; size-limited, not a bulk value.
+PARS (NEP distillation)
+CPL
+Estimator
+J
+∆T
+TBR
+J
+∆T
+TBR
+Diff.
+Fit, 2–4 ns (Fig. 4)
+4.86
+21.7
+4.468
+5.15
+23.0
+4.474
+−0.13%
+Fit, 1–4 ns
+4.88
+22.1
+4.538
+5.16
+23.2
+4.505
++0.75%
+Fit, 1.2–4 ns
+4.87
+22.2
+4.558
+5.15
+23.2
+4.499
++1.33%
+Fit, 3–4 ns
+4.88
+21.7
+4.445
+5.17
+22.9
+4.437
++0.17%
+100 ps blocks after 1.2 ns (n = 28)
+4.559 ± 0.062
+4.465 ± 0.057
++2.10%
+400 ps blocks, 2–4 ns (n = 5)
+4.482 ± 0.061
+4.442 ± 0.037
++0.88%
+∇T in Si / Ge, 2–4 ns
+−0.100 / −0.543
+−0.131 / −0.469
+J/|∇T | in Si / Ge (W m−1 K−1)a
+48.8 / 9.0
+39.4 / 11.0
+Table S12 Phonons of the 24-atom Si6Ge6 superlattice (frequencies in THz). MAE is the
+mean absolute deviation from DFT over all 72 bands along Γ–X–M–Γ–Z–R–A–Z. DOS overlap
+is
+R
+min(g, gDFT) dν/
+R
+gDFT dν. aLocated near Γ (DFT), along Γ–X (CPL) and at Γ (PARS).
+Quantity
+DFT
+CPL
+PARS (NEP
+distillation)
+Path MAE vs DFT
+–
+0.18
+0.23
+Path MAE, modes below 10 THz
+–
+0.19
+0.17
+Path MAE, modes above 10 THz
+–
+0.17
+0.38
+Mean shift of modes above 10 THz
+–
+−0.15
+−0.38
+Highest Γ frequency
+14.94
+14.64
+13.93
+Lowest frequency on patha
+−0.20
+−0.31
+−0.04
+DOS overlap with DFT
+–
+0.82
+0.82
+19
+
+
+Supplementary Note 8: Prepared-embedding time
+and memory (Supplementary Fig. S2)
+Supplementary Fig. S2 compares PARS with our implementation of the published
+IDEAL embedding procedure[5] for one or eight centres at N = 1,280–100,000,000.
+Parent cells are periodic copies of a retained Si/Ge MD frame with the same ordered,
+previously verified source OOD environments, not new large-cell MD or whole-frame
+OOD tests. Both methods protect a 5 ˚A core and cap outputs at 128 atoms. Runs
+use one CPU computation thread on Kunpeng 920 7270E, a 128 GiB allocation and
+a 112 GiB address-space limit; nodes are not exclusive. Sizes up to 1,024,000 atoms
+have three fresh-process repetitions; larger sizes have one matched-node measure-
+ment per method/count. At N = 1,280, 10,240 and 20,480, same-core interleaved
+reruns use a benchmark-only PARS periodic-KDTree distance-threshold dispatch with
+native fallback; structure fingerprints and acceptance are unchanged. Other sizes retain
+measured references using the unchanged large-system preparation path.
+Time covers the complete batch call after frame-specific spatial data, references and
+runtimes are ready. All PARS construction, physical gates and scoring, and IDEAL’s
+100 actual SOAP-scored boundaries and up to 200 peripheral-optimization steps are
+retained; the step cap is not proof of convergence. Frame preparation, common OOD
+inference, post-embedding FIRE repair, IO and external acceptance are excluded.
+Peak RSS covers process startup through embedding return, including input, libraries,
+references and preparation temporaries, and is captured before external acceptance.
+Spatial indexing confines PARS candidate work to a local window scored by
+Eq. (S13); the tested IDEAL implementation also repeats full-parent scans and eval-
+uates SOAP coordinate derivatives. At N = 1,024,000, both single-centre outputs
+contain 50 atoms and pass the common geometric checks: PARS takes 0.104 s versus
+20.514 s for IDEAL (Table S13). The IDEAL median-time repetition spends 3.464 s
+in boundary search and 17.007 s in optimization. This is an implementation-level cost
+explanation, not a constant-time law: PARS index preparation and memory depend
+on N, and IDEAL could also use local indexing.
+Unrepaired outputs are audited for centre/species identity, complete core-
+neighbour sets, periodic/rigid core geometry (10−6 ˚A tolerance), common parent-aware
+distance floors and finite positive cells. With Cpass = Temb/npass, completed eight-
+centre batches pass 8/8 for PARS and 5/8 for IDEAL; at N = 1,024,000, their costs
+are 0.0973 and 39.1825 s per accepted structure, with mean sizes 63.625 and 56.5
+atoms. No repair is used. IDEAL’s ten configurations at N ≥8,192,000 have prepara-
+tion MemoryErrors under this budget, not valid prepared-call time/RSS. The fits y =
+c+a(N/106)b describe completed measurements only; no failed region is extrapolated
+or complexity inferred. Geometric acceptance does not establish electronic-structure
+equivalence.
+20
+
+
+103
+104
+105
+106
+107
+108
+Number of atoms, N
+10
+1
+100
+101
+102
+103
+104
+Cutting time per substructure (s)
+a
+IDEAL  (
+N0.86)
+IDEAL (projected)
+This work  (
+N0)
+103
+104
+105
+106
+107
+108
+Number of atoms, N
+10
+1
+100
+101
+102
+103
+104
+Peak memory (GB)
+single-node RAM
+b
+IDEAL  (
+N0.90)
+IDEAL (projected)
+This work  (
+N0.91)
+Fig. S2 Prepared-embedding time and peak-memory scaling. a,b, Batch wall time for one
+and eight centres after frame preparation. c,d, Process peak RSS, including frame-preparation allo-
+cations (Supplementary Note 8). Filled markers show medians of three fresh-process repetitions with
+minimum–maximum error bars; open markers show single measurements above 1,024,000 atoms.
+Dashed curves are descriptive fits within the completed measured range, not complexity laws. Crosses
+below the axes denote frame-preparation MemoryError under the 128 GiB allocation/112 GiB address-
+space budget; their vertical positions are categorical, not time or memory values. Acceptance and
+actual output sizes are reported separately; no electronic-fidelity equivalence is implied.
+Table S13 Representative measured batch times and peak
+process RSS for Supplementary Fig. S2. The 1,024,000-atom
+entries are three-repetition medians; larger systems are single
+measurements. Dashes indicate a frame-preparation
+MemoryError, not zero cost. The IDEAL results refer to our
+implementation of the published embedding procedure.
+N
+Centres
+PARS
+time (s)
+IDEAL
+time (s)
+PARS
+RSS (GiB)
+IDEAL
+RSS (GiB)
+1.024 × 106
+1
+0.104
+20.514
+0.337
+25.419
+8
+0.778
+195.912
+0.336
+25.419
+4.096 × 106
+1
+0.113
+28.436
+0.838
+98.691
+8
+0.823
+246.871
+0.838
+98.686
+1.0 × 108
+1
+1.017
+–
+16.422
+–
+8
+2.273
+–
+16.423
+–
+21
+
+
+Supplementary References
+[1] Yang, H., Hu, C., Zhou, Y., Liu, X., Shi, Y., Li, J., Li, G., Chen, Z., Chen, S., Zeni,
+C., Horton, M., Pinsler, R., Fowler, A., Z¨ugner, D., Xie, T., Smith, J., Sun, L.,
+Wang, Q., Kong, L., Liu, C., Hao, H., Lu, Z.: Mattersim: A deep learning atomistic
+model across elements, temperatures and pressures. arXiv e-prints (2024) https:
+//doi.org/10.48550/arXiv.2405.04967
+[2] Barros-Luque, L., Shuaibi, M., Fu, X., Wood, B.M., Dzamba, M., Gao, M.,
+Rizvi, A., Uyttendaele, M., Zitnick, C.L., Ulissi, Z.W.: The open materials 2024
+(omat24) inorganic materials dataset and models. Nature Computational Science
+6, 642–652 (2026) https://doi.org/10.1038/s43588-026-00996-w
+[3] Lloyd, S.P.: Least squares quantization in PCM. IEEE Transactions on Informa-
+tion Theory 28(2), 129–137 (1982) https://doi.org/10.1109/TIT.1982.1056489
+[4] Larsen, A.H., Mortensen, J.J., Blomqvist, J., et al.: The atomic simulation
+environment—a python library for working with atoms. Journal of Physics: Con-
+densed Matter 29, 273002 (2017) https://doi.org/10.1088/1361-648X/aa680e
+[5] Kong, L., Li, J., Sun, L., Yang, H., Hao, H., Chen, C., Artrith, N., Garrido Torres,
+J.A., Lu, Z., Zhou, Y.: Overcoming the size limit of first principles molecu-
+lar dynamics simulations with an in-distribution substructure embedding active
+learner. arXiv e-prints (2023) https://doi.org/10.48550/arXiv.2311.08177
+[6] Kresse, G., Furthm¨uller, J.: Efficiency of ab-initio total energy calculations for
+metals and semiconductors using a plane-wave basis set. Computational Materials
+Science 6, 15–50 (1996) https://doi.org/10.1016/0927-0256(96)00008-0
+[7] Kresse, G., Joubert, D.: From ultrasoft pseudopotentials to the projector
+augmented-wave method. Physical Review B 59, 1758–1775 (1999) https://doi.
+org/10.1103/PhysRevB.59.1758
+[8] Huber, P.J.: Robust estimation of a location parameter. The Annals of Mathemat-
+ical Statistics 35(1), 73–101 (1964) https://doi.org/10.1214/aoms/1177703732
+[9] Frenkel, D., Ladd, A.J.C.: New monte carlo method to compute the free energy of
+arbitrary solids. application to the fcc and hcp phases of hard spheres. The Journal
+of Chemical Physics 81, 3188–3193 (1984) https://doi.org/10.1063/1.448024
+[10] Liu, M., Wang, C., Zhao, C., Maas, E., Lin, K., Arszelewska, V.A., Li, B.,
+Ganapathy, S., Wagemaker, M.: Quantification of the li-ion diffusion over an
+interface coating in all-solid-state batteries via nmr measurements. Nature
+Communications 12, 5943 (2021) https://doi.org/10.1038/s41467-021-26190-2
+[11] Thompson, A.P., Aktulga, H.M., Berger, R., Bolintineanu, D.S., Brown, W.M.,
+Crozier, P.S., Veld, P.J., Kohlmeyer, A., Moore, S.G., Nguyen, T.D., Shan, R.,
+22
+
+
+Stevens, M.J., Tranchida, J., Trott, C., Plimpton, S.J.: LAMMPS – a flexible
+simulation tool for particle-based materials modeling at the atomic, meso, and
+continuum scales. Computer Physics Communications 271, 108171 (2022) https:
+//doi.org/10.1016/j.cpc.2021.108171
+[12] Perdew, J.P., Burke, K., Ernzerhof, M.: Generalized gradient approximation made
+simple. Physical Review Letters 77, 3865–3868 (1996) https://doi.org/10.1103/
+PhysRevLett.77.3865
+[13] Fan, Z., Wang, Y., Ying, P., Song, K., Wang, J., Wang, Y., Zeng, Z., Xu, K.,
+Lindgren, E., Rahm, J.M., Gabourie, A.J., Liu, J., Dong, H., Wu, J., Chen, Y.,
+Zhong, Z., Sun, J., Erhart, P., Su, Y., Ala-Nissila, T.: GPUMD: A package for
+constructing accurate machine-learned potentials and performing highly efficient
+atomistic simulations. The Journal of Chemical Physics 157, 114801 (2022) https:
+//doi.org/10.1063/5.0106617
+[14] Togo, A., Chaput, L., Tadano, T., Tanaka, I.: Implementation strategies in
+phonopy and phono3py. Journal of Physics: Condensed Matter 35, 353001 (2023)
+https://doi.org/10.1088/1361-648X/acd831
+[15] Yue, J., Chen, R., Ma, D., Hu, S.: Nanoparticle-assisted phonon transport modu-
+lation in Si/Ge heterostructures using neuroevolution potential machine learning
+models. Chinese Physics Letters 42(3), 036301 (2025) https://doi.org/10.1088/
+0256-307X/42/3/036301
+[16] Marcondes, M.L., Wentzcovitch, R.M., Assali, L.V.C.: Importance of van der
+waals interaction on structural, vibrational, and thermodynamic properties of
+nacl. Solid State Communications 273, 11–16 (2018) https://doi.org/10.1016/j.
+ssc.2018.01.008
+[17] Nishiyama, N., Katsura, T., Funakoshi, K., Kubo, A., Kubo, T., Tange, Y., Sueda,
+Y., Yokoshi, S.: Determination of the phase boundary between the b1 and b2
+phases in nacl by in situ x-ray diffraction. Physical Review B 68, 134109 (2003)
+https://doi.org/10.1103/PhysRevB.68.134109
+[18] Grimme, S., Antony, J., Ehrlich, S., Krieg, H.: A consistent and accurate ab
+initio parametrization of density functional dispersion correction (DFT-D) for
+the 94 elements H–Pu. The Journal of Chemical Physics 132(15), 154104 (2010)
+https://doi.org/10.1063/1.3382344
+[19] Ji, Y., Liang, J., Xu, Z.: Machine-learning interatomic potentials for long-range
+systems. Physical Review Letters 135(17), 178001 (2025) https://doi.org/10.
+1103/ssp9-7s81
+23

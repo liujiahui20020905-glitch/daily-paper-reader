@@ -1,0 +1,1417 @@
+Fortuitous Cancellation of Competing Effects in
+the Free Energy of Water Autoionization:
+Long-Range Electrostatics, System Size, and
+Nuclear Quantum Effects
+Samuel Varner,†,# Yinan Xu,∗,†,# Yezhi Jin,†,# Gustavo R. P´erez-Lemus,† Pablo
+F. Zubieta Rico,† Zhiying Yi,‡ Joan M. Montes de Oca,¶ Paul F. Nealey,‡,¶ Seth
+B. Darling,‡,§ Zhen-Gang Wang,∥and Juan J. de Pablo∗,†,⊥
+†Department of Chemical and Biomolecular Engineering, Tandon School of Engineering,
+New York University, Brooklyn, New York 11201, USA
+‡Pritzker School of Molecular Engineering, The University of Chicago, Chicago, Illinois
+60637, USA
+¶Materials Science Division, Argonne National Laboratory, Lemont, Illinois 60439, USA
+§Chemical Sciences and Engineering Division, Argonne National Laboratory, Lemont,
+Illinois 60439, USA
+∥Division of Chemistry and Chemical Engineering, California Institute of Technology,
+Pasadena, California 91125, USA
+⊥Department of Computer Science, Courant Institute of Mathematical Sciences and
+Department of Physics, New York University, New York City, New York 10012, USA
+#These authors contributed equally to this work: Samuel Varner, Yinan Xu, and Yezhi Jin
+E-mail: yx3878@nyu.edu; jjd8110@nyu.edu
+1
+arXiv:2611.08874v1  [physics.chem-ph]  6 Nov 2026
+
+
+Abstract
+Few molecular processes are more fundamental to chemistry than the autoioniza-
+tion of water, whose equilibrium constant, Kw ≈10−14, underlies acid-base equilibria
+and the chemistry of life. Yet the molecular origins of the free energy cost of forming
+and separating ions remain incompletely understood.
+Recent efforts to explain the
+autoionization process have been limited by the difficulty of modeling its reactivity in
+sufficient detail. Here we combine machine learning interatomic potentials (MLIPs)
+with spectral adaptive biasing force enhanced sampling to connect proton transfer and
+water wire configurations to the underlying free energy landscape. We identify com-
+peting influences of long-range electrostatics, system size, temperature, and nuclear
+quantum motion on the predicted ionization thermodynamics. The free energy surface
+extends from neutral water to ions separated beyond the solvent-separated ion pair
+(SSIP). It reveals a transition state in which a proton is shared between the second
+and third molecules of a three-membered water wire. The contact ion pair is unstable
+and the SSIP only weakly metastable, so determining pKw requires sampling longer
+wires. Long-range electrostatics raise the free energy at ion separations beyond 3 ˚A.
+Models with comparable force errors give substantially different free energy profiles in
+this region. Increasing system size lowers the calculated pKw, while nuclear quantum
+effects bring it closer to experiment and reproduce the higher pKw of D2O relative to
+H2O. By systematically assessing these contributions, we establish a baseline for in-
+terpreting thermodynamic results from simulations using MLIPs in which charged and
+polar groups react and diffuse in finite simulation cells. Our analysis also explains how
+cancellation among competing effects can yield ionization constants close to experiment
+even when simulations omit several physical contributions.
+2
+
+
+Introduction
+Water autoionization, the dissociation of water into hydronium (H3O+) and hydroxide (OH−)
+ions, gives rise to one of the most fundamental constants in chemistry: the ionization con-
+stant of water, Kw ≈10−14 at 298 K. This constant sets the scale of acid-base equilibria
+in chemical and biological systems, from reactions in human cells to atmospheric chemistry
+and industrial processes, and in this sense forms part of the chemical basis for life.1–13 Over
+several decades, computational studies have sought to explain the molecular mechanism
+underlying this equilibrium, yet the mechanistic details of autoionization remain a subject
+of debate.14–23 At room temperature, autoionization involves proton transfer along chains
+of hydrogen-bonded water molecules, often called water wires, with subsequent ion sepa-
+ration proceeding through the Grotthuss mechanism.24 Much remains unknown about the
+transition states and ionic intermediates, and how temperature and nuclear quantum motion
+influence these processes. Previous computational studies have suggested a collective process
+involving multiple water molecules, with asynchronous hydrogen transfers and the forma-
+tion of compact four-member water wires,25–27 but the underlying free energy landscape and
+several reaction intermediates remain poorly resolved.
+Resolving these questions also requires assessing how computational approximations af-
+fect the predicted mechanism and thermodynamics. Early studies based on ab initio molec-
+ular dynamics were restricted to small systems and short timescales, which limited sampling
+of the free energy landscape. Machine learning interatomic potentials (MLIPs) made larger
+systems and longer simulations accessible by approximating reference density functional the-
+ory (DFT) energies and forces at a fraction of the computational cost.28–31 However, until
+recently, most MLIPs used only local atomic environments and could not explicitly represent
+long-range electrostatic interactions.32–34 As a result, most studies limited their analysis of
+the autoionization pathway to short ion separation distances, where electrostatic interactions
+between ions were still thought to be largely captured by short-range MLIPs. Additionally,
+despite the efficiency of modern MLIPs, an overwhelming majority of studies limited their
+analysis to small boxes containing no more than 256 water molecules. Small systems can
+introduce finite-size effects even with short-range models, and explicit long-range interac-
+tions may add further size dependence. Lastly, nuclear quantum effects such as tunneling
+and the zero-point energy were largely ignored, despite their documented importance in the
+thermodynamics and kinetics of proton transfer involving light atoms, even at room temper-
+ature.22,35 The contributions of long-range electrostatics, system size, and nuclear quantum
+motion must therefore be assessed together rather than in isolation. Several studies have
+nevertheless reported pKw values close to experiment despite omitting some or all of these
+contributions.
+Here, we map the free energy landscape of water autoionization from neutral water to
+separated ion pairs using MLIPs that explicitly account for long-range electrostatic inter-
+actions,32,36,37 combined with a recently proposed spectral adaptive biasing force (spectral-
+ABF) enhanced sampling technique.38–40 We combine one-dimensional sampling of the initial
+proton transfer with two-dimensional sampling in the two-ion region to resolve the free en-
+ergy surface (FES) and minimum free energy pathway (MFEP). We also characterize the
+equilibrium distribution of water wire configurations along this pathway. We systematically
+assess the roles of long-range electrostatic interactions, system size, temperature, and nuclear
+3
+
+
+quantum effects on the autoionization free energy and pKw. The predicted free energies and
+ionization constants are sensitive to each of these factors. Within the models examined here,
+small system sizes and neglected nuclear quantum effects both raise the product free energy
+relative to neutral water, while missing long-range Coulomb interactions lower it. These
+opposing effects can partially cancel, giving pKw values close to experiment for particular
+combinations of model and box size. Including these effects together brings the calculated
+pKw closer to experiment and reproduces the isotopic ordering pKw(D2O) > pKw(H2O).41,42
+At 300 K, the free energy profile corresponding to the Grotthuss mechanism24,43 reveals
+a primary transition state marked by a three-membered water wire in which the proton is
+equally shared between the second and third water molecules. This transition state leads to a
+shallow metastable basin corresponding to the solvent-separated ion pair (SSIP), character-
+ized by two fully formed autoions separated by a single water molecule, with a recombination
+barrier below kBT. A smaller barrier (∼2kBT) must then be overcome before the free en-
+ergy plateaus at ion separations corresponding to four-membered and longer water wires.
+These observations are consistent with transition path sampling simulations conducted by
+Moqadam et al.44 Additionally, we find that the hydroxide ion is hypercoordinated through-
+out the autoionization pathway, with slightly more than four hydrogen bonds on average, in
+line with previous observations by Hassanali et al.45 These results show why sampling must
+extend to four-membered and longer water wires, where long-range electrostatics and system
+size substantially affect the free energy.
+Results and Discussion
+Autoionization free energy landscape and pKw
+We use two machine learning interatomic potentials trained on the same revPBE-D3 reference
+data: a short-range Deep Potential model (DPSR),46 and a model with explicit long-range
+electrostatics (DPLR) based on a deep Wannier description of molecular polarization.32
+We sample two collective variables (CVs): CVnum, the effective number of autoions, and
+CVdist, their effective separation. CVnum provides a continuous measure of ion formation
+by quantifying deviations from two hydrogens per oxygen.
+CVdist uses smooth proton
+assignments to track the separation of hydronium and hydroxide character as protons move
+through the water network. Spectral-ABF sampling47 in PySAGES39 is performed along
+CVnum during the initial proton transfer and along both CVs in the two-ion region. Nuclear
+quantum effects are included using path integral molecular dynamics with the PIGLET
+thermostat.48,49 The Supporting Information gives the CP2K parameters,50 CV definitions,
+model architectures and validation, sampling and reweighting procedures, and path integral
+setup.
+We begin by presenting the autoionization free energy computed using the long-range
+DPLR model with 512 water molecules at 300 K. This setup serves as our reference through-
+out the paper, against which we later assess the impact of model choice, system size, tem-
+perature, and nuclear quantum effects.
+Figure 1A shows the one-dimensional free energy profile obtained from spectral-ABF
+sampling along CVnum. The profile features a minimum corresponding to the value of all
+4
+
+
+Figure 1: (A) One-dimensional free energy profile for water autoionization computed from
+spectral-ABF sampling in CVnum with the DPLR model and 512 water molecules at 300 K.
+∆CVnum denotes that the profile has been shifted to place the neutral-water minimum at
+zero. (B) Two-dimensional free energy surface for water autoionization (eV units), beginning
+near the end of the initial proton transfer region. The minimum free energy pathway is shown
+as a red line, with numbered white markers corresponding to configurations 4-8 in panel (D).
+(C) The minimum free energy path projected onto CVdist and shifted to zero reference. (D)
+Representative configurations along the autoionization pathway, labeled in panels (A) and
+(B). Abbreviations denote the contact ion pair (CIP), transition state (TS), solvent-separated
+ion pair (SSIP), four-membered wire (4MW), and six-membered wire (6MW).
+rational switching functions at the equilibrium O-H bond distance, denoted CV0
+num. We
+shift the profile horizontally by CV0
+num so that this minimum sits at ∆CVnum = 0, since the
+unshifted baseline depends weakly on the system size and would otherwise obscure direct
+comparison between cell sizes. Characteristic configurations along the profile (Figure 1D)
+show that the system passes from the neutral state through a water-dimer (WD) configu-
+ration, in which two adjacent molecules evenly share a hydrogen, toward a contact ion pair
+(CIP), in which a fully formed H3O+ and OH−ions are in direct hydrogen-bonded contact.
+Sampling along CVnum alone does not resolve ion separation near the two-ion state. The
+profiles and configurations in Figure 1A, B, and D show that points 3–8 have similar values
+of CVnum despite their different ion separations and water wire configurations.
+To resolve this orthogonal direction, we perform two-dimensional spectral-ABF along
+both CVnum and CVdist in the two-ion region, as described in the Supporting Information.
+Figure 1B shows the resulting free energy surface (FES) together with the minimum free
+energy path (MFEP) obtained using the string method. The MFEP projected onto CVdist
+is shown in Figure 1C. The CIP state is shown as configuration 4 in Figure 1D. This is
+followed by a barrier crossing in the transition state (TS), beyond which lies a shallow basin
+associated with the solvent-separated ion pair (SSIP) and a long plateau corresponding to
+extended water-wire configurations. The TS is characterized by a three-membered water
+wire with the proton shared evenly between the second and third water molecules, as shown
+5
+
+
+in Figure 1D. Interestingly, even though the SSIP contains two fully formed ions separated
+by an intervening water molecule, the barrier to recombination in the SSIP is less than the
+thermal energy kBT. The SSIP therefore offers little free energy resistance to recombination.
+Free energy calculations that terminate at the CIP or SSIP therefore miss a key part of the
+reaction mechanism, namely the separation of the ions to a distance where the free energy
+truly plateaus.
+The three-membered transition state and the shallow metastability of the SSIP state
+agree with transition path sampling simulations by Moqadam et al., who found that states
+with ions separated by two water molecules lived significantly longer than those separated by
+one. Thus, three proton transfer events are required before the ionized state can persist.44
+Similarly, they found that the first and second transfer events must occur in a concerted
+manner, aligning with our observation that the transition state occurs during the second
+proton transfer. They also noted that the third proton transfer can occur sequentially, which
+is consistent with the small additional barrier (∼2kBT) that the system must overcome to
+proceed from the SSIP state to four-membered and longer water wires. Beyond the SSIP,
+the ions separate via the Grotthuss mechanism (proton diffusion along the water wire),24,43
+and the free energy effectively plateaus past the four-membered wire (4MW) configuration.
+While not explicitly studied here, further extension of the wire is expected to proceed via the
+standard proton diffusion mechanism. The barriers for these subsequent steps are expected
+to be comparable to those reported by Gomez et al.,51 which are small relative to the overall
+autoionization free energy.
+To obtain a full free energy profile that spans the entire reaction, we combine the one-
+dimensional profile in the initial transfer region, reweighted from CVnum onto CVdist, with
+the two-dimensional MFEP, following the procedure described in the Supporting Information
+and depicted in Figure S9. The two profiles join continuously at CVdist ≈2 ˚A. We then
+evaluate the reaction free energy from52
+∆F = −kBT ln
+(R
+P dξ e−β∆F(ξ)
+R
+R dξ e−β∆F(ξ)
+)
+,
+(1)
+where ξ = CVdist, β = 1/(kBT), and R and P denote the reactant and product regions.
+The reactant region is taken as 0 < CVdist < 0.5 ˚A, and the product region is taken as
+6 < CVdist < 6.5 ˚A, which corresponds to states where the ions are separated by two or
+three water molecules. We note that the absolute value of pKw is sensitive to the explicit
+choice of the integration region, since the product region is a plateau and not a well-defined
+basin. As a result, we employ the same integration bounds for all pKw calculations to ensure
+that trends result from the underlying methodological choices and not the arbitrary choice
+of integration limits. The main purpose of this work is to evaluate the effects and trends
+resulting from various methodological choices, and the partition ratio method is a common
+way to evaluate reaction free energies that has been used previoulsy in studies of water
+autoionization.27 The corresponding pKw is given by
+1
+2pKw =
+∆F
+2.303 kBT −log10
+ Nw
+V c0
+
+,
+(2)
+6
+
+
+where Nw is the number of water molecules, V is the cell volume, and c0 = 6.0221×10−4 ˚A
+−3
+is the standard concentration of 1 M. Briefly, the first term is the reaction free energy from
+Equation (1), while the second term is an entropic correction that accounts for the standard
+state reference.25,27,53
+Applying Equation (2) to the resulting profile yields pKw = 18.40, which is substan-
+tially higher than the experimental values of 14.00 for H2O and 14.87 for D2O at 298 K.41,42
+We next examine the physical origins of this discrepancy. In the following subsection, we
+systematically vary the treatment of long-range electrostatics, the system size, and the tem-
+perature, each of which has a substantial effect on the calculated pKw. We then assess
+the role of nuclear quantum effects, which previous work has shown to substantially de-
+crease the computed pKw.27 The approach described above, and in detail in the Supporting
+Information, is used throughout the remainder of the work.
+Consequences of long-range interactions, system size, and temper-
+ature on pKw
+Two recent studies illustrate the practical importance of these methodological choices. Das-
+gupta et al.,27 using a short-range MLIP, reported a free energy profile that is largely in-
+sensitive to system size. Calegari Andrade et al.,53 who explicitly included long-range elec-
+trostatics, found instead that the profile depends strongly on the size of the system. We
+compare both models across system sizes to examine these differences. We also test whether
+the simulations reproduce the experimental temperature dependence. We begin with the
+treatment of long-range electrostatic interactions.
+Most MLIPs write the total energy as a sum of atomic contributions that depend only on
+neighbors within a finite cutoff. This local description can reproduce much of the structure of
+neutral water, but it does not explicitly represent the long-range Coulomb interaction. That
+limitation becomes particularly relevant when hydronium and hydroxide form and separate,
+changing both the charge distribution and the polarization of the surrounding water. DPLR
+adds an electrostatic term based on charges at the nuclei and predicted Wannier centroids,
+evaluated by Ewald summation under periodic boundary conditions.32 We compare it with
+DPSR to assess how this treatment affects the autoionization free energy.
+In Figure 2, we compare the free energy surfaces and combined one-dimensional profiles
+from the DPSR and DPLR models. The DPSR surface in Figure 2A has a lower overall
+free energy and shows a substantial decrease after the transition state, relative to the DPLR
+surface. This trend carries over to the overall profiles in Figure 2B, where the two curves are
+nearly identical at short ion distances (CVdist < 2 ˚A) and diverge at larger distances. The
+onset of this divergence near CVdist ≈3 ˚A is notable because it occurs well within the DPSR
+descriptor cutoff of 6 ˚A. The divergence therefore begins before the ions move beyond the
+descriptor cutoff. Their separation also changes the surrounding solvent polarization, which
+extends beyond either local environment. The two models have similar force errors against
+the same DFT reference, as shown in the Supporting Information, yet give substantially
+different free energy profiles once the ions form. Since many previous studies employ short-
+range MLIPs in small simulation cells, we next examine the combined effects of model choice
+(short versus long) and system size.
+7
+
+
+DPLR
+DPSR
+A
+B
+Figure 2: Model dependence of the autoionization free energy for 512 water molecules at
+300 K. (A) Two-dimensional free energy surfaces computed with short-range (DPSR) and
+long-range (DPLR) MLIPs. The color bar applies to both surfaces. Red lines indicate the
+minimum free energy pathways computed using the string method. (B) Full one-dimensional
+free energy profiles along CVdist, constructed by combining the one-dimensional and two-
+dimensional sampling regions as described in the Supporting Information.
+The free energy profiles from one-dimensional sampling purely along CVnum decrease
+with system size for both models, while the results for the two models remain close until
+the two-ion state (Figure S10 in the Supporting Information). DPSR then develops a small
+minimum at the two-ion state that is absent in DPLR. This is consistent with its lower free
+energy at larger ion separations. Biasing the ion count alone can leave ion separation poorly
+sampled and obscure this difference.
+Figure 3A shows the full free energy profiles along CVdist, and Figure 3B gives the cor-
+responding pKw. Both models show a decrease in pKw with increasing system size, with
+a larger change for DPLR. DPLR also gives higher pKw values at every size studied. The
+shared size dependence may reflect constraints on solvent orientation and the hydrogen-bond
+network in small periodic cells. DPLR additionally represents electrostatic interactions with
+periodic images explicitly. Both models are trained on periodic DFT data, but DPLR sep-
+arates the long-range contribution from the local energy during training. DPSR must fit
+the total reference energy using only local environments. These differences offer possible
+explanations for the size trends, although the present comparison does not separate their
+individual contributions.
+The models also differ in their dielectric response. DPLR gives εr ≈90 with little size
+dependence, whereas DPSR gives larger values (Figure S8 in the Supporting Information).
+Stronger screening could contribute to the lower separation free energy in DPSR, but the
+dielectric measurements alone do not quantify that contribution.
+The most striking feature of Figure 3B is that DPSR with 128 water molecules yields a
+pKw of 14.64, which appears to be in close agreement with the experimental value of 14.00
+for H2O. This agreement is coincidental. The pKw is elevated by the small system size and
+the neglect of nuclear quantum effects, and depressed by the absence of long-range Coulomb
+interactions, and these errors happen to cancel for this particular combination of model, box
+8
+
+
+Figure 3: System size and temperature dependence of water autoionization. (A, B) Short-
+range (DPSR) and long-range (DPLR) models evaluated at various system sizes, all at 300 K.
+(C, D) DPLR with 512 water molecules evaluated at various temperatures. All simulations
+use a fixed density of 1.0 g cm−3. (A) Full one-dimensional free energy profiles along CVdist,
+constructed by combining the one-dimensional and two-dimensional sampling regions as
+described in the Supporting Information. (B) pKw values computed from panel (A). (C) Full
+one-dimensional free energy profiles along CVdist computed at different temperatures. The
+inset shows the free energy profiles normalized by the thermal energy, kBT. (D) Temperature
+dependence of pKw. Reference pKw values at a fixed density of 1 g/mL are taken from the
+correlation shown in Figure 6 of Bandura and Lvov.41
+size, and temperature.
+Having established the role of long-range interactions and system size, we now examine
+the temperature dependence of the autoionization free energy and the resulting pKw using
+the DPLR model with 512 water molecules. Figure 3C shows the full one-dimensional free
+energy profiles along CVdist computed at temperatures ranging from 300 to 600 K. The reac-
+9
+
+
+tion free energy increases with increasing temperature, but when normalized by the thermal
+energy kBT (inset of Figure 3C) the profiles decrease with temperature. Since equilibrium
+populations are governed by ∆F/kBT, this implies that the autoionization equilibrium shifts
+toward the ionized state at higher temperatures. This is further reflected in the values of
+pKw in Figure 3D, which decrease monotonically with temperature, qualitatively in agree-
+ment with the experimental trend for liquid water.41 The classical DPLR result more closely
+approaches the experimental pKw as temperature increases, consistent with the expectation
+that nuclear quantum effects become less important at higher temperatures.22,35,49,54 While
+the recombination barrier from the SSIP state remains small across all temperatures studied,
+the SSIP basin appears to deepen at lower temperatures. Characterizing how this metasta-
+bility evolves as the temperature decreases below room temperature and approaches freezing
+would be an intriguing direction for future work.
+Hydrogen-bonded water wire structure
+Figure 4: Water wire statistics for the DPLR model with 256 water molecules at 300 K.
+States are the water dimer (WD), contact ion pair (CIP), transition state (TS), solvent-
+separated ion pair (SSIP), secondary barrier (TS2), and well-separated ion pair (WS). (A)
+Distributions of water wire lengths, colored by the number of participating molecules. (B)
+Distributions of the minimum and maximum effective oxygen charges. (C) Mean hydrogen-
+bond coordination numbers of the oxygens with minimum and maximum effective charge.
+It is well known that proton transfer in water, including during water autoionization,
+proceeds primarily through the Grotthuss mechanism.24,43 To study the propagation of the
+proton through the solvent, we define the water wire as the shortest hydrogen-bonded path
+connecting the hydroxide and hydronium oxygens. Hydroxyl and hydronium oxygens are
+identified as those with the lowest effective charges (Qmin) and highest effective charges
+(Qmax), respectively, according to the effective charge qi of Equation S4 in the Supporting
+Information. These effective charges describe proton coordination relative to neutral water,
+rather than physical electrostatic charges. In Figure 4A, we plot the length of the water wire
+at different key states along the autoionization pathway. The violin plots for each state are
+colored according to the number of water molecules participating in the wire. The water wire
+length is at least the straight-line distance between the two reactive oxygens and is generally
+10
+
+
+longer for wires with more than two members. Unsurprisingly, the number of water molecules
+and the length of the water wire are highly correlated. Wires containing more molecules
+exhibit a larger spread of possible distances as a result of the greater number of available
+paths and the plateau of the O-O radial distribution function (see Figure S7 in the Supporting
+Information). In contrast, states along the MFEP with relatively larger separation distances
+(CVdist) can support water wires with a broader distribution of participating molecules.
+The water dimer (WD) and contact ion pair (CIP) states are both characterized solely by
+two-membered water wires, as expected. In the first transition state, the vast majority of
+water wire configurations have three members. As shown in Figures 1C and 1D, the three-
+membered transition state features the transfer of the proton between the second and third
+water molecules, connecting the CIP and SSIP states. We also provide the distribution of
+the effective charge states in the hydroxide and hydronium molecules at key points along
+the MFEP in Figure 4B. In the three-member transition state, both Qmin and Qmax show
+an increased spread and a skew toward lower magnitudes. The decrease in Qmax occurs
+primarily due to the sharing of the proton between the second and third water molecules.
+Interestingly, Figure 4B shows that hydronium takes on a wider range of effective charges
+at each state along the reaction pathway, indicating that the proton excess is more readily
+shared with the surrounding solvent. This is consistent with the extension of the water wire
+from the hydronium end. Additionally, we find that the minimally charged molecule (pre-
+hydroxide and hydroxide) remains hypercoordinated throughout the autoionization process,
+averaging slightly more than four hydrogen bonds, as shown in Figure 4C. This is consistent
+with the observations of Hassanali et al., who found that hydroxide hypercoordination could
+play a role in promoting autoionization.44,45
+Nuclear quantum effects significantly lower pKw
+Among the most commonly neglected effects in free energy calculations of chemical reactions
+from molecular simulation are nuclear quantum effects (NQEs). In classical simulations, the
+nuclei are treated as point particles with no quantum character, so contributions from zero-
+point energy (ZPE) and quantum tunneling are absent. For reactions involving light atoms,
+these contributions are far from negligible, even at room temperature.22,35,54 In water, the
+high frequency of O-H stretching modes makes their ZPE substantial. Quantum nuclear
+motion changes the relative free energies of neutral and ionized states and can therefore shift
+the equilibrium constant.
+To include NQEs, we use path integral molecular dynamics (PIMD), in which each nu-
+cleus is represented by a ring of P classical replicas (beads) that recovers the quantum par-
+tition function in the limit P →∞.55 We combine DPLR, spectral-ABF, and the PIGLET
+thermostat to sample the quantum free energy surface.
+Full details are provided in the
+Supporting Information. The PIMD simulations are conducted at 300 K for boxes of 512
+H2O or D2O molecules. One of the most direct manifestations of NQEs is the isotope effect,
+where different isotopes yield different thermodynamic and kinetic properties, in contrast to
+classical simulations, where the particle mass has no effect on equilibrium configurational
+properties at fixed number density. NQEs are generally weaker for heavier atoms and at
+higher temperatures, so we expect the difference between classical and quantum results to
+be more pronounced for H2O than for D2O. We apply the same enhanced sampling frame-
+11
+
+
+Figure 5: Autoionization free energy comparison between classical MD and path integral
+molecular dynamics (PIMD) for 512 H2O or D2O molecules using DPLR at 300 K. (A) two-
+dimensional FES for D2O from PIMD simulations. (B) two-dimensional FES from classical
+MD simulations.
+The shared color scale in (A, B) is in eV, and the overlaid lines are
+the MFEPs. (C) Full autoionization free energy profiles for classical H2O, quantum H2O,
+and quantum D2O. (D) pKw values computed from the free energy profiles in (C). The
+experimental pKw of H2O at 298 K is 14.00,41 and that of D2O at 298 K is 14.87.42
+work as in the classical simulations to compute the one-dimensional free energy profiles,
+two-dimensional free energy surfaces, and the resulting pKw from PIMD, and compare with
+the classical results in Figure 5.
+The two-dimensional free energy surfaces in Figures 5A and 5B show that the qualitative
+autoionization pathway is relatively insensitive to NQEs. One notable difference is that the
+12
+
+
+two-ion state is shifted to slightly higher CVnum in the quantum simulations compared to the
+classical case. This shift is consistent with the broader distribution of the lengths of the O-H
+bonds induced by ZPE,22,35,45 which alters the average value of the switching functions that
+define CVnum. Figure 5C shows that including NQEs leads to a substantial decrease in the
+free energy barrier, with quantum H2O exhibiting a barrier lower than quantum D2O, con-
+sistent with the weaker nuclear quantum effects of the heavier isotope. A similar trend was
+reported in the recent work of Dasgupta et al.27. As shown in Figure 5D, the calculated pKw
+approaches the experimental value for both isotopes only when NQEs are explicitly included,
+and the simulations also reproduce the experimental ordering pKw(D2O) > pKw(H2O). The
+quantum values are 13.84 for H2O and 15.20 for D2O, compared with 18.40 classically. The
+predicted isotope difference is therefore 1.36 pKw units, larger than the experimental differ-
+ence of 0.87 at 298 K. Nuclear quantum effects recover the isotope ordering and substantially
+improve agreement with experiment, although the isotope difference remains overestimated.
+Conclusion
+By combining MLIPs with spectral-ABF sampling, we mapped the free energy landscape
+of water autoionization at the revPBE-D3 level. The two-dimensional surface resolves a
+transition state with a three-membered water wire, a weakly metastable SSIP with a recom-
+bination barrier below kBT, and a secondary barrier of approximately 2kBT leading to longer
+wires. Hydroxide remains hypercoordinated along the pathway, with slightly more than four
+hydrogen bonds on average.44,45 The landscape is consistent with earlier path sampling re-
+sults in which the first two proton transfers are concerted and a third permits longer-lived
+ion separation.44 Sampling must therefore extend beyond the CIP and SSIP to characterize
+the separated ions.
+Long-range electrostatics, system size, and nuclear quantum effects all change the calcu-
+lated pKw. DPLR raises the product free energy relative to DPSR, while larger cells and
+quantum nuclear motion lower it. Their opposing effects explain how short-range models in
+small cells can give values close to experiment despite omitted physics. Including NQEs with
+DPLR brings the calculated pKw closer to experiment for both isotopes and recovers their
+ordering, although the isotope difference is larger than observed. The remaining size depen-
+dence and sensitivity to the product integration bounds also warrant care when interpreting
+absolute pKw values.
+These findings are relevant to other aqueous reactions involving proton transfer and
+charge separation, including acid dissociation, ion-pair separation in electrolytes, and proton
+transport through confined water networks.
+In such systems, resolving local bond rear-
+rangements may be insufficient to describe the free energy of the separated products. Our
+comparison also shows that similar force errors against a common DFT reference do not
+ensure similar reaction free energies. Testing the free energies and solvent response relevant
+to the reaction is therefore an essential part of validating an MLIP for reactive chemistry.
+Supporting Information Available
+First-principles calculations and training data, MLIP architectures and validation, radial
+13
+
+
+distribution functions and dielectric response, collective variables, enhanced sampling and
+free energy reconstruction, size-dependent ion-count profiles, minimum free energy paths,
+water wire and hydrogen-bond analyses, and path integral simulation details (PDF)
+Author Information
+Corresponding Authors
+Juan J. de Pablo. Department of Chemical and Biomolecular Engineering, Tandon School
+of Engineering, New York University, Brooklyn, New York 11201, USA. Department of
+Computer Science, Courant Institute of Mathematical Sciences and Department of Physics,
+New York University, New York City, New York 10012, USA. Email: jjd8110@nyu.edu
+Yinan Xu. Department of Chemical and Biomolecular Engineering, Tandon School of Engi-
+neering, New York University, Brooklyn, New York 11201, USA. Email: yx3878@nyu.edu
+Author Contributions
+S.V. contributed to design, ideation, code, simulation, analysis, and writing.
+Y.X. con-
+tributed to design, ideation, code, and writing.
+Y.J. contributed to code, analysis, and
+writing. G.R.P.-L. contributed to code, analysis, and writing. P.F.Z.R. contributed to code
+and analysis. Z.Y. contributed to writing. J.M.M., P.F.N., S.B.D., Z.-G.W., and J.J.d.P.
+contributed to project design, ideation, and editing. All authors have given approval to the
+final version of the manuscript.
+Notes
+The authors declare no competing financial interest.
+Data Availability
+The trained machine learning interatomic potentials (DPSR, deep Wannier, and DPLR),
+the revPBE-D3 reference training and validation datasets, the simulation input files for
+DeePMD-kit, LAMMPS, ASE, PySAGES, and i-PI, and the converged free energy profiles
+and surfaces underlying every figure in this work will be made available upon publication.
+Acknowledgement
+This research is primarily supported as part of the Advanced Materials for Energy-Water
+Systems (AMEWS) Energy Frontier Research Center, funded by the U.S. Department of
+Energy (DOE), Office of Science, Basic Energy Sciences (BES). The development of the ad-
+vanced sampling methods and PySAGES code employed here is supported by the Midwest
+Integrated Center for Computational Materials (MICCoM), a DOE Office of Science, Basic
+Energy Sciences research center. S.V. was supported by the U.S. Department of Energy,
+Office of Science, Office of Advanced Scientific Computing Research, Department of Energy
+Computational Science Graduate Fellowship under Award Number DE-SC0022158 during a
+portion of this work. Y.J. is grateful for a training award from the National Science Foun-
+dation under NRT Grant No. 2022023. The authors also acknowledge the computational
+resources available at Argonne National Laboratory, and at the Research Computing Center
+14
+
+
+at the University of Chicago. Claude-code and OpenAI-Codex agentic AI models were used
+to aid in coding for both simulation and analysis, as well as to aid in spelling and grammar
+checks during writing and editing.
+15
+
+
+Supporting Information
+Fortuitous Cancellation of Competing Effects in the Free Energy of Water
+Autoionization: Long-Range Electrostatics, System Size, and Nuclear
+Quantum Effects
+First-principles reference calculations
+All first-principles calculations were performed using the Quickstep module of CP2K50,56–58
+with the revised Perdew-Burke-Ernzerhof generalized gradient approximation functional59,60
+combined with Grimme’s D3 dispersion correction with zero damping (revPBE-D3(0)).61,62
+This functional has been shown to give accurate structural properties for liquid water, with
+radial distribution functions in good agreement with experiment.63–65 Kohn-Sham orbitals
+were expanded in a triple-ζ valence basis set with two sets of polarization functions (TZV2P)
+optimized for condensed-phase calculations,66,67 and a plane-wave cutoff of 1200 Ry was used
+for the auxiliary density. Core electrons were treated using Goedecker-Teter-Hutter (GTH)
+pseudopotentials,68,69 leaving six valence electrons on each oxygen and one on each hydrogen.
+Initial ab initio molecular dynamics (AIMD) trajectories were generated using the CP2K
+calculator within the Atomic Simulation Environment.70 Simulations were performed in the
+NVT ensemble at 300 K using a Langevin thermostat with a friction coefficient of 0.01 fs−1
+and a 0.5 fs timestep, on periodic cubic cells containing 128 water molecules with a side
+length of 15.646 ˚A, corresponding to a density of 1.0 g cm−3. Following standard practice,
+the hydrogen mass was set to 2.014 g mol−1 (heavy water) to permit the larger timestep.
+Training data generation
+The MLIP training data were assembled using an active-learning protocol designed to ensure
+adequate coverage of the autoionization reaction coordinate. Because unbiased AIMD does
+not sample proton transfer events with sufficient frequency, we used the collective variables
+defined in the section “Collective variables” to bias the system across the autoionization
+pathway, accumulating configurations via spectral-ABF enhanced sampling as implemented
+in PySAGES.39,47 To reduce the cost of AIMD-driven exploration, a preliminary MLIP
+was trained on a small initial dataset and used to rapidly traverse the CV space at MLIP
+cost. CP2K reference energies and forces were then evaluated on uncorrelated configurations
+sampled uniformly across the explored regions of phase space.
+To improve the generalization of the final MLIPs, the training set was augmented with
+configurations collected at 450 K and 633 K, and at two system sizes (128 and 256 water
+molecules in cubic cells of 15.646 ˚A and 19.713 ˚A, respectively). We additionally incorporated
+a subset of the publicly released configurations of Dasgupta et al.27 that span temperatures
+from 198 K to 368 K with 256 water molecules, after recomputing energy and forces at the
+revPBE-D3 level of theory. The final dataset used to train the DPSR and DPLR models
+contained 17,905 training configurations and 4,746 validation configurations. The DW model
+16
+
+
+was trained on the smaller subset for which Wannier centers had been computed, comprising
+4,140 training and 1,092 validation configurations.
+The distribution of the training set is illustrated in Figure S1. The data cover the CV
+space of interest at several temperatures.
+Figure S1: (a) Distribution of training data in CV-space.
+(b) Distribution of per-atom
+energies. (c) Distribution of atomic forces (x,y,z included) in training data.
+Machine learning interatomic potentials
+We trained two MLIPs that share the same underlying DFT reference (revPBE-D3) and
+the same neural-network framework, but differ in their treatment of long-range interactions.
+Both were trained within the DeePMD-kit framework36,37 using the “se e2 a” two-body
+embedding descriptor.46 The first is a standard short-range model with a finite cutoff radius,
+which we call the Deep Potential Short Range (DPSR) model. The second, which we call
+the Deep Potential Long Range (DPLR) model, additionally incorporates explicit long-range
+electrostatic interactions.32 Architectural details for each network are summarized below, and
+a comparison of force and energy accuracy across the validation set is provided in the section
+“MLIP validation”. Both models use the same reference data and have similar force errors
+(Table S1), allowing us to compare their treatment of long-range interactions. Their energy
+errors differ, so this comparison does not isolate the explicit electrostatic term from all other
+model errors.
+Deep Potential Short Range (DPSR)
+DPSR follows the Deep Potential Smooth Edition formulation,46 in which the total energy
+is written as a sum of atomic contributions,
+EDPSR =
+X
+i
+Ei
+ {rij}j∈N rc
+i
+
+,
+(S1)
+where each atomic energy Ei depends only on neighbors within a finite cutoff radius rc.
+The local environment is encoded by a set of symmetry-invariant descriptors and fed into
+a feedforward network. The model has no explicit Coulomb or dispersion tail beyond the
+17
+
+
+local environment, although the fitted atomic energies can absorb contributions from the
+reference data. This is the standard form used in most MLIP-based studies of liquid water
+to date.
+The DPSR descriptor network had topology [32, 64, 128] with 16 axis neurons, a neighbor
+cutoff of 6.0 ˚A, and a smoothing onset of 0.5 ˚A. These choices are consistent with previ-
+ous studies of water autoionization.27,53 The fitting network had three hidden layers of 240
+neurons each. The model was trained jointly on energies and atomic forces.
+Deep Wannier (DW)
+The DW network provides the local electronic polarization needed by DPLR. The DW model
+predicts the displacement of the Wannier centroid of each oxygen relative to the oxygen
+nucleus, expressed as a vector-valued (“dipole”) output. Its descriptor network had topology
+[16, 32, 64] with 16 axis neurons, a cutoff of 6.0 ˚A, and a smoothing onset of 0.5 ˚A. The fitting
+network had three hidden layers of 240 neurons each. Each oxygen carries four maximally
+localized Wannier centers corresponding to two bonding pairs and two lone pairs in neutral
+water, each center representing two electrons and therefore carrying a charge of −2e. The
+Wannier centroid for a given oxygen is defined as the centroid of its four associated centers,
+identified as the four Wannier centers closest to the oxygen nucleus. Maximally localized
+Wannier functions were calculated within CP2K using the Jacobi method with a convergence
+tolerance of 10−6.
+Deep Potential Long Range (DPLR)
+DPLR augments DPSR with an explicit long-range electrostatic term, following the Deep
+Potential Long Range framework of Zhang et al.32 The total energy takes the form
+EDPLR = ESR + ELR
+Ewald,
+(S2)
+where the short-range component ESR is itself a Deep Potential network trained to absorb
+the difference between the DFT reference and the explicit long-range Ewald term, which is
+evaluated under periodic boundary conditions. The network fits the residual energy, while
+the explicit term describes the long-range electrostatics of the assigned charge distribution.
+The DPLR model is built on top of the trained DW network.
+Its short-range de-
+scriptor and fitting networks are architecturally identical to those of DPSR, with topology
+[32, 64, 128], 16 axis neurons, a cutoff of 6.0 ˚A, and a smoothing onset of 0.5 ˚A for the de-
+scriptor, and three 240-neuron hidden layers for the fitting network. The explicit long-range
+electrostatic contribution is constructed by placing Gaussian-smeared point charges of +6e
+on each oxygen, +1e on each hydrogen, and −8e at the corresponding Wannier centroid pre-
+dicted by the DW model. These charge assignments are consistent with the valence-electron
+count exposed by the GTH pseudopotentials used in the underlying DFT reference, giving
+a net charge of zero for H2O, +e for H3O+, and −e for OH−. The Gaussian smearing pa-
+rameter was set to β = 0.40, and the Ewald reciprocal-space grid resolution was set to 1.
+During inference, the number of gridpoints in K-space was set to give a resolution of 0.5 ˚A,
+as recommended by Zhang et al.32
+18
+
+
+Molecular dynamics
+Production molecular dynamics was performed with ASE70 for DPSR and with LAMMPS71
+for DPLR, in both cases in the NVT ensemble using a Langevin thermostat and a 0.5 fs
+timestep.
+MLIP validation
+We evaluate the MLIPs through several standard benchmarks to ensure that they faithfully
+reproduce the energies and forces of the reference revPBE-D3 data. Here, we report the
+energy and force errors of the DPSR and DPLR models (Table S1), as well as the error of
+the DW model in predicting the Wannier centroid positions (Table S2). We also report the
+errors in specific regions of the two-dimensional CV space (Table S3) to show that the model
+accuracy remains relatively uniform across the sampled region.
+Table S1: Energy and force errors for the revPBE-D3 machine-learned models. Energy errors
+are reported as mean absolute errors (MAE) in meV/atom, and force errors are reported as
+component-wise root-mean-square errors (RMSE) in meV/˚A.
+Model
+Split
+Energy MAE (meV/atom)
+Force RMSE (meV/˚A)
+DPSR
+Training
+0.48
+38.45
+DPSR
+Validation
+0.48
+39.03
+DPSR
+Testing
+0.49
+38.91
+DPLR
+Training
+0.30
+36.53
+DPLR
+Validation
+0.30
+36.90
+DPLR
+Testing
+0.30
+36.70
+Table S2: Wannier-centroid displacement errors for the revPBE-D3 DW model. Errors are
+computed over the Cartesian components of the predicted Wannier-centroid displacements
+and are reported in m˚A.
+Split
+Displacement MAE (m˚A)
+Displacement RMSE (m˚A)
+Training
+1.1
+1.5
+Validation
+1.1
+1.5
+19
+
+
+Table S3: Energy and force errors evaluated at representative points along the revPBE-D3
+minimum free energy pathway. The pathway regions are the same as those used in Figure 4
+in the main text, with the addition of a neutral state for regular bulk water. Energy errors
+are MAE in meV/atom, and force errors are component-wise RMSE in meV/˚A.
+Model
+Region
+Frames
+Energy MAE (meV/atom)
+Force RMSE (meV/˚A)
+DPSR
+Neutral
+1524
+0.44
+33.49
+DPSR
+WD
+337
+0.37
+36.20
+DPSR
+CIP
+89
+0.38
+41.55
+DPSR
+TS
+58
+0.42
+41.84
+DPSR
+SSIP
+124
+0.51
+40.60
+DPSR
+TS2
+119
+0.64
+41.02
+DPSR
+WS
+125
+0.69
+41.39
+DPLR
+Neutral
+1524
+0.23
+34.69
+DPLR
+WD
+337
+0.30
+36.58
+DPLR
+CIP
+89
+0.31
+41.24
+DPLR
+TS
+58
+0.32
+41.64
+DPLR
+SSIP
+124
+0.29
+40.45
+DPLR
+TS2
+119
+0.34
+41.16
+DPLR
+WS
+125
+0.27
+41.83
+20
+
+
+Deep Potential Short Range (DPSR)
+The performance of the optimized DPSR MLIP is presented in Figure S2, which displays the
+error in per-atom potential energies and forces. Our DPSR model achieves an MAE in energy
+of 0.49 meV/atom on the testing set. Furthermore, the RMSE in the force components on
+the testing set is 38.91 meV/˚A.
+Figure S2: Performance metrics of DPSR model trained on revPBE-D3 reference data. (a)
+Parity plot of potential energy per atom, showing an MAE of 0.49 meV/atom for the testing
+set. (b) The distribution of errors in per-atom energies across datasets. (c) Parity plot of
+force, showing an RMSE of 38.91 meV/˚A for the testing set. (d) The distribution of errors
+in the force components across datasets.
+Since we aim to conduct enhanced sampling simulations in order to probe the reaction
+free energy, it is important that the MLIP is accurate across the whole range of the collective
+variable space that we intend to sample. The error distributions in Figure S3 demonstrate
+that the MLIP maintains uniform accuracy throughout the relevant CV space in terms of
+both energies and forces.
+21
+
+
+Figure S3: Distribution of errors in per-atom energies (left) and forces (right) across the
+relevant CV space for the trained DPSR model.
+22
+
+
+Deep Potential Long Range (DPLR)
+The DPLR model requires first training a lightweight model to predict the displacement of
+the Wannier centroid from each oxygen atom, sometimes denoted a deep Wannier (DW)
+model.32 In Figure S4, we provide the error in the predicted displacement of the Wannier
+centroid by our trained DW model.
+Figure S4: Performance metrics of DW model trained on revPBE-D3 reference data. (a)
+Parity plot of Wannier Centroid (WC) displacement between the trained model and the
+reference revPBE-D3 theory, showing a validation RMSE of 1.5 m˚A. (b) The distribution of
+errors.
+Since the DPLR model trained on top of the DW model incorporates long-ranged interac-
+tions beyond the cutoff of the descriptor network, it is expected that this model will be more
+accurate at predicting energy and forces, particularly when dipoles and charges are present
+in the system. We indeed observe a measurable increase in energy accuracy, as shown in
+Figure S5. On the testing set, the MAE in per-atom potential energies is 0.30 meV/atom,
+compared to 0.49 meV/atom for the DPSR model. The force RMSEs are 36.70 and 38.91
+meV/˚A for DPLR and DPSR, respectively. Despite their similar force errors, the models
+give substantially different autoionization free energies, as shown in the main text. Force
+and energy validation alone therefore does not establish the accuracy of the reaction free
+energy.
+Again, it is important that the potential is not only accurate on average, but also that it
+is uniformly accurate across the collective variable space of interest. To this end, we provide
+the errors as a function of collective variable in Figure S6.
+23
+
+
+Figure S5: Performance metrics of DPLR model trained on revPBE-D3 reference data. (a)
+Parity plot of potential energy per atom, showing an MAE of 0.30 meV/atom for the testing
+set. (b) The distribution of errors in per-atom energies across datasets. (c) Parity plot of
+force, showing an RMSE of 36.70 meV/˚A for the testing set. (d) The distribution of errors
+in the force components across datasets.
+24
+
+
+Figure S6: Distribution of errors in per-atom energies (left) and forces (right) across the
+relevant CV space for the trained DPLR model.
+25
+
+
+Model performance on collective properties
+We also compare the models through structural and dielectric properties. First, in Figure
+S7 we present the radial (pair) distribution functions from MD simulations using DPLR,
+DPSR, and the revPBE-D3 reference. These results reaffirm that the revPBE-D3 level of
+theory can accurately reproduce the structure of real water, and also that both the DPSR
+and DPLR models can faithfully reproduce the structure obtained from DFT.
+Figure S7: Radial (pair) distribution functions for OO, OH, and HH computed from MD
+simulations using the trained DPLR model, DPSR model, and the reference DFT (revPBE-
+D3). The experimental data were reproduced from Skinner et al.72
+We also compute the dielectric constant using both the DPSR and DPLR models across
+systems containing 128, 256, and 512 waters. The simulations are conducted in the NVT
+ensemble with a Langevin integrator, T = 300 K, deuterated water, dt = 0.5 fs, and a total
+time of 2 ns. For both the DPSR and DPLR simulations, the simulation frames are post-
+processed using the Deep Wannier model to obtain the Wannier centroids. The dipole of
+each water molecule is then determined by assigning the Wannier centroid a charge of -8e,
+and the O and H atoms charges of +6e and +1e, respectively. The dipoles are then used to
+compute the system dipole as a function of time, and the dielectric constant is calculated
+using the Neumann fluctuation formula under conducting (tin-foil) boundary conditions,
+εr = 1 + ⟨M2⟩−⟨M⟩2
+3ε0V kBT
+,
+M(t) =
+N
+X
+i=1
+µi(t)
+where εr is the relative dielectric constant, M is the system dipole, ε0 is the vacuum per-
+26
+
+
+mittivity, V is the system volume, kB is Boltzmann’s constant, T is the temperature, and
+µi is the molecular dipole of molecule i. The running estimate of εr converges within the
+2 ns trajectories for all systems (Figure S8B). The converged values are shown as a func-
+tion of system size in Figure S8C: the DPLR model yields εr ≈90 with little apparent size
+dependence, whereas the DPSR model systematically overestimates the dielectric constant
+relative to DPLR and appears to decrease with system size.
+While the dielectric constant characterizes the response at zero wavevector, the two
+models are best distinguished by resolving the wavevector dependence of the polarization
+fluctuations. To this end, we compute the longitudinal dipole-dipole correlation function
+(Figure S8A),
+gL(k) =
+ˆk · m(k)
+
+2
+N⟨µ2⟩
+,
+m(k) =
+N
+X
+i=1
+µi eik·ri
+where ˆk is the unit vector along the wavevector k, ri is the position of molecule i, and
+⟨µ2⟩is the mean-square molecular dipole. That is, gL(k) measures the fluctuations of the
+component of the dipole density parallel to k, and is related to the longitudinal k-dependent
+dielectric function through
+1 −
+1
+εL(k) = N⟨µ2⟩
+ε0V kBT gL(k).
+Because εL(k) is finite, continuum electrostatics requires gL(k) to remain bounded as k →
+0, with its limit fixed by 1 −1/εL.
+To access small wavevectors, these simulations use
+an elongated cell (2048 H2O, Lz = 99.3 ˚A) with k taken along the long axis, reaching
+kmin = 2π/Lz = 0.063 ˚A−1. All other simulation and post-processing details are identical
+to those described above. As shown in Figure S8A, the two models are indistinguishable
+for k ≳0.5 ˚A−1, reflecting their common short-range structure. As k →0, however, DPLR
+plateaus at gL ≈0.012, in quantitative agreement with the value (1 −1/εr) ε0V kBT/ (N⟨µ2⟩)
+implied by its dielectric constant, whereas DPSR exhibits a spurious low-k upturn. Lacking
+the explicit 1/r Coulomb interaction, the short-range model fails to suppress long-wavelength
+longitudinal polarization fluctuations, providing a direct, structural signature of the missing
+long-range electrostatics. The larger dielectric constant of DPSR suggests stronger screening
+of the separating ions. This may contribute to its lower separation free energy, although the
+present comparison does not quantify the contribution.
+27
+
+
+Figure S8: Dielectric response of the short-range (DPSR) and long-range (DPLR) MLIPs.
+(A) Longitudinal dipole-dipole correlation function gL(k) computed in an elongated cell
+(2048 water molecules, Lz = 99.3 ˚A) with k along the long axis (DPLR solid, DPSR dashed).
+(B) Running estimate of the dielectric constant εr from the Neumann fluctuation formula
+for cubic cells of 128, 256, and 512 water molecules (colors indicate system size, DPLR
+solid, DPSR dashed). (C) Converged dielectric constant as a function of system size (circles:
+DPLR, squares: DPSR). Error bars denote the standard error of the mean over 10 trajectory
+blocks.
+28
+
+
+Collective variables
+The autoionization free energy is computed using enhanced sampling along two collective
+variables (CVs) that resolve, respectively, the ionization state of the system and the spatial
+separation between the resulting ions.25,73
+The first CV, CVnum, measures the effective number of autoions present. For each oxygen
+i we evaluate a continuous coordination number ni(R) counting nearby hydrogens, and sum
+the squared deviation from the neutral value of two:
+CVnum =
+NO
+X
+i=1
+[ni(R) −2]2 ,
+ni(R) =
+NH
+X
+j=1
+1 −(Rij/R0)16
+1 −(Rij/R0)56,
+(S3)
+where R denotes the complete atomic configuration, Rij is the distance between oxygen
+i and hydrogen j, and R0 = 1.32 ˚A is a reference distance for the switching function.
+The 16/56 exponents produce a sharp but smooth switch between bonded (nij →1) and
+nonbonded (nij →0) limits, consistent with previous applications of this CV.25 In the
+integer-coordination limit, an intact H2O contributes zero and an OH−or H3O+ contributes
+one unit. The smooth switching functions give a nonzero baseline in neutral water, which is
+subtracted in plots of ∆CVnum.
+The second CV, CVdist, measures the effective separation between the autoions:
+CVdist = −
+NO
+X
+i<k
+qiqkRik,
+qi =
+NH
+X
+j=1
+e−λRij
+PNO
+i′=1 e−λRi′j −2,
+(S4)
+where qi is a continuous effective charge for oxygen i.
+The soft-min assignment with
+λ = 8 ˚A−1 associates each hydrogen with its nearest oxygen in a smooth and differentiable
+manner, so that qi approaches −1 for OH−, 0 for H2O, and +1 for H3O+. The subtraction
+of two places a normally coordinated water at qi ≈0, so that positive qi reflects hydronium
+character and negative qi hydroxide character. For a single pair with charges +1 and −1
+and all other qi = 0, CVdist equals the ion separation. It vanishes when all qi = 0, but
+smooth proton assignment gives small fluctuations in neutral water. The same qi is used
+throughout this work to identify the reactive oxygens (the section “Water wire distribution
+analysis”), where Qmin and Qmax denote its minimum and maximum over all oxygens in a
+given configuration.
+29
+
+
+Enhanced sampling and free energy surface construction
+Spectral-ABF and the one- and two-dimensional regions
+We sample along these CVs using the spectral adaptive biasing force method (spectral-
+ABF)47 as implemented in the PySAGES package.39 Spectral-ABF represents the time-
+dependent bias as a truncated cosine series, providing a smooth and rapidly converging
+estimate of the free energy gradient relative to the histogram-based representations used in
+standard ABF. Because CVnum and CVdist are strongly correlated near neutral water but
+become effectively independent once two ions have formed, we split the free energy calculation
+into two regions and sample each with the most appropriate dimensionality. In the region
+CVnum < 2, the initial proton transfer is dominated by O–H bond stretching, and we apply
+one-dimensional ABF along CVnum. In the region CVnum ≳1.5, which includes ion formation
+and subsequent separation, we apply two-dimensional spectral-ABF along (CVnum, CVdist)
+to resolve the free energy as a function of both the ionization state and the ion separation.
+The two regions overlap sufficiently for the corresponding profiles to be combined into a
+single free energy along CVdist that covers the entire reaction.
+Window decomposition and surface reconstruction
+For complex systems, even with the help of enhanced sampling, exploring the CV space
+can be time-consuming and the convergence can be challenging to achieve.
+To improve
+the efficiency, we divide the CV space into multiple simulation windows, each exploring a
+different region of the free energy surface. While this method enables thorough sampling,
+it can lead to misalignment when reconstructing the entire energy landscape. To resolve
+this issue, we developed a mechanism to combine the free energy surface estimation through
+neural network fitting. We adopted the same spectral function family as in spectral-ABF,
+using a spectral neural network. Our model employs a three-layer neural network, each layer
+containing 32 neurons with a tanh activation function. We fit the gradient of the neural
+network with respect to the CV to the estimated mean force. This ensures that, similar
+to the spectral-ABF model, the output of the neural network represents the free energy
+associated with the specified CV, and its gradient corresponds to the estimated mean force.
+The loss function is given by the following:
+min
+θ
+L = ⟨∥f ′
+θ(x) −¯F(x)∥2
+2⟩x
+where L denotes the loss function, f ′
+θ(x) represents the gradient of the model output with
+respect to the collective variables parameterized by θ, ¯F(x) is the mean force.
+Reweighting and joining the two regions
+To merge the one- and two-dimensional regions onto a common axis, we reweight the con-
+verged one-dimensional profile from CVnum onto CVdist using a two-dimensional histogram
+accumulated during an extended biased run in which both CVs are tracked. The reweighted
+profile is then joined to the two-dimensional MFEP projected onto CVdist at the overlap
+30
+
+
+point CVdist ≈2 ˚A. The construction is illustrated in Figure S9. The resulting full profile is
+integrated as described in the main text to obtain the autoionization free energy and pKw.
+Reweighting
+A
+B
+C
+Figure S9: Construction of the full free energy profile along CVdist by combining the one- and
+two-dimensional sampling regions, computed with the DPLR model and 512 water molecules.
+(A) The free energy profile from one-dimensional sampling in CVnum is reweighted onto CVdist
+over the region 0 < CVdist < 2 ˚A. (B) The minimum free energy path from two-dimensional
+sampling in the ionized region is projected along CVdist for CVdist > 2 ˚A. (C) The two
+profiles are joined at CVdist ≈2 ˚A.
+Simulated systems
+Free energy profiles were calculated for cubic boxes of 128, 256, and 512 water molecules,
+with the cell length adjusted to maintain a density of 1.0 g cm−3. To study the effect of
+temperature, simulations were carried out with the DPLR model and 512 water molecules
+at 300 K, 450 K, and 600 K, all at a fixed density of 1.0 g cm−3.
+One-dimensional profiles along CVnum
+Figure S10 shows the one-dimensional free energy profiles along CVnum for 128, 256, and
+512 water molecules with both models. The free energy decreases with system size in a
+similar manner for DPSR and DPLR, and the two are nearly indistinguishable until CVnum
+approaches the two-ion state, as expected while no charged species are yet present and the
+participating waters remain close together. The DPSR curves develop a small minimum at
+the two-ion state that is absent in DPLR. This minimum arises from the decrease in free
+energy with increasing CVdist that DPSR also experiences but cannot resolve when only
+CVnum is biased.
+31
+
+
+Figure S10: One-dimensional free energy profiles along CVnum for 128, 256, and 512 water
+molecules, computed with the short-range (DPSR, dashed) and long-range (DPLR, solid)
+models.
+Minimum free energy path and transition states
+The minimum free energy pathway (MFEP) through the two-dimensional free energy surface
+is computed using the zero-temperature string method,74 which iteratively relaxes a discrete
+chain of states onto the steepest-descent path connecting the contact ion pair and the fully
+separated state. The method was implemented in a Python script with NumPy and PyTorch,
+using the combined PyTorch free energy surface generator model of the section “Enhanced
+sampling and free energy surface construction” to evaluate the free energy and its gradient
+at arbitrary points in the CV space.
+The initial and final states are determined by relaxing the endpoints in the CV space, and
+the string is initialized by linear interpolation between them. At each iteration every image
+is displaced along the local free energy gradient and the string is then reparameterized
+to restore uniform spacing along its arc length, which prevents the images from sliding
+into the endpoint basins and keeps the discretization even. Additional images are inserted
+dynamically when the free energy difference between neighboring images exceeds 0.05 eV or
+their separation in the CV space exceeds 0.1. Iteration continues until the string no longer
+moves appreciably, and the converged MFEP is obtained by interpolating between the final
+images. The transition states reported in the main text are the free energy maxima along
+this converged string.
+32
+
+
+Water wire distribution analysis
+The water wire connecting the incipient hydroxide and hydronium ions was characterized
+directly from the enhanced sampling trajectories. For every frame logged from the two-
+dimensional spectral-ABF windows, we evaluated a set of graph-based descriptors that iden-
+tify the two reactive oxygens and trace the shortest hydrogen-bonded path between them.
+The descriptors use smooth switching functions and were evaluated under the minimum-
+image convention. Selection of the reactive oxygens and shortest path can introduce nondif-
+ferentiable points when the selected atoms or path change.
+Identification of the reactive oxygens
+The reactive oxygens are identified using the same effective charge qi that enters CVdist, de-
+fined in Equation S4, which measures each oxygen’s excess or deficit of covalently associated
+protons. The oxygens with the minimum and maximum qi define the hydroxide-like and
+hydronium-like endpoints of the wire. Their effective charges are denoted Qmin and Qmax.
+Hydrogen-bond network and shortest path
+We next build a hydrogen-bond adjacency between every pair of oxygens (i, j) as the product
+of a distance and an angular switching function,
+hij = σ[βd (Rc −Rij)] max
+k
+n
+σ[βa (θikj −θc)] gikj
+o
+,
+(S5)
+where σ(x) = (1 + e−x)−1 is the logistic sigmoid, Rij is the O–O distance, and θikj is the
+Oi–Hk–Oj angle subtended at the bridging hydrogen k. The maximum over k selects the
+best mediating hydrogen, and the term gikj = max{σ[βd(Rc −rik)], σ[βd(Rc −rjk)]} requires
+that hydrogen to lie within Rc of at least one of the two oxygens. We use an O–O cutoff
+of Rc = 3.7 ˚A and an O–H–O angular cutoff of θc = 130◦, with sharpness parameters
+βd = 15 ˚A−1 and βa = 0.5 deg−1.
+Each frame is then represented as a graph whose nodes are oxygens and whose edges are
+the identified hydrogen bonds. Edges are gated with a steep sigmoid γij = σ[50 (hij −1
+2)]
+centered at hij = 1
+2, and each edge is assigned a weight Wij = Rij γij + Λ (1 −γij), where Λ
+is a large sentinel that effectively removes non-bonded pairs. The water wire is the shortest
+path from the Qmin oxygen to the Qmax oxygen, computed with the Bellman-Ford algorithm
+in min-plus algebra. The wire length is the sum of O–O distances along this path, and the
+number of members is the number of oxygens it contains, obtained by repeating the shortest-
+path calculation with unit edge weights and adding one to count nodes rather than edges.
+Because the wire follows the hydrogen-bond network rather than a straight line, its length
+is at least the direct Qmin–Qmax separation, with equality for two-membered wires and, in
+principle, for longer collinear paths.
+33
+
+
+Reweighting and state definitions
+The wire descriptors were pooled across all 16 two-dimensional sampling windows. To recover
+unbiased statistics, each frame a was assigned a Boltzmann weight
+wa =
+e−F(sa)/kBT
+P
+b e−F(sb)/kBT ,
+(S6)
+where sa = (CVnum, CVdist) are the biased collective variables of the frame, F is the converged
+two-dimensional free energy surface interpolated at sa, kB is the Boltzmann constant, and
+T = 300 K. The characteristic states along the pathway (WD, CIP, TS, SSIP, TS2, and WS)
+were defined by elliptical regions in the CV plane,
+(CVnum −cnum)2
+∆2
+num
++ (CVdist −cdist)2
+∆2
+dist
+≤1,
+(S7)
+centered on each state (cnum, cdist) with semi-axes ∆num = 0.06 and ∆dist = 0.26 ˚A. For each
+state we then computed weighted kernel density estimates of the wire length, resolved by
+the number of members, which are shown as the violin plots in Figure 4A of the main text.
+The width of each violin reflects the relative weighted frequency of a given wire size at that
+state, and its vertical extent reflects the range of wire lengths observed.
+34
+
+
+Hydrogen bond coordination number analysis
+We report the hydrogen bond coordination number (HBCN) at the same characteristic states
+(WD, CIP, TS, SSIP, TS2, and WS) used in the water wire analysis (the section “Water wire
+distribution analysis”), using the identical elliptical CV windows and Boltzmann reweighting.
+Following Liu et al. 25, we calculate HBCN for the i-th oxygen atom in the system as
+HBCNi =
+nO
+X
+k=1, k̸=i
+1 −(Rik/R1)16
+1 −(Rik/R1)56
+
+·
+1 −(θik/θ1)16
+1 −(θik/θ1)56
+
+(S8)
+where Rik is the distance between oxygens i and k, and θik is the supplement of the O-H-O
+angle at the bridging hydrogen. We use R1 = 3.3 ˚A and θ1 = 45◦.
+35
+
+
+Nuclear Quantum Effects
+We include nuclear quantum effects using path integral molecular dynamics (PIMD). Ma-
+chine learning interatomic potentials reduce the cost of force evaluation, while colored-noise
+thermostats accelerate convergence with respect to the number of path integral beads.48,49
+We performed PIMD simulations using the i-PI engine55 coupled to LAMMPS71 for force
+evaluation with the DPLR model.
+To reduce the computational overhead, we employed
+the Path-Integral Generalized Langevin Equation (PIGLET) methodology, which utilizes
+frequency-dependent colored noise to accelerate the convergence of quantum observables.48,49
+We used nbeads = 8. Simulations were performed on cubic boxes of 512 H2O or D2O molecules
+at 300 K and a density of 1.0 g cm−3. Timesteps of 0.2 fs and 0.5 fs were used for H2O and
+D2O, respectively.
+To ensure a direct comparison with our classical results, we applied the same spectral-
+ABF enhanced sampling protocol47 within the PySAGES suite39 used for the classical sim-
+ulations to compute the one-dimensional free energy profiles, two-dimensional free energy
+surfaces (FES), and the resulting pKw for autoionization.
+36
+
+
+References
+(1) Zhou, H.-X.; Pang, X. Electrostatic Interactions in Protein Structure, Folding, Binding,
+and Condensation. Chem Rev 2018, 118, 1691–1741.
+(2) Ball, P. Water as an Active Constituent in Cell Biology. Chem. Rev. 2008, 108, 74–108.
+(3) Ball, P. Water is an active matrix of life for cell and molecular biology. Proceedings of
+the National Academy of Sciences 2017, 114, 13327–13335.
+(4) Lund, M.; J¨onsson, B. On the Charge Regulation of Proteins. Biochemistry 2005, 44,
+5722–5727.
+(5) Lund, M.; J¨onsson, B. Charge regulation in biomolecular solution. Quarterly Reviews
+of Biophysics 2013, 46, 265–281.
+(6) Silva, F. L. B. d.; J¨onsson, B. Polyelectrolyte– protein complexation driven by charge
+regulation. Soft Matter 2009, 5, 2862–2868.
+(7) Levy, Y.; Onuchic, J. N. WATER MEDIATION IN PROTEIN FOLDING AND
+MOLECULAR RECOGNITION. Annual Review of Biophysics 2006, 35, 389–415.
+(8) Eigen, M.; De Maeyer, L. Untersuchungen ¨uber die Kinetik der Neutralisation. I.
+Zeitschrift f¨ur Elektrochemie, Berichte der Bunsengesellschaft f¨ur physikalische Chemie
+1955, 59, 986–993.
+(9) V´acha, R.; Marsalek, O.; Willard, A. P.; Bonthuis, D. J.; Netz, R. R.; Jungwirth, P.
+Charge Transfer between Water Molecules As the Possible Origin of the Observed
+Charging at the Surface of Pure Water. J. Phys. Chem. Lett. 2012, 3, 107–111.
+(10) Xiong, H.; Lee, J. K.; Zare, R. N.; Min, W. Strong Electric Field Observed at the
+Interface of Aqueous Microdroplets. J. Phys. Chem. Lett. 2020, 11, 7423–7428.
+(11) Chamberlayne, C. F.; Zare, R. N. Simple model for the electric field and spatial distri-
+bution of ions in a microdroplet. The Journal of Chemical Physics 2020, 152, 184702.
+(12) Hao, H.; Leven, I.; Head-Gordon, T. Can electric fields drive chemistry for an aqueous
+microdroplet? Nat Commun 2022, 13, 280.
+(13) Martins-Costa, M. T. C.; Ruiz-L´opez, M. F. Electrostatics and Chemical Reactivity at
+the Air–Water Interface. J. Am. Chem. Soc. 2023, 145, 1400–1406.
+(14) Trout, B. L.; Parrinello, M. Analysis of the Dissociation of H2O in Water Using First-
+Principles Molecular Dynamics. J. Phys. Chem. B 1999, 103, 7340–7345.
+(15) Mei, H. S.; Tuckerman, M. E.; Sagnella, D. E.; Klein, M. L. Quantum Nuclear ab Initio
+Molecular Dynamics Study of Water Wires. J. Phys. Chem. B 1998, 102, 10446–10458.
+(16) Sato, H.; Hirata, F. Theoretical Study for Autoionization of Liquid Water: Tempera-
+ture Dependence of the Ionic Product (pKw). J. Phys. Chem. A 1998, 102, 2603–2608.
+37
+
+
+(17) Geissler, P. L.; Dellago, C.; Chandler, D.; Hutter, J.; Parrinello, M. Autoionization in
+Liquid Water. Science 2001, 291, 2121–2124.
+(18) Mann, D. J.; Halls, M. D. Water Alignment and Proton Conduction inside Carbon
+Nanotubes. Phys. Rev. Lett. 2003, 90, 195503.
+(19) Yoshida, N.; Ishizuka, R.; Sato, H.; Hirata, F. Ab Initio Theoretical Study of Temper-
+ature and Density Dependence of Molecular and Thermodynamic Properties of Water
+in the Entire Fluid Region: Autoionization Processes. J. Phys. Chem. B 2006, 110,
+8451–8458.
+(20) Buch, V.; Milet, A.; V´acha, R.; Jungwirth, P.; Devlin, J. P. Water surface is acidic.
+Proceedings of the National Academy of Sciences 2007, 104, 7342–7347.
+(21) Beattie, J. K.; Djerdjev, A. M.; Warr, G. G. The surface of neat water is basic. Faraday
+Discuss. 2008, 141, 31–39.
+(22) Ceriotti, M.; Cuny, J.; Parrinello, M.; Manolopoulos, D. E. Nuclear quantum effects and
+hydrogen bond fluctuations in water. Proceedings of the National Academy of Sciences
+2013, 110, 15591–15596.
+(23) da Silva, P. L.; Guimar˜aes, L.; Pliego, J. R. J. Revisiting the Mechanism of Neutral
+Hydrolysis of Esters: Water Autoionization Mechanisms with Acid or Base Initiation
+Pathways. J. Phys. Chem. B 2013, 117, 6487–6497.
+(24) de Grotthuss, C. J. T. M´emoire sur la d´ecomposition de l’eau et des corps qu’elle tient
+en dissolution `a l’aide de l’´electricit´e galvanique. 1805,
+(25) Liu, L.; Tian, Y.; Yang, X.; Liu, C. Mechanistic Insights into Water Autoionization
+through Metadynamics Simulation Enhanced by Machine Learning. Phys. Rev. Lett.
+2023, 131, 158001.
+(26) Zhang, P.; Xu, X. Propensity of water self-ions at air(oil)-water interfaces revealed
+by deep potential molecular dynamics with enhanced sampling. Langmuir 2025, 41,
+3675–3683.
+(27) Dasgupta, S.; Cassone, G.; Paesani, F. Nuclear Quantum Effects and the Grotthuss
+Mechanism Dictate the pH of Liquid Water. J. Phys. Chem. Lett. 2025, 16, 2996–
+3003.
+(28) Deringer, V. L.; Caro, M. A.; Cs´anyi, G. Machine Learning Interatomic Potentials as
+Emerging Tools for Materials Science. Advanced Materials 2019, 31, 1902765, eprint:
+https://advanced.onlinelibrary.wiley.com/doi/pdf/10.1002/adma.201902765.
+(29) Wang, G.; Wang, C.; Zhang, X.; Li, Z.; Zhou, J.; Sun, Z. Machine learning inter-
+atomic potential: Bridge the gap between small-scale models and realistic device-scale
+simulations. iScience 2024, 27, 109673.
+38
+
+
+(30) Jacobs, R. et al. A practical guide to machine learning interatomic potentials – Status
+and future. Current Opinion in Solid State and Materials Science 2025, 35, 101214.
+(31) Kalita, B.; Gokcan, H.; Isayev, O. Machine learning interatomic potentials at the cen-
+tennial crossroads of quantum mechanics. Nat Comput Sci 2025, 5, 1120–1132.
+(32) Zhang, L.; Wang, H.; Muniz, M. C.; Panagiotopoulos, A. Z.; Car, R.; E, W. A deep
+potential model with long-range electrostatic interactions. J. Chem. Phys. 2022, 156,
+124107.
+(33) Anstine, D. M.; Isayev, O. Machine Learning Interatomic Potentials and Long-Range
+Physics. J. Phys. Chem. A 2023, 127, 2417–2431.
+(34) Ji, Y.; Liang, J.; Xu, Z. Machine-Learning Interatomic Potentials for Long-Range Sys-
+tems. Phys. Rev. Lett. 2025, 135, 178001.
+(35) Markland, T. E.; Ceriotti, M. Nuclear quantum effects enter the mainstream. Nat Rev
+Chem 2018, 2, 0109.
+(36) Wang, H.; Zhang, L.; Han, J.; E, W. DeePMD-kit: A deep learning package for many-
+body potential energy representation and molecular dynamics. Computer Physics Com-
+munications 2018, 228, 178–184.
+(37) Zeng, J. et al. DeePMD-kit v2: A software package for deep potential models. The
+Journal of Chemical Physics 2023, 159, 054801.
+(38) Zubieta Rico, P. F.; de Pablo, J. J. Sobolev Sampling of Free Energy Landscapes. 2022;
+http://arxiv.org/abs/2202.01876, arXiv:2202.01876 [physics.comp-ph].
+(39) Zubieta Rico, P. F.; Schneider, L.; P´erez-Lemus, G. R.; Alessandri, R.; Dasetty, S.;
+Nguyen, T. D.; Men´endez, C. A.; Wu, Y.; Jin, Y.; Xu, Y.; Varner, S.; Parker, J. A.;
+Ferguson, A. L.; Whitmer, J. K.; de Pablo, J. J. PySAGES: flexible, advanced sampling
+methods accelerated with GPUs. npj Comput Mater 2024, 10, 1–12.
+(40) P´erez-Lemus, G. R.; Xu, Y.; Jin, Y.; Zubieta Rico, P. F.; de Pablo, J. J. The Importance
+of Learning without Constraints: Reevaluating Benchmarks for Invariant and Equiv-
+ariant Features of Machine Learning Potentials in Generating Free Energy Landscapes.
+2024; http://arxiv.org/abs/2408.16157, arXiv:2408.16157 [physics.comp-ph].
+(41) Bandura, A. V.; Lvov, S. N. The Ionization Constant of Water over Wide Ranges of
+Temperature and Density. Journal of Physical and Chemical Reference Data 2006, 35,
+15–30.
+(42) Lide, D. R., Ed. CRC Handbook of Chemistry and Physics, internet version 2005 ed.;
+CRC Press: Boca Raton, FL, 2005.
+(43) Agmon, N. The Grotthuss mechanism. Chemical Physics Letters 1995, 244, 456–462.
+39
+
+
+(44) Moqadam, M.; Lervik, A.; Riccardi, E.; Venkatraman, V.; Alsberg, B. K.; van
+Erp, T. S. Local initiation conditions for water autoionization. Proceedings of the Na-
+tional Academy of Sciences 2018, 115, E4569–E4576.
+(45) Hassanali, A.; Prakash, M. K.; Eshet, H.; Parrinello, M. On the recombination of hy-
+dronium and hydroxide ions in water. Proceedings of the National Academy of Sciences
+2011, 108, 20410–20415.
+(46) Zhang, L.; Han, J.; Wang, H.; Saidi, W.; Car, R.; E, W. End-to-end Symmetry Preserv-
+ing Inter-atomic Potential Energy Model for Finite and Extended Systems. Advances
+in Neural Information Processing Systems. 2018.
+(47) Zubieta Rico, P. F.; P´erez-Lemus, G. R.; de Pablo, J. J. Efficient sampling of free energy
+landscapes with functions in Sobolev spaces. J. Chem. Phys. 2025, 162, 084109.
+(48) Ceriotti, M.; Manolopoulos, D. E.; Parrinello, M. Accelerating the convergence of path
+integral dynamics with a generalized Langevin equation. J. Chem. Phys. 2011, 134,
+084104.
+(49) Ceriotti, M.; Manolopoulos, D. E. Efficient First-Principles Calculation of the Quantum
+Kinetic Energy and Momentum Distribution of Nuclei. Phys. Rev. Lett. 2012, 109,
+100604.
+(50) K¨uhne, T. D. et al. CP2K: An electronic structure and molecular dynamics software
+package - Quickstep: Efficient and accurate electronic structure calculations. The Jour-
+nal of Chemical Physics 2020, 152, 194103.
+(51) Gomez, A.; Thompson, W. H.; Laage, D. Neural-network-based molecular dynam-
+ics simulations reveal that proton transport in water is doubly gated by sequential
+hydrogen-bond exchange. Nat. Chem. 2024, 16, 1838–1844.
+(52) Dietschreit, J. C. B.; Diestler, D. J.; Ochsenfeld, C. How to obtain reaction free energies
+from free-energy profiles. J. Chem. Phys. 2022, 156, 114105.
+(53) Calegari Andrade, M.; Car, R.; Selloni, A. Probing the self-ionization of liquid water
+with ab initio deep potential molecular dynamics. Proceedings of the National Academy
+of Sciences 2023, 120, e2302468120.
+(54) Ceriotti, M.;
+Fang, W.;
+Kusalik, P. G.;
+McKenzie, R. H.;
+Michaelides, A.;
+Morales, M. A.; Markland, T. E. Nuclear Quantum Effects in Water and Aqueous
+Systems: Experiment, Theory, and Current Challenges. Chem. Rev. 2016, 116, 7529–
+7550.
+(55) Kapil, V. et al. i-PI 2.0: A universal force engine for advanced molecular simulations.
+Computer Physics Communications 2019, 236, 214–223.
+(56) Lehtola, S.; Steigemann, C.; Oliveira, M. J. T.; Marques, M. A. L. Recent develop-
+ments in libxc — A comprehensive library of functionals for density functional theory.
+SoftwareX 2018, 7, 1–5.
+40
+
+
+(57) Marek, A.; Blum, V.; Johanni, R.; Havu, V.; Lang, B.; Auckenthaler, T.; Heinecke, A.;
+Bungartz, H.-J.; Lederer, H. The ELPA library: scalable parallel eigenvalue solutions
+for electronic structure theory and computational science. J. Phys.: Condens. Matter
+2014, 26, 213201.
+(58) Marques, M. A. L.; Oliveira, M. J. T.; Burnus, T. Libxc: A library of exchange and cor-
+relation functionals for density functional theory. Computer Physics Communications
+2012, 183, 2272–2281.
+(59) Perdew, J. P.; Burke, K.; Ernzerhof, M. Generalized Gradient Approximation Made
+Simple. Phys. Rev. Lett. 1996, 77, 3865–3868.
+(60) Zhang, Y.; Yang, W. Comment on “Generalized Gradient Approximation Made Sim-
+ple”. Phys. Rev. Lett. 1998, 80, 890–890.
+(61) Grimme, S.; Antony, J.; Ehrlich, S.; Krieg, H. A consistent and accurate ab initio
+parametrization of density functional dispersion correction (DFT-D) for the 94 elements
+H-Pu. The Journal of Chemical Physics 2010, 132, 154104.
+(62) Grimme, S.; Ehrlich, S.; Goerigk, L. Effect of the damping function in dispersion cor-
+rected density functional theory. Journal of Computational Chemistry 2011, 32, 1456–
+1465.
+(63) Ohto, T.; Dodia, M.; Imoto, S.; Nagata, Y. Structure and Dynamics of Water at the Wa-
+ter–Air Interface Using First-Principles Molecular Dynamics Simulations within Gen-
+eralized Gradient Approximation. J. Chem. Theory Comput. 2019, 15, 595–602.
+(64) Dodia, M.; Ohto, T.; Imoto, S.; Nagata, Y. Structure and Dynamics of Water at the
+Water–Air Interface Using First-Principles Molecular Dynamics Simulations. II. Non-
+Local vs Empirical van der Waals Corrections. J. Chem. Theory Comput. 2019, 15,
+3836–3843.
+(65) Ruiz Pestana, L.;
+Mardirossian, N.;
+Head-Gordon, M.;
+Head-Gordon, T. Ab
+initio molecular dynamics simulations of liquid water using high quality meta-
+GGA functionals †Electronic supplementary information (ESI) available. See DOI:
+10.1039/c6sc04711d. Chem Sci 2017, 8, 3554–3565.
+(66) Nagata, Y.; Ohto, T.; Bonn, M.; K¨uhne, T. D. Surface tension of ab initio liquid water
+at the water-air interface. The Journal of Chemical Physics 2016, 144, 204705.
+(67) Li, W.-L.; Chen, K.; Rossomme, E.; Head-Gordon, M.; Head-Gordon, T. Optimized
+Pseudopotentials and Basis Sets for Semiempirical Density Functional Theory for Elec-
+trocatalysis Applications. The Journal of Physical Chemistry Letters 2021, 12, 10304–
+10309.
+(68) Goedecker, S.; Teter, M.; Hutter, J. Separable dual-space Gaussian pseudopotentials.
+Phys. Rev. B 1996, 54, 1703–1710.
+41
+
+
+(69) Krack, M. Pseudopotentials for H to Kr optimized for gradient-corrected exchange-
+correlation functionals. Theor Chem Acc 2005, 114, 145–152.
+(70) Hjorth Larsen, A. et al. The atomic simulation environment-a Python library for work-
+ing with atoms. J Phys Condens Matter 2017, 29, 273002.
+(71) Thompson, A. P.; Aktulga, H. M.; Berger, R.; Bolintineanu, D. S.; Brown, W. M.;
+Crozier, P. S.; in ’t Veld, P. J.; Kohlmeyer, A.; Moore, S. G.; Nguyen, T. D.; Shan, R.;
+Stevens, M. J.; Tranchida, J.; Trott, C.; Plimpton, S. J. LAMMPS - a flexible simulation
+tool for particle-based materials modeling at the atomic, meso, and continuum scales.
+Computer Physics Communications 2022, 271, 108171.
+(72) Skinner, L. B.; Huang, C.; Schlesinger, D.; Pettersson, L. G. M.; Nilsson, A.; Ben-
+more, C. J. Benchmark oxygen-oxygen pair-distribution function of ambient water from
+x-ray diffraction measurements with a wide Q-range. J. Chem. Phys. 2013, 138, 074506.
+(73) Grifoni, E.; Piccini, G.; Parrinello, M. Microscopic description of acid-base equilibrium.
+Proc Natl Acad Sci U S A 2019, 116, 4054–4057.
+(74) E, W.; Ren, W.; Vanden-Eijnden, E. String method for the study of rare events. Phys.
+Rev. B 2002, 66, 052301.
+42

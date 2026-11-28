@@ -1,0 +1,2466 @@
+Distilling an atomistic foundation model is all you need for large-scale molecular
+dynamics of semiconductor interfaces
+Feiyu Zhou,1, ∗Wei Qiu,2, ∗Fei Shuang,3, † Yilun Liu,1 Shengying Yue,1, ‡ and Penghua Ying1, §
+1Laboratory for multiscale mechanics and medical science, SV LAB,
+School of Aerospace, Xi’an Jiaotong University, Xi’an, Shaanxi, 710049, China
+2Department of Physical Chemistry, School of Chemistry,
+The Raymond and Beverly Sackler Faculty of Exact Sciences and The Sackler Center for
+Computational Molecular and Materials Science, Tel Aviv University, Tel Aviv 6997801, Israel
+3State Key Laboratory of Nonlinear Mechanics, Institute of Mechanics,
+Chinese Academy of Sciences, Beijing 100190, China
+(Dated: November 13, 2026)
+Abstract State-of-the-art atomistic foundation models provide broadly transferable energy and
+force predictions, but their direct deployment in large-scale molecular dynamics remains computa-
+tionally costly. Here we examine whether their knowledge can be distilled into compact potentials
+while retaining the physical responses of heterogeneous semiconductor interfaces. From 128 pre-
+trained models spanning 22 model families, we select a fixed EquiformerV3 (EqV3) teacher and
+train atomic cluster expansion (ACE) and neuroevolution potential (NEP) students without target-
+specific teacher fine-tuning, with both simulation speed and accessible system size improved by
+several orders of magnitude relative to the teacher model.
+Matched training configurations and
+architectures enable direct comparisons with students trained on density-functional-theory (DFT)
+reference labels.
+For 79,920-atom BAs/GaN interfaces, direct distillation preserves termination-
+dependent thermal conductance and dominant spectral features, with conductance differing by at
+most 6.6% from DFT-trained counterparts. In 29,792-atom Cu–diamond specimens loaded at 500 K,
+tensile strength and loading work differ by 2.8% and 1.5%, respectively. Exploratory SiC/a-C/SiC
+simulations retain the principal thermal bottleneck and the direction of the annealing response.
+Furthermore, a four-model committee retrieves 42–56% of the highest-error teacher configurations
+with a 10% selection budget and improves high-error force fitting, but does not consistently improve
+downstream properties. These findings demonstrate that direct distillation can preserve key inter-
+facial thermal and mechanical responses in compact interatomic potentials, opening a path towards
+large-scale, high-throughput simulations of heterogeneous interfaces.
+INTRODUCTION
+Heterogeneous integration expands the functionality of
+electronic and photonic devices by combining materials
+with complementary properties.
+For example, single-
+crystalline nanomembranes enable electro-optic modu-
+lation and optical isolation on silicon photonic plat-
+forms [1]; similarly, boron arsenide (BAs) cooling sub-
+strates reduce hot-spot temperatures in gallium nitride
+(GaN) transistors [2].
+Device performance also de-
+pends on interfacial heat transport and mechanical in-
+tegrity. For instance, annealing-induced covalent bond-
+ing through a SiO2 interlayer enhances thermal con-
+ductance in Ga2O3/SiC heterostructures [3].
+Interfa-
+cial bonding also influences adhesion and mechanical fail-
+ure [4]. Relating these responses to atomic-scale bonding,
+vibrational coupling, and structural evolution remains
+challenging, particularly for buried interfaces. Atomistic
+simulations therefore provide a complementary means of
+investigating the microscopic mechanisms underlying in-
+∗These authors contributed equally to this work.
+† shuangfei@imech.ac.cn
+‡ syyue@xjtu.edu.cn
+§ penghua@xjtu.edu.cn
+terfacial thermal and mechanical responses.
+The computational cost of density-functional-theory
+(DFT)-based molecular dynamics (MD) limits its abil-
+ity to capture interfacial processes requiring large simu-
+lation cells and long trajectories. Machine learning po-
+tentials (MLPs) approximate high-dimensional potential-
+energy surfaces by learning from first-principles refer-
+ence data [5, 6].
+These learned potentials can ap-
+proach first-principles accuracy at substantially lower
+computational cost, extending the accessible length and
+time scales [7].
+For example, MLP-based simulations
+of BAs/GaN have related interfacial conductance to
+vibrational matching and atomic-scale interface struc-
+ture [8, 9].
+Alloy and amorphous interlayers modify
+phonon transmission at GaN/SiC junctions [10], while
+orientation, strain and inserted layers influence thermal
+transport across Cu/diamond interfaces [11]. By tuning
+interfacial phonon modes, MLP-based simulations have
+also predicted an ideal upper limit for thermal conduc-
+tance across diamond/cBN semiconductor heterointer-
+faces [12]. Beyond thermal transport, MLP-based simu-
+lations have linked preparation history to tensile response
+in Cu/diamond [13] and interfacial chemistry to fracture-
+plane selection in diamond/cBN heterostructures [14].
+The eleven-element SemiCID database has extended
+arXiv:2611.14948v1  [physics.comp-ph]  11 Nov 2026
+
+
+2
+these capabilities through universal and task-specific po-
+tentials for semiconductor thermal transport, includ-
+ing multiple heterointerfaces and roughness-dependent
+transport in AlAs/GaAs superlattices [15]. However, de-
+veloping potentials for new material combinations and
+evolving interfacial structures can still require extensive
+DFT reference data.
+The growing availability of atomistic foundation mod-
+els is accelerating computational materials discovery and
+simulation. Matbench Discovery provides standardized
+comparisons of diverse pretrained models for crystal-
+stability prediction [16].
+Large electronic-structure
+datasets, including Materials Project Trajectory, Alexan-
+dria and Open Materials 2024, support atomistic foun-
+dation models with broad chemical and structural cover-
+age [17–19]. MatPES and MP-ALOE add off-equilibrium
+structures and higher-fidelity DFT labels, while ELE-
+MENTA broadens systematic sampling across composi-
+tion and configuration space [20–22]. Models including
+ALIGNN-FF, MACE, CHGNet, DPA and Equiformer
+provide reusable energy and force predictions across dif-
+ferent material systems [17, 23–26].
+For large-scale interfacial MD, direct use of a pre-
+trained model requires both accurate target-property
+predictions and affordable repeated force evaluation.
+Large graph-based models can impose substantial infer-
+ence and memory costs [27]. Atomic cluster expansion
+(ACE) and neuroevolution potential (NEP) frameworks
+support compact implementations for efficient dynamics
+through LAMMPS and GPUMD [28–31], and can under-
+pin both universal pretrained models and system-specific
+potentials [32, 33]. Published GPU examples reach ap-
+proximately 2 × 105 atom-steps s−1 for an ACE potential
+in a 10,000-atom phase-change material on an NVIDIA
+A100 [34] and 5 × 106 atom-steps s−1 for NEP89 in a
+twenty-element alloy on an NVIDIA RTX 4090 [33]. Such
+throughput makes fast pretrained potentials attractive
+for direct use, but their accuracy for a particular interface
+property still requires validation [35]. Distillation offers
+a route to reuse predictions from an accurate, computa-
+tionally demanding teacher through compact potentials
+suited to repeated production simulations.
+Knowledge distillation transfers teacher predictions or
+learned representations into compact interatomic poten-
+tials. Approaches include fitting teacher-generated ener-
+gies and forces [36, 37], matching teacher energy Hes-
+sians [38], and aligning angular relations between la-
+tent representations [39]. Distillation has produced the
+lightweight universal SevenNet-Nano potential [40] and
+application-specific students trained after teacher fine-
+tuning for target materials, including doped solid-state
+electrolytes [41–43]. Lian and Pasquarello integrated ac-
+tive learning with MACE foundation-model fine-tuning
+and subsequent distillation into a fast DeePMD po-
+tential for liquid water [44].
+LightPFP used a pre-
+trained PFP teacher without target-specific fine-tuning
+to train MTP-based students for metal–liquid interfa-
+cial thermal transport and graphene nanoribbon frac-
+ture [45]. The GRACE study also compared GRACE-FS
+students trained on either teacher-relabeled or original
+DFT-labeled HEA25S alloy configurations [32].
+Uncertainty estimation offers complementary tools for
+identifying predictions that may require additional ref-
+erence calculations.
+In Au/water simulations, atom-
+resolved uncertainty analysis exposed localized interfa-
+cial failures despite improvements in global model ac-
+curacy [46].
+Other studies have developed shared-
+backbone multi-head MACE committees for force uncer-
+tainty [47] and post hoc calibration of force-uncertainty
+estimates [48]. Liu et al. used heterogeneous pretrained-
+model disagreement to guide selective DFT relabeling
+for W. For MoNbTaW, they trained ACE potentials us-
+ing only foundation-model labels and validated their me-
+chanical response [49].
+Model accuracy and data het-
+erogeneity affect uncertainty–error relationships [50], so
+error-ranking performance must be validated for each
+target system.
+These studies establish complementary
+routes to compact potentials, including direct distillation
+and uncertainty-guided DFT correction.
+Previous studies have established direct distillation, al-
+ternative training pathways and physical validation in
+selected systems [32, 45]. However, agreement between
+directly distilled and matched DFT-trained students re-
+mains insufficiently established across interfacial heat
+transport, nonlinear deformation and processing-induced
+disorder.
+Interfacial conductance probes collective vi-
+brational energy transfer [51], whereas nonlinear loading
+and thermal processing generate evolving atomic envi-
+ronments. Low energy and force errors alone cannot es-
+tablish agreement in these physical responses [35, 52–54].
+It is also unclear whether selectively correcting inaccu-
+rate teacher labels improves the corresponding physical
+predictions.
+We address these questions through con-
+trolled comparisons of labeling strategies, holding train-
+ing configurations, student architecture and fitting pro-
+tocol fixed within each material system.
+Here we screen 128 pretrained atomistic foundation-
+model checkpoints spanning 22 model families and se-
+lect EquiformerV3 (EqV3) as the teacher. We distill the
+teacher’s energy and force predictions into compact ACE
+and NEP potentials for production molecular dynam-
+ics, using the frozen teacher for offline labeling without
+target-specific fine-tuning. MD benchmarks show that a
+student potential can achieve nearly three orders of mag-
+nitude higher throughput than the teacher.
+We com-
+pare these students with counterparts trained on DFT
+reference labels and with students trained after selec-
+tive DFT correction of teacher labels guided by a four-
+model committee.
+We also evaluate frozen GRACE-
+FS-OAM and NEP89 as fast universal pretrained al-
+ternatives within the ACE and NEP families, respec-
+tively [32, 33]. GRACE-FS-OAM is used for Cu–diamond
+loading and NEP89 for BAs/GaN and SiC/a-C/SiC
+transport (a-C denotes amorphous carbon). These base-
+lines test whether the investigated physical responses can
+already be reproduced through direct deployment with-
+
+
+3
+out constructing system-specific students, thereby assess-
+ing the practical benefit of distillation. The physical tests
+begin with termination-dependent BAs/GaN heat flow
+and extend to the response of Cu–diamond as loading
+drives structural evolution.
+Exploratory SiC/a-C/SiC
+simulations then examine transport through disordered
+interlayers generated and annealed with each potential.
+We find that direct distillation retains several key interfa-
+cial responses, whereas committee-guided correction im-
+proves force fitting in high-error training regions without
+consistently improving downstream physical properties.
+RESULTS
+Transferring pretrained atomic knowledge into
+compact potentials
+Knowledge distillation was developed for model compres-
+sion, training compact students to reproduce the predic-
+tions of larger teachers [55, 56]. In large language models,
+distillation has been used to transfer language genera-
+tion and reasoning capabilities from larger teachers to
+smaller students [57, 58]. Here, we applied this principle
+to atomistic modeling by fitting compact potentials to a
+pretrained foundation model’s energy and force predic-
+tions for interfacial dynamics (Fig. 1). The teacher re-
+mained frozen across target systems and supplied labels
+offline without target-specific fine-tuning, while compact
+students performed production MD.
+Because the teacher supplied labels offline, force ac-
+curacy took priority over inference speed in its selection.
+We screened 128 released checkpoints from 22 model fam-
+ilies using Pilot-2000, a development set of 2,000 DFT-
+labeled configurations randomly sampled from SemiCID
+(Figs. 1a and 2a).
+SemiCID covers eleven elements
+and a range of semiconductor materials and heteroin-
+terfaces [15].
+Pilot-2000 provided a common reference
+for teacher selection and committee development. Force
+errors varied both across families and among check-
+points within a family. EquiformerV3 OMat-G (EqV3)
+achieved the lowest force-component root-mean-square
+error (RMSE), 0.02597 eV ˚A−1, and was selected as the
+sole teacher [26].
+EqV3 is an SE(3)-equivariant graph attention Trans-
+former with approximately 30.3 million parameters, us-
+ing local atomic environments to predict the total en-
+ergy. Its equivariant representation keeps the predicted
+energy unchanged under rigid translations and rotations,
+while the corresponding forces rotate with the atomic
+structure. Atomic forces are computed as negative en-
+ergy gradients with respect to atomic positions, provid-
+ing consistent energy and force labels for distillation. The
+released OMat-G checkpoint had undergone direct pre-
+training followed by gradient fine-tuning on the OMat24
+inorganic-materials dataset [19]. We used this checkpoint
+without additional target-specific fine-tuning.
+To examine the Pilot-selected teacher’s target-domain
+accuracy, we retrospectively audited the same 128 check-
+points on the Cu–C and BAs/GaN training sets. The
+checkpoint force-error rankings on these two target
+datasets were correlated (Spearman ρ = 0.865), and
+EqV3 remained among the lower-error models in both
+domains (Supplementary Fig. S1).
+The Pilot-selected
+checkpoint was retained without reselection.
+Model
+sources and checkpoint rankings are given in Supplemen-
+tary Tables S1 and S2, respectively.
+The central test was whether compact students re-
+tained the physical responses of matched DFT-trained
+counterparts. We compared directly distilled (D00) and
+DFT-trained (D100) students (Fig. 1c).
+The suffixes
+specify the percentage of training configurations assigned
+DFT energy and force labels. ACE-D00 and ACE-D100
+described Cu–C, whereas NEP-D00 and NEP-D100 de-
+scribed BAs/GaN and SiC.
+Uncertainty-guided correction of teacher labels
+A low force-component RMSE can conceal severe local
+force errors. We therefore asked whether disagreement
+within a committee of pretrained models could identify
+the frozen EqV3 teacher’s most inaccurate labels for se-
+lective DFT correction (Fig. 1b) [49]. Each configura-
+tion’s teacher error was defined as its largest atomic force-
+vector error against DFT. EqV3 alone supplied teacher
+labels, while the committee ranked configurations for cor-
+rection.
+We combined each member’s largest atomic
+force-vector deviation from the committee mean into a
+weighted configuration-level score U (Methods).
+The
+score provided a relative risk ranking without assigning
+a calibrated error bound. Disagreement was positively
+associated with teacher force error on Pilot-2000 (Sup-
+plementary Fig. S2).
+Candidate committees were constructed from the 128
+screened checkpoints using two rules.
+The quality-
+ranked rule added checkpoints in order of increasing
+force RMSE, whereas the family-balanced rule first added
+each family’s lowest-error checkpoint in order of accuracy
+(Methods). Grouped five-fold evaluation on Pilot-2000
+produced out-of-fold scores, pooled to assess retrieval
+of the highest-error decile using average precision (AP)
+and Recall@10% (Fig. 2b,c). Recall@10% measures the
+fraction of the highest-error decile recovered among the
+highest-scoring 10% of configurations. AP summarizes
+how well the disagreement ranking prioritizes high-error
+configurations across selection thresholds. Higher values
+indicate better retrieval.
+Along the quality-ranked curves, K = 4 was the small-
+est committee size retaining at least 95% of the maxi-
+mum AP and maximum Recall@10%. At this size, fam-
+ily balancing gave comparable retrieval with heteroge-
+neous architectures from four families and was adopted
+for the final committee.
+This strategy achieved out-
+of-fold AP 0.665 and Recall@10% 0.620. Selecting the
+highest-scoring 10% of configurations therefore recov-
+ered 62.0% of the teacher’s highest-error decile, com-
+pared with 10% expected from random selection.
+Be-
+cause Pilot also determined committee size, these val-
+ues describe development-set performance.
+Expanding
+
+
+4
+a
+Reference collection and sampling
+SemiCID · 72,368 structures
+AlGaN
+SiGe
+GaN
+BAs/GaN
+AlAs/GaAs
+SiC
+Random sample → Pilot-2000
+b
+Frozen teacher and committee
+Compare forces with DFT
+Teacher
+EqV3
+Energy / force labels
+EqV3
+PET
+EqV2
+eSEN
+Low disagreement
+High disagreement
+Config.-level uncertainty U
+c
+Dataset construction and student fitting
+Higher teacher error
+Lower teacher error
+DFT relabeled
+MACE / NEP89
+MD sampling
+Random / FPS
+Configuration pool
+10% energy/force relabeling
+EqV3 energies/forces
+DFT energies/forces
+D00
+ACE / NEP
+MD
+K4-D10
+ACE / NEP
+MD
+Random-D10
+ACE / NEP
+MD
+Oracle-D10
+ACE / NEP
+MD
+D100
+ACE / NEP
+MD
+d
+Interfacial MD setups
+BAs/GaN, NEP
+Heat flux J
+BAs
+GaN
+1 nm
+Cu/diamond, ACE
+Fixed
+Pull +z
+Diamond
+Cu
+1 nm
+SiC/a-C/SiC, NEP
+Heat flux J
+c-SiC
+a-C
+c-SiC
+1 nm
+Figure 1. Controlled comparisons of direct distillation and selective DFT correction. a, SemiCID structures and
+Pilot-2000. b, Frozen teacher and four-model committee. c, Additional sampling for SiC/carbon, training-label strategies
+and student fitting.
+D00 and D100 use teacher and DFT labels, respectively.
+The D10 routes replace a nominal 10% of
+training configurations’ energy and force labels using committee disagreement (K4-D10), random selection (Random-D10) or
+retrospectively known teacher errors (Oracle-D10). Outlines mark DFT labels, and orange/blue indicate higher/lower teacher
+errors. Each schematic row represents 10% of a target training set, arranged independently across strategies. d, BAs/GaN
+transport, Cu–diamond loading and SiC/a-C/SiC thermal processing and heat flow.
+the family-balanced committee to 22 families reduced AP
+and Recall@10% to 0.428 and 0.355, supporting the com-
+pact committee under the tested construction rule. At
+K = 4, the family-balanced AP also exceeded that of all
+100 sampled random four-model committees and changed
+little across the three disagreement definitions U (Sup-
+plementary Fig. S3 and Supplementary Note 2).
+Applying the selected family-balanced rule to the
+full Pilot set yielded EqV3-OMat-G, PET-OAM-XL,
+EqV2-86M-Mix and eSEN-30M-OMat (Supplementary
+Table S3). We froze membership and weights before ap-
+plying the committee to the target training sets used
+for student fitting. These comprised 950 Cu–C config-
+urations from our previous study [13], 2,848 BAs/GaN
+configurations from SemiCID, and 1,752 exploratory
+SiC/carbon configurations from existing datasets and ad-
+ditional MD sampling (Methods). Selecting the highest-
+U 10% of each training set recovered 55.8%, 42.1% and
+46.6% of the teacher’s highest-error decile in these three
+systems, respectively (Supplementary Figs. S4 and S5).
+The selected subsets were thus enriched in configurations
+with large teacher errors, although more than 40% of the
+highest-error decile remained unselected in each system.
+We compared five labeling strategies using identical
+training configurations, student architectures and fitting
+protocols within each system (Fig. 1c).
+D00 used en-
+ergy and force predictions from the frozen EqV3 teacher,
+whereas D100 used DFT references throughout.
+The
+three D10 strategies replaced teacher energy and force la-
+bels with DFT references for a nominal 10% of the train-
+ing configurations. K4-D10 selected the highest-U con-
+figurations, Random-D10 selected uniformly at random,
+and Oracle-D10 selected configurations with the largest
+retrospectively known teacher errors.
+Oracle-D10 pro-
+vided an error-informed selection control without defin-
+ing an upper bound on student accuracy.
+
+
+5
+EqV3 (4)
+PET (9)
+EqV2 (10)
+eSEN (3)
+TECE (1)
+DPA (13)
+EquFlashV2 (1)
+MatRIS (2)
+TACE (4)
+ORB (17)
+SevenNet (7)
+EquFlash (1)
+NequIP (5)
+GRACE (26)
+MACE (9)
+NequIX (6)
+Allegro (2)
+MatterSim (2)
+EqNorm (1)
+HIENet (2)
+AlphaNet (1)
+CHGNet (2)
+Model family (number of checkpoints)
+0.02
+0.05
+0.1
+0.2
+0.5
+Force RMSE (eV Å−1)
+a
+Checkpoint screening on Pilot-2000
+K4 deployment committee
+EqV3-OMat-G (teacher)
+PET-OAM-XL
+EqV2-86M-Mix
+eSEN-30M-OMat
+Checkpoints
+Family minima
+2
+3 4
+8
+16
+32
+64
+128
+Committee size K
+(pretrained models)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Average precision (AP)
+b
+K = 4
+Random ranking
+Teacher-error
+discrimination
+2
+3 4
+8
+16
+32
+64
+128
+Committee size K
+(pretrained models)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Recall@10%
+c
+K = 4
+Random ranking
+Retrieval at 10%
+frame selection
+Quality-ranked
+Family-balanced
+95% of quality-ranked maximum
+Figure 2. Teacher and committee selection. a, Force-
+component RMSE for 128 checkpoints in 22 families on Pilot-
+2000. Points denote checkpoints, open circles family minima,
+and colored markers the teacher and committee members.
+b,c, Out-of-fold AP and Recall@10% versus committee size on
+the same development set. Guides mark K = 4, random rank-
+ing and the 95% performance-retention thresholds. Shading
+shows pointwise 95% block-bootstrap intervals. Committee
+construction and validation are described in Methods.
+The D00–D100 comparison tested whether direct dis-
+tillation retained the force accuracy and physical re-
+sponses of matched DFT-trained students.
+Compar-
+ing each D10 strategy with D00 assessed whether
+partial DFT correction improved upon direct distilla-
+tion.
+Within the D10 group, comparisons of K4-D10
+with Random-D10 and Oracle-D10 evaluated committee-
+guided selection against random and error-informed con-
+trols. Before student fitting, K4-D10 reduced training-
+label force RMSE relative to the Random-D10 median
+by 16.7%, 1.2% and 27.6% for Cu–C, BAs/GaN and SiC,
+respectively (Supplementary Fig. S6 and Supplementary
+Note 3). We next assessed the efficiency of the chosen
+student frameworks and compared the force accuracy ob-
+tained with each labeling strategy.
+Computational efficiency and force fidelity of stu-
+dent potentials
+We used ACE and NEP as compact student poten-
+tials for efficient production MD through LAMMPS and
+GPUMD, respectively [28, 29, 31, 59]. Cu NVE bench-
+103
+104
+105
+106
+Number of atoms
+103
+104
+105
+106
+107
+Throughput (atom-step s−1)
+Cu NVE simulation throughput
+NEP-CuC
+NEP89
+PACE
+GRACE-FS-OAM
+M3GNet
+MACE-MPA-0
+CHGNet
+EQV3-OMat-G
+Figure 3. Cu NVE simulation throughput. Periodic FCC
+Cu on a single NVIDIA RTX 4090 D. Symbols show median
+throughput from at least three independent process launches;
+lines connect measured sizes. PACE denotes the Cu–C ACE-
+D00 student and EQV3-OMat-G the frozen teacher.
+The
+NEP-CuC potential and benchmark protocol are from our
+previous study [13].
+marks compare representative ACE/NEP implementa-
+tions with the EqV3 teacher and open-source pretrained
+potentials, including NEP89, GRACE-FS-OAM, MACE-
+MPA-0, CHGNet and M3GNet (Fig. 3). The compact
+ACE and NEP implementations delivered orders of mag-
+nitude higher throughput than the teacher, providing the
+efficiency required for large-scale interfacial MD.
+Selective DFT correction improved student fitting in
+high-error training regions. We ranked each training set
+by the largest atomic teacher force-vector error and eval-
+uated every student on identical nested subsets (Meth-
+ods). On the highest-error 5% of Cu–C configurations,
+ACE-K4-D10 reduced force-component RMSE against
+DFT by 16.9% relative to ACE-Random-D10.
+The
+corresponding NEP-K4-D10 reductions were 10.7% for
+BAs/GaN and 11.5% for SiC (Fig. 4a–c). With the stu-
+dent fitting conditions and nominal 10% correction bud-
+get fixed, these reductions showed the benefit of concen-
+trating reference correction on configurations containing
+large teacher errors. The K4-D10 advantage decreased as
+the evaluated subsets expanded to the highest-error 10%
+and 20%, indicating that the benefit was concentrated in
+configurations with the largest teacher errors.
+The corresponding test-set differences were smaller and
+system dependent. The predefined test sets were reserved
+before student fitting and shared by all labeling strategies
+within each system (Fig. 4d–f). For Cu–C, ACE-K4-D10
+and ACE-Random-D10 gave median force-component
+RMSEs of 139.49 and 139.84 meV ˚A−1, respectively. The
+corresponding NEP errors were 41.03 and 43.38 meV ˚A−1
+for BAs/GaN, and 497.51 and 499.20 meV ˚A−1 for SiC.
+
+
+6
+Top 5%
+(n=46)
+Top 10%
+(n=91)
+Top 20%
+(n=181)
+0
+60
+120
+180
+240
+Training-set force RMSE (meV Å−1)
+Top 5%
+(n=143)
+Top 10%
+(n=285)
+Top 20%
+(n=570)
+0
+20
+40
+60
+80
+Top 5%
+(n=88)
+Top 10%
+(n=176)
+Top 20%
+(n=351)
+0
+200
+400
+600
+D00
+Random-D10
+K4-D10
+Oracle-D10
+D100
+0
+40
+80
+120
+160
+Test-set force RMSE (meV Å−1)
+D00
+Random-D10
+K4-D10
+Oracle-D10
+D100
+0
+10
+20
+30
+40
+50
+D00
+Random-D10
+K4-D10
+Oracle-D10
+D100
+0
+100
+200
+300
+400
+500
+430
+450
+d
+D00 vs D100: +3.9%
+Cu–C | ACE students
+250
+265
+e
+D00 vs D100: +14.1%
+BAs/GaN | NEP students
+760
+800
+f
+D00 vs D100: +0.2%
+SiC | NEP students
+540
+580
+620
+a
+Top 5% teacher-error subset
+K4-D10 vs Random-D10: −16.9%
+Cu–C | ACE students
+390
+410
+b
+Top 5% teacher-error subset
+K4-D10 vs Random-D10: −10.7%
+BAs/GaN | NEP students
+1100
+1500
+1900
+c
+Top 5% teacher-error subset
+K4-D10 vs Random-D10: −11.5%
+SiC | NEP students
+Student label route
+D00
+Random-D10
+K4-D10
+Oracle-D10
+D100
+EqV3 teacher (fixed)
+NEP89 (pretrained)
+Figure 4. Student force accuracy across labeling strategies. a–c, Training-set force-component RMSE on subsets ranked
+retrospectively by teacher force error (top 5%, 10% and 20%). d–f, Test-set RMSE on 50 Cu–C, 170 BAs/GaN and 195 SiC
+configurations. Cu–C panels use ACE potentials. BAs/GaN and SiC panels use NEP potentials. Legend codes identify the
+labeling strategies. Bars show medians, with points representing three individual potentials per fixed strategy or five selection
+medians for Random-D10. Reference lines show frozen EqV3 and NEP89 predictions. Broken axes omit empty ranges. All
+errors are relative to DFT. Test-set provenance is given in Methods.
+Relative to the retrospective Oracle-D10 control, K4-D10
+gave a lower test RMSE for BAs/GaN and slightly higher
+errors for Cu–C and SiC. Within the 20% of test con-
+figurations with the largest teacher errors, K4–Random
+differences remained small. The remaining 80% showed
+a slight numerical reversal for Cu–C (Supplementary
+Fig. S7 and Supplementary Note 3).
+On these same test sets, directly distilled students
+retained force accuracy close to that of their matched
+DFT-trained counterparts under the same student ar-
+chitectures and fitting protocols.
+For Cu–C, ACE-
+D00 and ACE-D100 gave median force-component RM-
+SEs of 139.86 and 134.67 meV ˚A−1, respectively.
+The
+corresponding NEP-D00 and NEP-D100 errors were
+44.24 and 38.77 meV ˚A−1 for BAs/GaN, and 502.25 and
+501.21 meV ˚A−1 for SiC. The relative increases over D100
+were therefore 3.9%, 14.1% and 0.2% across the three sys-
+tems.
+Both D00 and D100 had lower force RMSEs than
+frozen NEP89, whose corresponding errors were 445.92,
+260.52 and 790.56 meV ˚A−1. The frozen EqV3 teacher
+remained more accurate, with errors of 51.82, 26.06 and
+115.98 meV ˚A−1, respectively. The teacher–student gap
+persisted even with full DFT labeling, showing that la-
+bel replacement alone did not close this gap under the
+chosen fitting conditions.
+Structural examples from the training datasets illus-
+trated where committee ranking succeeded or failed (Sup-
+
+
+7
+Fixed
+Heat
+source
+320 K
+Heat
+sink
+280 K
+Fixed
+NEP-
+D00
+NEP-
+Random-D10
+NEP-
+K4-D10
+NEP-
+Oracle-D10
+NEP-
+D100
+NEP89
+0.0
+0.5
+1.0
+1.5
+G (GW m−2 K−1)
+NEP-D00 vs NEP-D100: +0.3%
+SemiCID: 1.060
+b
+B–N termination
+NEP-
+D00
+NEP-
+Random-D10
+NEP-
+K4-D10
+NEP-
+Oracle-D10
+NEP-
+D100
+NEP89
+0.0
+0.5
+1.0
+1.5
+NEP-D00 vs NEP-D100: -6.6%
+SemiCID: 0.801
+c
+Ga–As termination
+0
+5
+10
+15
+0.0
+0.1
+0.2
+0.3
+g(f) (GW m−2 K−1 THz−1)
+d
+B–N termination
+0
+5
+10
+15
+e
+Ga–As termination
+a
+NEMD geometry
+Heat flux, J   +z
+BAs
+GaN
+B–N termination
+0.5 nm
+Ga–As termination
+0.5 nm
+B
+As
+Ga
+N
+Frequency (THz)
+NEP-D00
+NEP-Random-D10
+NEP-K4-D10
+NEP-D100
+NEP89
+Figure 5.
+BAs/GaN interfacial heat transport.
+a, NEMD geometry and B–N/Ga–As terminations.
+Bonds indicate
+geometric neighbors.
+b,c, Total conductance for B–N and Ga–As.
+Dash-dotted lines mark the published values from the
+task-specific BAs/GaN potential in the SUS2-SemiCID-TS family of 1.060 and 0.801 GW m−2 K−1, respectively [15].
+d,e,
+Corresponding signed spectral conductance, excluding NEP-Oracle-D10.
+Fitted potentials in this work are NEP students.
+Circles show each potential’s mean over MD runs. Error bars and shading show sample SD across potentials (n = 3, or n = 15
+for Random-D10). NEP89 is one frozen baseline: diamonds show its three MD simulations, with sample SD across simulations.
+Simulation windows and spectral normalization are given in Methods.
+plementary Figs. S8–S19 and Note 4).
+They included
+selected and missed high-error configurations, together
+with selected and unselected configurations outside the
+highest-error decile. Maximum atomic teacher force er-
+ror and maximum atomic disagreement could also occur
+at different sites.
+The Cu–C and BAs/GaN tests also informed develop-
+ment, and the SiC test set shared source lineages with
+training (Methods and Supplementary Note 3).
+Selec-
+tive correction therefore showed its clearest benefit in
+high-error training regions, with smaller and system-
+dependent test-set differences. Because force errors alone
+do not establish agreement in physical responses, the
+following sections compare labeling strategies against
+matched DFT-trained students across ordered interfaces,
+nonlinear loading and thermally processed disordered
+junctions.
+Termination-dependent
+thermal
+transport
+at
+
+
+8
+1.0
+1.5
+2.0
+BAs
+GaN
+BAs/GaN
+superlattice
+0.0
+0.2
+0.4
+0.6
+Phonon band RMSE (THz)
+D00
+Oracle-D10
+Random-D10
+D100
+K4-D10
+NEP89
+Figure 6. Phonon accuracy of student potentials and
+frozen NEP89. Frequency-sorted band RMSE against DFT
+for bulk BAs, GaN and the periodic BAs/GaN superlattice.
+Each potential used its own relaxed geometry. Student bars
+and error bars show means and sample SD across potentials
+(n = 3, or n = 15 for Random-D10).
+Open circles show
+individual potentials. NEP89 bars and diamonds show one
+frozen checkpoint. The axis break spans 0.72–1.00 THz and
+omits no observations. Full dispersions appear in Supplemen-
+tary Figs. S20–S25.
+BAs/GaN interfaces
+We first tested whether direct distillation preserved
+termination-dependent heat transport at an ordered
+BAs/GaN interface.
+B–N and Ga–As terminations al-
+ter the local interfacial bonding while retaining the ad-
+joining bulk materials, as examined in previous work on
+interfacial structure and vibrational coupling [8, 9]. Both
+terminations were evaluated under identical nonequilib-
+rium MD (NEMD) protocols (Fig. 5a).
+NEP-D00 reproduced the higher conductance of B–
+N relative to Ga–As predicted by NEP-D100.
+The
+D00 and D100 conductances were 1.231 ± 0.058 and
+1.226 ± 0.039 GW m−2 K−1 for B–N, and 0.892 ± 0.033
+and 0.955 ± 0.057 GW m−2 K−1 for Ga–As, respectively
+(Fig. 5b,c). Values are means ± sample SD across three
+independently fitted potentials, each averaged over three
+MD runs. Therefore, although the force RMSE of NEP-
+D00 was 14.1% higher (see Fig. 4e), its mean conduc-
+tances differed from those of NEP-D100 by at most 6.6%,
+a difference comparable to the sample SDs.
+The total-conductance agreement was accompanied by
+similar frequency-resolved transport. For both termina-
+tions, spectral interfacial thermal conductance was con-
+centrated for phonon frequency below 10 THz, with NEP-
+D00 and NEP-D100 sharing a principal peak near 5 THz
+and a shoulder at 7–8 THz (Fig. 5d,e). The stronger prin-
+cipal peak for B–N accompanied its higher total conduc-
+tance. The two student spectra largely overlapped for
+this termination, whereas NEP-D00 gave a slightly lower
+peak for Ga–As.
+At the same nominal DFT fraction,
+NEP-K4-D10 and NEP-Random-D10 also produced sim-
+ilar total conductances and spectral profiles. Committee-
+guided correction therefore did not produce a clear sepa-
+ration from random correction in these transport observ-
+ables.
+Equations of state and phonon dispersions provided
+complementary checks of the students’ equilibrium and
+vibrational responses (Supplementary Figs. S20–S24 and
+Supplementary Note 5).
+Student equations of state
+closely followed DFT near equilibrium. Across the five
+labeling strategies, mean full-band RMSEs against DFT
+were 0.115–0.457 THz for bulk BAs, GaN and the pe-
+riodic BAs/GaN superlattice (Fig. 6). This range cov-
+ers the means for each labeling strategy and struc-
+ture. Individual-potential values and the corresponding
+means ± sample SD are shown in the figure.
+Differ-
+ences among strategies and training repeats were con-
+centrated mainly in higher-frequency optical branches.
+For modes with DFT frequencies below 10 THz, mean
+errors were 0.052–0.105 THz across the three structures.
+The strongest vibrational agreement therefore occurred
+in the frequency range carrying most of the spectral con-
+ductance (Fig. 5d,e).
+Frozen NEP89 tested the practical alternative of di-
+rectly deploying a pretrained potential.
+Across three
+MD simulations per termination, its conductances were
+1.212 ± 0.057 and 0.484 ± 0.018 GW m−2 K−1 for B–N
+and Ga–As, respectively. The B–N total remained close
+to the student values, whereas the Ga–As total was 49.3%
+below NEP-D100. Its spectral maxima shifted to approx-
+imately 4.6 and 4.2 THz, with a weaker 7–8 THz shoulder.
+For B–N, enhanced 2–4 THz and reduced 6–8 THz contri-
+butions accompanied the similar total conductance. The
+Ga–As principal peak was approximately half the NEP-
+D100 peak height.
+Thus, agreement in the B–N total
+coexisted with a different spectral distribution.
+NEP89 also had larger phonon band RMSEs against
+DFT: 1.909, 1.082 and 1.642 THz for BAs, GaN and the
+periodic superlattice, respectively (Fig. 6 and Supple-
+mentary Fig. S25). These differences included softened
+BAs optical branches and an upward shift of the high-
+est superlattice branches, with errors of 0.461–0.613 THz
+also present below 10 THz.
+Its BAs equation-of-state
+minimum was displaced toward smaller volumes (Sup-
+plementary Fig. S25a and Supplementary Note 5). These
+results documented vibrational differences alongside the
+transport discrepancies, without isolating the origin of
+the Ga–As conductance reduction.
+For comparison, the published task-specific BAs/GaN
+potential from the SUS2-SemiCID-TS family, developed
+using the SUS2 framework [15, 60], gave reported con-
+ductances of 1.060 and 0.801 GW m−2 K−1 for B–N and
+Ga–As, respectively. These values provided an external
+reference with the same qualitative termination ordering.
+Together, the D00–D100 conductance, spectral and low-
+frequency phonon comparisons supported retention of the
+principal interfacial heat-transport response through di-
+rect distillation.
+
+
+9
++z
+Mobile NVT · 500 K
+View in c
+Fixed
+Moved
+C
+Cu
+0
+5
+10
+15
+20
+Strain (%)
+0
+5
+10
+15
+Stress (GPa)
+GRACE-FS-OAM
+0
+5
+10
+15
+Tensile strength (GPa)
+ACE-
+D00
+ACE-
+Random-D10
+ACE-
+K4-D10
+ACE-
+Oracle-D10
+ACE-
+D100
+GRACE-
+FS-OAM
+0
+5
+10
+Loading work (J m−2)
+a
+Tensile loading
+b
+Stress–strain response
+c
+Peak and post-peak deformation
+At tensile strength
+After stress drop
+ACE-D00
+6.82% strain
+9.97% strain
+ACE-D100
+7.47% strain
+10.41% strain
+2 nm
+8 Å central slice
+d
+Response statistics
+ACE-D00
+ACE-Oracle-D10
+ACE-Random-D10
+ACE-D100
+ACE-K4-D10
+GRACE-FS-OAM
+Figure 7. Cu–diamond tensile response. a, Cu(100)/diamond(100) specimen and grips. b, Tensile stress versus tensile
+strain at 500 K using a 5 ps moving average. The labeled arrow identifies the lower pre-peak stress of GRACE-FS-OAM relative
+to the ACE students. For each curve, the strain origin is defined by the near-zero-stress state at the onset of tensile loading.
+c, ACE-D00 and ACE-D100 slices from one trajectory per strategy, shown near each trajectory’s ultimate strain and at its
+post-drop stage. Tensile strain labels use the original loading reference. d, Tensile strength (maximum tensile stress during
+loading) and whole-specimen loading work, both evaluated over the full recorded loading histories. Circles show ACE potential
+means over MD runs. Error bars and shading show sample SD across potentials (n = 3, or n = 15 for Random-D10). GRACE-
+FS-OAM uses one frozen checkpoint: diamonds show three MD simulations, with sample SD across simulations. Snapshot
+selection and loading-work definitions are given in Methods.
+Nonlinear tensile response of Cu–diamond speci-
+mens
+Nonlinear loading tested whether the agreement between
+students persisted as deformation changed the sampled
+atomic environments. ACE-D00 and ACE-D100 simula-
+tions started from the same Cu(100)/diamond(100) spec-
+imen and followed an identical tensile protocol at 500 K
+for 200 ps, reaching 22.14% tensile strain (Fig. 7a). Ten-
+sile strength and loading work characterized the whole-
+specimen response: the former was the maximum tensile
+stress during loading, while the latter integrated tensile
+stress over grip displacement across the recorded loading
+history.
+Both students showed a rising stress response followed
+by a sharp drop, with tensile strengths of 12.70 ± 0.17
+and 13.06 ± 0.39 GPa for ACE-D00 and ACE-D100, re-
+spectively, differing by 2.8% (Fig. 7b,d). Their loading
+works were 8.19 ± 0.63 and 8.07 ± 0.44 J m−2, a 1.5% dif-
+ference. Means and sample SDs were calculated across
+three potentials after averaging three MD repeats within
+each potential.
+Differences at late stages were assessed alongside MD-
+repeat variability.
+Over the final 20 ps, ACE-D00 and
+ACE-D100 gave mean tensile stresses of 1.23 ± 0.29 and
+1.41±0.26 GPa, respectively (means ± sample SD across
+potentials after averaging MD repeats). The difference
+
+
+10
+0
+1
+2
+3
+Slip, u/bp
+0
+200
+400
+600
+800
+GSFE (mJ m−2)
+a
+Cu(111) GSFE
+4.0
+4.5
+5.0
+5.5
+6.0
+Strain (%)
+0
+10
+20
+30
+Line length (nm)
+b
+Interior Shockley
+c
+Matched-strain Cu defects
+4.60%
+5.13%
+5.65%
+ACE-D00
+ACE-D100
+GRACE-FS-OAM
+2 nm
+HCP-like Cu
+Shockley
+ACE-D00
+ACE-D100
+GRACE-FS-OAM
+Figure 8. Cu–diamond slip energetics and early plas-
+ticity.
+a, Cu(111) generalized stacking-fault energy along
+⟨112⟩.
+b, Interior Shockley partial-dislocation length at
+500 K. c, Matched-strain Cu defects (HCP-like Cu in red and
+Shockley partials in green).
+Scale bar, 2 nm.
+Curves and
+shading show means and sample SD across three ACE po-
+tentials or three GRACE MD runs in b. GRACE uses one
+checkpoint.
+from the unrounded means was 0.17 GPa (12.3% rela-
+tive to ACE-D100). For each fixed ACE-D100 potential,
+the sample SD across three MD velocity seeds ranged
+from 0.16 to 0.56 GPa.
+The late-stage difference was
+therefore comparable in magnitude to the observed MD-
+repeat variation. Ultimate strain, defined as the tensile
+strain at tensile strength, also varied among MD repeats.
+Snapshots near each trajectory’s ultimate strain and at
+its post-drop stage showed localized structural rearrange-
+ments (Fig. 7c).
+The D10 controls tested whether selective correc-
+tion brought the global loading metrics closer to ACE-
+D100.
+ACE-K4-D10 and ACE-Random-D10 gave ten-
+sile strengths of 12.68 ± 0.35 and 12.52 ± 0.54 GPa, and
+loading works of 8.46 ± 0.46 and 8.01 ± 0.54 J m−2, re-
+spectively. Means and sample SDs used three K4-D10
+potentials and fifteen Random-D10 potentials (five selec-
+tions with three fits each), after averaging three MD runs
+per potential. Their mean tensile strengths differed from
+ACE-D100 by 2.9% and 4.1%, and their mean loading
+works by 4.8% and 0.8%, respectively. K4-D10 was nu-
+merically closer to ACE-D100 in tensile strength, whereas
+Random-D10 was closer in loading work.
+Early plasticity in the Cu interior provided a mi-
+croscopic test of the similar global responses.
+Static
+Cu(111) generalized stacking-fault energies (GSFEs)
+along the leading-partial slip path complemented dis-
+location tracking during loading. ACE-D00 and ACE-
+D100 gave leading-partial barriers of 174.4 ± 1.6 and
+162.2 ± 0.5 mJ m−2, respectively (Fig. 8a).
+Both stu-
+dents showed broadly similar early growth of the Shock-
+ley partial-dislocation line length (Fig. 8b).
+Matched-
+strain snapshots showed more pronounced localized slip
+in both ACE examples at 5.65% tensile strain (Fig. 8c).
+The frozen pretrained GRACE-FS-OAM checkpoint
+predicted lower pre-peak stresses and earlier Cu plastic-
+ity than the ACE students (Figs. 7b and 8b,c). Under
+the same specimen and loading protocol, three MD sim-
+ulations gave a tensile strength of 12.17 ± 0.70 GPa and
+loading work of 7.85±0.39 J m−2. Its lower static leading-
+partial GSFE barrier of 152.4 mJ m−2, evaluated for that
+single checkpoint, was consistent with appreciable dislo-
+cation activity at lower strains and visible localized slip
+at 5.13% tensile strain (Fig. 8).
+Agreement in tensile
+strength and loading work therefore provided an incom-
+plete assessment of this pretrained potential’s mechanical
+response.
+The ACE-D00–ACE-D100 comparisons sup-
+ported retention of the whole-specimen loading response
+and broadly similar early plasticity through direct distil-
+lation under the prescribed protocol.
+Thermal
+transport
+through
+processed
+SiC/a-
+C/SiC junctions
+The final case examined joint structure preparation and
+transport prediction in thermally processed disordered
+junctions. Carbon-rich interlayers have been observed in
+bonded SiC structures, where their thickness, composi-
+tion and contacts influence thermal resistance [61, 62].
+Each NEP student independently generated its carbon
+network using the same melt-quench protocol. We com-
+pared pristine SiC (I0), the as-prepared SiC/a-C/SiC
+junction (I1), and its counterpart annealed at 1000 K
+and cooled back to 300 K (I2, Fig. 9a–d), under com-
+mon NEMD conditions using 320/280 K heat reservoirs.
+I1 and I2 formed paired processing histories within each
+potential, while comparisons across potentials included
+differences in the prepared structures.
+For the 106,080-atom pristine SiC reference, NEP-
+D00 and NEP-D100 gave finite-specimen conductivities
+of 121.3 ± 4.6 and 115.8 ± 5.5 W m−1 K−1, respectively
+(Fig. 9e).
+In the 106,941-atom junctions, the carbon
+layer and its two SiC contacts accounted for about 64% of
+the bath-to-bath temperature drop under both strategies,
+with a range of 61–65%. Thus, both students located the
+principal thermal resistance in the carbon layer and its
+contacts while retaining similar crystalline-reference con-
+ductivities.
+
+
+11
+Heat flux, J   [110]
+SiC
+C interlayer
+SiC
+Fixed
+Heat
+source
+320 K
+Heat
+sink
+280 K
+Fixed
+1 nm
+1 nm
+1 nm
+NEP-
+D00
+NEP-
+D100
+NEP-
+K4-D10
+NEP-
+Oracle-D10
+NEP-
+Random-D10
+NEP89
+0
+50
+100
+150
+κgrad (W m−1 K−1)
+NEP-
+D00
+NEP-
+D100
+NEP-
+K4-D10
+NEP-
+Oracle-D10
+NEP-
+Random-D10
+NEP89
+0
+250
+500
+750
+1000
+Geff (MW m−2 K−1)
+a
+NEMD simulation geometry
+b
+I0: SiC reference
+c
+I1: before annealing
+d
+I2: after annealing
+e
+SiC conductivity (I0)
+f
+Effective junction conductance
+I1: before annealing
+I2: after annealing
+Figure 9. Thermal transport through SiC/a-C/SiC interfaces. a, NEMD geometry. b–d, Pristine SiC (I0) and carbon
+junctions before (I1) and after (I2) annealing. Si is blue, host carbon gray-blue and interlayer carbon orange. e, Finite-specimen
+I0 conductivity. f, Effective I1/I2 junction conductance. Bars show means and error bars sample SD (n = 3 per strategy).
+Open symbols show individual potential results, means over selections within a Random-D10 training repeat, or preparation
+and NEMD repeats for the single frozen NEP89 checkpoint. Lines connect paired I1/I2 values. All fitted potentials are NEP
+students. Preparation and transport definitions are given in Methods.
+NEP-D00 gave effective junction conductances of
+816.3 ± 32.9 and 843.5 ± 36.6 MW m−2 K−1 before and
+after annealing, respectively, compared with 825.7 ± 33.4
+and 877.7 ± 62.6 MW m−2 K−1 for NEP-D100 (Fig. 9f).
+These conductances included the carbon layer and both
+SiC/carbon contacts. Means and sample SDs used three
+potentials per strategy, each with its own prepared junc-
+tion.
+The D00–D100 differences in the means were
+smaller than the reported sample SDs.
+The signed spectral conductances provide a comple-
+mentary test of whether agreement in effective junction
+conductance extends to frequency-resolved heat trans-
+port.
+For both the as-prepared (I1) and annealed
+(I2) junctions, NEP-D00 and NEP-D100 showed simi-
+lar spectral profiles across the principal conducting band
+(Fig. 10).
+Thus, the agreement between directly dis-
+tilled and DFT-trained students was not limited to the
+effective conductance, but also extended to its dominant
+frequency-resolved contributions. Because the spectra in-
+clude the amorphous carbon layer and both SiC/carbon
+contacts, they do not independently identify the micro-
+scopic origin of the annealing response. Moreover, each
+potential generated its own disordered structure, so dif-
+ferences in the spectra reflect both structural preparation
+and transport predictions.
+The annealing response was evaluated separately
+through the paired conductance change within each I1/I2
+junction.
+All three potentials in each strategy pre-
+
+
+12
+0
+10
+20
+30
+40
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+geff(f) (GW m−2 K−1 THz−1)
+a
+Before annealing (I1)
+0
+10
+20
+30
+40
+b
+After annealing (I2)
+Frequency (THz)
+NEP-D00
+NEP-Random-D10
+NEP-K4-D10
+NEP-D100
+NEP89
+Figure 10. SiC/a-C/SiC spectral thermal conductance.
+a,b, Signed junction spectra before (I1) and after (I2) anneal-
+ing. Lines and shading show means and pointwise sample SD
+across three training-repeat summaries (students) or prepa-
+ration/MD repeats (NEP89).
+dicted an increase, with paired means of 27.2 ± 3.9 and
+52.1 ± 35.1 MW m−2 K−1 for NEP-D00 and NEP-D100,
+respectively. Direct distillation therefore retained the di-
+rection of the annealing response, while the magnitude
+and variability of the increments differed.
+The D10 controls further distinguished conductance
+levels from annealing increments (Fig. 9f).
+After
+annealing, NEP-K4-D10 and NEP-Random-D10 gave
+850.2 ± 7.5
+and
+876.5 ± 5.5 MW m−2 K−1,
+respec-
+tively, with paired increases of 49.3 ± 17.5 and 60.4 ±
+10.6 MW m−2 K−1.
+Random-D10 summaries averaged
+five selections within each of three training repeats
+(Methods).
+The Random-D10 mean was closer to
+NEP-D100 in post-annealing conductance, whereas the
+K4-D10 mean was closer in the paired increment.
+Committee-guided correction thus did not give uniformly
+closer mean values across these two observables.
+Frozen NEP89 tested direct deployment when the pre-
+trained potential also generated the disordered struc-
+tures.
+It predicted an increase from 486.5 ± 53.7 to
+519.2 ± 36.7 MW m−2 K−1, but both conductances re-
+mained markedly below the matched student values. Its
+lower spectral amplitudes over the principal conducting
+band (Fig. 10) were consistent with its lower total con-
+ductance. The shared direction of the annealing response
+therefore coexisted with different absolute conductance
+levels.
+Within this combined test of structure prepa-
+ration and transport, NEP-D00 retained the principal
+thermal bottleneck, similar conductance levels and the
+direction of the annealing response, with differences in
+the magnitude and variability of the paired increments.
+DISCUSSION
+Direct distillation combined efficient production MD
+with retention of the principal interfacial responses of
+matched DFT-trained students. Fixed training configu-
+rations, student architectures and fitting protocols iso-
+lated the effect of label source within each system. In
+the Cu NVE benchmark, ACE and NEP implementa-
+tions achieved gains of several orders of magnitude in
+both throughput and the largest completed benchmark
+size relative to the frozen EqV3 teacher on the same GPU
+(Fig. 3).
+Together, the computational and interfacial-
+response benchmarks extend earlier physical validations
+of foundation-model distillation [32, 45]. Fast GRACE-
+FS-OAM and NEP89 implementations also enable effi-
+cient direct deployment, making physical fidelity central
+to the practical value of constructing a system-specific
+student.
+Physical validation therefore needs to examine both
+macroscopic observables and the atomic processes con-
+tributing to them. In BAs/GaN, similar low-frequency
+phonon dispersions and dominant spectral-conductance
+features provided complementary support for the total-
+conductance
+comparison.
+In
+Cu-diamond,
+tensile
+strength and loading work were retained together with
+broadly similar early plasticity in the Cu interior, al-
+though leading-partial slip barriers and late-stage stress
+responses differed. The observed Shockley partials de-
+veloped within the Cu interior, so these tensile tests as-
+sess whole-specimen loading rather than independently
+establishing interfacial decohesion.
+For SiC/a-C/SiC,
+the directly distilled students reproduced the principal
+thermal-transport responses of the matched DFT-trained
+students: the carbon interlayer and its contacts remained
+the dominant thermal bottleneck, the effective junction
+conductance increased after annealing, and the main
+spectral-conductance features were retained in both the
+as-prepared and annealed states (Fig. 10). These results
+show that direct distillation preserved the principal ther-
+mal response of the disordered junctions, including the
+annealing trend and dominant frequency-resolved trans-
+port characteristics.
+Selective DFT correction revealed a further dis-
+tinction between identifying inaccurate teacher labels
+and improving downstream properties.
+With a 10%
+configuration-selection budget, the four-model commit-
+tee recovered 42.1–55.8% of the highest-error teacher con-
+figurations across the three target datasets. This selec-
+tion improved student force fitting most clearly in high-
+error training regions, but the gains on common test
+configurations were smaller and did not translate into a
+consistent advantage in thermal or mechanical response.
+The disagreement score ranks the maximum atomic force
+deviation and does not directly measure the sensitivity
+of a physical observable to errors in a particular config-
+uration. Residual student-fitting limitations and differ-
+ences between the training configurations and the envi-
+ronments sampled during production dynamics may also
+influence the benefit of label correction. The present re-
+sults do not separate these contributions, but indicate
+that improving teacher-label accuracy alone is insuffi-
+cient to guarantee improved predictions of the investi-
+gated properties.
+These findings support a property-centered approach
+
+
+13
+to foundation-model distillation. Compact students can
+first be constructed from the predictions of a frozen
+teacher and then assessed using physical benchmarks
+that probe the intended transport or deformation pro-
+cesses.
+Where deficiencies remain, targeted DFT cal-
+culations could be directed toward the relevant struc-
+tural environments rather than selected solely by force
+disagreement.
+Extending this approach to joint ther-
+mal and mechanical screening of new interfaces will re-
+quire independent property benchmarks and explicit ac-
+counting of data-generation and simulation costs. Within
+these boundaries, direct distillation provides a practical
+route for reusing atomistic foundation models in repeated
+large-scale interfacial simulations.
+METHODS
+Datasets, reference calculations and teacher se-
+lection.
+To assess pretrained atomistic foundation models in semi-
+conductor and interface environments, we constructed a
+DFT-labeled benchmark from SemiCID [15].
+We ran-
+domly sampled 2,000 structures from the local 72,368-
+configuration collection to form Pilot-2000 for teacher se-
+lection and committee development. The model-survey
+literature cutoff and registry freeze date were both 31 Au-
+gust 2026. We evaluated 128 released checkpoints from
+22 model families, using individual checkpoints as the se-
+lection unit. Model-family and version sources are sum-
+marized in Supplementary Table S1 [24, 26, 32, 63, 64].
+We compared the predicted atomic forces with the DFT
+reference forces. Force-component RMSE was computed
+by pooling squared errors over all atoms and Cartesian
+components. Pilot force errors are shown in Fig. 2a, and
+the twenty highest-ranked checkpoints and their target-
+domain errors in Supplementary Table S2.
+To assess direct distillation for interfacial mechan-
+ics and heat transport, we used Cu–C and BAs/GaN
+datasets.
+The Cu–C dataset came directly from our
+previous study of a transferable copper–carbon poten-
+tial [13] and contained 950 training and 50 test configu-
+rations. The BAs, GaN and BAs/GaN data were taken
+directly from SemiCID [15] and contained 2,848 training
+and 170 test configurations. These datasets were used
+to assess teacher predictions and train ACE students
+for Cu–diamond tensile loading and NEP students for
+BAs/GaN nonequilibrium molecular dynamics (NEMD)
+simulations.
+The exploratory SiC/carbon dataset drew on SiC-
+TGAP configurations [65] and the Si/C subset of the
+carbon-film-growth dataset [66].
+Additional configura-
+tions were generated through MD sampling with MACE
+and NEP89 [24, 33]. We combined 1,300 configurations
+selected from the existing data with 700 additional struc-
+tures. These additions covered displaced crystals, amor-
+phous carbon and SiC(110)/amorphous-carbon contacts.
+Farthest-point sampling used configuration vectors built
+from atomic NEP89 descriptors. Filtering and random-
+frame splitting yielded 1,752 training and 195 test config-
+urations. The test set shared source lineages with train-
+ing.
+Sampling conditions and dataset preparation are
+described in Supplementary Note 6.
+DFT energies and atomic forces provided a common
+reference for assessing foundation-model predictions, re-
+placing selected training labels and evaluating the fit-
+ted students. SiC/carbon calculations used VASP [67]
+with the PBE functional [68] and PAW method [69], a
+600 eV plane-wave cutoff, a k-point spacing of 0.2 ˚A−1
+and an electronic convergence criterion of 10−6 eV. The
+SiC/carbon INCAR is provided in Supplementary Note 6.
+Teacher labels were generated with the released
+EquiformerV3 omat24 gradient.pt checkpoint, regis-
+tered locally as eqv3 omat24 gradient local [26]. The
+model used seven Transformer blocks, 128 feature chan-
+nels and eight attention heads, with maximum spherical-
+harmonic degree Lmax = 4. Neighbor graphs used a 6 ˚A
+cutoff and at most 300 neighbors per atom.
+We also
+evaluated the same 128 checkpoints on the Cu–C and
+BAs/GaN training sets to audit target-domain force ac-
+curacy.
+The EqV3 teacher selected on Pilot-2000 was
+retained. Target-domain accuracy and offline inference
+throughput are compared in Supplementary Fig. S1a,b.
+Timing used 100 Cu–C and 200 BAs/GaN configurations
+after warm-up, excluding model loading; results are re-
+ported in Supplementary Note 3. Although slower than
+many surveyed checkpoints, EqV3 served as an offline
+teacher, so force accuracy took precedence over infer-
+ence throughput. The checkpoint remained fixed without
+target-specific fine-tuning while generating energy and
+force labels for all three target systems. Compact stu-
+dents performed production MD.
+Committee construction and uncertainty valida-
+tion.
+To prioritize EqV3 labels for DFT correction, we com-
+pared atomic-force predictions from a committee of pre-
+trained models [49]. We used the DFT-labeled Pilot set
+to test whether their disagreement identified configura-
+tions with large teacher force errors.
+For a committee of K selected members, we assigned
+normalized inverse-RMSE weights
+wk =
+e−1
+k
+PK
+ℓ=1 e−1
+ℓ
+,
+K
+X
+k=1
+wk = 1.
+(1)
+Here, ek is model k’s force-component RMSE against
+DFT, pooled over all atoms and Cartesian components
+of the reference configurations. Members with lower ref-
+erence force errors therefore received larger weights.
+To score configuration i, let Fijk denote the force
+predicted by model k on atom j.
+We first calcu-
+lated the arithmetic mean force on each atom, ¯Fij =
+K−1 PK
+k=1 Fijk.
+For each model, we then identified
+the atom at which its prediction differed most from
+this mean. The configuration-level score combined these
+
+
+14
+squared maximum deviations:
+Ui =
+" K
+X
+k=1
+wk max
+j
+Fijk −¯Fij
+2
+2
+#1/2
+.
+(2)
+The maximum was taken separately for each model and
+could occur at different atoms for different members.
+We compared two strategies for selecting members
+from the 128 screened checkpoints. The quality-ranked
+strategy added checkpoints in order of increasing refer-
+ence force RMSE. The family-balanced strategy aimed to
+construct a heterogeneous committee by including differ-
+ent model families, which span a range of network archi-
+tectures and representations of atomic environments [49].
+It first selected the lowest-error checkpoint from each
+family and added these representatives in order of accu-
+racy. When more members were needed, it returned to
+the same family order and selected the next-best avail-
+able checkpoint from each family. Full construction rules
+are given in Supplementary Note 2.
+Pilot configurations were grouped by source-file iden-
+tity and blocks of 1,000 consecutive source-frame indices,
+giving 73 groups.
+These groups were kept intact in
+five-fold cross-validation.
+In each round, four training
+folds determined checkpoint RMSEs, rankings, commit-
+tee membership and weights. The resulting committee
+then scored the remaining fold. The pretrained model
+parameters remained fixed throughout. All 2,000 out-of-
+fold (OOF) scores were pooled for evaluation.
+We assessed the pooled OOF scores against the fixed
+teacher’s largest atomic force-vector error within each
+configuration.
+The 200 Pilot configurations with the
+largest teacher errors formed a fixed high-error refer-
+ence set. Spearman rank correlation ρ measured whether
+larger scores tended to accompany larger teacher errors.
+Average precision (AP) summarized how consistently
+high-error configurations appeared near the top of the
+ranking. Recall@10% reported the fraction of those 200
+high-error configurations recovered by selecting the 200
+highest-scoring configurations, corresponding to a 10%
+DFT-selection budget. Full metric definitions, formulas
+and tie-handling rules are given in Supplementary Note 1.
+We tested every committee size from K = 2 to 128
+and selected the smallest size retaining at least 95% of
+both the maximum AP and maximum Recall@10% along
+the quality-ranked OOF curves (Fig. 2b,c).
+This rule
+gave K = 4. At this size, the family-balanced strategy
+achieved similar screening performance while retaining
+architectural diversity across four model families.
+Ap-
+plying the family-balanced construction to the complete
+Pilot set yielded EqV3-OMat-G, PET-OAM-XL, EqV2-
+86M-Mix and eSEN-30M-OMat [19, 26, 53, 70, 71] (Sup-
+plementary Table S3). We recomputed member RMSEs
+and weights on all 2,000 Pilot configurations and froze
+the membership and weights before applying the com-
+mittee to the target datasets. Target score–error asso-
+ciations and high-error retrieval are shown in Supple-
+mentary Figs. S4 and S5 (Note 3). Because Pilot also
+determined committee size, its metrics were treated as
+development results.
+Pointwise 95% intervals for the committee-size curves
+used 2,000 bootstrap resamples of the source groups, with
+committee memberships, weights and high-error labels
+held fixed. The 2.5th and 97.5th percentiles defined the
+intervals. Sensitivity checks included 100 random four-
+model committees, equal model weights and alternative
+score definitions (Supplementary Fig. S3, Notes 1 and 2).
+Student-potential training and evaluation.
+With the teacher and committee fixed, we fitted atomic
+cluster expansion (ACE) students for Cu–C using pace-
+maker [28, 59, 72].
+BAs/GaN and SiC students used
+neuroevolution potentials (NEP) [29, 73], trained with
+TorchNEP [74].
+To compare labeling strategies under
+matched fitting conditions, we kept the ordered train-
+ing configurations, student architecture and optimiza-
+tion protocol fixed within each system, including the en-
+ergy/force loss-weight schedule.
+The Cu–C ACE model used a two-density Finnis–
+Sinclair embedding, an expansion through four-body
+terms and Bessel radial functions with a 5.5 ˚A cutoff. The
+basis contained 4,864 functions and 10,528 trainable pa-
+rameters. Fitting used BFGS for up to 3,000 iterations,
+with a relative force weight κ = 0.3 and L1 and L2 coef-
+ficient regularization of 10−8 each.
+For BAs/GaN and SiC, the NEP students used the
+NEP4 architecture with radial and angular cutoffs of 6
+and 5 ˚A, respectively, expansion orders nmax = (4, 4), ba-
+sis orders nbas = (8, 8), angular settings lmax = (4, 2, 1)
+and one hidden layer of 80 neurons. Short-range repul-
+sion used the Ziegler–Biersack–Littmark (ZBL) poten-
+tial [75] with inner and outer cutoffs of 1 and 2 ˚A. Train-
+ing followed a two-stage AdamW schedule with batches of
+64 configurations, weight decay of 10−4 and a maximum
+of 10,000 epochs. The first and second stages used initial
+learning rates of 10−2 and 10−3, with energy/force loss
+weights of (0.01, 1.0) and (1.0, 0.5), respectively. Early
+stopping used a patience of 200 epochs based on training
+loss, and the virial loss weight was zero.
+Under these fixed fitting settings, we compared five
+labeling strategies.
+D00 used energy and force labels
+from the frozen EqV3 teacher, whereas D100 used DFT
+energies and forces throughout.
+Teacher energies were
+shifted to the DFT reference used by D100 for con-
+sistent comparisons across labeling strategies.
+K4-D10
+replaced the highest-U frames with DFT references,
+Random-D10 selected the same number uniformly at ran-
+dom, and Oracle-D10 retrospectively selected the largest
+true teacher errors. Oracle required target DFT labels
+and was not deployable.
+D10 selected 95 Cu–C, 285
+BAs/GaN and 176 SiC frames. Each fixed strategy used
+three independent fits, whereas Random-D10 used five
+selections with three fits each, giving 15 potentials.
+Foundation-model inference and the generation of
+teacher energy and force labels were performed on
+NVIDIA RTX PRO 6000 GPUs, each equipped with
+
+
+15
+96 GB of device memory. Production interfacial molecu-
+lar dynamics simulations were carried out on NVIDIA
+V100 GPUs.
+The separate throughput benchmark in
+Fig. 3 used one NVIDIA RTX 4090 D with 24 GB of
+device memory for all implementations. Periodic FCC
+Cu cells shared the same initial coordinates and physical
+velocities, a 1 fs NVE timestep and 200 warm-up steps.
+Test configurations were separated from the training
+sets before student fitting and shared by all labeling
+strategies within each system. Energy RMSE used per-
+configuration energy errors normalized by atom count.
+Force-component RMSE pooled Cartesian components
+relative to the original DFT forces. Force-RMSE sum-
+maries used the median across fits for fixed strategies and
+the median of within-selection medians for Random-D10.
+The common test sets defined above supported com-
+parative evaluation rather than trajectory-independent
+generalization.
+Retrospective analyses of the training
+sets used 902 Cu–C structures retained after the fitter’s
+internal validation split, all 2,848 BAs/GaN structures
+and all 1,752 SiC structures.
+Frames were ranked by
+maximum atomic teacher error, with configuration ID
+breaking ties. Every student was evaluated on identical
+nested top-5%, top-10% and top-20% subsets, retaining
+⌈qN/100⌉frames for q = 5, 10 and 20 from each N-frame
+training set.
+The frozen pretrained nep89 20250409 checkpoint [33]
+was evaluated without training or fine-tuning on the iden-
+tical predefined training subsets and common test con-
+figurations. It was also used unchanged for the transport
+baselines. In Fig. 4, lower axis bands start at zero and
+retain all student results and EqV3 references.
+Upper
+bands show NEP89, and the omitted ranges contain no
+observations.
+BAs/GaN thermal-transport simulations.
+We
+compared
+heat
+transport
+across
+79,920-atom
+BAs/GaN interfaces with B–N and Ga–As terminations
+using GPUMD [31], fixed end regions and a 1 fs timestep.
+After 0.2 ns of Nos´e–Hoover-chain NVT equilibration at
+300 K, Langevin reservoirs at 320/280 K established heat
+flow for 1 ns before 5 ns of production.
+For the single
+heat-flow path, total conductance was evaluated over the
+final 2.5 ns as
+J = | ˙Qh| + | ˙Qc|
+2A
+,
+G =
+J
+∆T ,
+(3)
+where ˙Qh and ˙Qc are the rates of energy exchange with
+the hot and cold reservoirs, respectively. Here, A is the
+equilibrated cross-sectional area, and ∆T is the tem-
+perature jump obtained by extrapolating the two bulk
+temperature fits to the interface. Spectral heat-current
+(SHC) analysis used the full 5 ns production interval,
+with normalization based on each run’s central-interface
+volume and temperature jump.
+Spectra were retained
+without smoothing or rescaling to the total conductance.
+Student results were averaged over three MD runs per
+potential before calculating means and sample SD across
+potentials. The frozen NEP89 baseline followed the same
+protocol, with sample SD across its three MD runs per
+termination.
+Cu–diamond tensile response and plasticity.
+A 29,792-atom Cu(100)/diamond(100) specimen was
+loaded normal to the interface in LAMMPS [30] at 500 K
+with a 0.5 fs timestep. The cell dimensions were fixed,
+with periodic transverse boundaries and a nonperiodic
+loading direction z.
+Following NVT equilibration, the
+lower grip remained fixed while the upper grip moved
+along +z according to a prescribed displacement. Ten-
+sile strain and grip displacement were defined as
+ε(t) = L(t) −L0
+L0
+= ∆z(t)
+L0
+, ∆z(t) = L0[exp(rt)−1]. (4)
+Here, L(t) is the grip-center separation, L0 = L(0)
+and r = 0.001 ps−1 is the exponential loading parameter.
+Thus, ε(t) = exp(rt) −1, reaching 0.2214 after 200 ps.
+The tensile strain rate increases as r exp(rt).
+During
+loading, mobile atoms were thermostatted through their
+transverse velocity components. Tensile stress and signed
+loading work per initial area were calculated as
+σt(t) = −F grip
+z
+(t)
+A0
+,
+Wload =
+Z ∆zlast
+∆zfirst
+σt d(∆z),
+(5)
+where F grip
+z
+is the specimen’s force on the moving grip
+and A0 = LxLy is the initial cross-sectional area, with
+tension positive. The integral spans the full recorded dis-
+placement interval and measures whole-specimen loading
+work. Tensile stress curves used a 5 ps valid moving av-
+erage, with tensile strain coordinates averaged over the
+same window. Tensile strength was defined as the maxi-
+mum of the averaged stress history of each trajectory. Ul-
+timate strain was the corresponding tensile strain, mea-
+sured from the original loading reference.
+Work used
+the recorded stress and displacement without additional
+smoothing. Student results were averaged first over MD
+repeats within each potential and then across potentials,
+following the BAs/GaN procedure. Frozen GRACE-FS-
+OAM used the same specimen and loading protocol, with
+mean and sample SD across three MD runs.
+To characterize slip energetics and early plasticity, we
+evaluated the Cu(111) generalized stacking-fault energy
+(GSFE) along a straight ⟨112⟩path over one complete
+lattice translation, 0 ≤u/bp ≤3. Here, bp = a/
+√
+6 is
+the magnitude of an a/6⟨112⟩Shockley partial Burgers
+vector. The 60-atom, 15-layer slab contained one internal
+fault and approximately 20 ˚A of vacuum. We sampled 37
+displacements at intervals of bp/12. Using the common
+DFT in-plane lattice, we fixed the cell and all in-plane
+atomic coordinates, held the original four reference-layer
+atoms fixed, and relaxed the other 56 normal coordinates
+until the maximum free normal force was no larger than
+10−5 eV ˚A−1. For the single-fault slab, the GSFE was
+γ(u) = E(u) −E(0)
+Afault
+,
+(6)
+
+
+16
+where u is the imposed slip displacement, E(u) is the
+relaxed energy and Afault = 22.8816 ˚A2 is the fault area.
+Each curve used its own zero-slip energy.
+Full-period
+endpoints at u/bp = 3 represented an equivalent per-
+fect lattice and were checked for closure. The leading-
+partial barrier was the maximum sampled GSFE over
+0 ≤u/bp ≤1, and the intrinsic stacking-fault energy was
+evaluated at u/bp = 1. Static ACE curves show means
+and sample SD across three trained potentials per strat-
+egy.
+GRACE-FS-OAM supplied a single static curve.
+We then applied OVITO’s dislocation extraction algo-
+rithm [76, 77] directly to stored Cu coordinates, using an
+FCC reference and enabling partial dislocations. Shock-
+ley line length associated with a fixed Cu-interior region
+was tracked between 4.08% and 6.18% tensile strains,
+with averaging following the tensile observables.
+Thin
+curves show individual ACE potential means or GRACE
+MD runs. Polyhedral template matching [78] classified
+the local environments of all Cu atoms before HCP-like
+atoms in the interior were selected for the matched-strain
+defect views. Snapshots at 4.60%, 5.13% and 5.65% ten-
+sile strain used the same view and scale. Other Cu atoms
+were hidden. Pale gray Cu outlines and carbon atoms
+provided geometric context.
+SiC/a-C/SiC preparation and thermal transport.
+To examine processing-dependent disorder, we compared
+106,080-atom pristine SiC specimens (I0) with 106,941-
+atom SiC/a-C/SiC junctions before (I1) and after (I2)
+annealing.
+Each potential independently generated its
+carbon interlayer by melting at 6000 K and quenching
+to 300 K under a common thermal schedule.
+I0 and
+I1 then underwent NVT and zero-pressure orthorhom-
+bic NPT relaxation at 300 K. Each potential prepared
+I2 from its own I1 endpoint by heating to 1000 K, an-
+nealing for 100 ps, cooling to 300 K and relaxing at zero
+pressure. I1 and I2 therefore formed paired processing
+histories within each potential, while comparisons across
+potentials included differences in both structure prepa-
+ration and transport prediction.
+Transport simulations used the same 300 K equilibra-
+tion, 320/280 K reservoirs and 1 ns heat-flow establish-
+ment as the BAs/GaN benchmark, with a 1 fs timestep.
+Heat flux followed Eq. (3) using each run’s initial cross-
+sectional area, and transport quantities were evaluated
+over the full 5 ns production interval. The finite-specimen
+conductivity and effective junction conductance were
+κgrad =
+J
+|(dT/dz)fit|,
+Geff =
+J
+∆Tjunction
+.
+(7)
+Here, J > 0 denotes the heat-flux magnitude, and z
+increases from the hot reservoir toward the cold reser-
+voir. The temperature gradient fitted to the I0 interior is
+therefore negative, and its magnitude is used to calculate
+κgrad. For I1 and I2, ∆Tjunction was obtained by extrapo-
+lating the two SiC temperature fits to their junction ref-
+erence planes. Thus, Geff includes the carbon layer and
+both SiC/carbon contacts. Fixed strategies used three
+independently trained potentials, each providing one I0
+run and one paired I1/I2 preparation and transport se-
+quence.
+Random-D10 first averaged its five selections
+within each of three training repeats. Means and sample
+SD used the resulting three values. Annealing increments
+were calculated within each I1/I2 pair before aggrega-
+tion. Frozen NEP89 used three independent preparation
+and MD sequences, with paired I1/I2 states and sam-
+ple SD across sequences. Signed I1/I2 SHC spectra used
+the full 5 ns production interval and each run’s actual
+central-window volume and ∆Tjunction for normalization.
+The window enclosed the carbon layer and both contacts.
+Spectral means and pointwise sample SD used the same
+replication units as Geff, without additional smoothing
+or rescaling to the total conductance.
+Use of generative AI tools.
+Generative AI tools were used to assist with language
+editing and manuscript restructuring.
+All scientific
+claims, numerical results, analyses and interpretations
+were reviewed by the authors, who take responsibility
+for the final manuscript.
+DATA AVAILABILITY
+The
+D00
+and
+D100
+student
+potentials
+and
+their
+corresponding training datasets for BAs/GaN, Cu–
+diamond and SiC/a-C/SiC are publicly available in the
+Distill2MD-Interfaces repository (https://github.com
+/zhoufy20/Distill2MD-Interfaces). Additional data
+are available from the corresponding author upon reason-
+able request.
+CODE AVAILABILITY
+The atomic cluster expansion (ACE) student potentials
+were fitted using pacemaker [72], whereas the neuroevolu-
+tion potential (NEP) student models were trained using
+TorchNEP [74].
+Molecular dynamics simulations were
+performed using GPUMD [31] and LAMMPS [30], with
+the NEP–LAMMPS interface (https://github.com
+/brucefan1983/NEP_CPU) employed for NEP-based
+simulations in LAMMPS. Selected GPUMD simulations
+employed the Wisevolve Potential Engine (WPE) back-
+end [79].
+Phonon calculations were carried out using
+Phonopy [80, 81], while GPUMDkit [82] and PyNEP were
+used for data processing and post-processing analyses.
+Author contributions
+F.Z. and W.Q. contributed equally to this work. F.Z. and
+W.Q. developed the computational workflow, performed
+the simulations and analyzed the data. F.S. contributed
+to methodology development, uncertainty assessment
+and model validation. Y.L. contributed to scientific dis-
+cussions and provided feedback on the manuscript. F.S.
+and P.Y. contributed to study conception and design.
+S.Y. and P.Y. contributed to physical interpretation, re-
+sources, and project supervision. F.Z., W.Q. and P.Y.
+prepared the initial manuscript.
+All authors discussed
+
+
+17
+the results and contributed to manuscript revision.
+Competing interests
+The authors declare no financial or non-financial compet-
+ing interests.
+Acknowledgments
+The authors acknowledge financial support from the
+National Natural Science Foundation of China (Grant
+No.
+12602174), the National Natural Science Foun-
+dation of China (Grant No.
+12674045), the National
+Natural Science Foundation of China (GYKP022), and
+the Xi’an Jiaotong University Young Talent Program
+(LX6J0240001). W. Qiu acknowledges postdoctoral fel-
+lowships from the Sackler Center for Computational
+Molecular and Materials Science and the Ratner Center
+for Single Molecule Science at Tel Aviv University. The
+authors also acknowledge the Open Source Supercomput-
+ing Center of S-A-I for providing computing resources.
+Correspondence and requests for materials should
+be addressed to Fei Shuang, Shengying Yue, and Penghua
+Ying.
+References
+[1] Meng, Y. et al. Heterogeneous photonic integration of
+single-crystalline nanomembranes. Nature 657, 638–645
+(2026).
+[2] Kang, J. S. et al. Integration of boron arsenide cooling
+substrates into gallium nitride devices. Nat. Electron. 4,
+416–423 (2021).
+[3] Shen, Y. et al. Improving interfacial thermal conductivity
+by constructing covalent bond between Ga2O3 and SiC.
+Nat. Commun. 16, 10723 (2025).
+[4] Mortazavi, B. et al.
+First-principles multiscale mod-
+eling of mechanical properties in graphene/borophene
+heterostructures empowered by machine-learning inter-
+atomic potentials. Adv. Mater. 33, 2102807 (2021).
+[5] Behler, J. & Parrinello, M. Generalized neural-network
+representation of high-dimensional potential-energy sur-
+faces. Phys. Rev. Lett. 98, 146401 (2007).
+[6] Bart´ok, A. P., Payne, M. C., Kondor, R. & Cs´anyi,
+G. Gaussian approximation potentials: The accuracy of
+quantum mechanics, without the electrons. Phys. Rev.
+Lett. 104, 136403 (2010).
+[7] Deringer, V. L., Caro, M. A. & Cs´anyi, G. Machine learn-
+ing interatomic potentials as emerging tools for materials
+science. Adv. Mater. 31, 1902765 (2019).
+[8] Wu, J. et al. Deep-potential enabled multiscale simula-
+tion of gallium nitride devices on boron arsenide cooling
+substrates. Nat. Commun. 15, 2540 (2024).
+[9] Yu, L. et al. Ultrahigh interfacial thermal conductance
+across GaN/BAs interfaces via atomic-level engineering.
+Advanced Science e77516 (2026).
+[10] Zhang, Y., Tang, Z., Ouyang, T. & Li, W. Achieving op-
+timal GaN/SiC interfacial thermal conductance via ultra-
+thin alloy interlayers for high-power device cooling. npj
+Comput. Mater. 12, 258 (2026).
+[11] Sun, Z. et al. A comprehensive exploration of thermal
+transport at Cu/diamond interfaces via machine learning
+potentials. npj Comput. Mater. 11, 359 (2025).
+[12] Wang, X. et al. Interface phonon modes governed ultra-
+high thermal conductance of diamond/cubic boron ni-
+tride interfaces. Int. J. Heat Mass Transfer 271, 129245
+(2026).
+[13] Zhou, F. et al.
+A transferable machine-learned poten-
+tial enabling large-scale copper-carbon simulations from
+equilibrium to extreme conditions (2026). URL https:
+//arxiv.org/abs/2610.18545. Preprint, 2610.18545.
+[14] Qiu, W. et al.
+Transitions between bulk and interfa-
+cial fracture in diamond/cBN heterostructures (2026).
+URL https://arxiv.org/abs/2609.23963. Preprint,
+2609.23963.
+[15] Hu, Y. et al. Universal and task-specific machine-learning
+interatomic potentials with eleven-element database for
+thermal-transport modeling of semiconductors and inter-
+faces. Adv. Funct. Mater. 36, e32186 (2026).
+[16] Riebesell, J. et al.
+A framework to evaluate machine
+learning crystal stability predictions. Nat. Mach. Intell.
+7, 836–847 (2025).
+[17] Deng, B. et al. CHGNet as a pretrained universal neu-
+ral network potential for charge-informed atomistic mod-
+elling. Nature Machine Intelligence 5, 1031–1041 (2023).
+[18] Schmidt, J. et al. Improving machine-learning models in
+materials science through large datasets. Mater. Today
+Phys. 48, 101560 (2024).
+[19] Barros-Luque,
+L. et al.
+The open materials 2024
+(OMat24) inorganic materials dataset and models. Na-
+ture Computational Science 6, 642–652 (2026).
+[20] Kaplan, A. D. et al.
+A foundational potential energy
+surface dataset for materials (2025). URL https://arxi
+v.org/abs/2503.04070. 2503.04070.
+[21] Kuner, M. C., Kaplan, A. D., Persson, K. A., Asta, M.
+& Chrzan, D. C.
+MP-ALOE: an r2SCAN dataset for
+universal machine learning interatomic potentials.
+npj
+Comput. Mater. 11, 352 (2025).
+[22] Kairos Materials. ELEMENTA: Toward unbiased scaling
+of materials data from first principles. Tech. Rep., Kairos
+Materials (2026). URL https://www.kairosmaterials.
+com/papers/ELEMENTA.pdf. Technical report dated 27
+July 2026.
+[23] Choudhary, K. et al. Unified graph neural network force-
+field for the periodic table: solid state applications. Dig-
+ital Discovery 2, 346–355 (2023).
+[24] Batatia, I. et al. A foundation model for atomistic ma-
+terials chemistry. J. Chem. Phys. 163, 184110 (2025).
+[25] Zhang, D. et al. DPA-2: a large atomic model as a multi-
+task learner. npj Comput. Mater. 10, 293 (2024).
+[26] Liao, Y.-L. et al.
+EquiformerV3: Scaling efficient, ex-
+pressive, and general SE(3)-equivariant graph attention
+transformers (2026). URL https://arxiv.org/abs/26
+04.09130. 2604.09130.
+[27] Kong, L., Shim, J., Hu, G. & Fung, V. Scalable foun-
+dation interatomic potentials via message-passing prun-
+ing and graph partitioning. npj Comput. Mater. 12, 180
+
+
+18
+(2026).
+[28] Drautz, R. Atomic cluster expansion for accurate and
+transferable interatomic potentials.
+Physical Review B
+99, 014104 (2019).
+[29] Fan, Z. et al. Neuroevolution machine learning poten-
+tials: Combining high accuracy and low cost in atomistic
+simulations and application to heat transport. Physical
+Review B 104, 104309 (2021).
+[30] Thompson, A. P. et al. LAMMPS – a flexible simulation
+tool for particle-based materials modeling at the atomic,
+meso, and continuum scales. Comput. Phys. Commun.
+271, 108171 (2022).
+[31] Xu, K. et al. GPUMD 4.0: A high-performance molecular
+dynamics package for versatile materials simulations with
+machine-learned potentials. Mater. Genome Eng. Adv. 3,
+e70028 (2025).
+[32] Lysogorskiy, Y., Bochkarev, A. & Drautz, R.
+Graph
+atomic cluster expansion for foundational machine learn-
+ing interatomic potentials. npj Computational Materials
+12, 114 (2026).
+[33] Liang, T. et al.
+NEP89: universal neuroevolution po-
+tential for inorganic and organic materials across 89 ele-
+ments. Nature Computational Science 6, 789–801 (2026).
+[34] Zhou, Y., Thomas du Toit, D. F., Elliott, S. R., Zhang,
+W. & Deringer, V. L.
+Full-cycle device-scale simula-
+tions of memory materials with a tailored atomic-cluster-
+expansion potential. Nature Communications 16, 8688
+(2025).
+[35] Morrow, J. D., Gardner, J. L. A. & Deringer, V. L. How
+to validate machine-learned interatomic potentials.
+J.
+Chem. Phys. 158, 121501 (2023).
+[36] Morrow, J. D. & Deringer, V. L.
+Indirect learning
+and physically guided validation of interatomic potential
+models. J. Chem. Phys. 157, 104105 (2022).
+[37] Gardner, J. L. A. et al. Distillation of atomistic founda-
+tion models across architectures and chemical domains
+(2025). 2506.10956.
+[38] Amin, I., Raja, S. & Krishnapriyan, A. S.
+Towards
+fast, specialized machine learning force fields: Distilling
+foundation models via energy hessians.
+In The Thir-
+teenth International Conference on Learning Represen-
+tations (2025). URL https://openreview.net/forum?i
+d=1durmugh3I.
+[39] Lim, H., Choung, S., Moon, J. & Han, J. W. Angular
+relational knowledge distillation of machine learning in-
+teratomic potentials for scalable catalyst exploration. npj
+Comput. Mater. 12, 193 (2026).
+[40] Oh, S. et al. A lightweight universal machine-learning in-
+teratomic potential via knowledge distillation for scalable
+atomistic simulations. J. Chem. Inf. Model. 66, 8875–
+8892 (2026).
+[41] Wang, R., Gao, Y., Wu, H. & Zhong, Z. Pre-training,
+fine-tuning, and distillation (PFD): Automatically gener-
+ating machine learning force fields from universal models.
+Phys. Rev. Mater. 9, 113802 (2025).
+[42] Zhang, W. et al. Constructing machine learning inter-
+atomic potentials with minimum amount of ab initio
+data. npj Comput. Mater. 12, 174 (2026).
+[43] Wu, H., Wang, R., Chen, X. & Zhong, Z. A Pretrain-
+Finetune-Distill framework for machine learning force
+fields in doping engineering of solid-state electrolytes. AI
+Sci. 2, 015005 (2026).
+[44] Lian, X. & Pasquarello, A. Data-efficient and fast ma-
+chine learning molecular dynamics through integrated ac-
+tive learning and knowledge distillation. J. Chem. Theory
+Comput. 22, 8730–8739 (2026).
+[45] Li, W. et al. LightPFP: A lightweight route to ab ini-
+tio accuracy at scale. arXiv preprint arXiv:2510.23064v3
+(2026). URL https://arxiv.org/abs/2510.23064v3.
+Version 3, 29 October 2026, 2510.23064.
+[46] Bilbrey, J. A. et al. Assessing universal MLIP robustness
+with per-atom uncertainty for simulations of solid-liquid
+interfaces. npj Comput. Mater. 12, 291 (2026).
+[47] Beck, H., Simko, P., Schaaf, L. L., Marsalek, O. &
+Schran, C. Multi-head committees enable direct uncer-
+tainty prediction for atomistic foundation models.
+J.
+Chem. Phys. 163, 234103 (2025).
+[48] Ho, C. H., Ortner, C. & Wang, Y. Flexible uncertainty
+calibration for machine-learned interatomic potentials.
+npj Comput. Mater. 12, 225 (2026).
+[49] Liu, K. et al. Heterogeneous ensemble enables a universal
+uncertainty metric for atomistic foundation models. npj
+Comput. Mater. 12, 34 (2026).
+[50] Shuang, F., Wei, Z., Liu, K., Gao, W. & Dey, P.
+Model accuracy and data heterogeneity shape uncer-
+tainty quantification in machine learning interatomic po-
+tentials. Mach. Learn.: Sci. Technol. 7, 025002 (2026).
+[51] Chen, J., Xu, X., Zhou, J. & Li, B. Interfacial thermal
+resistance: Past, present, and future. Rev. Mod. Phys.
+94, 025002 (2022).
+[52] Creed, I. et al. Six open questions in machine-learned
+interatomic potential foundation models (2026).
+URL
+https://arxiv.org/abs/2606.07327.
+Preprint,
+2606.07327.
+[53] Fu, X. et al. Learning smooth and expressive interatomic
+potentials for physical property prediction. In Proceed-
+ings of the 42nd International Conference on Machine
+Learning, vol. 267 of Proceedings of Machine Learning
+Research, 17875–17893 (PMLR, 2025).
+URL https:
+//proceedings.mlr.press/v267/fu25h.html.
+[54] Chiang, Y. et al. MLIP arena: Advancing fairness and
+transparency in machine learning interatomic potentials
+via an open, accessible benchmark platform. In Advances
+in Neural Information Processing Systems, vol. 38 (2025).
+URL https://proceedings.neurips.cc/paper_files
+/paper/2025/hash/bfa45223cc236855dbaa5c468c80989
+6-Abstract-Datasets_and_Benchmarks_Track.html.
+[55] Bucil˘a, C., Caruana, R. & Niculescu-Mizil, A.
+Model
+compression. In Proceedings of the 12th ACM SIGKDD
+International Conference on Knowledge Discovery and
+Data Mining, 535–541 (Association for Computing Ma-
+chinery, 2006). URL https://www.cs.cornell.edu/~c
+aruana/compression.kdd06.pdf.
+[56] Hinton, G., Vinyals, O. & Dean, J. Distilling the knowl-
+edge in a neural network (2015). URL https://arxiv.
+org/abs/1503.02531. 1503.02531.
+[57] Gu, Y., Dong, L., Wei, F. & Huang, M.
+MiniLLM:
+Knowledge distillation of large language models. In Inter-
+national Conference on Learning Representations (2024).
+URL https://proceedings.iclr.cc/paper_files/pa
+per/2024/file/8ac015d409635f196f9e3e9dcfb9a94e-P
+aper-Conference.pdf.
+[58] Guo, D. et al.
+DeepSeek-R1 incentivizes reasoning in
+LLMs through reinforcement learning. Nature 645, 633–
+638 (2025). URL https://www.nature.com/articles/
+s41586-025-09422-z.
+[59] Lysogorskiy, Y. et al.
+Performant implementation of
+the atomic cluster expansion (PACE) and application to
+
+
+19
+copper and silicon. npj Computational Materials 7, 97
+(2021).
+[60] Hu, Y. et al.
+Global universal scaling and ultrasmall
+parameterization in machine-learning interatomic poten-
+tials with superlinearity. Proc. Natl. Acad. Sci. U.S.A.
+122, e2503439122 (2025).
+[61] Zhao, X. et al. Structural and phonon transport analysis
+of surface-activated bonded SiC-SiC homogenous inter-
+faces. Appl. Surf. Sci. 678, 161139 (2024).
+[62] Zhao, X. et al. Evolution mechanism and thermal trans-
+port properties of surface-activated bonded SiC/SiC in-
+terfaces. ACS Appl. Mater. Interfaces 17, 61396–61409
+(2025).
+[63] Zhang, D. et al. A graph neural network for the era of
+large atomistic models. npj Computational Materials 12,
+276 (2026). URL https://www.nature.com/articles/
+s41524-026-02146-2.
+[64] Kim, J. et al. Optimizing cross-domain transfer for uni-
+versal machine learning interatomic potentials. Nature
+Communications 17, 3432 (2026).
+[65] Hamedani, A. & Sand, A. E. Research data for: ”SiC-
+TGAP: A machine learning interatomic potential for ra-
+diation damage simulations in 3C-SiC” (2025).
+URL
+https://doi.org/10.5281/zenodo.17182227.
+[66] Liu, Y. et al. Generalized modeling of carbon film de-
+position growth via hybrid MD/MC simulations with
+machine-learning potentials. npj Comput. Mater. 11, 285
+(2025). URL https://doi.org/10.1038/s41524-025-0
+1781-5.
+[67] Kresse, G. & Furthm¨uller, J. Efficient iterative schemes
+for ab initio total-energy calculations using a plane-wave
+basis set. Phys. Rev. B 54, 11169–11186 (1996).
+[68] Perdew, J. P., Burke, K. & Ernzerhof, M. Generalized
+gradient approximation made simple. Phys. Rev. Lett.
+77, 3865–3868 (1996).
+[69] Bl¨ochl, P. E. Projector augmented-wave method. Phys.
+Rev. B 50, 17953–17979 (1994).
+[70] Bigi, F., Pegolo, P., Mazitov, A., Schmidt, J. & Ceriotti,
+M. Pushing the limits of unconstrained machine-learned
+interatomic potentials. Machine Learning: Science and
+Technology 7, 035051 (2026).
+[71] Liao,
+Y.-L.,
+Wood,
+B.,
+Das,
+A.
+&
+Smidt,
+T.
+EquiformerV2:
+Improved equivariant transformer for
+scaling to higher-degree representations.
+In Interna-
+tional Conference on Learning Representations,
+vol.
+2024, 39282–39309 (2024). URL https://proceeding
+s.iclr.cc/paper_files/paper/2024/hash/ab12e8f344
+3c1a789f595b18d8c597b4-Abstract-Conference.html.
+[72] Bochkarev, A. et al.
+Efficient parametrization of the
+atomic cluster expansion. Physical Review Materials 6,
+013804 (2022).
+[73] Song, K. et al. General-purpose machine-learned poten-
+tial for 16 elemental metals and their alloys. Nat. Com-
+mun. 15, 10208 (2024).
+[74] Wu, Y.-C. et al. TorchNEP: Ultra-efficient and accurate
+training of neuroevolution potentials (2026). URL http
+s://arxiv.org/abs/2606.19557. 2606.19557.
+[75] Ziegler, J. F. & Biersack, J. P. The stopping and range of
+ions in matter. In Bromley, D. A. (ed.) Treatise on Heavy-
+Ion Science: Volume 6: Astrophysics, Chemistry, and
+Condensed Matter, 93–129 (Springer US, Boston, MA,
+1985).
+[76] Stukowski, A.
+Visualization and analysis of atomistic
+simulation data with OVITO–the open visualization tool.
+Modelling Simul. Mater. Sci. Eng. 18, 015012 (2010).
+[77] Stukowski, A., Bulatov, V. V. & Arsenlis, A. Automated
+identification and indexing of dislocations in crystal in-
+terfaces. Modelling Simul. Mater. Sci. Eng. 20, 085007
+(2012).
+[78] Larsen, P. M., Schmidt, S. & Schiøtz, J. Robust struc-
+tural identification via polyhedral template matching.
+Modelling Simul. Mater. Sci. Eng. 24, 055007 (2016).
+[79] Bu, H. & Fan, Z. Wisevolve Potential Engine: Machine-
+learning molecular dynamics at 100 million atom-steps
+per second on a single GPU (2026). URL https://arxi
+v.org/abs/2610.17366. Preprint, 2610.17366.
+[80] Togo, A., Chaput, L., Tadano, T. & Tanaka, I. Imple-
+mentation strategies in phonopy and phono3py. Journal
+of Physics: Condensed Matter 35, 353001 (2023).
+[81] Togo, A.
+First-principles phonon calculations with
+phonopy and phono3py. Journal of the Physical Society
+of Japan 92, 012001 (2023).
+[82] Yan, Z. et al.
+GPUMDkit: A user-friendly toolkit for
+GPUMD and NEP. Mater. Genome Eng. Adv. 4, e70074
+(2026).

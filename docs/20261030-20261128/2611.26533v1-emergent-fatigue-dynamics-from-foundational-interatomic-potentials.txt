@@ -1,0 +1,1106 @@
+Emergent Fatigue Dynamics from Foundational Interatomic
+Potentials
+Jingye Tan1, Benjamin A. Jasperson1, Eric Rothchild2, Anders Johansson2, Rèmi
+Dingreville3, Krishna Garikipati1, and Mitchell A. Wood∗2
+1Department of Aerospace and Mechanical Engineering, University of Southern
+California, Los Angeles, CA, USA
+2Center for Computing Research, Sandia National Laboratories, Albuquerque, NM, USA
+3Center for Integrated Nanotechnologies, Sandia National Laboratories, Albuquerque,
+NM, USA
+Abstract
+Foundational machine-learned interatomic potentials are trained on large, diverse DFT
+datasets, but their validation rests on equilibrium states, which does not guarantee correct
+emergent behavior in large-scale molecular dynamics. Where no direct experimental vali-
+dation is available, comparisons to physically motivated potentials are valuable for drawing
+insight.
+We distinguish static properties, which are thermally accessible, from emergent
+properties, which require work from an external fatigue stress to drive rare events, and com-
+pare the potentials on both. An EAM potential and the NequIP foundational potential both
+agree closely with reference data for many near-equilibrium properties, but NequIP predicts
+an anomalously low intrinsic stacking fault energy (∼7 times lower than EAM) and thus
+predicts far more plastic deformation under fatigue cycling of a nanoscale flaw modeled af-
+ter the classical Griffith crack problem. Per-atom energy distributions after loading show
+that the two potentials differ most at energies far above what is thermally accessible. We
+also document memory-related crashes and silent extrapolation as practical concerns for
+practitioners of these foundational model forms.
+Keywords: Machine-Learned Interatomic Potentials, Molecular Dynamics, Fatigue
+1
+Introduction
+Emergent dynamics of large ensembles of interacting particles are often difficult to predict from
+the equilibrium states of the system. As a prime example, protein folding1,2 and drug design3,4
+have been notoriously challenging predictions to make due to the complex energetic landscape
+of each atom, chemical moiety, and solvent species. Molecular dynamics (MD) simulations have
+proven to be valuable tools in this endeavor due to their ability to sample through states and
+conformations, including rare events and their local minima. Advanced sampling methods such
+as metadynamics5,6 and umbrella sampling7 move beyond, toward enumerating the local minima
+that contribute to the partition function in order to predict the true observables of interest. An
+analogous challenge exists for solid materials, where the strength of a plastically deforming metal
+can only be predicted with a large ensemble of atoms8,9, and arguably an ensemble of grains in a
+representative microstructure10–12. Connecting properties measurable at equilibrium (thermally
+accessible states) to predictions of dynamic response of materials that includes high-energy local
+minima is a central challenge for computational material science. For the community of MD
+∗Corresponding author: mitwood@sandia.gov
+1
+arXiv:2611.26533v1  [cond-mat.mtrl-sci]  19 Nov 2026
+
+
+practitioners, developing accurate and efficient interatomic potentials continues to be a grand
+challenge, and one to which advances in machine learning and AI have contributed greatly13,14.
+Analytic forms of interatomic bonding were the first models used in MD and were only capable
+of studying noble gases15–17, simple covalent bonds18, and fixed-charge ionic systems19. The
+central approximation shared by most classical potentials is that short-ranged interactions are all
+that dictate the energy and force on an atom. The second generation of potentials can be classi-
+fied as environment-dependent potentials and include such examples as EAM20, bond-order21,22,
+and more advanced extensions in MEAM23, variable-charge models24, and ReaxFF25. Each of
+these model-form improvements incurs greater computational expense26, a trend that machine-
+learned27 and foundational interatomic potentials28 have followed. Rather than enabling larger
+or longer simulations, the gains from peta- and exa-scale supercomputing platforms have largely
+been consumed by this increase in computational cost, so typical atom counts and timescales
+have stagnated. Exceptions to these trends exist; three machine-learned potentials (DeepMD,
+SNAP, Allegro) have been awarded or named as finalists for the ACM Gordon Bell Prize, which
+annually benchmarks scalability to leadership computing platforms29–31. The increase in com-
+pute cost given to (machine-learned) interatomic potentials (ML-IAP) is driven by the accuracy
+of said models, many of which have been proven to be quantum or chemically accurate, with
+energy errors approaching 1 meV/atom or 0.02 kcal/mol28,32.
+While training errors for modern, purpose-built ML-IAPs are within the convergence of density
+functional theory (DFT) calculations, a central difficulty is validation against a ground truth
+for system sizes beyond the reach of electronic structure methods. For (routine) MD simula-
+tions larger than a few thousand atoms, benchmarking directly against a full electronic structure
+calculation is not computationally feasible, as the cost of even conventional Kohn–Sham DFT
+scales cubically with system size33. The central challenge is that properties of interest (defects,
+gradients, time evolution) are size-dependent results which obstructs the direct validation of
+MD to DFT. Recent efforts have instead sought to bridge this gap by treating an ensemble of
+interatomic potentials as “synthetic materials” to learn correlations between DFT-accessible mi-
+croscopic properties and large-scale quantities of interest; evaluating these microscopic properties
+with DFT then yields predictions of the large-scale quantities with quantified uncertainty34,35.
+Direct comparison with experiment is also an imperfect solution. Experimental observables are
+ensemble and time averages that can agree with simulation for the wrong mechanistic reasons,
+and typically obscure atomistic detail that motivates simulation in the first place36. Parameter
+sweeps and trend extraction are comparable across methods but it is the mechanistic detail that
+is lost with imperfect comparisons. Point-wise accuracy on energies and forces37,38 is also not
+a guarantee of correct emergent behavior, since errors in rarely visited regions of the potential
+energy surface will propagate to macroscopic predictions39. New benchmarks are needed that
+probe emergent behavior of materials from the atomistic perspective.
+Fatigue and fracture of metals offer such a benchmark. They are emergent properties of the
+potential energy landscape40,41, driven by rare, high-energy events such as dislocation nucleation
+at a crack tip that are unlikely to be represented in training data, yet classical theories connect
+their outcomes to unit mechanisms that can be computed directly. This work evaluates the
+equilibrium and emergent fatigue properties of copper predicted by a physically grounded EAM
+potential and an off-the-shelf NequIP foundational interatomic potential, as a benchmark for
+the viability of foundational IAP. This effort will guide future fine-tuning exercises where rare
+events are deliberately sampled from MD to refine foundational models.
+2
+
+
+2
+Methods
+We target two interatomic potentials for comparison of the emergent dynamics that result in
+defect growth and ultimate mechanical failure of a cyclically loaded metal. To make this com-
+parison meaningful beyond final outcomes alone, we quantify three classes of properties: static
+properties from single-point calculations (e.g., elastic constants and stacking fault energies), ther-
+mally accessible properties sampled with MD (e.g., thermal expansion), and the non-equilibrium,
+path-dependent response to cyclic mechanical loading. All calculations were performed using the
+LAMMPS molecular dynamics simulation engine; example input scripts and analysis tools will
+be hosted on the SciDAC MIRAGE project GitHub page https://github.com/mirage-scidac.
+Further details on how to access and utilize these resources are given in the supplemental mate-
+rials.
+Our baseline interatomic potential is the Embedded Atom Method (EAM) from Mishin et
+al.42, which was chosen based on prior studies43,44 that show good agreement with available
+experiments.
+Notably, this interatomic potential has been used for low-temperature brittle
+fracture studies of nanotwinned materials45 and ductile failure of polycrystalline structures46,
+which bracket the conditions studied here. We compare this model against Neural Equivari-
+ant Interatomic Potentials (NequIP), a representative equivariant message-passing ML-IAP47.
+Here, species are first embedded into initial node features h(0)
+i .
+Each of T message-passing
+layers then (i) constructs messages on edges from the current features and the relative geom-
+etry, m(t)
+ij
+= M(t) h(t)
+i , h(t)
+j , rij
+
+; (ii) aggregates them permutation-invariantly at each node,
+m(t)
+i
+= P
+j∈Ni m(t)
+ij ; and (iii) updates the node features, h(t+1)
+i
+= U(t) h(t)
+i , m(t)
+i
+
+, with all opera-
+tions constructed to preserve the correct rotational transformation behavior. Per-atom energies
+are read out from the final features, and forces follow by differentiation with respect to atom
+positions. Message passing has a computational consequence relevant to deployment: each layer
+propagates information one neighbor shell farther, so the effective receptive field exceeds the
+cutoff radius rc, increasing both per-edge work and the communication required at domain
+boundaries in a parallel run.
+We evaluate both the NequIP OAM-S and OAM-L models48 for computational cost and find
+that the OAM-S model is the only practical model form for studying fatigue response in Cu
+(given current resources). The NequIP OAM-S model contains 0.6M free parameters and is
+trained on the OMAT24 training set49 before being fine-tuned on the sAlex and MPTrj50–52
+data sets. In addition to the two-layer potential containing an input dimension of 192 (128 l0
+and 64 l1 tensor features), the OAM-S model is built with core repulsion via the ZBL functional
+form53.
+2.1
+Computational Efficiency
+Atomistic molecular dynamics simulations are linear scaling compute cost methods due to the
+short-ranged interactions of atoms, which map ideally to the domain decomposition paralleliza-
+tion schemes used in LAMMPS54.
+Particles that cross the boundary of a domain are com-
+municated to surrounding compute resources (MPI ranks) through ghost atoms that are ap-
+pended to the compact neighbor lists handled by each rank. The maximum interaction distance
+where forces are calculated is defined by the interatomic potential as the radial cutoff (rcut)
+distance. For the Cu EAM potential42 used here, rcut = 5.507Å, and the graph features from
+the NequIP-OAM-S48 are constructed up to 4.50Å away from the central atom. As noted previ-
+ously, message-passing neural networks aggregate atomic information beyond rcut, which blurs
+this distinction with respect to empirical potentials. In addition to these interaction distances,
+the computational complexity of the IAP functional form will determine the pre-factor to the
+linear scaling cost. Evaluating the interatomic potential is the most expensive part of MD, and
+3
+
+
+it is safe to assume that all other code segments in LAMMPS are equivalent between EAM and
+NequIP.
+Two measures of computational efficiency are achieved by running short simulations of either
+potential type through LAMMPS and capturing the runtime. First, a cubic cell of fixed size
+(1.3·105 or 1.05·106 atoms; exact sizes in Table 2) is run for 1000 timesteps on progressively larger
+node counts, where each node contains 4 AMD MI250X GPUs (8 GCDs) (OLCF Frontier). This
+is denoted as the strong scaling of the simulation and exposes the ideal workload (atoms/node)
+before communication between MPI ranks degrades performance.
+By contrast, weak-scaling
+data correspond to a fixed ratio of atoms to nodes, with both scaled up in unison to ensure
+applicability to the problem sizes in the next section, where long times and large atom counts
+are needed. The weak scaling is reported as the ratio of performance to the single node simulation
+of the same atoms/node; ideal weak scaling is then a value of unity.
+2.2
+Equilibrium Property Measurement
+Elastic constants are measured by applying small finite strains to the cell about its equilibrium
+state, obtained by minimizing the total energy with respect to atomic positions and cell di-
+mensions, and computing the resulting change in stress. With the equilibrium volume we also
+perform a series of volumetric expansions and contractions of the cell without modifying the
+fractional atom positions. These curves define the zero temperature equation of state for the
+material and are a simple comparison between model forms. Sampling and comparing these high
+symmetry states is a limited view of the predictive capability of either IAP. A simple extension
+is then to address the thermally accessible states of FCC Cu. We do so by running an isobaric
+(P = 1 atm) simulation for 20 ps over the temperature interval of [0,1000]K in 100K increments.
+The average cell volume is recorded at each temperature, using only the last 10 ps to make the
+measurement.
+Beyond these high-symmetry states of FCC metals, the lowest energy pathway for these materials
+to alleviate an externally applied stress is to nucleate stacking faults and dislocations.
+The
+energy barriers for the formation and motion of these one (dislocations) and two (stacking
+faults) dimensional defects are calculable in a small volume of material by displacing planes of
+atoms along specified high-symmetry directions. A semi-periodic slab of material is oriented
+such that the non-periodic (z-) direction is normal to the stacking fault plane and one of the
+orthogonal (x-, y-) directions contains the close-packed direction along which one half of the
+cell is displaced. For an FCC metal the z-direction is [111] and displacements are made along
+the [1¯10] and [11¯2] directions to fully reconstruct the stacking fault energy. The barrier from
+the perfect lattice to a displacement of b
+6⟨112⟩is known as the unstable stacking fault energy
+(USFE) and the energy difference between the perfect lattice and a displacement of
+b
+3⟨112⟩
+is the intrinsic stacking fault energy (ISFE), where b = 3a0/
+√
+6 is the repeat distance along
+⟨112⟩in the (111) plane (Fig. 3); the ISFE displacement, b/3 = a0/
+√
+6, is the Shockley partial
+Burgers vector a0
+6 ⟨112⟩. USFE and ISFE are well-defined states on the potential energy surface
+of either model, but equilibrium dynamics rarely visits them. Both are energies per unit area,
+so the cost of a fault grows with the area that slips. Per atom in the (111) plane, the USFE is
+only ∼0.06 eV, roughly 2kBT at 300 K. A stacking fault, however, requires every atom on the
+slipped patch to move together, so its barrier scales with the number of atoms involved. Thermal
+fluctuations alone therefore cannot create a fault. An applied shear stress must do most of the
+work, and the USFE sets the scale of that stress. Energy minima at each displacement are
+achieved through constrained dynamics of the atoms where only z-direction motion is permitted
+and in-plane (111) motion is only permitted through the external constraint. Displacements are
+done serially where the previous state serves as the initial condition, saving on compute time
+and avoiding spurious local minima that hinder the conjugate gradient minimization solver used
+4
+
+
+in LAMMPS. Displacements are carried out over one full period in each direction to ensure the
+path is symmetric. Total energy and atomic forces are both converged to a relative tolerance of
+10−12, which is achieved within 100 conjugate gradient steps.
+2.3
+Strain Controlled Fatigue
+Our main comparison of the emergent dynamics of these two interatomic potentials comes from
+the mechanical response of bulk Cu containing a single idealized flaw. The simulation is modeled
+after the well-studied Griffith crack geometry55, which is used to illustrate the balance between
+bulk cohesive energy, stored elastic energy, and surface energies within a crystal.
+For this
+study, three principal tensile axes are designated, [100], [110], and [111], which means that our
+simulated crystal will be rotated with respect to the Cartesian simulation boundaries. To begin,
+a unit cell is replicated to achieve a 50 nm × 50 nm × 4 nm volume that is periodic in all
+directions. In the isobaric ensemble, the system is equilibrated to a set pressure in each of the
+Cartesian directions (σx,y,z) and a temperature through a Berendsen thermo-/baro-stat over
+50ps. With the tensile axis set as x, the crystallographic directions mapped to the Cartesian
+cell directions are i) x=[100], y=[010], z=[001]; ii) x=[110], y=[1¯11], z=[1¯1¯2]; and iii) x=[111],
+y=[1¯10], z=[11¯2]. These tensile axes resolve the applied load onto the {111}⟨110⟩slip systems
+with differing Schmid factors. Shear stress components were not controlled, so the cell remained
+orthorhombic throughout; for orientations i) and iii) this yields a uniaxial stress state.
+For
+orientation ii), elastic anisotropy and lateral cell faces that are not crystallographic mirror planes
+produce an additional shear stress that supplements the resolved shear stress on the active slip
+systems.
+During this equilibration, the strained system stores elastic energy, which is then
+relieved by introducing a planar flaw. To create this flaw the neighbor lists of adjacent planes
+of atoms are adjusted such that material above and below no longer interact with one another,
+thereby severing any bonds. The initial width of the crack is 10% of the y-length, regardless
+of the crack orientation, and the crack extends through the entire z-direction. The system is
+re-established at the desired stresses over 200ps before neighbor lists are restored. At this point,
+a small amount of plastic deformation is expected, which stabilizes the flaw against reforming
+as a bulk solid.
+Continuation of these simulations from the initialized Griffith’s crack geometry can proceed in
+two fashions, based on what control variables are of interest. Deformation of the cell can be
+carried out to either a defined stress or strain amplitude from the starting configuration. While
+experimental fatigue studies40 operate in either mode, it is commonplace in the simulation
+literature56 to use strain-controlled deformation; we adopt this as well. A 0.5% strain amplitude
+is applied with an oscillating cell length of period 1ns while lateral dimensions are held at a
+fixed pressure (see Figure 4A). Temperature is maintained through a Nosé–Hoover thermostat
+throughout the deformation cycle. This cyclic deformation is repeated ten times, and between
+cycles the system is restored to the target pressures over 100ps. Re-equilibrating the system
+ensures the target pressure remains at the median stress on the cell during subsequent cycles.
+A 1 fs integration timestep is used throughout this protocol, with global state variables (stress,
+temperature, etc.) stored every 1 ps and local atomic information (strain, potential energy)
+every 20 ps. Visualizations of the simulation cells are carried out in OVITO57.
+Two classical results organize the emergent observables of this study. The Griffith energy bal-
+ance states that a crack advances by cleavage when the elastic energy released per unit area of
+advance exceeds the cost of the two surfaces created, 2γs; it defines the brittle limit and ties
+crack advance to the surface energy. At an atomistically sharp tip, cleavage competes with the
+emission of a partial dislocation on an inclined slip plane, whose barrier is set by the unsta-
+ble stacking fault energy (USFE). In the Rice framework this competition is governed, up to
+orientation-dependent geometric factors, by the ratio γs/USFE: large ratios favor emission and
+blunting (ductile response), small ratios favor cleavage (brittle response)58. Temperature enters
+5
+
+
+through thermal activation of the emission event, so sweeping temperature in MD enables a
+comparison of the thermally accessible mechanisms of each potential. The practical significance
+for this study is that γs and USFE are unit properties; the Rice ratio therefore converts each
+potential’s unit-scale energetics into an a priori, falsifiable prediction of its large-scale mecha-
+nism map. Sampling loading conditions that apply differing Schmid factors on preferred slip
+planes also amplifies the differences between potentials, as non-ideal slip will involve high-energy
+transition states. As such, we define a set of boundary conditions to run strain-controlled fa-
+tigue deformation simulations at T = (50, 100, 200, 300, 400, 500) K, tensile axis = ([100],
+[110], [111]), σx=[2,3,4,5]GPa, σy,z=1 · 10−4GPa. Positive stress in this study indicates a tensile
+loading direction; note this is opposite of the LAMMPS output convention.
+3
+Results & Discussion
+The results presented here compare the two potentials across equilibrium, thermally sampled,
+and fatigue-driven states to identify where NequIP interpolates and where it extrapolates on
+the potential energy surface (PES). In addition to the accuracy of the underlying predictions,
+the computational cost of an empirical potential versus a foundational one affects what can be
+achieved. Figure 1 captures two measures of computational efficiency of each potential: strong
+and weak scaling on modern hardware. Strong scaling data in Fig. 1A) is gathered on a fixed-size
+problem (1.05M or 0.13M atoms) and run on 1 to 512 nodes of Frontier. While the NequIP-
+OAM-S model is used for all comparisons to EAM, timing data relative to NequIP-OAM-L is
+presented as well. A plateau in simulation rate, reported as simulated time over wall clock time,
+is non-ideal to plan simulations around, as these jobs are throttled by communication among
+nodes rather than evaluation of the IAP. Even at 1M atoms per node, EAM does not show a
+linear tradeoff between simulation rate and resource usage, indicating that there is no advantage
+to utilizing leadership computing resources for the problem sizes studied here. For both problem
+sizes (0.13M and 1.05M atoms), NequIP models are slower than EAM and show ideal workloads
+around 104–105 atoms/node when trying to conserve overall node·hour usage. Additional data
+of communication versus IAP evaluation is available in the Supplemental Information. From
+these data, it can be seen that for a properly load-balanced (linear trade-off of performance
+to resources) simulation, NequIP-OAM-S is 5.7 times slower than EAM, and OAM-L is an
+additional 31 times slower in this measure of strong scaling.
+Weak scaling results in Figure 1B) show that the communication overhead of using more nodes
+affects EAM more strongly than NequIP models.
+However, OAM-L was unable to allocate
+enough memory to load the model and its parameters at a fixed ratio of 131k atoms/node,
+which is also seen in the strong scaling data, where all reported data are below this ratio.
+Because of this inability to reduce resource usage, OAM-S is the only NequIP variant used
+for the remainder of this work. We also noticed performance degradation using NequIP-OAM-S
+when nodes ran out of memory unexpectedly. This occurs because each node has to store the NN
+and its parameters, which is a static memory requirement, but the workload for each MPI rank
+will be altered by the deforming material. Dynamic workload balancing available in LAMMPS
+was utilized in this study and tempered some but not all of these crashes. Jobs that exited early
+required multiple restarts to achieve multiple fatigue cycles.
+Using the performance data in Fig. 1 and fatigue simulation details given in Section 2.3, we
+calculate the expense of a single NequIP fatigue simulation to be ∼103 node·hours on the
+Frontier hardware. Multiplying through the sampling grid of free parameters results in a total
+cost of 1.1·103 node·hours for EAM fatigue simulations and 7.2·104 node·hours for NequIP. The
+EAM runs do not require leadership computing and were run on a local GPU cluster containing
+four NVIDIA A100s per node.
+These results highlight that while computing resources are
+abundant, care must be taken when utilizing these foundational interatomic potentials, as their
+6
+
+
+Figure 1: LAMMPS MD simulation performance for each of the potentials tested; NequIP-
+OAM-L was also run for additional comparison. A) Strong scaling data measuring simulated
+time per wall-clock day for fixed problem sizes. B) Weak scaling, where the simulation size is
+scaled up as node count increases. Thus, the 0.13M data are per node and the largest system
+contains 67M atoms on 512 nodes. Legend labels 0.1M and 1M denote 131,072 and 1,048,576
+atoms, respectively (Table 2).
+recent arrival has not left time for code optimization in LAMMPS. Recent efforts are closing
+this computational efficiency gap48,59, enabling wider application of these model forms.
+3.1
+Equilibrium Properties
+The distinction between near-equilibrium and non-equilibrium sampling can be made quanti-
+tative through the Boltzmann distribution. At temperature T, an equilibrium system visits a
+configuration of potential energy E with probability proportional to
+p(E) ∝g(E) e−E/kBT ,
+(1)
+where g(E) is the density of states and kB is the Boltzmann constant. States lying more than
+a few kBT above the local minimum are exponentially suppressed: at T = 300 K, kBT ≈
+25.9 meV, so a configuration 1 eV above the ground state carries a Boltzmann factor of order
+e−40 ∼10−17 and is, for practical purposes, never visited in equilibrium. In an equilibrium
+constant-temperature simulation, the instantaneous potential energy fluctuates about its mean
+⟨E⟩with a variance fixed by the heat capacity,
+σ2
+E = ⟨E2⟩−⟨E⟩2 = kBT 2CV ,
+(2)
+so a plain isothermal trajectory of the pristine crystal directly measures the width of the ther-
+mally accessible states for each potential60. Additionally, the distribution of per-atom energies
+Ea in an equilibrium crystal is narrow and unimodal, with a width set by kBT; its mean and
+width define a reference band against which any defected or loaded configuration can be com-
+pared. An atom whose energy lies many kBT above this band occupies a state that equilibrium
+7
+
+
+Table 1: Near-equilibrium unit properties of Cu for both potentials against reference values.
+Note referenced data does not conform to uniform methodologies for either experimental or
+DFT studies.
+EAM
+NequIP-OAM-s
+DFT
+Experiment
+a0 (Å)
+3.615
+3.624
+3.6242
+3.61542
+C11 (GPa)
+169.878
+177.361
+189.761
+170.042
+C12 (GPa)
+122.586
+142.141
+128.261
+122.542
+C44 (GPa)
+76.206
+81.013
+94.461
+75.842
+αL (10−6/K, 300 K)
+17.53
+20.77
+17.6862
+16.6163
+USFE (mJ/m2)
+162.910
+165.814
+15864
+ISFE (mJ/m2)
+44.553
+6.382
+3964
+4564
+γs {100} (mJ/m2)
+1345.3
+1433.9
+178365
+179042
+γs {110} (mJ/m2)
+1475.5
+1551.4
+189265
+179042
+γs {111} (mJ/m2)
+1239.5
+1281.3
+129265
+179042
+Ecoh (eV)
+-3.540
+-3.443
+-3.5442
+-3.5442
+Ef
+vac (eV)
+1.276
+1.064
+1.27266
+1.2742
+Ef
+oct (eV)
+3.281
+3.341
+3.24366
+2.8-4.242
+Ef
+tet (eV)
+3.298
+3.214
+3.55366
+Figure 2: Bulk modulus and its pressure derivative from Birch-Murnaghan equation of state fits
+to isobaric (1 atm) simulations of either potential form.
+sampling at that temperature would essentially never produce, and at which the two potentials
+are least constrained to agree. While small probabilities do not constitute absolute outcomes,
+one must also consider the limited sampling time in MD for observing such a rare event.
+Regarding states near equilibrium, Table 1 collects basic material properties of both potentials
+against available literature values from DFT and experiments. We see general agreement of
+both model types with these comparative data, though there is some disagreement regarding the
+predicted surface energies and ISFE. Cohesive (Ecoh) and point defect formation energies (Ef
+...)
+are included for completeness of static material property comparisons. These are not single point
+measurements as they require the comparison of defect and pristine states. Notable differences
+between EAM and NequIP cohesive and vacancy formation (Ef
+vac) energies are in contrast to the
+close agreement in the octahedral (Ef
+oct) and tetrahedral (Ef
+tet) interstitial formation energies.
+While these formation energies are far from thermally accessible (kBT ≃25meV) at room
+temperature, they are high-symmetry defects that should be reasonably contained in the NequIP
+training set.
+The E(V,T) data from the linear thermal expansion (αL) calculations enable a fit to the Birch-
+8
+
+
+Figure 3: Full stacking fault plane energies and isolated low energy deformation pathways for
+B) EAM and C) NequIP-OAM-S. A) Full edge dislocation pathways λ1,2 follow axis edges while
+partial dislocation dissociation λ3 highlights changes in USFE and ISFE between potentials.
+Murnaghan equation of state, which yields the bulk modulus (B(T)) and its pressure derivative
+(B′(T)), displayed in Figure 2. We carry this out up to 0.75Tm (EAM, Tm = 1326K67). These
+are finer scale comparisons between the equilibrium states of either potential and yet still show
+meaningful differences. With increasing temperature, the two potentials show similar decreases
+in the bulk modulus (B0).Stark differences arise in the pressure derivative of B0.
+The low-
+temperature B′
+0 from EAM (≈3) lies below the value of ≈4 expected for most metals and
+below the experimental value for Cu at room temperature (4.86)68, and it rises steadily with
+temperature. NequIP predicts a nearly constant B′
+0 ≈6, somewhat above the experimental
+value.
+In FCC metals, dislocation-mediated plasticity dominates, as it is energetically favorable over
+twinning and surface (void) creation. Rather than full dislocations, partials of a0
+6 ⟨112⟩character
+that sum to a complete a0
+2 ⟨110⟩Burgers vector are the energetically favorable pathway for FCC
+materials to deform, and capturing them is important for an interatomic potential. To capture
+the partial dislocation nucleation barrier we perform a full stacking fault energy calculation by
+enumerating displacements in the (111) plane along the principal directions [11¯2] and [1¯10].
+Figure 3 displays the full stacking fault energies, panels B) and C), as well as the low energy
+deformation pathways in panel A). Full edge dislocation pathways are shown as λ1,2 in all panels,
+which do not pass through the low-energy paths in the stacking fault plane and have energy
+barriers several hundred mJ/m2 higher than the USFE. The partial dislocation dissociation
+pathway of a dislocation with an ⟨110⟩Burgers vector is shown as the low-energy pathway
+extending from the ISFE to the high symmetry point (0.5[1¯10], 0.5[11¯2]) that is equivalent to a
+stacking fault. Of particular note between the EAM and NequIP GSF data is the similarity of the
+USFE (first peak along λ2,3), which differs by only 1.8%, while the ISFE (first minimum along
+λ2,3) differs by a factor of seven. The energy barrier for partial dislocation nucleation is given by
+the USFE, though much of this energy is recovered at the ISFE minimum; USFE −ISFE =
+118.357 mJ/m2 for EAM and 159.432 mJ/m2 for NequIP. Wu et al.
+discuss and compares
+the ductility of FCC metals through the ratio of USFE/ISFE, where higher ratios trend toward
+partial dislocations as the preferred deformation mechanism. The abnormally low ISFE predicted
+by NequIP yields a ratio over three times higher than that of Ag (USFE/ISFE = 6.53), which
+was the highest value reported69. Our EAM potential agrees well with the DFT values of Wu et
+al. on Cu where USFE/ISFE = 3.7 and 4.1, respectively. Neither potential predicts cleavage
+along crystal planes as energetically more favorable than dislocation nucleation; see Table 1 for
+the surface energy values (γ). The Rice ratio γs/USFE is nearly identical for the two potentials
+(7.6 for EAM and 7.7 for NequIP on {111}), so both are predicted to emit dislocations rather than
+cleave, as observed. The differences in fatigue outcome therefore arise beyond the nucleation
+9
+
+
+Figure 4: A) Initial condition of Griffith’s crack simulations identifying oscillatory tensile direc-
+tion and isobaric boundaries. EAM predictions of B) low-temperature and C) room-temperature
+deformation, where the tensile axis is [100] and the pre-stress value is 5 GPa. D) and E) match
+these conditions but utilize the NequIP OAM-S foundational potential.
+step, where the sevenfold difference in ISFE governs how faults evolve.
+This observation of
+overly ductile behavior of NequIP OAM-S will shape much of the interpretation of the fatigue
+simulations.
+3.2
+Fatigue Outcomes
+Our primary means of comparing the two interatomic potentials is through the cyclic deformation
+of a bulk material with a single idealized flaw. Figure 4 A) shows the initial condition of this
+set of simulations. The initial FCC crystal has a crack oriented at 45◦to the tensile axis, as
+identified by the white ‘other’-typed atoms in the graphic. As deformation proceeds, the crack
+geometry evolves in a manner unique to the loading and thermodynamic conditions. Panels B)–
+E) of Figure 4 add a transparent effect to FCC atoms to highlight the planar fault types that
+originate from the crack surface. The thin z-dimension wraps stacking faults and full dislocations
+into the observed ‘stripes’. Low-temperature panels B) and D) show both potentials predicting
+crack propagation primarily along the y-direction mediated by partial dislocation emission from
+crack tips. By contrast, room-temperature runs (panels C) and E)) show the flaw geometry
+being blunted as deformation progresses, though small differences in the flaw geometry can be
+observed at the minimum/maximum in the y-direction. Figure 4 D) also shows some blunting
+of the crack tip though the geometry of the flaw as measured by the surface area to volume
+ratio highlights subtle differences. These single snapshots in time do not reveal much about
+the fatigue outcomes predicted by either potential other than to demonstrate differences from
+classical crack propagation modes.
+A total of 72 fatigue simulations were conducted for each of the interatomic potential types
+10
+
+
+Figure 5: Evolution of the crack geometry for each of the sampled conditions utilizing A) EAM
+and B) NequIP-OAM-S. Run IDs are tabulated in the supplemental material sweeping through
+tensile orientation, temperature, and pre-stress values.
+spanning tensile orientation, temperature and pre-stress values. From this batch of simulations
+we are able to discern where these two potential types differ beyond the equilibrium property
+predictions discussed earlier.
+The first of these quantitative metrics is the geometry of the
+evolving flaw under dynamic load; here, we take the ratio of surface area to volume (SA/V) to
+indicate where dislocation emission blunts the crack tips. Both panels of Figure 5 use a color
+scale to indicate each unique simulation, the full details of which are available in Supplemental
+Table 1. There are three distinct outcomes of the fatigue loading that can be identified in these
+figures. First, where SA/V evolves toward zero, the flaw grows into a through crack, which is
+observed in 32 EAM and 28 NequIP simulations. In addition to the similar number of fracture
+outcomes (denoted as ‘F’ in Supplemental Table 1), the parameter bounds where this is observed
+are similar in both model forms. These cases are isolated to high pre-stress values (≥4 GPa),
+or to high temperatures (≥400 K) at low pre-stress values. Most simulations that observed
+this outcome did so within the first few cycles (≤3ns) though rare cases (EAM IDs 53 and
+54) show a late transition toward through cracks, indicating a threshold for flaw progression
+at these conditions. A large number of simulations preserve the surface area to volume ratio
+throughout the fatigue cycles, only showing variation due to volumetric deformation of the cell.
+These account for 34 EAM and 13 NequIP simulations. We explain this large discrepancy in
+nominal (labeled ‘N’ in Supplemental Table 1) outcome counts through the equilibrium property
+measurements in Table 1. The NequIP model of Cu predicts an abnormally low ISFE, which
+means that dissipation of mechanical work will result in a proportionally higher rate of partial
+dislocation emission at the surface of the flaw. Where the work done by the resolved shear
+stress during the tensile half-period exceeds the USFE per unit area of slipped plane, multiple
+nucleation events are expected (see Figure 4), but an excess of elastic energy remains due to
+the low ISFE relative to USFE. Lastly, there is a third scenario where the flaw heals during the
+deformation cycle due to the pre-stress value being too low to sustain the geometry during the
+compressive half-period. These are distinguished by SA/V diverging toward +∞before the flaw
+is erased and both quantities become zero; to suppress noise, we omit data for flaw volumes below
+1 nm3. This last scenario accounts for only 6 EAM and 31 NequIP simulations. Comparing
+where healing outcomes were observed between the two models, EAM only observed this where
+σx = 2 GPa and the tensile axis was aligned with [100], with no temperature dependence. By
+contrast, NequIP showed flaw erasure in each of the tensile directions and up to σx = 4 GPa.
+While we did not quantify unit deformation mechanisms in compression, we observe that the
+NequIP model for Cu has a low flow stress, which leads to a higher tendency for healing events.
+3.3
+Rare Event Sampling
+Local atomic structure is the fundamental signature of deformation mechanisms and microstruc-
+ture evolution in a material. In turn, the interatomic potential calculates these fine scale struc-
+ture differences as changes in the potential energy, which makes it a powerful tool to collapse
+11
+
+
+Figure 6: Cumulative distribution of normalized per-atom energies where A) the flaw does not
+increase in size after 10 cycles (Nominal), and B) a through crack formed, causing mechanical
+failure. C) Difference between the Nominal and Failure populations, averaged over repeat out-
+comes at the same temperature. Between potential types the largest differences are at energies
+above what is thermally accessible.
+the high-dimensional response of a material into distributions of atomic energies. Beyond the
+harmonic (i.e., elastic constants) and leading anharmonic (i.e., thermal expansion) comparisons
+of the potential energy surfaces, plastic deformation leads to new local minima at higher atomic
+energies that highlight model differences. These subtle differences are what connect a model
+to its experimental counterpart and move predictions of general trends toward characteristic
+responses of specific materials.
+At the end of each fatigue simulation, the potential energy distribution is gathered and offset
+by the cohesive energy (Ecoh) of each model. Data in Figure 6 A) and B) show simulation out-
+comes that are classified as Nominal and Fractured, respectively, and are averaged over tensile
+directions and pre-stress values. However, there are no nominal results for NequIP at ≥400K.
+As the material deforms, the tails of this cumulative distribution clearly extend athermally to
+higher energy states. This effect is more pronounced at lower temperatures, especially for T =
+50 K, where both models show at least a quarter of all atoms at energies an order of magnitude
+higher than thermal fluctuations (10kBT = 0.0431 eV). The failure cases in Fig. 6 B) highlight
+differences between EAM and NequIP when T ≤300 K. States accessed during deformation
+are energetically far above what is seen thermally, and as such we provide the difference be-
+tween Nominal and Fractured cases in Fig. 6 C). We see that NequIP predicts a population
+increase just above what is thermally accessible (0.025 ≤E −Ecoh ≤0.15 eV), whereas EAM
+predicts a longer high-energy tail to this distribution at all temperatures. Qualitative compar-
+isons between potentials based on the global outcome of the fatigue cycling are backed by the
+quantitative comparisons of per-atom energy distributions. Rare event phenomena are crucial to
+compare interatomic potentials, as many of the predominant use cases for molecular dynamics
+over a higher-accuracy method like DFT are to capture transient/dynamic responses or where
+12
+
+
+the simulation is used as an unbiased sampling technique. Training sets for foundational IAP
+like NequIP are built from crystal structure searches70,71 and, increasingly, from rattled and
+high-temperature AIMD configurations49, but they are not designed to include the defect con-
+figurations that arise during deformation, such as dislocation nucleation at a crack tip. The
+purpose of these Griffith crack simulations is not to provide predictions of fracture mechanics,
+as this is already well studied for Cu. Rather, the flaw geometry and thermodynamic conditions
+sampled here promote exploration of the simulation trajectories into local minima that are non-
+intuitive to construct a priori for comparison. Dislocation emission and interactions, which are
+key for understanding the strength of the material, proceed naturally from these simulations.
+Taken together with the computational performance metrics and unit properties, these com-
+parisons between cutting-edge foundational interatomic potentials and well-vetted, physically
+constructed models pave new ground toward widespread utilization of these model forms. These
+results are also timely given the highly competitive nature of constructing foundational IAP28,
+which is focused on fitting metrics such as energy and force RMSE with respect to DFT.
+3.4
+Stability and Extrapolation
+Before closing, we want to stress two additional complications of using foundational interatomic
+potentials such as NequIP: hardware memory requirements and extrapolation mitigation. The
+set of fatigue simulations utilizing NequIP were run on a combination of NERSC Perlmutter
+and OLCF Frontier resources, each equipped with at least 64 GB per GPU (NVIDIA A100 and
+AMD MI250X).Even with this leadership computing hardware and efficient implementation in
+LAMMPS, we experienced a high rate of diverging simulations due to an inability to allocate
+sufficient memory. These are caused by atoms moving in and out of domains assigned to a
+given processor, and are not completely solved by dynamic re-balancing even at 1ps intervals.
+Restart files are a solution to semi-frequent crashes, but the I/O step also adds cost to the overall
+throughput. As such, falling back to a restart after a crash means wasted compute on the steps
+taken after the last checkpoint. Users should perform their own stability testing to determine a
+suitable restart checkpoint frequency.
+Lastly, a risk for any machine-learned interatomic potential is prediction beyond the bounds
+of the training set. These extrapolations are not detectable from a model’s predictions as the
+training set is not queried during use. A committee of models approach72,73 is a solution to
+this, but each of the foundational IAP is shipped as a standalone entity. Directly inspecting
+these complex functions for obvious nonphysical behavior cannot be performed exhaustively,
+but an example of extrapolative predictions is captured in Supplemental Figure 1.
+Here a
+perfect crystal is expanded without relaxing atom positions to the point that graph features are
+constructed with fewer neighboring atoms than the ideal crystal. Clearly, there are no training
+data (as is reasonable) to constrain the NN at these low-density states, and spurious unphysical
+fluctuations in the atomic energy are produced. Again, care must be taken by end users to dissect
+the potential or construct meaningful comparisons to mitigate silent extrapolative predictions.
+4
+Conclusion
+The present work demonstrates the predictive capability of recently developed foundational
+interatomic potentials against an EAM model of Cu by comparing both equilibrium properties
+and rare events brought about through fatigue cycling and deformation. As expected, we find
+that equilibrium property comparisons such as the USFE and ISFE provide explanations of
+the observed deformation differences, but do not account for population changes in high-energy
+states after fatigue. While the NequIP foundational potentials offer transferability to nearly any
+material class, the quantified compute cost and runtime failures are a warning to future users of
+these models. Future efforts that utilize foundational potentials should construct comparisons
+13
+
+
+to physically bounded models where possible, as their low relative compute cost enables valuable
+validation.
+Acknowledgments
+All the authors in this work are supported by the U.S. Department of Energy, Office of Science,
+Office of Advanced Scientific Computing Research and Office of Basic Energy Sciences, Scien-
+tific Discovery through Advanced Computing (SciDAC) program under the MIRAGE project,
+award DE-SCL0000066. This research used resources of the National Energy Research Scien-
+tific Computing Center (NERSC), a Department of Energy User Facility using NERSC award
+BES-ERCAP0035465 and resources at the Oak Ridge Leadership Computing Facility at the
+Oak Ridge National Laboratory, which is supported by the Office of Science of the U.S. Depart-
+ment of Energy under Contract No. DE-AC05-00OR22725. The initial template of atomistic
+simulation was developed at the Center for Integrated Nanotechnologies (CINT), an Office of
+Science user facility operated for the U.S. Department of Energy. This article has been au-
+thored by an employee of National Technology & Engineering Solutions of Sandia, LLC under
+Contract No. DE-NA0003525 with the U.S. Department of Energy (DOE). The employee owns
+all right, title, and interest in and to the article and is solely responsible for its contents. The
+United States Government retains and the publisher, by accepting the article for publication,
+acknowledges that the United States Government retains a non-exclusive, paid-up, irrevocable,
+world-wide license to publish or reproduce the published form of this article or allow others
+to do so, for United States Government purposes.
+The DOE will provide public access to
+these results of federally sponsored research in accordance with the DOE Public Access Plan
+https://www.energy.gov/downloads/doe-public-access-plan.
+References
+[1] John Jumper, Richard Evans, Alexander Pritzel, Tim Green, Michael Figurnov, Olaf Ron-
+neberger, Kathryn Tunyasuvunakool, Russ Bates, Augustin Žídek, Anna Potapenko, et al.
+Highly accurate protein structure prediction with alphafold. nature, 596(7873):583–589,
+2021.
+[2] Letícia MF Bertoline, Angélica N Lima, Jose E Krieger, and Samantha K Teixeira. Before
+and after alphafold2: An overview of protein structure prediction. Frontiers in bioinfor-
+matics, 3:1120370, 2023.
+[3] Jacob D Durrant and J Andrew McCammon. Molecular dynamics simulations and drug
+discovery. BMC biology, 9(1):71, 2011.
+[4] Richard A Friesner, Jay L Banks, Robert B Murphy, Thomas A Halgren, Jasna J Klicic,
+Daniel T Mainz, Matthew P Repasky, Eric H Knoll, Mee Shelley, Jason K Perry, et al.
+Glide: a new approach for rapid, accurate docking and scoring. 1. method and assessment
+of docking accuracy. Journal of medicinal chemistry, 47(7):1739–1749, 2004.
+[5] Alessandro Laio and Francesco L Gervasio. Metadynamics: a method to simulate rare events
+and reconstruct the free energy in biophysics, chemistry and material science. Reports on
+Progress in Physics, 71(12):126601, 2008.
+[6] Michele Ceriotti, Gareth A Tribello, and Michele Parrinello. Simplifying the representation
+of complex free-energy landscapes using sketch-map. Proceedings of the National Academy
+of Sciences, 108(32):13023–13028, 2011.
+[7] Johannes Kästner. Umbrella sampling. Wiley Interdisciplinary Reviews: Computational
+Molecular Science, 1(6):932–942, 2011.
+14
+
+
+[8] Luis A Zepeda-Ruiz, Alexander Stukowski, Tomas Oppelstrup, and Vasily V Bulatov.
+Probing the limits of metal plasticity with molecular dynamics simulations.
+Nature,
+550(7677):492–495, 2017.
+[9] Luis A Zepeda-Ruiz, Alexander Stukowski, Tomas Oppelstrup, Nicolas Bertin, Nathan R
+Barton, Rodrigo Freitas, and Vasily V Bulatov. Atomistic insights into metal hardening.
+Nature materials, 20(3):315–320, 2021.
+[10] D Wolf, V Yamakov, SR Phillpot, and AK Mukherjee. Deformation mechanism and in-
+verse hall–petch behavior in nanocrystalline materials. International Journal of Materials
+Research, 94(10):1091–1097, 2022.
+[11] Jakob Schiøtz and Karsten W Jacobsen. A maximum in the strength of nanocrystalline
+copper. Science, 301(5638):1357–1359, 2003.
+[12] Jakob Schiøtz, Francesco D Di Tolla, and Karsten W Jacobsen. Softening of nanocrystalline
+metals at very small grain sizes. Nature, 391(6667):561–563, 1998.
+[13] Ryan Jacobs, Dane Morgan, Siamak Attarian, Jun Meng, Chen Shen, Zhenghao Wu,
+Clare Yijia Xie, Julia H Yang, Nongnuch Artrith, Ben Blaiszik, et al. A practical guide to
+machine learning interatomic potentials–status and future. Current Opinion in Solid State
+and Materials Science, 35:101214, 2025.
+[14] Volker Eyert, Jonathan Wormald, William A Curtin, and Erich Wimmer. Machine-learned
+interatomic potentials: Recent developments and prospective applications. Journal of Ma-
+terials Research, 38(24):5079–5094, 2023.
+[15] John Edward Lennard-Jones and Albert F Devonshire.
+Critical phenomena in gases. i.
+Proceedings of the Royal Society of London. Series A, Mathematical and Physical Sciences,
+163(912):53–70, 1937.
+[16] Arthur Paskin and GJ Dienes. Molecular dynamic simulations of shock waves in a three-
+dimensional solid. Journal of Applied Physics, 43(4):1605–1610, 1972.
+[17] Xipeng Wang, Simón Ramírez-Hinestrosa, Jure Dobnikar, and Daan Frenkel. The lennard-
+jones potential: when (not) to use it. Physical Chemistry Chemical Physics, 22(19):10624–
+10633, 2020.
+[18] Michael W Finnis. Interatomic forces, 1989.
+[19] Maurice L. Huggins and Joseph E. Mayer. Interatomic Distances in Crystals of the Alkali
+Halides. The Journal of Chemical Physics, 1(9):643–646, September 1933.
+[20] Murray S Daw, Stephen M Foiles, and Michael I Baskes. The embedded-atom method: a
+review of theory and applications. Materials Science Reports, 9(7-8):251–310, 1993.
+[21] Donald W Brenner. The art and science of an analytic potential. physica status solidi (b),
+217(1):23–40, 2000.
+[22] Donald W Brenner, Olga A Shenderova, Judith A Harrison, Steven J Stuart, Boris Ni, and
+Susan B Sinnott. A second-generation reactive empirical bond order (rebo) potential energy
+expression for hydrocarbons. Journal of Physics: Condensed Matter, 14(4):783–802, 2002.
+[23] Bohumir Jelinek, Sebastien Groh, Mark F Horstemeyer, Jeffery Houze, Seong-Gon Kim,
+Gregory J Wagner, Amitava Moitra, and Michael I Baskes.
+Modified embedded atom
+method potential for al, si, mg, cu, and fe alloys. Physical Review B—Condensed Matter
+and Materials Physics, 85(24):245102, 2012.
+15
+
+
+[24] Anthony K Rappe and William A Goddard III. Charge equilibration for molecular dynamics
+simulations. The Journal of Physical Chemistry, 95(8):3358–3363, 1991.
+[25] Adri CT Van Duin, Siddharth Dasgupta, Francois Lorant, and William A Goddard. Reaxff:
+a reactive force field for hydrocarbons. The Journal of Physical Chemistry A, 105(41):9396–
+9409, 2001.
+[26] Steven J Plimpton and Aidan P Thompson. Computational aspects of many-body poten-
+tials. MRS bulletin, 37(5):513–521, 2012.
+[27] Yunxing Zuo, Chi Chen, Xiangguo Li, Zhi Deng, Yiming Chen, Jörg Behler, Gábor Csányi,
+Alexander V Shapeev, Aidan P Thompson, Mitchell A Wood, et al. Performance and cost
+assessment of machine learning interatomic potentials. The Journal of Physical Chemistry
+A, 124(4):731–745, 2020.
+[28] Janosh Riebesell, Rhys EA Goodall, Philipp Benner, Yuan Chiang, Bowen Deng, Gerbrand
+Ceder, Mark Asta, Alpha A Lee, Anubhav Jain, and Kristin A Persson.
+A framework
+to evaluate machine learning crystal stability predictions.
+Nature Machine Intelligence,
+7(6):836–847, 2025.
+[29] Weile Jia, Han Wang, Mohan Chen, Denghui Lu, Lin Lin, Roberto Car, Weinan E, and
+Linfeng Zhang.
+Pushing the Limit of Molecular Dynamics with Ab Initio Accuracy to
+100 Million Atoms with Machine Learning. In SC20: International Conference for High
+Performance Computing, Networking, Storage and Analysis, pages 1–14, Atlanta, GA, USA,
+November 2020. IEEE.
+[30] Kien Nguyen-Cong, Jonathan T Willman, Stan G Moore, Anatoly B Belonoshko, Rahulku-
+mar Gayatri, Evan Weinberg, Mitchell A Wood, Aidan P Thompson, and Ivan I Oleynik.
+Billion atom molecular dynamics simulations of carbon at extreme conditions and exper-
+imental time and length scales. In Proceedings of the International Conference for High
+Performance Computing, Networking, Storage and Analysis, pages 1–12, 2021.
+[31] Boris Kozinsky, Albert Musaelian, Anders Johansson, and Simon Batzner.
+Scaling the
+leading accuracy of deep equivariant models to biomolecular simulations of realistic size.
+In Proceedings of the International conference for high performance computing, networking,
+storage and analysis, pages 1–12, 2023.
+[32] Justin S Smith, Benjamin T Nebgen, Roman Zubatyuk, Nicholas Lubbers, Christian Dev-
+ereux, Kipton Barros, Sergei Tretiak, Olexandr Isayev, and Adrian E Roitberg. Approaching
+coupled cluster accuracy with a general-purpose neural network potential through transfer
+learning. Nature communications, 10(1):2903, 2019.
+[33] Ann E Mattsson, Peter A Schultz, Michael P Desjarlais, Thomas R Mattsson, and Kevin
+Leung. Designing meaningful density functional theory calculations in materials science—a
+primer. Modelling and Simulation in Materials Science and Engineering, 13(1):R1–R31,
+2005.
+[34] Benjamin A. Jasperson, Ilia Nikiforov, Amit Samanta, Fei Zhou, Ellad B. Tadmor, Vincenzo
+Lordi, and Vasily V. Bulatov. Cross-scale covariance for material property prediction. npj
+Computational Materials, 11(1):1, January 2025.
+[35] Benjamin A. Jasperson, Ilia Nikiforov, Amit Samanta, Brandon Runnels, Harley T. John-
+son, and Ellad B. Tadmor. Fundamental microscopic properties as predictors of large-scale
+quantities of interest: Validation through grain boundary energy trends. Acta Materialia,
+286:120722, March 2025.
+16
+
+
+[36] Rémi Dingreville, Doruk Aksoy, and Douglas E Spearot. A primer on selecting grain bound-
+ary sets for comparison of interfacial fracture properties in molecular dynamics simulations.
+Scientific Reports, 7(1):8332, 2017.
+[37] Xiang Fu, Zhenghao Wu, Wujie Wang, Tian Xie, Sinan Keten, Rafael Gomez-Bombarelli,
+and Tommi Jaakkola. Forces are not enough: Benchmark and critical evaluation for machine
+learning force fields with molecular simulations. arXiv preprint arXiv:2210.07237, 2022.
+[38] EL Sikorski, MA Cusentino, MJ McCarthy, J Tranchida, MA Wood, and AP Thompson.
+Machine learned interatomic potential for dispersion strengthened plasma facing compo-
+nents. The Journal of Chemical Physics, 158(11), 2023.
+[39] Danny Perez and Tony Lelièvre. Recent advances in accelerated molecular dynamics meth-
+ods: Theory and applications. Comprehensive Computational Chemistry, 3:360–383, 2024.
+[40] Christopher M Barr, Ta Duong, Daniel C Bufford, Zachary Milne, Abhilash Molkeri,
+Nathan M Heckman, David P Adams, Ankit Srivastava, Khalid Hattar, Michael J Demkow-
+icz, et al. Autonomous healing of fatigue cracks via cold welding. Nature, 620(7974):552–556,
+2023.
+[41] Brad L Boyce, Mitchell A Wood, Krishna Garikipati, Andreas E Robertson, Jeffrey Larson,
+Ishan Srivastava, Bert Debusschere, Saaketh Desai, Prasad Iyer, Pieterjan Robbe, Mathew
+Cherukara, Todd Munson, Ming Du, Trupti Mohanty, David J. Gardner, Laurent Capol-
+ungo, Benjamin A. Jasperson, Jingye Tan, and Remi Dingreville. Materials behavior as
+mechanism ensembles: A probabilistic framework for emergent behaviors. arXiv preprint
+arXiv:2607.27163, 2026.
+[42] Yuri Mishin, Michael J Mehl, Dimitrios A Papaconstantopoulos, Arthur F Voter, and Joel D
+Kress.
+Structural stability and lattice defects in copper: Ab initio, tight-binding, and
+embedded-atom calculations. Physical Review B, 63(22):224106, 2001.
+[43] Linqing Pei, Cheng Lu, Xing Zhao, Liang Zhang, Kuiyu Cheng, Guillaume Michal, and
+Kiet Tieu. Brittle versus ductile behaviour of nanotwinned copper: a molecular dynamics
+study. Acta Materialia, 89:1–13, 2015.
+[44] Shigenobu Ogata, Ju Li, and Sidney Yip. Ideal pure shear strength of aluminum and copper.
+Science, 298(5594):807–811, 2002.
+[45] Zhi Zeng, Xiaoyan Li, Lei Lu, and Ting Zhu. Fracture in a thin film of nanotwinned copper.
+Acta Materialia, 98:313–317, 2015.
+[46] Ajing Cao, Yueguang Wei, and En Ma. Grain boundary effects on plastic deformation and
+fracture mechanisms in cu nanowires: Molecular dynamics simulations. Physical Review
+B—Condensed Matter and Materials Physics, 77(19):195429, 2008.
+[47] Simon Batzner, Albert Musaelian, Lixin Sun, Mario Geiger, Jonathan P Mailoa, Mordechai
+Kornbluth, Nicola Molinari, Tess E Smidt, and Boris Kozinsky. E (3)-equivariant graph neu-
+ral networks for data-efficient and accurate interatomic potentials. Nature communications,
+13(1):2453, 2022.
+[48] Seán R Kavanagh, Chuin Wei Tan, Menghang Wang, Marc L Descoteaux, Gabriel de Mi-
+randa Nascimento, Ulrik Unneberg, Laura Zichi, Francesco Libbi, Norma Rivano, Austin
+Glover, et al. Fast and accurate foundation models for equivariant machine-learned inter-
+atomic potentials. arXiv preprint arXiv:2607.28461, 2026.
+17
+
+
+[49] Luis Barros-Luque, Muhammed Shuaibi, Xiang Fu, Brandon M Wood, Misko Dzamba,
+Meng Gao, Ammar Rizvi, Matt Uyttendaele, C Lawrence Zitnick, and Zachary W Ulissi.
+The open materials 2024 (omat24) inorganic materials dataset and models. Nature Com-
+putational Science, pages 1–11, 2026.
+[50] Jonathan Schmidt, Noah Hoffmann, Hai-Chen Wang, Pedro Borlido, Pedro JMA Carriço,
+Tiago FT Cerqueira, Silvana Botti, and Miguel AL Marques. Machine-learning-assisted de-
+termination of the global zero-temperature phase diagram of materials. Advanced Materials,
+35(22):2210788, 2023.
+[51] Hai-Chen Wang, Jonathan Schmidt, Miguel AL Marques, Ludger Wirtz, and Aldo H
+Romero. Symmetry-based computational search for novel binary and ternary 2d materials.
+2D Materials, 10(3):035007, 2023.
+[52] Bowen Deng, Peichen Zhong, KyuJung Jun, Janosh Riebesell, Kevin Han, Christopher J.
+Bartel, and Gerbrand Ceder. CHGNet as a pretrained universal neural network poten-
+tial for charge-informed atomistic modelling. Nature Machine Intelligence, 5(9):1031–1041,
+September 2023.
+[53] James F Ziegler and Jochen P Biersack. The stopping and range of ions in matter. In
+Treatise on heavy-ion science: volume 6: astrophysics, chemistry, and condensed matter,
+pages 93–129. Springer, 1985.
+[54] Aidan P Thompson, H Metin Aktulga, Richard Berger, Dan S Bolintineanu, W Michael
+Brown, Paul S Crozier, Pieter J In’t Veld, Axel Kohlmeyer, Stan G Moore, Trung Dac
+Nguyen, et al. Lammps-a flexible simulation tool for particle-based materials modeling at
+the atomic, meso, and continuum scales. Computer physics communications, 271:108171,
+2022.
+[55] Alan Arnold Griffith.
+VI. The phenomena of rupture and flow in solids.
+Philosophical
+Transactions of the Royal Society of London. Series A, Containing Papers of a Mathematical
+or Physical Character, 221(582-593):163–198, January 1921.
+[56] Mark A Wilson, Scott J Grutzik, and Michael Chandross.
+Continuum stress intensity
+factors from atomistic fracture simulations. Computer Methods in Applied Mechanics and
+Engineering, 354:732–749, 2019.
+[57] Alexander Stukowski. Visualization and analysis of atomistic simulation data with ovito–
+the open visualization tool. Modelling and simulation in materials science and engineering,
+18(1):015012, 2010.
+[58] James R Rice. Dislocation nucleation from a crack tip: an analysis based on the peierls
+concept. Journal of the Mechanics and Physics of Solids, 40(2):239–271, 1992.
+[59] Tiancheng Li, Jianming Xue, Linfeng Zhang, Duo Zhang, and Han Wang.
+Universal
+machine-learning molecular dynamics at the speed of empirical potentials. arXiv preprint
+arXiv:2608.19041, 2026.
+[60] Daan Frenkel, Berend Smit, and Mark A Ratner. Understanding molecular simulation:
+from algorithms to applications, 1997.
+[61] F. Jona and P. M. Marcus. Structural properties of copper. Physical Review B, 63(9):094113,
+February 2001.
+[62] Nicholas A. Pike and Ole M. Løvvik. Calculation of the anisotropic coefficients of thermal
+expansion: A first-principles approach.
+Computational Materials Science, 167:257–263,
+2019.
+18
+
+
+[63] G. K. White. Thermal expansion of reference materials: copper, silica and silicon. Journal
+of Physics D: Applied Physics, 6(17):2070–2078, November 1973.
+[64] Yong Zhang, Jinming Guo, Jianghua Chen, Cuilan Wu, Karl S. Kormout, Pradipta Ghosh,
+and Zaoli Zhang. On the stacking fault energy related deformation mechanism of nanocrys-
+talline Cu and Cu alloys: A first-principles and TEM study. Journal of Alloys and Com-
+pounds, 776:807–818, 2019.
+[65] Yong Han, King C. Lai, Ann Lii-Rosales, Michael C. Tringides, James W. Evans, and
+Patricia A. Thiel. Surface energies, adhesion energies, and exfoliation energies relevant to
+copper-graphene and copper-graphite systems. Surface Science, 685:48–58, 2019.
+[66] A. B. Sivak, V. M. Chernov, N. A. Dubasova, and V. A. Romanov. Anisotropy migration
+of self-point defects in dislocation stress fields in BCC Fe and FCC Cu. Journal of Nuclear
+Materials, 367–370:316–321, 2007.
+[67] JQ Broughton and GH Gilmer. Thermodynamic criteria for grain-boundary melting: a
+molecular-dynamics study. Physical review letters, 56(25):2692, 1986.
+[68] L Gerward. The bulk modulus and its pressure derivative for 18 metals. Journal of Physics
+and Chemistry of Solids, 46(8):925–927, 1985.
+[69] Xiao-Zhi Wu, Rui Wang, Shao-Feng Wang, and Qun-Yi Wei.
+Ab initio calculations of
+generalized-stacking-fault energy surfaces and surface energies for fcc metals. Applied Sur-
+face Science, 256(21):6345–6349, 2010.
+[70] Chris J Pickard and RJ Needs. Ab initio random structure searching. Journal of Physics:
+Condensed Matter, 23(5):053201, 2011.
+[71] Anubhav Jain, Shyue Ping Ong, Geoffroy Hautier, Wei Chen, William Davidson Richards,
+Stephen Dacek, Shreyas Cholia, Dan Gunter, David Skinner, Gerbrand Ceder, et al. Com-
+mentary: The materials project: A materials genome approach to accelerating materials
+innovation. APL materials, 1(1), 2013.
+[72] Justin S Smith, Ben Nebgen, Nicholas Lubbers, Olexandr Isayev, and Adrian E Roitberg.
+Less is more: Sampling chemical space with active learning.
+The Journal of chemical
+physics, 148(24), 2018.
+[73] Yuzhi Liu, Duo Zhang, Anyang Peng, Weinan E, Linfeng Zhang, and Han Wang. Mixture of
+experts architectures for machine learning interatomic potentials. npj Artificial Intelligence,
+2026.
+19
+
+
+1
+Supplemental Information
+Additional detail on each of the 72 Griffith’s Crack fatigue simulations that were run for EAM
+and NequIP-OAM-S interatomic potential types is give in Supplemental Table 1. The ’Run ID’
+column is used as the color scale in Figure 5 to differentiate the thermodynamic conditions for
+this simulations.
+Supplemental Table 1: Enumeration of all simulation conditions for fatigue tests and assignments
+of unique IDs used in Figures 5 and 6. Outcomes are designated as mechanical failure (F) when a
+through crack has formed, nominal (N) when the flaw shows minimal or no growth as measured
+by surface area to volume ratio, and healed (H) if the flaw volume goes to zero during fatigue
+cycling.
+σx
+σy
+Tensile
+EAM
+NequIP
+(GPa)
+(GPa)
+Direction
+Temperature (K)
+Run ID
+Outcome
+Outcome
+5.0
+1 · 10−4
+[100]
+50,100,200,300,400,500
+1,2,3,4,5,6
+F,F,F,F,F,F
+F,F,F,F,F,F
+5.0
+1 · 10−4
+[110]
+50,100,200,300,400,500
+7,8,9,10,11,12
+N,F,F,F,F,F
+F,F,F,F,F,F
+5.0
+1 · 10−4
+[111]
+50,100,200,300,400,500
+13,14,15,16,17,18
+F,F,F,F,F,F
+F,F,F,F,F,F
+4.0
+1 · 10−4
+[100]
+50,100,200,300,400,500
+19,20,21,22,23,24
+N,N,N,N,F,F
+H,H,H,H,H,H
+4.0
+1 · 10−4
+[110]
+50,100,200,300,400,500
+25,26,27,28,29,30
+N,N,F,F,F,F
+N,N,F,F,H,H
+4.0
+1 · 10−4
+[111]
+50,100,200,300,400,500
+31,32,33,34,35,36
+F,F,F,F,F,F
+F,H,F,F,F,F
+3.0
+1 · 10−4
+[100]
+50,100,200,300,400,500
+37,38,39,40,41,42
+N,N,N,N,N,N
+H,H,H,H,H,H
+3.0
+1 · 10−4
+[110]
+50,100,200,300,400,500
+43,44,45,46,47,48
+N,N,N,N,F,N
+N,N,N,N,H,H
+3.0
+1 · 10−4
+[111]
+50,100,200,300,400,500
+49,50,51,52,53,54
+N,N,N,N,F,F
+N,N,N,F,F,F
+2.0
+1 · 10−4
+[100]
+50,100,200,300,400,500
+55,56,57,58,59,60
+H,H,H,H,H,H
+H,H,H,H,H,H
+2.0
+1 · 10−4
+[110]
+50,100,200,300,400,500
+61,62,63,64,65,66
+N,N,N,N,N,N
+H,H,H,H,H,H
+2.0
+1 · 10−4
+[111]
+50,100,200,300,400,500
+67,68,69,70,71,72
+N,N,N,N,N,N
+N,N,N,N,H,H
+In addition to the computational efficiency data given in Figure 1 the data in Supplemental Table
+2 provides additional details of system sizes. The largest weak-scaling system is dependent on
+the memory per node and the storage requirements of the foundational model, hence the reduced
+atom count relative to EAM which is an extremely lightweight model in this regard.
+Supplemental Table 2: Exact system sizes used in the computational efficiency benchmarks
+(Figure 1). Both are cubic FCC Cu cells. In strong scaling the total atom count is fixed and
+run on 1 to 512 nodes; in weak scaling the same count is held fixed per node.
+Label
+FCC unit cells
+Atoms
+Largest weak-scaling system (512 | 256 nodes)
+0.1M
+323
+131,072
+67,108,864
+1M
+643
+1,048,576
+EAM: 536,870,912 | NequIP-OAM-S: 268,435,456
+By compressing and expanding the unit cell of a given material one can inspect a trace of the
+high dimensional potential energy surface, and is colloquially called the cold-curve equation of
+state (EOS). Supplemental Figure 1 compares the EAM and NequIP EOS where the focus is on
+the expanded crystal where neighbor lists of particles contain fewer than the equilibrium crystal.
+The data is given as the energy per atom against the lattice constant of this modified crystal.
+Predictably the EAM model shows smooth and continuous progress toward the energy of an
+isolated atom, which is constant after a given aeff ≃8 By contrast the under-coordinated atom
+environments produce high-frequency features in the potential energy for NequIP, which are
+clearly extrapolations from what is contained in the training set. For completeness the pressure,
+rij ∂/∂rij U(rij), is shown in Supp. Fig. 1 C) where the extrapolative predictions of NequIP
+show up clearly.
+20
+
+
+Supplemental Figure 1: Inspection of the potential energy surface as FCC Cu is volumetrically
+expanded and contracted. A) Expansion beyond the radial cutoff of either potential results in
+a constant of energy predicted for the isolated atom, this transition is smooth for EAM and
+rapidly varying for NequIP, see panel B) for closer inspection. For NequIP this results in large
+pressures of few-body interactions and we deem this an extrapolation of the potential. C) The
+pressure, rij ∂/∂rij U(rij), where rij is the interatomic distance.
+21

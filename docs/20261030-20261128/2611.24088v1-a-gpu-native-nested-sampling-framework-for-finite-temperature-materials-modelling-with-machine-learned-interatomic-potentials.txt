@@ -1,0 +1,1547 @@
+A GPU-Native Nested Sampling Framework for Finite-Temperature Materials
+Modelling with Machine-Learned Interatomic Potentials
+N. Unglert,1 A. Serafini,1 J. Carrete,2 and G. K. H. Madsen1
+1Institute of Materials Chemistry, TU Wien, 1060 Vienna, Austria∗
+2Instituto de Nanociencia y Materiales de Arag´on (INMA),
+CSIC-Universidad de Zaragoza, 50009 Zaragoza, Spain
+(Dated: 19th November 2026)
+Modern equivariant machine-learned interatomic potentials (MLIPs) have dramatically improved
+the accuracy of and the scales accessible to atomistic simulation, yet the thermodynamic sampling
+methods needed to turn those potentials into finite-temperature phase stability predictions have
+not kept pace computationally. We present the GPU-native, massively parallel nested sampling
+framework JAXRENS, implemented on top of JAX, which removes the practical bottlenecks prevent-
+ing atomistic nested sampling from being combined with state-of-the-art MLIPs. The framework
+provides distributed multi-GPU execution, vectorised ensembles of walkers, and direct interoperab-
+ility with modern force fields. We demonstrate the highly beneficial scaling of JAXRENS on hardware
+accelerators, and apply it to the simulation of the ZnS phase diagram based on a MACE foundation
+model, a procedure previously computationally inaccessible. Despite requiring in the order of 1010
+model evaluations, the final converged simulation completed within six days on four GPUs, marking
+an important step towards routine, first-principles-quality predictions of finite-temperature phase
+stability using machine-learned interatomic potentials.
+I.
+INTRODUCTION
+Over the past several years,
+machine-learned in-
+teratomic potentials (MLIPs), and in particular equivari-
+ant message-passing architectures [1, 2], have trans-
+formed atomistic simulation by delivering near first-
+principles accuracy at a small fraction of the cost. More
+recently, the field has moved towards foundation mod-
+els:
+potentials pre-trained on vast, chemically diverse
+datasets that aim to describe much of the structural and
+chemical spaces out of the box and offer the possibility
+to be fine-tuned for specific systems [3, 4].
+The thermodynamic sampling needed to turn state-of-
+the-art MLIPs into finite-temperature predictions, how-
+ever, remains a computational bottleneck.
+Conver-
+ging a single free energy requires a very large number
+of energy and force evaluations, and a phase diagram
+multiplies that cost across many temperatures, pres-
+sures, and compositions. Over the past decade, nested
+sampling (NS), originally introduced for Bayesian evid-
+ence computation[5], has emerged as a powerful tool for
+addressing this challenge [6, 7]. By directly evaluating
+the partition function, nested sampling can provide the
+free energy and other thermodynamic observables across
+an entire temperature range from a single run. Crucially
+for materials applications, it captures phase transitions
+without predefined order parameters or prior knowledge
+of the competing phases. These strengths have enabled
+applications ranging from pressure–temperature phase
+diagrams of bulk solids [7–12] to surface phase behaviour
+and molecular clusters [13, 14].
+NS works by maintaining a population of walkers
+∗Correspondence email address: nico.unglert@tuwien.ac.at
+that collectively map out the configuration space under
+increasingly restrictive energy or enthalpy constraints.
+More recently, replica-exchange nested sampling (RENS)
+[15] has improved sampling efficiency and convergence by
+allowing configurations to be exchanged between simul-
+taneously running simulations.
+This has substantially
+extended the reach of the method to larger and more
+complex systems and enabled active learning of MLIPs
+for first-principles-quality phase diagrams [11, 12, 16].
+The independent evolutions of the NS walkers are in-
+herently parallel.
+However, existing NS implementa-
+tions are difficult to combine with GPU-native work-
+flows, modern MLIPs, distributed hardware, and large
+atomistic systems. Established atomistic NS codes, like
+pymatnest [17] and the more recent FreeBird.jl [13],
+are CPU-oriented and were not designed to exploit the
+massively parallel throughput of modern accelerators.
+Meanwhile, differentiable, GPU-native engines such as
+JAX-MD [18], and more recently torch-sim [19] and kUPS
+[20], have demonstrated the value of running many in-
+dependent systems as batched, vectorised computations
+for atomistic simulations. While these efforts mainly tar-
+get molecular dynamics, Monte Carlo, and structural re-
+laxation, they signal a broader shift towards batched,
+accelerator-native sampling.
+The importance of efficient batching is particularly
+pronounced in NS. While the large number of required
+potential evaluations limits accessible system sizes, the
+computational cost of state-of-the-art MLIPs for these
+relatively small systems is often dominated by overhead
+rather than arithmetic workload.
+Adopting a batched
+computational paradigm therefore offers a way to com-
+bine the broad thermodynamic sampling capabilities of
+NS with the throughput of modern GPUs.
+Here, we bring this shift towards batched, accelerator-
+native computation to finite-temperature NS with the
+arXiv:2611.24088v1  [cond-mat.mtrl-sci]  18 Nov 2026
+
+
+2
+introduction of JAXRENS, a framework built on top of
+JAX [21] and designed around accelerator hardware and
+MLIPs from the outset. Its guiding design choice is to
+treat the walker population itself as a batched, vectorised
+computation: the walkers of an iteration are advanced by
+a single compiled kernel, and whole simulations are dis-
+tributed across one or more GPUs, which turns RENS
+from an add-on into a native mode of operation. The
+sampler couples directly to modern MLIPs, among them
+MACE, NeuralIL, and Nequix, so that state-of-the-art
+models can drive the sampling without a per-model re-
+implementation. In Sec. II, we outline the core function-
+ality of JAXRENS, followed by numerical results in Sec. III
+demonstrating the achieved speedups and their practical
+impact through a foundation-model-based study of the
+ZnS phase diagram, previously computationally prohib-
+itive with existing codes.
+II.
+FRAMEWORK OVERVIEW
+A.
+The replica-exchange nested sampling algorithm
+NS explores configuration space through a population
+of K uniformly distributed live points, constrained by
+an upper enthalpy bound.
+At each iteration, the live
+point with the highest enthalpy is removed and replaced
+by a new configuration sampled from the remaining con-
+strained region via Markov-chain Monte Carlo (MCMC)
+of a cloned walker. As the enthalpy bound decreases, the
+accessible configuration space contracts, progressively
+resolving lower-enthalpy states. The resulting sequence
+of enthalpy levels and associated phase-space volumes al-
+lows thermodynamic properties to be reconstructed over
+a continuous range of temperatures (see also Sec. V A).
+Different methods have been proposed for the parallel-
+isation of the MCMC procedure, like removing multiple
+walkers per iteration [22] or performing extra walks on a
+subset of additional walkers [8]. In both cases, the work-
+load boils down to the propagation of a set of nwalked
+independent Markov-chains (see Fig. 1a), an embarrass-
+ingly parallel problem.
+RENS additionally couples M individual NS simula-
+tions through occasional swaps between walker pools of
+neighbouring replicas [15]. Since each swap involves only
+a pair of replicas, swaps between disjoint replica pairs
+can be performed in parallel.
+Mixing along the entire
+replica axis is achieved by alternating between the paral-
+lel swap kernels Seven and Sodd (see Sec. V B for more
+detail).
+While this introduces additional implementa-
+tion complexity (see Sec. II C), the exchanges take place
+between the parallel MCMC decorrelation phases and are
+therefore largely orthogonal to the existing parallelisation
+schemes.
+B.
+General architecture and parallelisation
+The JAXRENS framework expresses the entire nested
+sampling computation in terms of composable JAX trans-
+formations [21], so that it executes natively on GPUs
+without bespoke kernels. A single run maintains a live
+set of K walkers and, at each iteration, decorrelates a
+subset of nwalked of them by applying a sequence of con-
+strained Monte Carlo move kernels in lockstep. Because
+every walker is advanced by the same kernel, the live set
+is stored as an array whose leading axis enumerates the
+K walkers. At each iteration, a subset of nwalked walk-
+ers is selected, and a single just-in-time (JIT) compiled
+step kernel, targeting the constrained uniform prior at
+the current enthalpy limit Hi, is applied to this subset in
+parallel using JAX’s built-in vectorisation transformation
+vmap. A lightweight Python loop handles only the outer
+nested sampling bookkeeping and termination. Adding a
+hardware axis on top of this walker axis is what distrib-
+utes the work across G GPUs: the JAX transformation
+shard map partitions a leading device axis of length G
+over a one-dimensional mesh of devices, and vmap maps
+over the walker axis on each device, so the names of
+these transformations correspond directly to the axes of
+the walker array. Because shard map composes with JIT
+compilation, the entire batched step, including its col-
+lective operations, is compiled into a single optimised
+program per device, with all inter-device communication
+handled automatically by Nvidia’s NCCL library [23].
+This gives two complementary ways to use multiple
+GPUs (Fig. 1b,c). On the one hand, a single large run
+can be sharded across devices: its K walkers are divided
+into G groups of size K/G, forming a G × (K/G) ar-
+ray in which each GPU holds and advances K/G walkers
+(shard map(vmap(·))), so that one simulation can ex-
+ploit more memory and throughput than a single device
+provides. On the other hand, P independent runs can
+be placed on each device, forming a G × P × K array
+of walkers — G GPUs, P runs per GPU, K walkers
+per run — advanced by nesting a second vmap over the
+runs (shard map(vmap(vmap(·)))). This second layout
+is what makes large ensembles of simulations, and the
+replica exchange that couples them, practical: the total
+workload remains substantial, but it is spread evenly
+across all available devices, so that calculations which
+would be prohibitively slow on a single GPU become feas-
+ible.
+Two interfaces keep the framework general.
+En-
+ergies and forces are supplied through a pluggable
+EnergyBackend,
+with
+shipped
+implementations
+for
+machine-learned potentials including MACE, NeuralIL,
+and Nequix that can be swapped in without touching the
+sampling code. Since any JAX-differentiable potential is
+admissible, this set is not closed: PyTorch-to-JAX trans-
+lation tools such as tojax [24] bring torch-only models,
+such as foundation models of the FairChem/UMA family
+[25], into reach without a per-model reimplementation, in
+principle opening the framework to much of the modern
+
+
+3
+a
+Nested-sampling live set
+Hi
+walkers {rk}K
+k=1
+MCMC subset {rai}nwalked
+i=1
+b
+Sharded single run
+{r[1]
+ai }
+nwalked
+i=1
+GPU 1
+GPU 2
+κstr
+κvol
+κGMC
+κvol
+shard_map(vmap(·))
+c
+Many runs, P = 2 per GPU
+GPU 1
+[1]
+[2]
+GPU 2
+[3]
+[4]
+GPU 3
+[5]
+[6]
+GPU 4
+[7]
+[8]
+κstr
+κvol
+κGMC
+κvol
+shard_map(vmap(vmap(·)))
+Figure 1.
+Vectorised, multi-GPU execution of nested sampling. (a) A nested-sampling run maintains a live set of K
+walkers; at each iteration the lowest-likelihood walkers are replaced and a subset of nwalked walkers is decorrelated by a sequence
+of constrained Monte Carlo move kernels (arrows), here cell-stretch (κstr), volume (κvol), and Galilean Monte Carlo (κGMC).
+(b) A single run is sharded across several GPUs: its nwalked parallel walkers are split across devices and every move kernel
+is applied to the whole batch through shard map(vmap(·)). (c) Many independent runs (superscripts [1], [2], . . . ) are instead
+distributed across the GPUs, two per device here, each carrying its own walker batch, through shard map(vmap(vmap(·))); this
+is the layout in which replica exchange couples the concurrent runs.
+MLIP ecosystem. The live set, in turn, is evolved by a
+configurable set of Monte Carlo moves built on a com-
+mon MoveKernel interface.
+The kernels shipped with
+the code cover random-walk, Galilean, and Hamiltonian
+Monte Carlo updates of the atomic positions, together
+with volume, stretch, and shear moves of the simulation
+cell, and their step sizes are tuned automatically during
+the run. The command-line interface follows the same
+modular design, exposing both sets of components de-
+claratively so that a simulation is specified in configura-
+tion rather than in code. Altogether, JAXRENS is agnostic
+to the JAX energy backend, is readily extended by cus-
+tom Monte Carlo moves – for instance ones enforcing
+additional constraints [26] – and provides a natural basis
+for implementing related population-based Monte Carlo
+methods such as sequential Monte Carlo [27].
+C.
+Replica exchange
+Having established the multi-run parallelization in
+Fig. 1c, the coupling of independent NS runs, becomes
+a natural extension.
+Following the RENS scheme of
+Ref. [15] in the NPT case (see also Sec. V B), a swap
+attempts to exchange a single walker between two neigh-
+bouring simulations, and a swap round — triggered at
+a fixed interval of nested-sampling iterations — sweeps
+over all non-overlapping neighbouring pairs so that every
+adjacent pair is offered an exchange. A swap is accep-
+ted whenever each exchanged configuration still satis-
+fies the receiving simulation’s nested-sampling likelihood
+constraint; because the stored enthalpy U +PV is simply
+re-referenced to the partner’s pressure, this test reuses
+quantities already in memory and never triggers a new
+evaluation of the potential.
+Mechanically, the coupling acts along the run dimen-
+sion that is already vectorised on the GPU. On a single
+device, a swap is nothing more than a pair of masked
+writes into the population arrays, so a full swap round
+adds negligible overhead. On multiple devices, where the
+runs are distributed across GPUs, Fig. 2), a single collect-
+ive operation per round gathers the full population onto
+every device; each device then reproduces the identical
+set of swaps from a shared random seed and retains only
+its own share, so inter-device communication is limited to
+one exchange of data per round rather than one per pair.
+In both cases the cost is dominated by the sampling itself,
+making large ensembles of coupled simulations a natural
+mode of operation.
+III.
+RESULTS AND DISCUSSION
+A.
+Scalability across MLIPs
+Figure 3 reports the wall time per model call of a single
+nested-sampling step as a function of the intra-step paral-
+lelism, following the protocol of Sec. V C. The parallelism
+nested sampling offers is the one across walkers: the de-
+correlation of each cloned walker is a sequential Markov
+
+
+4
+GPU 1
+{r[1]
+k }
+{r[2]
+k }
+GPU 2
+{r[3]
+k }
+{r[4]
+k }
+keep
+discard
+keep
+discard
+all-gather
+Seven
+Sodd
+Seven
+Sodd
+Figure 2.
+Multi-GPU execution of a replica-exchange
+round. Each replica m, from a total of M = 4, carries its
+own live set {r[m]
+k
+}K
+k=1 (columns, one colour per simulation),
+of which each GPU owns only a subset. A single collective op-
+eration gathers the full population onto every device (curved
+arrows), so that each GPU holds a redundant copy of all M
+live sets. Every device then executes the identical sequence of
+even and odd swap kernels Seven, Sodd (here nRE = 2 rounds)
+from a shared random seed, so the swaps – drawn as lines
+connecting neighbouring simulations – are reproduced con-
+sistently without further communication.
+Afterwards, each
+device discards the copies it does not own and retains only its
+own updated live sets, so that inter-device traffic amounts to
+one gather per round rather than one exchange per attempted
+swap.
+chain, but the walkers of an iteration are independent of
+one another. How well a driver exploits that axis, and on
+what hardware, is what the comparison below isolates.
+The established way of exploiting it is the one taken
+by pymatnest on the CPU, which distributes the per-
+walker work of a step over MPI ranks — the same axis our
+framework batches over on the GPU. This parallelisation
+is effective: going from one to sixteen ranks lowers the
+cost from 52 to 4.5 ms per model call, a speed-up of 11.5
+(72 % parallel efficiency; red line in Fig. 3), so the walker
+axis itself poses no obstacle. What limits this route is the
+hardware behind each rank.
+Every rank evaluates the
+MLIP on a single CPU core, so even sixteen ranks only
+reach the cost of a serial GPU evaluation, and closing
+the further gap of one to two orders of magnitude to the
+batched GPU path would take far more cores than a node
+provides.
+Moving the potential onto the GPU is the obvious rem-
+edy, and both pymatnest and FreeBird.jl can do so
+through their ASE calculator interface — but only one
+configuration at a time. In this mode the walker paral-
+lelism that MPI provided is given up, which is why these
+drivers appear as single points rather than as curves in
+Fig. 3.
+The change of hardware alone brings the cost
+down to 5.2 ms (FreeBird.jl) and 6.6 ms (pymatnest)
+per model call, yet this falls far short of what the device
+can deliver. Profiling a single mace-torch call through
+the ASE calculator (see SI) reveals that the GPU is act-
+ive for only ≈16 % of the execution time, with most of
+100
+101
+102
+parallel width   (GPU batch  /  MPI ranks)
+10
+2
+10
+1
+100
+101
+wall time per model call [ms]
+reachable with
+existing codes
+Si32, 27 Å3/atom
+existing codes
+pymatnest (CPU, MPI)
+FreeBird (GPU, serial)
+pymatnest (GPU, serial)
+jaxrens (this work)
+MACE foundation
+distilled MACE
+NeuralIL
+1
+2
+4
+GPUs
+(sharded)
+width 256
+Figure 3.
+Computational scalability across machine-
+learned potentials and nested-sampling drivers. Wall
+time per model call (one energy or energy-and-force eval-
+uation of one configuration, counted in every driver) of a
+nested-sampling step for Si32 at 27 ˚A3/atom, versus the par-
+allel width: the number of walkers evaluated as one GPU
+batch in our framework (green), the number of MPI ranks
+for pymatnest on the CPU (red line).
+FreeBird.jl and
+pymatnest on the GPU evaluate one configuration at a time
+and appear as single points at width 1. Results are shown
+for the MACE-MP-0 foundation model [3, 28], a distilled com-
+pact MACE surrogate (Sec. V C) and a NeuralIL model [29].
+The grey shading marks the per-call times reachable with
+the existing codes; the thin diagonal lines are lines of per-
+fect scaling (time ∝1/width).
+Side panel: the foundation
+model at width 256 with the walkers sharded over 1, 2 and
+4 GPUs (dotted: ideal 1/G). Mean and standard deviation
+over five repeats with different random seeds; all GPU data
+on NVIDIA H100.
+the cost arising from Python overhead, graph construc-
+tion, and kernel launches rather than network evaluation.
+Capturing the kernels in a CUDA graph reduces the bare
+model call from 9.5 to 1.8 ms, highlighting the inefficiency
+of evaluating one configuration at a time at this scale.
+Our framework (solid green line in Fig. 3) recovers
+both at once, evaluating the nwalked walkers of a step
+as a single batched, just-in-time-compiled kernel. Even
+without batching (width 1) it costs 0.62 ms per model
+call, 8–11× less than the serial GPU drivers, although
+it evaluates energy and forces in every call while those
+drivers mostly request the energy alone. Part of this im-
+provement stems from the MLIP implementation itself:
+XLA compilation makes mace-jax substantially faster
+than mace-torch even without batching (see SI). The
+larger gain, however, comes from amortising the remain-
+ing overhead across walkers. At a batch width of 64, the
+per-configuration time drops to 0.14 ms, more than 30×
+faster than pymatnest on sixteen cores and ≈40× faster
+than the fastest serial GPU driver. By mapping walker-
+
+
+5
+level parallelism directly onto the GPU, our framework
+exploits the accelerator efficiently without transferring
+control back to the host between evaluations.
+Where saturation sets in — and hence how much of
+this benefit is realised — depends on the cost of the po-
+tential. The MACE-MP-0 foundation model saturates the
+GPU at a width of ≈32–64; beyond it the per-call time
+no longer falls and rises slightly, to 0.16 ms at a width
+of 256. A cheaper potential pushes the floor down. To
+demonstrate this, we distilled a compact MACE surrogate
+from the foundation model (Sec. V C) and also bench-
+mark a descriptor-based NeuralIL model [29]. The dis-
+tilled model saturates at a similar width but at a floor
+of 0.044 ms per call, 3× below the foundation model.
+NeuralIL shows the opposite regime: a single evaluation
+is expensive (4.9 ms at width 1), but it is almost en-
+tirely fixed cost, so that one batched evaluation of 256
+configurations takes only 3.4× as long as that of a single
+one. Its per-call time therefore drops 75-fold to 0.065 ms
+at a width of 256 without saturating, and is below the
+foundation model from a width of 64 on.
+Once a single GPU saturates, further speed-up re-
+quires more devices. Sharding the walkers of one nested-
+sampling run over several GPUs (side panel of Fig. 3)
+reduces the per-call time of the foundation model at a
+width of 256 from 0.161 ms on one H100 to 0.078 and
+0.035 ms on two and four, a factor of 4.5. The speed-up
+exceeds the device count because each of the four GPUs
+evaluates a batch of 64 walkers, the width at which a
+single GPU runs most efficiently, rather than the 256
+that a single GPU handles less well; measured against
+the best single-GPU point (0.136 ms at a width of 64),
+four GPUs are 3.9× faster.
+At 0.035 ms per call, the
+sharded run is ≈130× faster than pymatnest on sixteen
+CPU cores and ≈150× faster than the fastest serial GPU
+driver.
+B.
+Pressure–temperature phase diagram of ZnS
+Zinc sulfide is a prototypical tetrahedral semiconductor
+whose pressure–temperature phase diagram is only partly
+explored by experiment.
+The pressure-induced trans-
+ition from the fourfold-coordinated zincblende (B3) to
+the sixfold-coordinated rocksalt (B1) structure has been
+measured repeatedly, with room-temperature transition
+pressures scattering between 12 and 25 GPa, which has
+been attributed to differing pressure calibrations and
+to the transition kinetics [30].
+In situ X-ray diffrac-
+tion above 500 K, where hysteresis becomes negligible,
+yields a negative Clapeyron slope, P(GPa) = 14.4 −
+0.0033 T(K) [30], while low-temperature Raman meas-
+urements give transition pressures rising to 18.8 GPa at
+90 K [31].
+The melting line, in contrast, is essentially
+unknown: ZnS sublimes at ambient pressure and can
+only be melted under an inert-gas overpressure.
+Even
+the ambient-pressure melting point is disputed, with
+1830(20) ◦C (2103 K) measured under 150 psi argon [32]
+1000
+2000
+3000
+T [K]
+2
+3
+5
+10
+Cp / (NkB)
+1000
+2000
+3000
+T [K]
+3
+4
+5
+ (g cm
+3)
+0
+10
+20
+30
+P [GPa]
+10
+20
+30
+40
+NS iteration (×103)
+10
+2
+10
+1
+100
+RE acceptance rate
+10
+1
+100
+acceptance
+31 pairs
+min max
+10 90 %
+median
+a
+b
+c
+Figure 4.
+Observables and diagnostics of a found-
+ation model driven RENS simulation. (a) Heat capa-
+city Cp/(NkB) and (b) density ρ from the NS partition func-
+tion. (c) Acceptance rate of the configuration swaps between
+neighbouring pressures, per pair of replicas and NS iteration
+(moving average over 2000 iterations; rates below 0.01 in the
+darkest red). The side panel shows the median, the 10–90 %
+range and the full range over the 31 pairs. NS iterations in-
+crease downwards, i.e. towards lower temperature.
+and 1700(5) ◦C (1973 K) for stoichiometric crystals, the
+higher value being assigned to a Zn-rich composition [33].
+To our knowledge, no measured or computed melting
+curve of ZnS under pressure has been reported. Here we
+use RENS [15] to compute the full P–T phase diagram,
+including melting, directly from MLIPs.
+1.
+Foundation model phase diagram
+We start from the r2SCAN variant of the MACE-
+MATPES-0 foundation model [1, 34], trained on the
+r2SCAN [35] part of the MatPES dataset [34], and use
+it as is, without any system-specific training.
+With it
+we run NPT nested sampling for a 16-atom cell at 32
+pressures between 0 and 31 GPa with K = 200 live walk-
+ers per pressure. Configurations are exchanged between
+neighbouring pressures after every NS iteration, and the
+
+
+6
+runs terminate when the NS temperature [8] reaches
+100 K. The move set, which includes Zn–S swap moves,
+and all further settings are listed in the SI. The run takes
+43 608 NS iterations and 1.5 × 109 energy evaluations of
+the foundation model.
+The heat capacity and density of this run (Fig. 4a,b)
+already show the overall picture. A melting ridge in Cp
+lies near 2000 K at low pressure (1980 K at 0 GPa), and a
+step in density marks the B3→B1 transition at 17 GPa to
+18 GPa at low temperature, moving to 15 GPa to 16 GPa
+at 1500 K.
+The low-temperature density at 0 GPa,
+4.10 g cm−3, agrees with the measured 4.13 g cm−3 [33].
+In the 16-atom cell, however, the melting peak is broad
+(Cp/(NkB) ≤9), and the solid–solid boundary is re-
+solved only on the 1 GPa pressure grid.
+The exchange between neighbouring pressures stays
+active over almost the whole run.
+Fig. 4c shows the
+total RE acceptance rates resolved for each neighbour-
+ing replica pair and iteration, arising from a total of
+nRE = 50 swap attempts, see Eq. (11). Per pair, 16–
+63 % of the attempted swaps are accepted on average,
+and the median over the pairs stays above 0.5 for the
+first half of the run. It decreases only towards the end, as
+the replicas settle into structurally distinct low-enthalpy
+configurations. The acceptance falls below 1 % only for
+the pair at 17 GPa to 18 GPa, after crossing the B3→B1
+transition, from iteration 33 000 on, and for three further
+pairs within the last 1200 iterations. This loss of over-
+lap only biases a replica’s predictions if it compromises
+sampling of the correct constrained prior distribution.
+In the present example, no bias arises if both the 17 and
+18 GPa replicas already correctly sample the B3–B1 mix-
+ture.
+2.
+Distillation and active learning refinement
+Resolving the phase boundaries requires larger cells
+and denser pressure grids than the foundation model af-
+fords, so we distil the foundation-model into a compact,
+system-specific potential and refine it by active learn-
+ing. From the 32 replica trajectories of the foundation-
+model run we stride-sample 1000 configurations, label
+them with r2SCAN density functional theory (see SI for
+details), and train a committee of ten NeuralIL mod-
+els [29] with a 5 ˚A cutoff on a 90/10 train/validation
+split. The foundation model thus only selects the con-
+figurations, while the labels come from the functional it
+was trained on. The cheaper NeuralIL model allows NS
+for a larger cell of 32 atoms, which we refine by the active
+learning strategy proposed in Ref. [16]. At each iteration,
+NS is run with the current committee, and 10 000 con-
+figurations are sampled at regular intervals from the res-
+ulting trajectories, leveraging the hierarchical sampling
+inherent to NS to promote diversity. The 200 configur-
+ations with the highest committee force uncertainty,[39]
+measured relative to the force magnitude, are then la-
+belled with DFT, and the committee is retrained from
+MACE
+1
+2
+3
+4
+AL iteration
+16
+32
+64
+128
+256
+512
+1024
+RENS setting
+K walkers
+M replicas
+N atoms
+nE (right)
+nF (right)
+20
+30
+40
+RMSEE
+[meV/atom]
+all
+trained on
+unseen
+0
+1
+2
+3
+4
+NeuralIL model (AL iteration)
+200
+400
+600
+RMSEF
+[meV/Å]
+108
+109
+1010
+1011
+1012
+model evaluations nE, nF
+a
+b
+c
+Figure 5. Active learning of the NeuralIL committee. (a) Set-
+tings of the nested-sampling run of each iteration: walkers per
+replica K, replicas M and atoms N (left axis), and the num-
+ber of energy (nE) and force (nF ) evaluations of the model
+(right axis). Iteration 0 is the foundation-model run of Fig. 4;
+the run of iteration k ≥1 uses the committee trained after it-
+eration k −1. (b,c) Energy and force RMSE against r2SCAN
+of the committee trained in each iteration, on all DFT sets of
+the run, on the sets it was trained on, and on the later sets it
+has not seen.
+scratch on all labels accumulated so far. Over four it-
+erations the NS settings are ramped from 32 pressures
+with K = 100 to 64 pressures with K = 200, 400 and
+800 (Fig. 5a), raising the cost of a run from 1.5 × 109
+to 2.3×1010 energy evaluations, and 1792 configurations
+are labelled in total.
+Figure 5b,c follows the accuracy of the NeuralIL com-
+mittees over the active-learning iterations. We score the
+committee of every iteration on every DFT set collected
+in the run and split the sets into those it was trained on
+– the 1000 configurations from the foundation-model run
+and the sets of all iterations up to its own – and the later
+ones it has never seen. On the unseen sets the error drops
+with every iteration, from 42 to 22 meV/atom in energy
+and from 0.60 to 0.41 eV/˚A in force. On the training sets
+it stays at 18 meV/atom to 21 meV/atom and 0.15 eV/˚A
+to 0.25 eV/˚A, the force error rising slightly as the config-
+urations of the NeuralIL runs, sampled at harsher con-
+ditions in the larger cell, enter the training set. The last
+committee reaches 21 meV/atom and 0.25 eV/˚A on all
+
+
+7
+500
+1000
+1500
+2000
+2500
+3000
+3500
+T [K]
+2
+3
+5
+10
+Cp / (NkB)
+0
+5
+10
+15
+20
+25
+30
+P [GPa]
+0
+500
+1000
+1500
+2000
+2500
+3000
+3500
+4000
+T [K]
+B3
+B1
+Liquid
+Melting, NS (NeuralIL)
+B3
+B1, NS (density jump)
+B3
+B1, NS (Cp peak)
+Addamiano 1957 (exp.)
+Vasilyeva 1998 (exp.)
+Wu 2025 (exp.)
+Ono 2018 (exp.)
+Catti 2002 (DFT)
+Li 2016 (DFT)
+Ulian 2019 (DFT)
+0
+10
+20
+30
+P [GPa]
+50
+100
+150
+200
+250
+300
+NS iteration (×103)
+10
+2
+10
+1
+100
+RE acceptance rate
+10
+1
+100
+acceptance
+63 pairs
+min max
+10 90 %
+median
+a
+c
+b
+Figure 6.
+RENS prediction of the ZnS phase diagram. (a) Heat capacity Cp/(NkB). (b) Replica-exchange acceptance
+rate as in Fig. 4c, for the 63 pairs of neighbouring pressures. (c) Phase diagram: melting line from the Cp peaks (filled circles),
+B3→B1 boundary from the density jump (shaded line) and its Cp peaks (open circles), compared with the ambient-pressure
+melting points [32, 33] and with experimental [30, 31] and DFT [36–38] B3→B1 transition pressures.
+1792 configurations.
+3.
+The final phase diagram
+Figure 6 shows the final NS run, with the committee
+of the third iteration (trained on 1600 configurations), at
+64 pressures between 0 and 31 GPa. With K = 800 it
+takes 334 443 NS iterations (Table S8), resulting in the
+total of 2.3×1010 model evaluations. To put this compu-
+tational effort into perspective, we measured the average
+model evaluation time using a batch of 512 configurations
+extracted from the NS trajectories. Extrapolating these
+timings to the full simulation yields an estimated runtime
+of 2.2 years for a serial ASE-based NS driver (compare
+the orange and red points in Fig. 3). In contrast, the
+simulation with JAXRENS completed in just 5.8 days on
+four GPUs. Compared with the foundation-model run,
+the melting peak in the larger cell is considerably sharper
+(Fig. 6a), as expected from the reduced finite-size broad-
+ening of a first-order transition.
+The low-temperature
+density at 0 GPa, 4.14 g cm−3, again agrees with experi-
+ment [33]. Due to the larger K, the statistical noise in
+Cp below the melting transition is considerably reduced
+compared to the foundation model simulation. Despite
+the larger cell, the replica exchange is even more effective
+than in the foundation-model run (Fig. 6b), with 30–77 %
+of the swaps accepted per pair, consistent with the closer
+spacing of the pressure grid.
+The B3→B1 transition
+shows up as a diagonal of reduced acceptance that follows
+the boundary to higher pressure as the temperature de-
+creases. Only the two pairs between 17.2 and 18.2 GPa,
+from iteration 248 000 on, and one pair at 12.3 GPa to
+12.8 GPa near the end of the run fall below 1 % accept-
+ance.
+Figure 6c collects the transitions extracted from the
+final NeuralIL run.
+For each pressure, the melting
+temperature is taken as the lowest-temperature peak of
+Cp(T) above 1500 K with a prominence of at least 0.2 kB
+per atom. The tetrahedral B3 phase melts at 2031 K to
+2184 K up to 10 GPa. Its melting temperature then drops
+steeply to 1740 K at 13.8 GPa, close to the B3–B1–liquid
+triple point, beyond which the rocksalt melting line rises
+from about 2200 K at 14.8 GPa to 15.8 GPa to 3295 K at
+31 GPa.
+Just above the triple point, at 14.8 GPa, the
+melting peak is weak, but it lies in line with the neigh-
+bouring pressures and in the temperature range where
+the density drops.
+A more detailed assignment of the
+transition points can be found in the SI. At ambient pres-
+sure the computed 2031 K lies between the melting point
+
+
+8
+of stoichiometric ZnS (1973 K) [33] and the frequently
+cited 2103 K of Ref. [32], which Ref. [33] assigns to a
+Zn-rich composition.
+The B3→B1 transition leaves only a weaker signature
+in Cp, a consequence of the smaller latent heat compared
+to the liquid→solid transition. Thanks to the replica ex-
+change it is nevertheless perfectly resolved at a pressure
+spacing of 0.5 GPa: eight neighbouring replicas between
+14.3 and 17.7 GPa show a Cp peak at which the dens-
+ity jumps, reflecting the tetrahedral-to-octahedral trans-
+ition.
+The boundary runs from 18.0 GPa at 100 K to
+14.5 GPa at 1590 K, the highest temperature at which
+we evaluate it, close to the triple point. The negative
+Clapeyron slope of P(GPa) ≈18.2 −0.0023 T(K), ob-
+tained by a linear fit to the density jump, is in good agree-
+ment with experiment [30] and with the quasi-harmonic
+DFT calculations of Ulian et al. [38].
+The absolute
+transition pressure lies 4 GPa to 5 GPa above the high-
+temperature X-ray data of Ono et al. [30]. This offset
+is inherited from the 0 K r2SCAN transition pressure of
+17.9 GPa, which lies within the range of previous DFT
+results (14.7 GPa to 19 GPa [36–38]) and close to the 0 K
+extrapolation of the low-temperature Raman data of Wu
+et al. (20.3 GPa [31]), but above the extrapolation of the
+high-temperature diffraction data (14.4 GPa [30]).
+IV.
+CONCLUSION
+We have presented JAXRENS, a GPU-native, massively
+parallel NS framework that removes the practical bot-
+tlenecks separating atomistic NS from modern MLIPs.
+By expressing the entire sampling computation as com-
+posable JAX transformations, the framework advances a
+vectorised ensemble of walkers in a single JIT-compiled
+step, shards a single large run across multiple GPUs, and
+distributes ensembles of replica-exchange-coupled runs
+across devices, all without bespoke kernels. Benchmarks
+against CPU-oriented codes show that this design sub-
+stantially raises the throughput of atomistic NS on ac-
+celerator hardware (Sec. III A), and a pluggable backend
+interface lets us drive the same sampler with the MACE,
+NeuralIL, and Nequix potentials without modifying the
+sampling code.
+We have also demonstrated what this enables on
+a practical materials-science problem:
+the pressure–
+temperature phase diagram of ZnS up to 31 GPa, includ-
+ing a melting line that has not been measured under pres-
+sure. Starting from the MACE-MATPES-r2SCAN-0 found-
+ation model, NS of a 16-atom cell provided both a first
+phase diagram and the configurations from which a com-
+pact NeuralIL potential was trained on r2SCAN single
+points; the cheaper surrogate in turn made sampling of
+a 32-atom cell affordable, and a few active-learning it-
+erations on that cell extended its training set to adjust
+the model for the harsh finite-temperature configurations
+faced in NS. The sampled ambient-pressure melting tem-
+perature of 2031 K lies between the measured melting
+points of stoichiometric and of Zn-rich ZnS, and the
+computed zincblende–rocksalt boundary shows the ex-
+perimentally observed negative Clapeyron slope, its ab-
+solute position being inherited from the r2SCAN trans-
+ition pressure rather than from the sampling. Beyond
+the available experiments, the calculations predict a min-
+imum of the melting temperature near the zincblende–
+rocksalt–liquid triple point at about 14 GPa and a steeply
+rising rocksalt melting line above it. No phases were pre-
+scribed to the sampler: the solid–solid and melting trans-
+itions emerge directly from the heat capacity and density
+of the sampled partition function. To our knowledge this
+is the first NS study driven by a machine-learned found-
+ation model, and it reduces the system-specific input
+of a first-principles-quality phase diagram to a limited
+number of reference calculations. Together with concur-
+rent efforts to probe the finite-temperature capabilities
+of foundation models through automated active learn-
+ing [40], this points towards finite-temperature phase sta-
+bility becoming a routine property of a foundation model.
+Several directions follow naturally.
+The ZnS work-
+flow already shows the benefit of handing the expens-
+ive sampling from the foundation model to a compact,
+system-specific surrogate, which our benchmarks show
+exposes far more of the framework’s batching headroom.
+Labelling the surrogate’s training data with the found-
+ation model itself instead of DFT would remove the
+remaining DFT step and could yield large additional
+speed-ups at retained accuracy.
+The resulting savings
+enable larger simulation cells and denser pressure grids,
+helping to reduce finite-size broadening and sharpen the
+extracted phase boundaries while also bringing more
+complex systems within reach. Finally, the distributed
+replica-exchange machinery is not specific to binary com-
+pounds: the same infrastructure extends to multicom-
+ponent systems, where the combinatorial growth of ac-
+cessible phases makes automatic, order-parameter-free
+phase discovery most valuable.
+We view this work as
+an infrastructural step towards routine, first-principles-
+quality finite-temperature phase stability prediction with
+machine-learned atomistic models.
+V.
+METHODS
+A.
+Nested sampling
+In the following, we develop the formalism implemen-
+ted in JAXRENS for the thermodynamic NPT ensemble.
+Analogous formulations apply to related ensembles, such
+as the sGC-µPT ensemble.
+The targeted isothermal–
+isobaric partition function [7] reads
+Z(β; P) ∝
+Z ∞
+0
+dV
+Z
+dh0 δ(det h0 −1)
+×
+Z
+D(V )
+dq exp{−β [U(q; V, h0) + PV ]} .
+(1)
+
+
+9
+where β = 1/kBT, V denotes the cell volume, and h0
+is the unit-determinant cell matrix describing its shape,
+such that h = V 1/3h0. The Cartesian atomic coordin-
+ates are collected in q, with D(V ) denoting the corres-
+ponding configuration domain. The momentum degrees
+of freedom have been integrated out analytically.
+In
+practice, we express atomic positions in scaled coordin-
+ates, qj = hsj, with sj ∈[0, 1)3.
+We therefore write
+r = (V, h0, s) for the complete configuration, comprising
+the cell volume, shape, and scaled atomic coordinates.
+The difficulty is that this configurational integral
+is dominated by exponentially small regions of con-
+figuration space, which conventional temperature-based
+sampling only locates if the relevant phases are known
+and targeted in advance. Nested sampling [5–7] evalu-
+ates the integral instead by scanning the configuration
+space from high to low enthalpy, without reference to
+any particular temperature. It maintains a live set of K
+walkers distributed according to the prior π(r) restricted
+to configurations below a running enthalpy threshold Hi,
+fi(r) = π(r) I[U(r) + PV (r) < Hi]
+Xi
+,
+(2)
+where I is the indicator function and the normalisation
+Xi =
+R
+π(r) I[U + PV < Hi] dr is the prior mass en-
+closed by the threshold. According to the principle of
+equal a priori probability, π(r) in general needs to be
+uniform. At each iteration the walker with the highest
+enthalpy is removed and its enthalpy becomes the new
+threshold Hi; the removed walker is replaced by a clone
+of a surviving one, which is then decorrelated under
+the tightened constraint.
+Because the discarded point
+is, by construction, the highest of K samples drawn
+uniformly in prior mass, the enclosed volume contracts
+by the known statistical factor
+K
+K+1 at every iteration,
+Xi =
+ K
+K+1
+i ≃exp(−i/K), so the multi-dimensional in-
+tegral collapses onto the sequence of recorded enthalpies.
+The partition function at any temperature then follows
+from a one-dimensional quadrature,
+Z(β; P) =
+X
+i
+(Xi−1 −Xi) exp[−βH(ri)] ,
+(3)
+with H(ri) = U(ri) + PV (ri), from which all equilib-
+rium thermodynamic observables are obtained by stand-
+ard differentiation. A single run therefore yields the full
+temperature dependence, and phase transitions appear
+as peaks in the resulting heat capacity without any order
+parameter having been specified beforehand.
+The one step that is not analytic is the decorrelation of
+the cloned walker, which must produce an effectively in-
+dependent sample from the constrained prior of Eq. (2).
+We generate it with an MCMC transition kernel Ki that
+leaves fi invariant and is composed in a Metropolis-
+within-Gibbs fashion following Ref. [7]. It is built from
+a set of nsteptypes elementary move kernels {κk}nsteptypes
+k=1
+with weights {wk}: at every MCMC step a single kernel
+is drawn with probability pk = wk/ P
+j wj and applied to
+the walker. The available kernels act on the atomic pos-
+itions – random-walk, Galilean, and Hamiltonian Monte
+Carlo updates – and on the simulation cell – volume,
+stretch, and shear moves – so that the NPT ensemble
+is sampled by including the cell moves in the mixture.
+Since the constraint enters as a hard threshold rather
+than a Boltzmann weight, a proposal that is symmetric
+with respect to the prior is simply accepted whenever it
+stays below the current threshold,
+α(r →r′) = I[U(r′) + PV (r′) < Hi] ,
+(4)
+with the volume move carrying an additional Jacobian
+factor to compensate its non-symmetric proposal. The
+step size of each kernel is adapted during the run so
+that its acceptance rate stays within a prescribed window
+(0.2–0.5 in the ZnS runs of Sec. III B). Since this decor-
+relation has to be repeated for every discarded walker
+throughout the simulation, and each MCMC step re-
+quires an energy evaluation, it constitutes the dominant
+computational cost of nested sampling and the principal
+target of the parallelisation described in Sec. II.
+B.
+Replica-exchange nested sampling
+We use the RENS method proposed in Ref. [15].
+Therein, replica-exchange (RE) moves couple a set of M
+NS simulations at different external pressures {Pm}M
+m=1,
+simultaneously sampling energy-constrained prior distri-
+butions f [m]
+i
+(r) at iteration i. In this fashion, a RENS
+simulation samples the configurational density of states
+at each pressure with strongly enhanced ergodicity.
+For replica m, the constrained prior at NS iteration i
+is given by
+f [m]
+i
+(r) =
+π(r) I
+h
+U(r) + PmV (r) < H[m]
+i
+i
+X[m]
+i
+,
+(5)
+where π(r) denotes the prior distribution, H[m]
+i
+is the cur-
+rent enthalpy constraint, X[m]
+i
+is the corresponding prior
+mass, and I is the indicator function.
+After removing
+the live point with the highest enthalpy, a surviving live
+point is cloned and evolved using an MCMC transition
+kernel K[m]
+i
+that leaves the constrained prior invariant.
+The complex energy landscapes commonly encountered
+in materials applications make constrained target distri-
+butions difficult to sample, often leading to broken er-
+godicity in independent NS simulations. RE moves al-
+leviate this problem by allowing configurations to dif-
+fuse between pressures, thereby substantially improving
+sampling efficiency.
+Introducing the product state
+R =
+
+r[1], . . . , r[M]
+,
+(6)
+
+
+10
+the local constrained MCMC updates define the product
+kernel
+Kloc
+i
+=
+M
+O
+m=1
+K[m]
+i
+,
+(7)
+which independently propagates each replica while leav-
+ing the joint constrained prior
+fi(R) =
+M
+Y
+m=1
+f [m]
+i
+(r[m])
+(8)
+invariant. Between successive NS iterations, the replicas
+are coupled by RE kernels acting on the product state.
+We define the elementary swap kernel Sm,m+1, which pro-
+poses exchanging the neighbouring replicas (m, m + 1)
+and accepts the move with probability
+αm,m+1 = min
+(
+1, f [m]
+i
+(r[m+1])f [m+1]
+i
+(r[m])
+f [m]
+i
+(r[m])f [m+1]
+i
+(r[m+1])
+)
+.
+(9)
+Independent swaps are executed simultaneously using the
+composite even and odd kernels
+Seven =
+Y
+m even
+Sm,m+1,
+Sodd =
+Y
+m odd
+Sm,m+1, (10)
+which together define a replica-exchange cycle
+S = (Sodd ◦Seven)nRE ,
+(11)
+where nRE denotes the number of even-odd swap rounds
+performed between two successive NS iterations.
+The partition functions {Z(β; Pm)}M
+m=1 are then ob-
+tained by applying the thermal reweighting of Eq. (3)
+to the density of states sampled by each replica, us-
+ing its own prior masses X[m]
+i
+and enthalpies H(r[m]
+i
+) =
+U(r[m]
+i
+) + PmV (r[m]
+i
+). A single RENS run thus delivers
+the thermodynamics over the whole temperature range
+at every pressure in the set.
+C.
+Timing benchmarks
+We benchmark JAXRENS, using either the JAX imple-
+mentation of MACE (mace-jax) [1, 41] or NeuralIL [29],
+against pymatnest [17] and FreeBird.jl [13], both of
+which access the PyTorch implementation (mace-torch)
+through its ASE calculator.
+All three drivers use the
+same MACE-MP-0 “small” weights [3] and are initialised
+from identical rattled diamond configurations of SiN
+(N = 16, 32, 64) at volumes of 54 or 27 ˚A3/atom.
+Figure 3 shows the results for Si32 at 27 ˚A3/atom.
+Walker decorrelation uses atom-only Galilean Monte
+Carlo (GMC) in JAXRENS and pymatnest, and single-
+atom random walks in FreeBird.jl. GPU benchmarks
+run on NVIDIA H100 GPUs, while CPU benchmarks use
+one AMD EPYC 9654 core per MPI rank. Full driver set-
+tings, results for all six systems, and software versions are
+provided in the SI.
+The cost unit is one model call, a single evaluation of
+one configuration. Because the drivers bundle different
+numbers of calls into one step or iteration, we count the
+calls executed in every run and report the measured step
+or iteration time divided by that count.
+The compar-
+ison is set up to favour the existing codes: their calcu-
+lators compute only what the sampler requests (mostly
+the energy alone), whereas JAXRENS evaluates both ener-
+gies and forces in every GMC call and pads its neighbour
+lists to a fixed size. These additional costs arise from the
+static-shape, compiled-execution paradigm of JAX, which
+enables efficient execution on hardware accelerators. We
+time the elementary NS step in isolation, after discarding
+warm-up steps, and take the median over the timed steps
+of a run; every measurement is repeated five times as in-
+dependent processes with different random seeds, and we
+report the mean and standard deviation over the repeats.
+Parallel efficiency is measured at a fixed budget of
+≈1000 model calls per step, distributed over an increas-
+ing parallel width: the number nwalked ∈{1, 2, . . . , 256}
+of walkers evaluated as one batch in JAXRENS, and the
+number of MPI ranks (1–16) for pymatnest, whose
+budget is split across ranks. Beyond one GPU, the walk-
+ers of a single run are sharded over up to four GPUs. To
+attribute the cost of a single call, one energy-and-force
+evaluation is additionally timed and profiled outside any
+sampler in both MACE implementations.
+Details on the training of the distilled MACE and the
+NeuralIL surrogate model can be found in the SI.
+D.
+AI and LLM usage
+OpenAI GPT-6 was used to assist with language edit-
+ing of the manuscript. Claude Opus 5 was used to assist
+with source code development, testing, and documenta-
+tion of JAXRENS, as well as the preparation of perform-
+ance benchmarks.
+The authors take full responsibility
+for the final content.
+CODE AVAILABILITY
+JAXRENS is openly available at https://github.com/
+nunglert/jaxrens, together with extensive document-
+ation, installation instructions, and worked examples at
+https://nunglert.github.io/jaxrens/.
+DATA AVAILABILITY
+The benchmark scripts, container definitions and tim-
+ing data as well as the input files for the ZnS simu-
+lations are available in a separate zenodo repository:
+
+
+11
+https://doi.org/10.5281/zenodo.24276386.
+To en-
+sure reproducibility, each driver used was executed within
+an Apptainer container, with the corresponding images
+also provided. In addition we provide Supporting Inform-
+ation with more detailed information on the conducted
+numerical experiments.
+AUTHOR CONTRIBUTIONS
+N.U. developed the code, designed the workflow, gen-
+erated and analysed all data, and wrote the first draft
+of the manuscript. A.S. contributed to the development
+and testing of JAXRENS. J.C. contributed to the early
+development of the code, provided feedback throughout,
+and contributed to the writing. G.K.H.M. supervised the
+project, secured funding, and contributed to the writing.
+All authors reviewed the manuscript.
+ACKNOWLEDGMENTS
+This
+research
+was
+funded
+in
+part
+by
+the
+Aus-
+trian
+Science
+Fund
+(FWF)
+through
+10.55776/F81
+and
+10.55776/COE5.
+J.C.
+furthermore
+acknow-
+ledges Grant CEX2023-001286-S funded by MICIU/AEI
+/10.13039/501100011033, and funding from the Spanish
+MICIU/AEI /10.13039/501100011033 and the European
+union FEDER through project PID2023-148359NB-C21.
+Parts of the computational results have been achieved us-
+ing the Austrian Scientific Computing (ASC) infrastruc-
+ture. For open access purposes, the authors have applied
+a CC BY public copyright licence to any author accepted
+manuscript version arising from this submission.
+[1] I. Batatia, D. P. Kov´acs, G. N. C. Simm, C. Ortner,
+and G. Cs´anyi, MACE: Higher order equivariant message
+passing neural networks for fast and accurate force fields,
+in Advances in Neural Information Processing Systems,
+Vol. 35 (Curran Associates, Inc., 2022) pp. 11423–11436,
+arXiv:2206.07697 [stat.ML].
+[2] S. Batzner, A. Musaelian, L. Sun, M. Geiger, J. P.
+Mailoa, M. Kornbluth, N. Molinari, T. E. Smidt, and
+B. Kozinsky, E(3)-equivariant graph neural networks for
+data-efficient and accurate interatomic potentials, Nat.
+Commun. 13, 2453 (2022).
+[3] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P.
+Kov´acs, J. Riebesell, et al., A foundation model for atom-
+istic materials chemistry, J. Chem. Phys. 163, 184110
+(2025).
+[4] T.
+Koker,
+M.
+Kotak,
+and
+T.
+Smidt,
+Training
+a
+foundation model for materials on a budget (2025),
+code: https://github.com/atomicarchitects/nequix,
+arXiv:2508.16067 [cond-mat.mtrl-sci].
+[5] J. Skilling, Nested sampling for general Bayesian compu-
+tation, Bayesian Anal. 1, 833 (2006).
+[6] L. B. P´artay, A. P. Bart´ok, and G. Cs´anyi, Efficient
+sampling of atomic configurational spaces, J. Phys.
+Chem. B 114, 10502 (2010).
+[7] R.
+J.
+N.
+Baldock,
+L.
+B.
+P´artay,
+A.
+P.
+Bart´ok,
+M. C. Payne, and G. Cs´anyi, Determining pressure-
+temperature phase diagrams of materials, Phys. Rev. B
+93, 174108 (2016).
+[8] R.
+J.
+N.
+Baldock,
+N.
+Bernstein,
+K.
+M.
+Salerno,
+L. B. P´artay, and G. Cs´anyi, Constant-pressure nested
+sampling with atomistic dynamics, Phys. Rev. E 96,
+043311 (2017).
+[9] G. A. Marchant, M. A. Caro, B. Karasulu, and L. B.
+P´artay, Exploring the configuration space of elemental
+carbon with empirical and machine learned interatomic
+potentials, npj Comput. Mater. 9, 131 (2023).
+[10] N. Unglert, J. Carrete, L. B. P´artay, and G. K. H. Mad-
+sen, Neural-network force field backed nested sampling:
+Study of the silicon p–t phase diagram, Phys. Rev. Mater.
+7, 123804 (2023).
+[11] V. G. Fletcher, A. P. Bart´ok, and L. B. P´artay, Autonom-
+ous thermodynamically informed database generation for
+machine-learned interatomic potentials and application
+to magnesium, npj Comput. Mater. 12, 36 (2025).
+[12] T. Hellyar, P. T. Salzbrenner, P. I. C. Cooke, C. J.
+Pickard, S. Habershon, and L. B. P´artay, Benchmark-
+ing empirical and machine-learned interatomic poten-
+tials using phase diagram predictions for lead (2026),
+arXiv:2605.16018 [cond-mat.mtrl-sci].
+[13] R. Yang, J. Chen, D. Thibodeaux, and R. B. Wexler,
+FreeBird.jl: An extensible toolbox for simulating inter-
+facial phase equilibria, J. Chem. Theory Comput. 21,
+10765 (2025).
+[14] F. Riccius, K. Reuter, H. H. Heenen, and J. Rogal,
+Finite-temperature thermodynamics of cu(100) oxida-
+tion:
+Missing-row reconstruction, defect states, and
+order-disorder transition from nested sampling (2026),
+arXiv:2608.12787 [cond-mat.mtrl-sci].
+[15] N. Unglert, L. B. P´artay, and G. K. H. Madsen, Replica
+exchange nested sampling, J. Chem. Theory Comput. 21,
+7304 (2025).
+[16] N. Unglert, M. Ketter, and G. K. H. Madsen, Active
+learning potentials for first-principles phase diagrams us-
+ing replica-exchange nested sampling, npj Comput. Ma-
+ter. 12, 107 (2026).
+[17] N. Bernstein, G. Cs´anyi, and L. B. P´artay, pymatnest: A
+software library for nested sampling of materials, https:
+//github.com/libAtoms/pymatnest (2016).
+[18] S. S. Schoenholz and E. D. Cubuk, JAX MD: A frame-
+work for differentiable physics, in Advances in Neural
+Information Processing Systems, Vol. 33 (Curran As-
+sociates, Inc., 2020) pp. 11428–11441, arXiv:1912.04232
+[physics.comp-ph].
+[19] A. S. Gangan, J. Riebesell, R. E. A. Goodall, O. Co-
+hen,
+et al., TorchSim:
+An efficient atomistic sim-
+ulation engine in PyTorch (2025), code:
+https://
+github.com/Radical-AI/torch-sim,
+arXiv:2508.06628
+[physics.comp-ph].
+[20] N. Gao, J. K¨ohler, F. Hanke, A. Ramanan, E. Moubarak,
+J. Morrow, P. de Haan, H. Openshaw, M. Welling,
+and CuspAI Team, kUPS: A universal particle simu-
+
+
+12
+lation toolkit, https://github.com/cusp-ai-oss/kups
+(2026).
+[21] J. Bradbury, R. Frostig, P. Hawkins, M. J. Johnson,
+C. Leary, D. Maclaurin, G. Necula, A. Paszke, J. Vander-
+Plas, S. Wanderman-Milne, and Q. Zhang, JAX: com-
+posable transformations of Python+NumPy programs
+(2018).
+[22] S. Martiniani, J. D. Stevenson, D. J. Wales, and D. Fren-
+kel, Superposition Enhanced Nested Sampling, Phys.
+Rev. X 4, 031034 (2014).
+[23] Z. Hu, S. Shen, T. Bonato, S. Jeaugey, C. Alexander,
+E. Spada, J. Dinan, J. Hammond, and T. Hoefler, Demys-
+tifying NCCL: An In-depth Analysis of GPU Communic-
+ation Protocols and Algorithms (2026), arXiv:2507.04786
+[cs.DC].
+[24] Cusp AI, tojax: Translating PyTorch functions and mod-
+els to JAX, https://github.com/cusp-ai-oss/tojax
+(2026).
+[25] B. M. Wood, M. Dzamba, X. Fu, M. Gao, M. Shuaibi,
+L. Barroso-Luque, K. Abdelmaqsoud, V. Gharakhanyan,
+J. R. Kitchin, D. S. Levine, K. Michel, A. Sriram, T. Co-
+hen, A. Das, A. Rizvi, S. J. Sahoo, Z. W. Ulissi, and C. L.
+Zitnick, UMA: A Family of Universal Models for Atoms
+(2026), arXiv:2506.23971 [cs.LG].
+[26] M. Yang, L. B. P´artay, and R. B. Wexler, Surface phase
+diagrams from nested sampling, Phys. Chem. Chem.
+Phys. 26, 13862 (2024).
+[27] R. Salomone, L. F. South, C. Drovandi, D. P. Kroese,
+and A. M. Johansen, Unbiased and consistent nested
+sampling via sequential Monte Carlo, J. R. Stat. Soc.
+Ser. B. Stat. Methodol. , qkaf015 (2025).
+[28] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J.
+Bartel, and G. Ceder, CHGNet as a pretrained universal
+neural network potential for charge-informed atomistic
+modelling, Nat. Mach. Intell. 5, 1031 (2023).
+[29] H. Montes-Campos, J. Carrete, S. Bichelmaier, L. M.
+Varela, and G. K. H. Madsen, A differentiable neural-
+network force field for ionic liquids, J. Chem. Inf. Model.
+62, 88 (2022).
+[30] S. Ono and T. Kikegawa, Phase transition of ZnS at high
+pressures and temperatures, Phase Transit. 91, 9 (2018).
+[31] B. Wu, Y. Lin, Y. Li, X. Chang, Y. Tao, J. Liu, and
+L. Lei, Temperature effect of the pressure coefficients for
+multi-phonon coupling in B3-ZnS, Appl. Phys. Lett. 126,
+102103 (2025).
+[32] A. Addamiano and P. A. Dell, The melting point of zinc
+sulfide, J. Phys. Chem. 61, 1020 (1957).
+[33] I. G. Vasilyeva, E. I. Belyaeva, and Y. I. Gibner, Determ-
+ination of melting points for A2B6 compounds, J. Therm.
+Anal. Calorim. 52, 403 (1998).
+[34] A. D. Kaplan, R. Liu, J. Qi, T. W. Ko, B. Deng,
+J. Riebesell, G. Ceder, K. A. Persson, and S. P. Ong,
+A foundational potential energy surface dataset for ma-
+terials (2025), arXiv:2503.04070.
+[35] J. W. Furness, A. D. Kaplan, J. Ning, J. P. Per-
+dew, and J. Sun, Accurate and Numerically Efficient r
+2 SCAN Meta-Generalized Gradient Approximation, J.
+Phys. Chem. Lett. 11, 8208 (2020).
+[36] M. Catti, First-principles study of the orthorhombic
+mechanism for the B3/B1 high-pressure phase transition
+of ZnS, Phys. Rev. B 65, 224115 (2002).
+[37] Q. Li, R. Zhang, T. Lv, and Q. Cao, Theoretical study
+of B3-to-B1 phase transition in ZnS, Phys. Lett. A 380,
+3696 (2016).
+[38] G. Ulian and G. Valdr`e, Thermomechanical, electronic
+and thermodynamic properties of ZnS cubic polymorphs:
+an ab initio investigation on the zinc-blende–rock-salt
+phase transition, Acta Crystallogr. Sect. B 75, 1042
+(2019).
+[39] E. Heid, J. Sch¨orghuber, R. Wanzenb¨ock, and G. K. H.
+Madsen, Spatially resolved uncertainties for machine
+learning potentials, J. Chem. Inf. Model. 64, 6377 (2024).
+[40] M. J. Gawkowski,
+N. Artrith,
+S. Bonfanti,
+A. S.
+Gangan, H. H. Heenen, J. Kioseoglou, I. Lonˇcari´c,
+H. Myneni, J. Riebesell, M. Rossi, M. Rupp, J. Schmidt,
+S. Sharma, B. X. Shi, A. Wadowski, L. H¨ormann,
+and V. Kapil, Dyna-Mat: End-to-end benchmarking of
+foundation machine learning interatomic potentials in
+finite-temperature ensembles (2026), arXiv:2607.03433
+[cond-mat.mtrl-sci] version: 1.
+[41] I. Batatia, S. Batzner, D. P. Kov´acs, A. Musaelian,
+G. N. C. Simm, R. Drautz, C. Ortner, B. Kozinsky, and
+G. Cs´anyi, The design space of E(3)-equivariant atom-
+centred interatomic potentials, Nat. Mach. Intell. 7, 56
+(2025).

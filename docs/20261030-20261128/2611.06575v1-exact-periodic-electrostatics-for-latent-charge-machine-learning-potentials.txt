@@ -1,0 +1,2276 @@
+Exact periodic electrostatics for latent-charge machine-learning potentials
+Eslam Ibrahima)
+Physical Science and Engineering Division (PSE), King Abdullah University of Science and Technology (KAUST),
+Thuwal, Saudi Arabia
+Latent-charge machine-learning interatomic potentials of the latent Ewald summation (LES) type learn atomic
+charges from energies and forces and evaluate their electrostatic energy in reciprocal space. I formulate this
+long-range term as a smeared Epstein–Hurwitz lattice sum and derive its exact periodic structure: a decom-
+position that isolates a net-charge artefact and a local self-energy, a sphere-average (image) theorem for cells
+of any shape, and the forces and virial. Full charge equilibration, LES with induced charges, constrained and
+unconstrained LES models and fixed-charge force fields follow as successive approximations of one variational
+problem, whose diagonal-hardness limit is a projection of the latent charges onto fixed total charge; I call the
+resulting scheme projected latent Ewald summation (pLES). Energies and forces determine the latent charges
+only up to a gauge, so that fragment-level rather than atom-level charge quantization is the consistent target.
+The long-wavelength response shows that the latent channel is guaranteed to be a dielectric only if charge is
+conserved locally; latent charges that are local functions of the environment and conserved at most globally
+can screen like a conductor. pLES is implemented in the atomic cluster expansion and in LAMMPS, and
+the exact identities hold to machine precision, also for the charges of trained models. For charged NaCl
+clusters, pLES recovers the total charge that an unconstrained model misses by up to 1.8 e and reduces the
+test errors of a short-range model from 1.44 to 0.42 meV/atom and from 37 to 13 meV/˚A. In two water
+datasets, independently trained constrained and unconstrained models learn the same latent charges up to
+a global sign and scale, and the projection keeps every cell exactly neutral. In molecular dynamics of pLES
+water, the latent molecular charges fluctuate and dominate the screening at all accessible wavelengths, unlike
+in a fixed-charge water model. Within a crossover model their wavevector dependence excludes a conductor
+and gives a latent dielectric constant between 19 and 71, set by compensation of molecular charges over about
+1 nm, a scale that the training cells do not probe. A finite dielectric constant can be guaranteed only through
+local charge conservation in the charge model.
+I.
+INTRODUCTION
+Machine-learning
+interatomic
+potentials
+(MLIPs)
+reach near-ab initio accuracy at a small fraction of the
+cost by writing the energy as a sum of contributions
+from local atomic environments1–6. Locality is also their
+main limitation for ionic, polar and interfacial systems,
+where Coulomb interactions decay as 1/r and dielectric
+screening is a collective property of the whole system;
+short-range models can then miss long-range structure
+and response even when their energies and forces are ac-
+curate7,8.
+Many strategies have been proposed to re-
+store long-range physics8–11: global or reciprocal-space
+representations and message passing12–15, learned Wan-
+nier centres16, partial charges fitted to reference charges
+or dipoles17–21, charge equilibration with learned elec-
+tronegativities and hardnesses18,22–24, and self-consistent
+field models25.
+Latent Ewald summation (LES)26–29 takes a mini-
+mal route.
+Environment-dependent latent charges are
+predicted from local descriptors, smeared as Gaussians
+and summed with a reciprocal-space Ewald kernel, and
+they are learned from energies and forces alone, without
+electronic-structure labels. Despite this minimal supervi-
+sion, the latent charges reproduce Born effective charges,
+infrared spectra and the response to external fields28; the
+a)Electronic mail: eslam.ibrahim@kaust.edu.sa
+scheme augments a wide range of short-range architec-
+tures29 and extends to latent multipoles and non-self-
+consistent polarization30.
+What has not been formulated is the exact periodic
+structure of the latent-charge energy and what energies
+and forces actually determine about the charges.
+For
+classical force fields with fixed charges, the finite-size elec-
+trostatics of periodic cells is well understood31–35. In a
+latent-charge model the charges are emergent: their over-
+all scale is set jointly with the local energy, their total is
+not conserved unless it is constrained, and the dielectric
+response of the long-range channel is a property of the
+trained model rather than an input. It is therefore not
+obvious which part of the latent-charge energy is a cell
+artefact, how latent-charge models relate to charge equi-
+libration, which properties of the charges are physical,
+how they relate to the topological quantization of charge
+transport in insulators36,37, and whether the latent chan-
+nel screens like a dielectric at all.
+In this work I write the long-range term of LES-type
+models as a smeared Epstein–Hurwitz lattice sum38. Sec-
+tion II gives an exact decomposition that isolates the net-
+charge artefact and the Gaussian self-energy, together
+with the forces and virial. Section III places full charge
+equilibration, LES with induced charges, the constrained
+and unconstrained LES models and fixed-charge force
+fields in one variational hierarchy, in which a projection of
+the latent charges onto fixed total charge is the diagonal-
+hardness limit. Section IV proves a sphere-average (im-
+age) theorem for cells of any shape.
+Section V iden-
+arXiv:2611.06575v1  [physics.chem-ph]  4 Nov 2026
+
+
+2
+tifies the gauge freedom that energies and forces leave
+in the latent charges and shows that fragment-level, not
+atom-level, charge quantization is the consistent target.
+Section VI defines the dielectric response of the latent
+channel and shows that it is guaranteed to be that of a
+dielectric only if charge is conserved locally. I refer to the
+latent-charge model with the projection as projected la-
+tent Ewald summation (pLES). Section VII describes its
+implementation in the atomic cluster expansion (ACE)3
+and in LAMMPS39 and verifies the exact identities nu-
+merically, for test charges and for the charges of a trained
+model.
+Sections VIII and IX apply pLES to charged
+NaCl clusters with non-local charge redistribution18 and
+to two water datasets, including molecular dynamics of
+the long-wavelength response of the latent channel.
+Conventions.
+C = 1/(4πε0) = 14.3996 eV ˚A e−2 and
+β = 1/kBT. The cell matrix is h, its volume V = det h,
+the direct lattice Λ = {n = hm : m ∈Z3} and the recip-
+rocal lattice Λ∗= {k = 2πh−T m}; Rmin = minn̸=0 |n|,
+and for a cubic cell L = V 1/3 = Rmin. Pair vectors rij
+are minimum-image vectors.
+II.
+THE LATENT-CHARGE ENERGY AS A SMEARED
+EPSTEIN–HURWITZ SUM
+A.
+Model
+E = Eloc({r}) + ELR({r}, {q}),
+qi = qθ(Ni),
+(1)
+ELR = 2πC
+V
+X
+k∈Λ∗\0
+e−σ2k2/2
+k2
+|S(k)|2 = C
+2
+X
+i,j
+qiqj Φσ(rij),
+S(k) =
+X
+i
+qieik·ri,
+Φσ(r) = 4π
+V
+X
+k̸=0
+e−σ2k2/2
+k2
+eik·r.
+(2)
+The factor e−σ2k2/2 is the Fourier transform of erf(αr)/r
+with α = 1/(
+√
+2 σ); the i = j terms are included and
+finite. The k-cutoff kc and the width σ define the model
+and must be identical in training and simulation26,27.
+B.
+Zeta structure and the missing k = 0 term
+Following the classical lattice-sum treatment38, define
+the Epstein–Hurwitz zeta function
+ZΛ(s; r) =
+X
+n∈Λ
+|r + n|−2s,
+Re s > 3/2.
+Writing |x|−2s = Γ(s)−1 R ∞
+0
+ts−1e−t|x|2dt, splitting the
+integral at t = α2 and applying Poisson summation,
+X
+n
+e−t|r+n|2 = π3/2
+V t3/2
+X
+k
+e−k2/4teik·r,
+gives for all s̸ = 3/2
+Γ(s)ZΛ(s; r) =
+X
+n
+Γ(s, α2|r + n|2)
+|r + n|2s
++ π3/2
+V
+α2s−3
+s −3
+2
++ π3/2
+V
+X
+k̸=0
+k
+2
+2s−3
+Γ
+
+3
+2 −s, k2
+4α2
+
+eik·r
+(3)
+independently of α. At s = 1
+2 this is the Ewald potential,
+φΛ(r) ≡ZΛ( 1
+2; r) =
+X
+n
+erfc(α|r + n|)
+|r + n|
+−
+π
+V α2
++ 4π
+V
+X
+k̸=0
+e−k2/4α2
+k2
+eik·r,
+(4)
+where −π/V α2 is the analytic continuation of the k = 0
+pole.
+Hence
+R
+cell φΛ = 0 and ∇2φΛ = −4π P
+n δ(r −
+n) + 4π/V : zeta regularization is identical to a uniform
+neutralizing background.
+The same formula at s = 3
+gives the r−6 lattice sum.
+Self (Wigner) constant.
+ψΛ ≡lim
+r→0
+h
+φΛ(r) −1
+r
+i
+=
+X
+n̸=0
+erfc(αn)
+n
++ 4π
+V
+X
+k̸=0
+e−k2/4α2
+k2
+−
+π
+V α2 −2α
+√π .
+(5)
+For a simple cubic cell ψΛ = ξsc/L with ξsc = −2.837297.
+For a triclinic cell ψΛ is an Epstein zeta value that de-
+pends on the cell shape and is cheap to evaluate from
+Eq. (3).
+C.
+Exact decomposition and net latent charge
+With α = 1/(
+√
+2σ),
+Φσ(r) = φΛ(r) −
+X
+n
+erfc(α|r + n|)
+|r + n|
++ 2πσ2
+V
+.
+(6)
+Write φΛ(r) −1/r = ψΛ + 2πr2/(3V ) + h(r), where h is
+harmonic with ⟨h⟩Ω= 0 for |r| < Rmin (Sec. IV). If all
+|rij| < Rmin, up to image terms of order e−α2(Rmin−rij)2,
+ELR = C
+2
+
+ψΛ + 2πσ2
+V
+
+Q2 +
+C
+√
+2π σ
+X
+i
+q2
+i
++ C
+2
+X
+i̸=j
+qiqj
+herf(αrij)
+rij
++ h(rij)
+i
++ πC
+3V
+X
+i̸=j
+qiqj r2
+ij
+(7)
+with Q = P
+i qi.
+The condition holds for any config-
+uration in a cubic cell (minimum-image distances are
+at most
+√
+3L/2) but can fail in strongly anisotropic
+cells such as slabs.
+The first term is a cell artefact
+when Q̸ = 0; if Q fluctuates it produces spurious forces
+−C(ψΛ + 2πσ2/V )Q∇iQ. The second is the Gaussian
+
+
+3
+self-energy; it depends only on each qi and is therefore
+local and absorbable by Eloc, so keeping or removing
+it, changes only the local part of the energy.
+For a
+compact cluster, in which every minimum-image vector
+equals the difference of the chosen positions, the last term
+equals
+2πC
+3V
+ Q P
+i qir2
+i −|M|2
+with M = P
+i qiri, and
+contains the tin-foil dipolar coupling −(2πC/3V )|M|240.
+For a bulk liquid that fills the cell this rewriting does
+not hold, and the dielectric response follows from the
+k →0 coupling instead (Sec. VI). For an isolated sys-
+tem, V →∞removes ψΛ, the σ2/V and r2 terms and h
+(since cℓ∼L−(ℓ+1), Sec. IV), and Eq. (7) reduces to
+Eopen
+LR
+= C
+2
+X
+i̸=j
+qiqj
+erf(αrij)
+rij
++
+C
+√
+2πσ
+X
+i
+q2
+i ,
+(8)
+the real-space Gaussian-charge sum used by LES for
+molecules29.
+Neutrality projection.
+Raw outputs ˜qi with positive
+weights wi are mapped to
+qi = ˜qi −wi
+W
+ X
+j
+˜qj −Q0
+
+,
+W =
+X
+j
+wj,
+∂qi
+∂˜qj
+= δij −wi
+W
+(w fixed),
+(9)
+which fixes Q = Q0. In neutral cells (Q0 = 0) this re-
+moves the artefact and the spurious forces above.
+In
+charged cells it removes the spurious forces, while the
+configuration-independent term C
+2 (ψΛ + 2πσ2/V )Q2
+0 re-
+mains; it depends on the volume and shape of the cell,
+contributes to the virial, and must be corrected explic-
+itly in variable-cell simulations of charged cells. If the
+weights depend on the atomic environments, their deriva-
+tives add terms to Eqs. (10) and (11) below; in the
+present implementation they are species constants. Uni-
+form corrections of the total charge are also used in Phys-
+Net19 and qNEP41. Here the projection follows from the
+variational hierarchy of Sec. III, which identifies species-
+dependent weights as inverse hardnesses and the projec-
+tion as charge equilibration with a diagonal hardness ma-
+trix. The value of Q0 for a charged cell is set by the gauge
+condition of Sec. V.
+D.
+Forces and virial
+With
+ϕj = ∂ELR
+∂qj
+= 4πC
+V
+X
+k̸=0
+e−σ2k2/2
+k2
+Re
+
+S∗(k)eik·rj
+,
+Fi = 4πC
+V
+qi
+X
+k̸=0
+e−σ2k2/2
+k2
+k Im
+
+S∗(k)eik·ri
+−
+X
+j
+ϕj
+∂qj
+∂ri
+−∂Eloc
+∂ri
+.
+(10)
+Under homogeneous strain ϵ, k →(1 −ϵT )k with k · r
+invariant. With Ek the summand of ELR,
+Wαβ = −∂ELR
+∂ϵαβ
+=
+X
+k̸=0
+Ek
+h
+δαβ −2kαkβ
+ 1
+k2 + σ2
+2
+i
+−
+X
+j
+ϕj
+∂qj
+∂ϵαβ
+,
+(11)
+which is required for stress training and for NPT simu-
+lations.
+III.
+RELATION TO CHARGE EQUILIBRATION
+LES-type models and charge-equilibration (QEq) mod-
+els18,22–24 both assign environment-dependent atomic
+charges, by very different procedures. Their charges are
+members of one hierarchy, obtained from a single varia-
+tional problem by successive approximations. Consider
+the generalized QEq energy and the corresponding La-
+grangian
+EQEq[q] =
+X
+i
+
+χiqi + 1
+2ηiq2
+i
+
++ 1
+2
+X
+i̸=j
+qiJijqj,
+Ω[q] = EQEq[q] −µ
+ X
+i
+qi −Q0
+
+,
+(12)
+with environment-dependent electronegativities χi and
+hardnesses ηi > 0 (local functions of Ni, with the Gaus-
+sian self-energy CΦσ(0) absorbed into ηi), the periodic
+smeared Coulomb kernel Jij = CΦσ(rij) for i̸ = j, and
+a Lagrange multiplier µ, the electron chemical potential.
+With D = diag(ηi) and H = D + J, stationarity of Ω
+gives
+Hq = µ1 −χ,
+X
+i
+qi = Q0.
+(13)
+The stationary point is a unique minimum if H is positive
+definite on the subspace of fixed total charge; positive
+hardnesses alone do not ensure this, because the Coulomb
+coupling can make H indefinite.
+(i) Full charge equilibration.
+q = H−1(µ1 −χ) with
+µ = (Q0 + 1T H−1χ)/(1T H−11). The charges are non-
+local, charge can be transferred across the whole cell,
+and a linear system must be solved at every step, as
+in 4G-HDNNP and charge-constrained ACE18,24.
+If
+the energy contains EQEq at its constrained station-
+ary point, the charge derivatives drop out of the forces:
+P
+j(∂EQEq/∂qj)(∂qj/∂ri) = µ P
+j ∂qj/∂ri = 0 at fixed
+Q0.
+(ii) First-order expansion: induced charges.
+Expand-
+ing H−1 = D−1 −D−1JD−1 + O(J2) at fixed µ gives
+q = q(0) + ∆q with
+q(0)
+i
+= µ −χi
+ηi
+,
+∆qi = −1
+ηi
+X
+j
+Jijq(0)
+j
+= −κi Φ(ri),
+κi = η−1
+i
+,
+(14)
+
+
+4
+where Φ(ri) is the potential of the zeroth-order charges
+at atom i: a non-self-consistent charge induced in pro-
+portion to the local potential. This is the form of the
+induced-charge term of the polarizable-multipole exten-
+sion of LES30, where it is used without a charge con-
+straint, with a separately learned hardness and the po-
+tential of fixed latent multipoles, and where it is noted
+to metallize insulators, as charge equilibration does. At
+fixed Q0 instead, the first-order charges are obtained, to
+first order in J, by applying the projection Eq. (9) with
+wi = 1/ηi to q(0) + ∆q. The series converges when the
+spectral radius of D−1J is below one and diverges in the
+conducting limit (metals, electrodes).
+(iii) Diagonal limit: the neutrality projection.
+Omit-
+ting J from the charge-determining step gives qi =
+(µ−χi)/ηi with P
+i qi = Q0, which is exactly the projec-
+tion Eq. (9) with
+˜qi = −χi/ηi,
+wi = 1/ηi.
+(15)
+The charges depend on local environments and on a sin-
+gle global multiplier; the cost is one global reduction,
+with no linear solve. The Coulomb energy ELR is still
+evaluated with these charges. Because they are not sta-
+tionary points of ELR, the forces contain −P
+j ϕj ∂qj/∂ri
+(Sec. II D); this single back-propagation is the price for
+avoiding the solve.
+(iv) Fixed chemical potential.
+Fixing µ instead of Q0
+gives qi = ˜qi + wiµ.
+The case µ = 0 is the original,
+unconstrained LES model26,27.
+(v) Fixed charges.
+Environment-independent χi and
+ηi give fixed species charges, i.e. classical force fields.
+With charges proportional to oxidation numbers this is
+the limit enforced by atom-level quantization (Proposi-
+tion 4).
+Proposition 1 (Charge-equilibration hierarchy). The
+charges of full charge equilibration (i), its first-order ex-
+pansion with induced charges (ii), the constrained LES
+model with neutrality projection (iii), the unconstrained
+LES model (iv, µ = 0) and fixed-charge models (v)
+are successive approximations of the stationary point of
+Eq. (12), obtained by truncating the Coulomb coupling J
+in the charge-determining step and by fixing either Q0 or
+µ.
+The hierarchy concerns the charges, not the energy.
+Evaluated at the charges of level (iii), the on-site QEq
+energy is P
+i(χiqi + 1
+2ηiq2
+i ) = −1
+2
+P
+i ηi˜q2
+i + (P
+i ˜qi −
+Q0)2/2W; the first term is local and absorbable by Eloc,
+whereas the second is a non-local penalty on the mis-
+match P
+i ˜qi −Q0 that the pLES energy Eloc + ELR does
+not contain.
+What the diagonal limit gives up and what it keeps.
+The diagonal limit has no charge transfer driven by
+the electrostatic potential and therefore no field-driven
+charge-flow polarizability, the origin of the superlinear
+size scaling of the polarizability in QEq42,43; electronic
+screening then enters only through the scale of the latent
+charges (Sec. V). It shares with QEq a single chemical po-
+tential for the whole system: any mismatch P
+j ˜qj −Q0 is
+distributed over all atoms in proportion to wi. Charge is
+therefore conserved globally but not locally. A fragment
+whose environment changes acquires a latent charge from
+its local structure, and the opposite charge is spread over
+the whole cell. The total charge of a well-separated frag-
+ment is therefore correct only if the model has learned
+it fragment by fragment (Sec. V), and the dielectric re-
+sponse of the latent channel is not guaranteed to be that
+of a dielectric (Sec. VI). The same holds at levels (i) and
+(iv).
+IV.
+IMAGE THEOREM
+Theorem 2 (Image theorem). Let g(r) = φΛ(r) −1/r −
+2πr2/(3V ).
+Then ∇2g = −4π P
+n̸=0 δ(r −n), so g is
+harmonic in |r| < Rmin, and for any cell shape
+⟨φΛ⟩Ω(r) = 1
+r + ψΛ + 2πr2
+3V ,
+r < Rmin.
+(16)
+Proof. ∇2(2πr2/3V ) = 4π/V cancels the background
+term of ∇2φΛ, and ∇2(1/r) = −4πδ(r) removes the
+n = 0 source. By the mean-value property of harmonic
+functions, ⟨g⟩Ω(r) = g(0) = ψΛ.
+The cell shape enters only through ψΛ; the r2 coeffi-
+cient depends only on V . The constant and quadratic
+terms of the Ewald potential are known from the finite-
+size analysis of ionic solvation in cubic cells31,32; the
+mean-value argument extends the sphere average to ar-
+bitrary cells and makes the remainder explicit. For the
+smeared kernel,
+⟨Φσ⟩Ω(r) = erf(r/
+√
+2σ)
+r
++ ψΛ
++ 2πr2
+3V
++ 2πσ2
+V
++ O
+ e−α2(Rmin−r)2
+.
+(17)
+Anisotropic remainder.
+h = P
+ℓ≥2 cℓmrℓYℓm with
+cℓ∼L−(ℓ+1); odd ℓvanish by inversion symmetry, cubic
+cells start at ℓ= 4 and non-cubic cells at ℓ= 2. Its first-
+order contribution to an orientationally averaged quan-
+tity vanishes when all orientations of rij are sampled,
+which holds for r below the inradius of the Wigner–Seitz
+cell (L/2 for a cubic cell, possibly small for slabs).
+V.
+GAUGE FREEDOM OF LATENT CHARGES
+A.
+What energies and forces determine
+Energies and forces constrain the latent charges only
+through ELR + Eloc.
+This leaves three kinds of inde-
+terminacy of different nature: an exact symmetry (the
+sign), a quantity that local models cannot represent (the
+
+
+5
+net charge), and freedoms that are not exact but only
+weakly constrained by finite training data (the scale and
+the atomic partition).
+Sign.
+ELR is quadratic in q, so q →−q leaves it un-
+changed. For the unconstrained model (µ = 0) this is
+an exact symmetry, and the overall sign of the learned
+charges is set by the initialization. With the projection,
+q →−q maps Q0 →−Q0: the symmetry is broken in
+charged systems and remains for neutral ones.
+Scale and partition.
+A change of the latent charges
+that alters ELR only through short-range terms can be
+compensated by Eloc. Self-energies and redistribution be-
+tween neighbouring atoms are therefore set jointly with
+the local energy. A uniform rescaling of all charges is not
+an exact symmetry: it changes the interaction between
+well-separated fragments, which is observable in princi-
+ple. Training cells of about 1 nm, however, constrain it
+only weakly (Sec. IX). This agrees with the finding that
+LES charges reproduce Born effective charges after a sin-
+gle rescaling by √ε∞28: the scale is fixed by the dielectric
+response (Eq. (18) and Remark 3), not by energies and
+forces of small cells. Atomic latent charges are not ob-
+servables, as are not the atomic charges of any partition
+of the electron density.
+Net charge.
+Without the projection, Q = P
+i ˜qi is a
+sum of local contributions and cannot represent a total
+charge that depends on the system as a whole. The pro-
+jection supplies it exactly.
+B.
+Gauge condition
+For
+well-separated
+fragments
+A, B
+with
+Qlat
+A
+=
+P
+i∈A qi, the effective interaction of the model decays as
+wAB(r) →CQlat
+A Qlat
+B /(εlatr), with εlat the dielectric con-
+stant of the latent channel (Sec. VI), provided that it is
+finite. Matching the physical interaction CzAzB/(εr) for
+every pair of species requires
+Qlat
+A = λzA ∀A,
+λ =
+p
+εlat/ε
+(18)
+with zA the integer charge, a single λ, and ε the dielectric
+constant of the reference electronic-structure method.
+For a charged periodic cell with physical charge Z, the
+projection then uses Q0 = λZ; for an isolated system in
+vacuum λ = 1 and Q0 = Z, which is the case tested in
+Sec. VIII. Testing Eq. (18) in solution requires ions and
+the dielectric constant of the reference method and is left
+for future work.
+Remark 3 (Relation to charge scaling). If the latent chan-
+nel carries only the nuclear-orientational part of the re-
+sponse, εlat = ε/ε∞and λ = ε−1/2
+∞
+. This is the electronic
+continuum correction of nonpolarizable force fields44 and
+the scaling qles = q/√ε∞of latent charges in the LES
+framework28–30. Equation (18) contains both as the spe-
+cial case in which the electronic screening is absorbed
+into the charges. A single scalar λ presupposes homo-
+geneous, isotropic screening; for heterogeneous systems
+such as interfaces a single screening factor is not gener-
+ally justified30.
+C.
+Atom-level versus fragment-level quantization
+The latent Born effective charges and the transported
+dipole are
+Z∗
+i,αβ = ∂Mα
+∂riβ
+= qiδαβ +
+X
+j
+rjα
+∂qj
+∂riβ
+,
+∆Mγ =
+I
+γ
+X
+i
+Z∗
+i dri.
+(19)
+In electronic insulators, a loop that carries atom j across
+a lattice vector n while all other atoms return transports
+∆M = ojn, with oj ∈Z the oxidation number, pro-
+vided the gap stays open along the loop (strong adia-
+baticity)36,37. This theorem concerns the electronic po-
+larization; latent charges need not obey it. The following
+proposition shows what imposing it on the latent polar-
+ization M = P
+i qiri would imply.
+Proposition 4 (Atom-level quantization collapses latent
+charges). Let M = P
+i qiri with periodic, environment-
+dependent qi and unwrapped ri. For the single-atom loop
+above, ∆M = qjn exactly. Requiring ∆M = λojn there-
+fore forces qj = λoj at every configuration that can be a
+loop endpoint.
+Proof. The final configuration differs from the initial one
+only by the lattice translation of rj. All environments,
+and therefore all qi, including projected ones, are un-
+changed, and ∆M = qjn.
+Remark 5 (Atom-level quantization is too strong). Ox-
+idation numbers do not change in acid–base chemistry,
+so Proposition 4 reduces the model to fixed charges
+λ×(oxidation number), i.e. level (v) of the hierarchy. For
+water, a point-charge model of this type reproduces real-
+istic molecular dipoles only with λ well below one (SPC
+water is 0.41 × (+1, −2)45), whereas Eq. (18) ties λ to
+the ratio of dielectric constants. A single λ is unlikely to
+satisfy both.
+Remark 6 (Fragment-level quantization is the consistent
+target). Atom-level consistency requires auxiliary sites
+that carry the polarization while all charges remain in-
+tegers, as in DPLR16.
+For latent point-charge mod-
+els the consistent target is fragment-level quantization,
+Qlat
+A = λzA for every well-separated ion or molecule, with
+charge free to redistribute within each fragment. Neu-
+tral water is then unconstrained internally, its molecular
+charges are conserved, and the latent channel has a fi-
+nite εlat under the conditions of Proposition 7(a). Quan-
+tized transport along Grotthuss loops is not guaranteed,
+because ∆M then depends on the latent charge of the
+hydrogen that winds across the cell.
+A fragment-level
+condition can be added to the loss function as a penalty;
+this reduces, but does not remove, the fluctuations of the
+fragment charges.
+
+
+6
+VI.
+DIELECTRIC RESPONSE OF THE LATENT
+CHANNEL
+Definition.
+The macroscopic response of the model
+enters only through the k →0 coupling of ELR, v(k) =
+4πCe−σ2k2/2/k2. An external potential coupled to the
+latent charges is a function of the positions only, also
+when the charges depend on the environment and are
+projected, so classical linear response gives the longitu-
+dinal dielectric function of the latent channel exactly46,
+1
+εL(k) = 1 −χ(k),
+χ(k) ≡βv(k)
+V
+⟨|S(k)|2⟩,
+(20)
+with v(k) →4πC/k2 at small k.
+A dielectric has
+χ(k) →1 −ε−1
+lat; with free ions χ →1 (Stillinger–Lovett
+perfect screening47). In a cubic cell k2
+m = (2π/L)2m with
+r3(m) degenerate vectors (r3 is the sum-of-three-squares
+function; the shells m = 4a(8b + 7) are empty), so the
+limit requires more than one box size.
+Screening criterion.
+Equivalently,
+εL(k)
+=
+1 +
+v(k)¯χ(k), where ¯χ(k) = β⟨|S(k)|2⟩p/V is the proper
+(irreducible) response; at small k, where the collective
+charge mode is Gaussian, it equals the charge fluctuations
+without the long-range part of the coupling46. Grouping
+the atoms into fragments A (molecules) with centres rA,
+charges QA and dipoles µA,
+S(k) =
+X
+A
+eik·rAQA + ik ·
+X
+A
+eik·rAµA + O(k2). (21)
+Whether the first term survives at long wavelength de-
+cides the response.
+Proposition 7 (Local charge conservation and screen-
+ing). Consider an ion-free system. (a) If every fragment
+is neutral at all times, or charge moves only between frag-
+ments within a finite distance, the charge density is the
+divergence of a local polarization P and ¯χ(k) = O(k2).
+If, in addition, the long-wavelength proper polarization
+susceptibility is finite (no ferroelectric or critical diver-
+gence), the latent channel is a dielectric with finite εlat.
+Then Eq. (20) and the fluctuations of the total polariza-
+tion M = P(k = 0) with tin-foil boundaries48,
+εlat = 1 + 4πβC
+3V
+ ⟨|M|2⟩−|⟨M⟩|2
+,
+(22)
+give the same εlat. (b) If the fragment charges are lo-
+cal functions of the environment, charge is conserved at
+most globally, and the proper fragment-charge fluctua-
+tions have a finite long-wavelength limit, ¯χ(0) > 0, then
+εL(k) = εd + k2
+s
+k2 +O(k2),
+k2
+s = 4πβC
+V
+lim
+k→0⟨|S(k)|2⟩p,
+(23)
+so that χ →1 and the latent channel screens like a con-
+ductor even without ions.
+Proof. (a) With conserved or locally transferred charge,
+the first term of Eq. (21) is ik times the transfer polar-
+ization, so S(k) = ik · P(k) + O(k2), and with a finite
+polarization susceptibility v ¯χ has a finite limit, εlat −1;
+the equivalence of the longitudinal and tin-foil dipolar
+routes is the standard result for a polarization field46,48.
+(b) With ¯χ(0) > 0, v ¯χ →4πC ¯χ(0)/k2.
+The assumption of case (b) is generic: without a lo-
+cal conservation law, nothing forces P
+A QAeik·rA to van-
+ish as k →0, but a learned charge model can approach
+case (a) if its fragment-charge fluctuations happen to be
+compensated locally. The projection [level (iii)], the un-
+constrained LES model [level (iv)] and QEq with one
+chemical potential [level (i)] lack a local conservation
+law. In pLES, a fragment acquires latent charge from
+its local structure and the projection spreads the op-
+posite charge over the whole cell; this has no current
+and no polarization, so Eq. (22) has no counterpart.
+In case (b), two latent test charges interact through
+v(k)/εL(k) →4πC/(εdk2 + k2
+s), i.e. C e−r/ℓ/(εdr) with
+ℓ= √εd/ks, instead of C/(εlatr).
+Practical test.
+A fit of χ(k) = 1 −ε−1
+lat + ak2 presup-
+poses that εL(k) has converged at the sampled wavevec-
+tors. The cases are distinguished by k2εL(k) = k2/(1 −
+χ), which extrapolates to zero for a dielectric and to
+k2
+s in case (b); a dielectric whose crossover lies be-
+low the smallest accessible wavevector is described by
+1−χ = ε−1
+lat +k2/(k2
+s +εdk2). Neutralizing each fragment,
+qi →qi −QA/nA, gives a well-defined dipole, but these
+are not the charges coupled in ELR: neither Eq. (20) nor
+Eq. (22) for the neutralized charges then describes the
+latent channel, and the two need not agree with each
+other.
+VII.
+IMPLEMENTATION AND NUMERICAL
+VERIFICATION
+A.
+pLES in the atomic cluster expansion
+In
+ACE
+with
+Finnis–Sinclair
+(FS)
+type
+embed-
+ding3,4,49, the atomic energy is Ei = PnE
+p=1 Fp(ρ(p)
+i
+),
+where the densities ρ(p)
+i
+are linear in the ACE basis func-
+tions of the environment of atom i. I append nq further
+densities of the same basis and obtain the raw latent
+charge from the same embedding,
+˜qi =
+nE+nq
+X
+p=nE+1
+Fp
+ ρ(p)
+i
+
+,
+(24)
+so that the charge shares the descriptor of the energy at
+negligible extra cost. The charges are mapped by Eq. (9)
+and enter ELR, which is evaluated in reciprocal space
+for periodic cells, with eik·r factorized into phase fac-
+tors along the three reciprocal lattice vectors, and with
+Eq. (8) for isolated systems. Because ELR is quadratic
+in q, q = 0 is a stationary point of the loss, and the
+charge coefficients are initialized randomly with a small
+scale (standard deviation 10−3 for liquid water and 10−2
+
+
+7
+for the water phases). Forces and stresses follow by auto-
+matic differentiation in TensorPotential, and the models
+are fitted with pacemaker50.
+For molecular dynamics the charge-derivative term of
+Eq. (10) is evaluated without explicit charge derivatives.
+With Eq. (9) at fixed weights,
+X
+j
+ϕj
+∂qj
+∂ri
+=
+X
+k
+ϕ′
+k
+∂˜qk
+∂ri
+,
+ϕ′
+k = ϕk −¯ϕw,
+¯ϕw = 1
+W
+X
+j
+wjϕj,
+(25)
+and by Eq. (24) the right-hand side is the standard ACE
+back-propagation with the embedding derivatives F ′
+p of
+the charge densities multiplied by ϕ′
+k.
+The LAMMPS
+pair style pace/les therefore performs a charge-only
+ACE pass, global reductions of P
+i ˜qi, W and S(k), the
+reciprocal-space energy, forces and virial, and a second
+ACE pass with the weighted charge derivatives. Paral-
+lelization adds only global reductions to the existing ACE
+domain decomposition, and no kspace style is used.
+The reciprocal-space sum is evaluated directly; its cost
+grows as N 2 at fixed density, and a particle–mesh evalu-
+ation for large systems is left for future work.
+B.
+Numerical verification
+Figure 1 verifies the exact results of Secs. II and IV.
+The simple-cubic constant ψΛL = −2.8372975 is repro-
+duced for L = 3, 6 and 12 ˚A. The sphere average of
+φΛ(r) −1/r agrees with ψΛ + 2πr2/3V to 4 × 10−7 ˚A−1
+in a cubic and a triclinic cell, while individual direc-
+tions deviate by up to 6 × 10−2 ˚A−1 [Fig. 1(a)].
+The
+reciprocal-space energy converges to the real-space route
+of Eq. (6) as e−σ2k2
+c/2, down to a relative error of
+4 × 10−16 [Fig. 1(b)].
+For random fixed charges, the
+virial of Eq. (11) agrees with automatic differentiation
+to 2 × 10−14 eV, and the forces agree with central finite
+differences to 8 × 10−10 eV/˚A [Fig. 1(c,d)]; the charge-
+derivative terms of Eqs. (10) and (11) are tested by the
+comparison with LAMMPS below.
+The decomposition also holds for the charges of a
+trained model.
+I placed four NaCl test clusters with
+their learned pLES charges (Sec. VIII; Q = +1, 19–21 ˚A
+across) in cubic cells of L = 24–120 ˚A, so that all pair
+distances are below L and Eq. (7) applies, and compared
+the exact periodic ELR with the open-boundary value of
+Eq. (8). The difference, between about −0.6 and −1.0 eV
+at L = 24 ˚A and about −0.17 eV at L = 120 ˚A, is domi-
+nated by the Wigner term CξscQ2/2L and reproduced by
+the leading terms of Eq. (7) [Fig. 1(e)]. The remainder
+falls from about 0.1 eV at L = 24 ˚A to about 2×10−5 eV
+at L = 120 ˚A as L−5 [Fig. 1(f)], the scaling of the lead-
+ing anisotropic term (ℓ= 4) of a cubic cell; the visible
+deviations of the Na8Cl+
+8 clusters from the leading terms
+at L ≤32 ˚A are this remainder.
+The LAMMPS implementation was compared with the
+TensorPotential reference, in which forces and virial fol-
+low by automatic differentiation, for pLES models of the
+two water datasets of Sec. IX: for three cubic 192-atom
+cells of liquid water and a rhombohedral 36-atom ice II
+cell (a = 7.78 ˚A, α = β = γ = 113.1◦), energies agree
+to 7 × 10−12 eV, forces to 1.4 × 10−9 eV/˚A (for forces
+up to 19 eV/˚A) and the virial to 4.3 × 10−9 eV, with
+identical results on one and four MPI ranks.
+In NVE
+molecular dynamics of the pLES liquid-water model of
+Table I (512 molecules, time step 0.5 fs, 100 ps), the
+total energy fluctuates by 0.009 meV/atom, about 75
+times less than the kinetic energy, with no measurable
+drift (|dE/dt| ≈0.01 meV/atom/ns; Supplementary Ma-
+terial).
+VIII.
+CHARGED NACL CLUSTERS
+A.
+Data and models
+The NaCl cluster data of Ko et al.18 were designed
+to expose non-local charge redistribution. Na8Cl+
+8 is ob-
+tained from Na9Cl+
+8 by removing a neutral Na atom while
+the remaining atoms are kept in place, so that both clus-
+ters carry a charge of +1 and the charge redistributes
+over the whole cluster; a short-range potential cannot
+distinguish the resulting changes of the potential-energy
+surface far from the removed atom18. The reference data
+are spin-polarized PBE calculations of isolated clusters
+with FHI-aims, together with Hirshfeld charges18,51–53.
+I trained three models with identical short-range set-
+tings (nE = 2 FS densities, 150 basis functions per ele-
+ment, cutoff 5 ˚A) on 2000 structures drawn at random
+from the training data, using energies and forces only,
+and evaluated them on 250 separate test structures: (i)
+ACE; (ii) ACE with an unconstrained latent-charge chan-
+nel, LES at µ = 0 [level (iv) of Proposition 1]; and (iii)
+pLES, the same model with the projection Eq. (9), wi = 1
+and Q0 = +1 [level (iii)]. Both latent-charge models use
+nq = 2 charge densities and σ = 1 ˚A and evaluate ELR
+with Eq. (8); for an isolated cluster in vacuum the gauge
+condition gives λ = 1 and Q0 = Z. LES (µ = 0) denotes
+the unconstrained formulation of Ref.26 implemented in
+ACE with the same descriptor and training protocol as
+the other two models; it differs from the reference CACE-
+LES implementation in the descriptor, the charge head
+and the training procedure. The Hirshfeld charges are
+used only for comparison.
+B.
+Accuracy
+Training and test errors are close for all models, except
+for the root-mean-square force errors on the water phases
+(Sec. IX). Table I gives the training and test errors (parity
+plots in the Supplementary Material). The latent-charge
+channel reduces the mean absolute energy error of ACE
+
+
+8
+0.5
+1.0
+1.5
+2.0
+2.5
+r (Å)
+0.48
+0.46
+0.44
+0.42
+0.40
+0.38
+(r)
+1/r (Å
+1)
+(a) Image theorem
+cubic: 
++ 2 r2/3V
+cubic: sphere average
+triclinic: 
++ 2 r2/3V
+triclinic: sphere average
+2
+4
+6
+8
+10
+12
+kc (Å
+1)
+10
+18
+10
+16
+10
+14
+10
+12
+10
+10
+10
+8
+10
+6
+10
+4
+10
+2
+100
+|Ek
+LR
+Ereal
+LR |/ELR
+machine precision
+(b) Exact decomposition
+relative error
+e
+2k2
+c /2
+10
+5
+0
+5
+10
+autodiff (eV)
+10
+5
+0
+5
+10
+formula (eV)
+max dev. 2e-14 eV
+(c) Virial: formula vs autodiff
+4
+2
+0
+2
+4
+finite difference (eV/Å)
+4
+2
+0
+2
+4
+autodiff (eV/Å)
+max dev. 8e-10 eV/Å
+(d) Forces: autodiff vs finite diff.
+0.010 0.015 0.020 0.025 0.030 0.035 0.040
+1/L (Å
+1)
+1.0
+0.8
+0.6
+0.4
+0.2
+Eperiodic
+LR
+Eopen
+LR
+ (eV)
+(e) Learned charges: periodic vs open
+Na9Cl +
+8 (21 Å)
+Na8Cl +
+8 (19 Å)
+leading terms
+24
+40
+60
+80
+120
+L (Å)
+10
+5
+10
+4
+10
+3
+10
+2
+10
+1
+|remainder| (eV)
+(f) Remainder beyond the leading terms
+L
+5
+FIG. 1.
+Numerical verification of the exact identities.
+(a) Image theorem: the sphere average of φΛ(r) −1/r (symbols)
+follows ψΛ + 2πr2/3V (lines) for a cubic and a triclinic cell; shaded bands show the spread over single directions, i.e. the
+anisotropic remainder. (b) Relative difference between the reciprocal-space and the real-space evaluation of ELR as a function
+of the cutoff kc; it follows the truncation error e−σ2k2
+c/2 down to machine precision. (c) Virial from the analytical formula vs
+automatic differentiation and (d) forces from automatic differentiation vs central finite differences, for random fixed charges.
+(e) Eperiodic
+LR
+−Eopen
+LR
+for the learned pLES charges of two Na9Cl+
+8 (circles) and two Na8Cl+
+8 (diamonds) test clusters in cubic
+cells of length L (symbols), and the leading terms
+C
+2 (ψΛ + 2πσ2/V )Q2 + πC
+3V
+P
+i̸=j qiqjr2
+ij of Eq. (7) (lines). (f) Remainder
+beyond the leading terms; dashed: ∝L−5.
+
+
+9
+TABLE I. Mean absolute errors / root-mean-square errors on
+the training and test sets, energies E in meV/atom and forces
+F in meV/˚A. In each row, the lowest mean absolute error and
+the lowest root-mean-square error are in bold. NaCl clusters:
+2000 training and 250 test structures. Water revPBE0-D3:
+1291 training and 143 validation structures, the latter used
+for early stopping (shown as test). Water revPBE-D3: 2386
+training, 265 validation (early stopping) and 291 test struc-
+tures.
+Dataset
+ACE
+LES (µ = 0)
+pLES
+Training
+Na9Cl+
+8
+E
+1.50 / 1.86
+0.68 / 0.80
+0.34 / 0.42
+F
+41.4 / 64.1
+16.1 / 23.1
+14.8 / 21.5
+Na8Cl+
+8
+E
+1.31 / 1.59
+0.45 / 0.57
+0.45 / 0.52
+F
+32.9 / 48.6
+12.3 / 17.7
+11.4 / 16.1
+NaCl, all
+E
+1.41 / 1.73
+0.56 / 0.69
+0.39 / 0.47
+F
+37.2 / 57.2
+14.3 / 20.7
+13.2 / 19.1
+Water
+E
+5.18 / 6.66
+2.83 / 3.85
+2.68 / 3.72
+revPBE0-D3 F
+67.7 / 112
+55.6 / 90.6
+52.0 / 85.5
+Water
+E
+5.15 / 9.62
+4.08 / 7.95
+3.43 / 6.38
+revPBE-D3
+F
+58.7 / 113
+49.8 / 97.7
+45.4 / 87.8
+Test
+Na9Cl+
+8
+E
+1.52 / 1.91
+0.73 / 0.84
+0.37 / 0.45
+F
+41.2 / 64.3
+15.9 / 23.2
+14.7 / 21.4
+Na8Cl+
+8
+E
+1.35 / 1.63
+0.42 / 0.54
+0.47 / 0.55
+F
+32.8 / 48.4
+12.4 / 17.9
+11.5 / 16.3
+NaCl, all
+E
+1.44 / 1.77
+0.58 / 0.71
+0.42 / 0.51
+F
+37.2 / 57.2
+14.2 / 20.8
+13.2 / 19.2
+Water
+E
+6.11 / 7.63
+3.26 / 4.24
+2.98 / 4.01
+revPBE0-D3 F
+70.6 / 128
+58.3 / 98.7
+54.9 / 94.7
+Water
+E
+5.67 / 11.1
+5.12 / 12.0
+4.15 / 9.30
+revPBE-D3
+F
+51.8 / 114
+47.6 / 181
+41.4 / 107
+by a factor of 2.5 without and 3.4 with the projection,
+and the force error by a factor of 2.6 and 2.8, respec-
+tively. The projection lowers the energy error of Na9Cl+
+8
+from 0.73 to 0.37 meV/atom and leaves that of Na8Cl+
+8
+nearly unchanged. For orientation, Ref.24 reports root-
+mean-square errors of 1.55 meV/atom and 41.7 meV/˚A
+for ACE and 0.57–0.71 meV/atom and 12–18 meV/˚A for
+charge-equilibrated ACE on these data, with a different
+training set and protocol and with Hirshfeld charges in
+the training; the corresponding root-mean-square errors
+of the present models are 1.77, 0.71 and 0.51 meV/atom
+and 57, 21 and 19 meV/˚A for ACE, LES (µ = 0) and
+pLES.
+C.
+Latent charges
+Total charge.
+Without the projection, the latent
+charges of each cluster sum to Q −Q0 ≈−0.8 e for
+Na9Cl+
+8 and ≈−1.8 e for Na8Cl+
+8 [Fig. 2(a)]: the uncon-
+strained model removes about one unit of latent charge
+together with the Na atom, as any sum of local terms
+must, although the physical charge is +1 in both clus-
+ters. Its accuracy is nonetheless close to that of pLES, so
+energies and forces do not determine the net charge. In
+a periodic cell this net charge would produce the artefact
+C
+2 (ψΛ+2πσ2/V )Q2 of Eq. (7) and, because Q fluctuates,
+spurious forces. With the projection, Q = +1 to ma-
+chine precision for every structure. Within the hierarchy
+of Sec. III, the single chemical potential of the diagonal
+limit supplies the non-local information that this exam-
+ple requires, at the cost of one global sum and without a
+linear solve.
+Partition and dipoles.
+The pLES charges correlate
+only partially with the Hirshfeld charges (qi = s qH
+i
+with s = 0.32, R2 = 0.40, Pearson r = 0.68), and
+some Cl atoms carry a positive latent charge; the re-
+distributions qi −Q/N of LES (µ = 0) and pLES agree
+only partially as well (r = 0.61, Fig. 3).
+The cluster
+dipoles of pLES about the centroid are linearly related
+to the Hirshfeld dipoles but with the opposite orienta-
+tion (r = −0.98; Supplementary Material).
+Reversing
+the redistribution, qi −Q0/N →−(qi −Q0/N), changes
+ELR by 16–26 meV/atom on average, far more than the
+model error, so the orientation is fixed jointly with Eloc
+rather than by the reference charges. Within a charged
+cluster, energies and forces thus fix the net charge, which
+the projection supplies, but neither the atomic partition
+nor the intra-cluster redistribution, in line with Sec. V.
+IX.
+WATER
+A.
+Data and models
+Two datasets are used. The liquid-water data of Ref.54
+contain 1593 configurations of 64 molecules computed
+with revPBE0-D3; I split them into 1291 training, 143
+validation and 159 test configurations and used the val-
+idation set for early stopping. The water-phase data of
+Ref.55,56 contain liquid water, ices, high-pressure phases,
+active-learning configurations and diatomic H2, OH and
+O2 curves computed with revPBE-D3; 10% of the train-
+ing structures of each group were set aside for validation,
+giving 2386 training, 265 validation and 291 test struc-
+tures. The three models of Sec. VIII were trained with
+cutoffs of 5.5 ˚A (liquid water) and 5.0 ˚A (water phases),
+σ = 1 ˚A, kc = π ˚A−1 and Q0 = 0, with early stopping
+on the validation set for both datasets.
+B.
+Accuracy and latent charges
+For liquid water, both latent-charge models reduce the
+errors of ACE, from 6.1 to 3.0–3.3 meV/atom and from
+71 to 55–58 meV/˚A (Table I). For the water phases, pLES
+has the lowest errors in all four measures, reducing those
+of ACE from 5.67 to 4.15 meV/atom and from 51.8 to
+41.4 meV/˚A in mean absolute error and from 11.1 to
+9.30 meV/atom and from 114 to 107 meV/˚A in root-
+mean-square error. LES (µ = 0) reduces the mean abso-
+lute errors as well, but its root-mean-square force error,
+181 meV/˚A, exceeds that of ACE; its ratio to the mean
+absolute error shows that it is dominated by a few struc-
+tures with large force errors. In neutral systems the pur-
+
+
+10
+2.0
+1.5
+1.0
+0.5
+0.0
+Q
+Q0 (e)
+0
+5
+10
+15
+20
+25
+30
+35
+structures
+(a) NaCl clusters
+LES (
+= 0)
+pLES (all structures)
+0.8
+0.6
+0.4
+0.2
+0.0
+0.2
+0.4
+0.6
+qi (e)
+0
+200
+400
+600
+800
+1000
+atoms
+(b) atomic charges
+LES (
+= 0): Cl
+LES (
+= 0): Na
+pLES: Cl
+pLES: Na
+0.5
+0.0
+Q
+Q0 (e)
+0
+2
+4
+6
+8
+10
+12
+14
+structures
+(c) Liquid water (revPBE0-D3)
+LES (
+= 0)
+pLES (all structures)
+1.0
+0.5
+0.0
+0.5
+qi (e)
+0
+1000
+2000
+3000
+4000
+5000
+atoms
+(d) atomic charges
+LES (
+= 0): H
+LES (
+= 0): O
+pLES: H
+pLES: O
+0.2
+0.0
+0.2
+QH2O (e)
+0
+200
+400
+600
+800
+molecules
+(e) molecular charge
+LES (
+= 0)
+pLES
+0
+2
+Q
+Q0 (e)
+0
+10
+20
+30
+40
+50
+60
+70
+structures
+(f) Water phases (revPBE-D3)
+LES (
+= 0)
+pLES (all structures)
+0.5
+0.0
+0.5
+qi (e)
+0
+1000
+2000
+3000
+4000
+atoms
+(g) atomic charges
+LES (
+= 0): H
+LES (
+= 0): O
+pLES: H
+pLES: O
+0.2
+0.1
+0.0
+0.1
+0.2
+QH2O (e)
+0
+200
+400
+600
+800
+1000
+molecules
+(h) molecular charge
+LES (
+= 0)
+pLES
+FIG. 2. Latent charges of LES (µ = 0) and pLES on the test structures of the NaCl clusters (a, b) and the validation structures
+of liquid water (revPBE0-D3; c–e) and of the water phases (revPBE-D3), including ices, high-pressure phases and diatomic
+curves (f–h). (a, c, f) Deviation of the total latent charge from Q0 per structure: pLES satisfies Q = Q0 exactly (vertical line),
+LES (µ = 0) does not. (b, d, g) Atomic latent charges by species; the overall sign of the LES (µ = 0) charges is arbitrary
+(compare d and g). (e, h) Latent charge of intact water molecules.
+pose of the projection is physical consistency, the correct
+net charge and no periodic artefact; the lower errors of
+pLES on the water phases are an additional, empirical
+observation.
+The unconstrained model places a net charge on every
+neutral cell [Fig. 2(c, f)]: on average −0.39 e per 192-
+atom cell of liquid water and +0.14 e per structure in
+the water phases, varying from structure to structure.
+pLES keeps every cell exactly neutral, and the molecu-
+lar charges of both models are centred on zero [Fig. 2(e,
+
+
+11
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+LES (
+= 0) charge qi (e)
+0.6
+0.4
+0.2
+0.0
+0.2
+0.4
+0.6
+pLES charge qi (e)
+(a) NaCl clusters: s = 0.22, r = 0.61
+Cl
+Na
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+LES (
+= 0) redistribution qi
+Q/N (e)
+0.6
+0.4
+0.2
+0.0
+0.2
+0.4
+0.6
+pLES redistribution qi
+Q/N (e)
+(b) NaCl clusters: s = 0.23, r = 0.61
+Cl
+Na
+1.0
+0.5
+0.0
+0.5
+1.0
+LES (
+= 0) charge qi (e)
+1.0
+0.5
+0.0
+0.5
+1.0
+pLES charge qi (e)
+(c) Liquid water (revPBE0-D3): s = 1.18, r = 1.00
+H
+O
+1.0
+0.5
+0.0
+0.5
+1.0
+LES (
+= 0) redistribution qi
+Q/N (e)
+1.0
+0.5
+0.0
+0.5
+1.0
+pLES redistribution qi
+Q/N (e)
+(d) Liquid water (revPBE0-D3): s = 1.18, r = 1.00
+H
+O
+1.0
+0.5
+0.0
+0.5
+1.0
+LES (
+= 0) charge qi (e)
+1.0
+0.5
+0.0
+0.5
+1.0
+pLES charge qi (e)
+(e) Water phases (revPBE-D3): s =
+0.72, r =
+0.98
+H
+O
+1.0
+0.5
+0.0
+0.5
+1.0
+LES (
+= 0) redistribution qi
+Q/N (e)
+1.00
+0.75
+0.50
+0.25
+0.00
+0.25
+0.50
+0.75
+1.00
+pLES redistribution qi
+Q/N (e)
+(f) Water phases (revPBE-D3): s =
+0.73, r =
+0.98
+H
+O
+FIG. 3. Latent charges of pLES against LES (µ = 0) on the
+same structures (test set for the NaCl clusters, validation sets
+for water), atom by atom: raw charges (left) and redistribu-
+tions qi −Q/N (right) for the NaCl clusters, liquid water and
+the water phases. Dashed: least-squares slope s through the
+origin; thin lines: ± diagonal.
+h)]. Figure 3 compares the two models directly. In both
+water datasets they learn the same latent charges up to
+a global sign and scale: r = 1.00 with s = 1.18 for liq-
+uid water and r = −0.98 with s = −0.72 for the water
+phases, where the unconstrained model has negative hy-
+drogen charges. This is the freedom of Sec. V: the sign
+of the unconstrained model is set by its initialization,
+and the scale is set jointly with Eloc. Apart from it, the
+projection removes exactly the part of the charges that
+energies and forces cannot fix and that a periodic cell
+penalizes, the net charge, and leaves the learned charge
+pattern unchanged. In the charged clusters, by contrast,
+the redistribution itself is not determined (r = 0.61).
+C.
+Long-wavelength response of the latent channel
+I ran NV T molecular dynamics of the pLES liquid-
+water model of Table I with the LAMMPS implemen-
+tation at 300 K and a time step of 0.5 fs in cubic
+cells of 512 molecules (L = 24.87 ˚A, 4.0 ns) and 1728
+molecules (L = 37.30 ˚A, 1.0 ns), with positions and latent
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+k2 (Å
+2)
+0.1
+0.0
+0.1
+0.2
+0.3
+0.4
+1
+(k) = 1/ L(k)
+(a)
+SPC/E: 1/ (dipole fluct.)
+pLES
+SPC/E
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+k2 (Å
+2)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+k2
+L(k) (Å
+2)
+training cells
+(b)
+fit, Eq. (23)
+pLES, 512 H2O
+pLES, 1728 H2O
+FIG. 4. Long-wavelength charge response of pLES water (la-
+tent charges) and of SPC/E water (fixed charges) from MD
+in cells of 512 and 1728 molecules. (a) 1 −χ(k) = 1/εL(k),
+Eq. (20); dashed: 1/ε of SPC/E from its dipole fluctuations.
+(b) k2εL(k) of pLES against k2, with the fit of Eq. (23) to the
+lowest ten k2 (dashed) and its intercept k2
+s (star); a dielectric
+whose εL(k) has converged would extrapolate to the origin.
+Vertical dotted line: smallest k2 of the 64-molecule training
+cells. Error bars: 95% intervals over five blocks.
+charges stored every 100 fs; the first 20 ps were discarded
+and every second frame was analysed. The total latent
+charge stays zero to the precision of the stored charges
+(10−4 e).
+The latent charges of the molecules average
+to zero but fluctuate by 0.039 e in both cells: pLES wa-
+ter has no exact local charge conservation. As a control
+with locally conserved charge [case (a) of Proposition 7], I
+ran rigid SPC/E water57 (SHAKE constraints, Lennard-
+Jones and real-space Coulomb cutoff 10 ˚A, particle–
+particle particle–mesh electrostatics with relative accu-
+racy 10−5 and tin-foil boundaries) in the same two cells
+at 300 K, with a Nos´e–Hoover thermostat and a time step
+of 2 fs, for 5 ns in both cells after 110 ps of equilibration,
+and analysed frames every 200 fs with the point-charge
+kernel v(k) = 4πC/k2.
+The two cells give one curve where their wavevectors
+are close, so χ(k) is a property of the liquid rather than
+of the cell.
+χ rises monotonically towards k = 0, to
+
+
+12
+0.888 ± 0.011 at the smallest wavevector, k = 0.168 ˚A−1;
+correspondingly εL(k) = 1/(1−χ) grows from about 2 at
+k = 0.76 ˚A−1 to 8.9 [Fig. 4(a)], and k2εL(k) falls almost
+linearly with k2 towards a positive intercept [Fig. 4(b)].
+Fitted to the lowest ten k2 of both cells (k ≤0.48 ˚A−1,
+8 degrees of freedom), a dielectric whose εL(k) has con-
+verged at these wavevectors, χ = 1 −ε−1
+lat + ak2, is ex-
+cluded (χ2 = 133). Equation (23) gives εd = 1.9 and
+k2
+s = 0.222 ± 0.011 ˚A−2 (χ2 = 13.4). The Debye esti-
+mate for uncorrelated molecular charges, 4πβCn⟨Q2
+A⟩=
+0.36 ˚A−2, is of the same order; the smaller fitted value is
+consistent with partial anticorrelation of the charges of
+neighbouring molecules.
+The k dependence nevertheless resolves a crossover.
+Fitting 1 −χ = ε−1
+lat + k2/(k2
+s + εdk2) to the same
+points gives χ2 = 3.4 and ε−1
+lat = 0.034 (95% inter-
+val 0.014–0.052), i.e. εlat ≈29 with 19 ≤εlat ≤71.
+The conductor limit ε−1
+lat = 0, Eq. (23), is excluded
+(∆χ2 = 10.1, p ≈0.002); with ten blocks instead of
+five, ε−1
+lat = 0.014–0.061 and ∆χ2 = 8.4. The crossover
+wavevector ks/√εlat ≈0.09 ˚A−1 lies below the smallest
+sampled wavevector, so εlat is an extrapolation within the
+assumed form and rests mainly on the smallest wavevec-
+tors of the larger cell. In real space, the molecular-charge
+fluctuations are compensated over √εlat/ks ≈1.2 nm
+(0.9–1.8 nm), several molecular shells rather than near-
+est neighbours, for which the 1/k2 regime would end near
+k ≈0.3 ˚A−1. The 64-molecule training cells (L ≈12.4 ˚A)
+contain no wavevector below k ≈0.5 ˚A−1, so their en-
+ergies and forces cannot constrain this regime: the finite
+εlat is a property of this trained model, not a consequence
+of the charge model [Proposition 7(b)].
+The SPC/E control calibrates this analysis [Fig. 4(a)].
+Its molecules are exactly neutral, and the dipole fluctua-
+tions give ε = 77 ± 9 and 72 ± 6 in the two cells. At the
+smallest wavevectors χ = 1.004±0.018 and 0.997±0.007,
+consistent with 1 −ε−1 ≈0.986: the two routes agree,
+as Proposition 7(a) requires.
+Because the response of
+SPC/E has converged at these wavevectors, χ(k) alone
+bounds its large ε only from below; for pLES the bounds
+come instead from the k dependence of χ and depend
+on the crossover form. The shape of the response dif-
+fers qualitatively. SPC/E has 1 −χ ≤0 within error at
+all sampled wavevectors and χ significantly above 1 for
+k ≳0.3 ˚A−1, the overscreening of a polar liquid. The
+latent channel of pLES has 1−χ between 0.11 and about
+0.45, positive and decreasing monotonically towards zero;
+at k = 0.168 ˚A−1 it screens far more weakly than SPC/E
+(εL = 8.9 against εL ≳100).
+Neutralizing each molecule removes the molecular
+charges but not their correlations with the dipoles. The
+dipole fluctuations of the neutralized molecules give ε =
+19.7 ± 0.8 and 17.6 ± 2.4 in the two cells (Supplemen-
+tary Material). As stated in Proposition 7, this is not a
+dielectric constant of the model: the fluctuating molec-
+ular charges, anticorrelated with the molecular dipoles,
+are part of the response, and its similarity to the fitted
+εlat is not required by the theory.
+Because ε of water is large, these differences matter for
+long-range quantities rather than for short-range struc-
+ture: the gauge relation Eq. (18) and finite-size correc-
+tions that assume a finite ε require a finite εlat. Here
+the data give one, but only within an assumed crossover
+form and for one trained model.
+A finite εlat can be
+guaranteed only through local charge conservation in the
+charge model, case (a) of Proposition 7: a projection
+onto fixed charge for each molecule rather than for the
+whole cell, or charges written as antisymmetric transfers
+qi = P
+j pij, pij = −pji, between neighbouring atoms,
+as in split-charge equilibration58. The second form also
+applies to reactive systems; both are left for future work.
+X.
+CONCLUSIONS
+Writing the long-range energy of latent-charge po-
+tentials as a smeared Epstein–Hurwitz sum makes its
+periodic structure exact:
+the net-charge artefact, the
+Gaussian self-energy, the sphere-averaged pair potential,
+the forces and the virial follow from one decomposition,
+which holds to machine precision and for the charges of
+trained models. The same formulation places the charges
+of LES and of charge equilibration in one hierarchy, in
+which a projection of the latent charges onto fixed to-
+tal charge is the diagonal-hardness limit and costs one
+global reduction. pLES combines these elements and is
+implemented in ACE and LAMMPS.
+Energies and forces determine the latent charges only
+up to a gauge. The overall sign is set by the initialization
+in neutral systems, the scale and the atomic partition
+jointly with the local energy, and the net charge not at
+all without the projection. Independently trained models
+with and without the projection learn the same charges
+in water up to sign and scale, while the unconstrained
+model misses the net charge of charged clusters by up
+to 1.8 e and puts a spurious net charge on neutral cells.
+Fragment-level quantization, Qlat
+A = λzA, is therefore the
+consistent target for latent point charges.
+The long-wavelength response sharpens this statement.
+The latent channel is guaranteed to be a dielectric only
+if charge is conserved locally; latent charges that are lo-
+cal functions of the environment and are conserved at
+most globally, as in pLES, unconstrained LES and charge
+equilibration with one chemical potential, can screen like
+a conductor.
+In molecular dynamics of pLES water,
+the molecular latent charges fluctuate and dominate the
+screening at all accessible wavelengths; within a crossover
+model, the data exclude a conductor and give a dielec-
+tric constant of the latent channel between 19 and 71, set
+by compensation of molecular charges over about 1 nm.
+Because training cells do not probe these wavelengths,
+this is a property of the trained model; a finite dielectric
+constant can be guaranteed only by the charge model,
+through fragment-wise projection or charge transfer be-
+tween neighbours.
+The consequences for potentials of
+mean force, charge-changing reactions and finite-size cor-
+
+
+13
+rections in periodic cells are the subject of future work.
+SUPPLEMENTARY MATERIAL
+Training protocol; energy and force parity plots for
+all datasets; latent vs Hirshfeld charges and cluster
+dipoles for the NaCl clusters; energy conservation in
+NV E molecular dynamics; details of the long-wavelength
+analysis with the dielectric, conductor and crossover fits
+for five and ten blocks; the response of the neutralized
+molecules; the SPC/E control.
+DATA AVAILABILITY
+The NaCl cluster data are available from Ref.18, the
+liquid-water data from Ref.54 and the water-phase data
+from Ref.55,56. The fitted models, training inputs and
+analysis scripts are available upon acceptance.
+CODE AVAILABILITY
+The implementation in TensorPotential/pacemaker
+and the LAMMPS pair style pace/les will be released
+as open source with the companion software publication.
+ACKNOWLEDGMENTS
+I acknowledge institutional support from KAUST. For
+computer time, this research used Shaheen III and Ibex
+managed by the Supercomputing Core Laboratory at
+King Abdullah University of Science and Technology
+(KAUST) in Thuwal, Saudi Arabia.
+1J. A. Keith,
+V. Vassilev-Galindo,
+B. Cheng,
+S. Chmiela,
+M. Gastegger, K.-R. M¨uller, and A. Tkatchenko, “Combining
+machine learning and computational chemistry for predictive in-
+sights into chemical systems,” Chemical Reviews 121, 9816–9872
+(2021).
+2O. T. Unke,
+S. Chmiela,
+H. E. Sauceda,
+M. Gastegger,
+I. Poltavsky, K. T. Sch¨utt, A. Tkatchenko, and K.-R. M¨uller,
+“Machine learning force fields,” Chemical Reviews 121, 10142–
+10186 (2021).
+3R. Drautz, “Atomic cluster expansion for accurate and trans-
+ferable interatomic potentials,” Physical Review B 99, 014104
+(2019).
+4Y. Lysogorskiy, C. van der Oord, A. Bochkarev, S. Menon, M. Ri-
+naldi, T. Hammerschmidt, M. Mrovec, A. Thompson, G. Cs´anyi,
+C. Ortner, and R. Drautz, “Performant implementation of the
+atomic cluster expansion (PACE) and application to copper and
+silicon,” npj Computational Materials 7, 97 (2021).
+5S. Batzner, A. Musaelian, L. Sun, M. Geiger, J. P. Mailoa,
+M. Kornbluth, N. Molinari, T. E. Smidt, and B. Kozinsky, “E(3)-
+equivariant graph neural networks for data-efficient and accu-
+rate interatomic potentials,” Nature Communications 13, 2453
+(2022).
+6I. Batatia, D. P. Kovacs, G. Simm, C. Ortner, and G. Cs´anyi,
+“MACE: Higher order equivariant message passing neural net-
+works for fast and accurate force fields,” in Advances in Neural
+Information Processing Systems, Vol. 35 (2022) pp. 11423–11436.
+7S. Yue, M. C. Muniz, M. F. Calegari Andrade, L. Zhang, R. Car,
+and A. Z. Panagiotopoulos, “When do short-range atomistic
+machine-learning models fall short?” The Journal of Chemical
+Physics 154, 034111 (2021).
+8D. Kim and B. Cheng, “Long-range electrostatics for machine
+learning interatomic potentials is easier than we thought,” The
+Journal of Chemical Physics 164, 060901 (2026).
+9W.
+J.
+Baldwin,
+I.
+Batatia,
+M.
+Vondr´ak,
+J.
+T.
+Margraf,
+and
+G.
+Cs´anyi,
+“Design
+space
+of
+self-consistent
+electro-
+static machine learning interatomic potentials,” arXiv preprint
+arXiv:2603.14700 (2026).
+10F. Grasselli, K. Rossi, S. de Gironcoli, and A. Grisafi, “Long-
+range electrostatics in atomistic machine learning:
+a physical
+perspective,” arXiv preprint arXiv:2602.11071 (2026).
+11J.
+Behler,
+M.
+Ceriotti,
+et
+al.,
+“A
+strategic
+roadmap
+for
+an
+atomistic
+machine-learning
+ecosystem,”
+arXiv
+preprint
+arXiv:2609.39090 (2026).
+12A. Grisafi and M. Ceriotti, “Incorporating long-range physics in
+atomic-scale machine learning,” The Journal of Chemical Physics
+151, 204105 (2019).
+13K. K. Huguenin-Dumittan, P. Loche, N. Haoran, and M. Ceriotti,
+“Physics-inspired equivariant descriptors of nonbonded interac-
+tions,” The Journal of Physical Chemistry Letters 14, 9612–9618
+(2023).
+14A. Kosmala, J. Gasteiger, N. Gao, and S. G¨unnemann, “Ewald-
+based long-range message passing for molecular graphs,” in In-
+ternational Conference on Machine Learning (PMLR, 2023) pp.
+17544–17563.
+15C. Faller, M. Kaltak, and G. Kresse, “Density-based long-range
+electrostatic descriptors for machine learning force fields,” The
+Journal of Chemical Physics 161, 214701 (2024).
+16L. Zhang, H. Wang, M. C. Muniz, A. Z. Panagiotopoulos, R. Car,
+and W. E, “A deep potential model with long-range electrostatic
+interactions,” The Journal of Chemical Physics 156, 124107
+(2022).
+17T. Morawietz,
+V. Sharma, and J. Behler, “A neural net-
+work potential-energy surface for the water dimer based on
+environment-dependent atomic energies and charges,” The Jour-
+nal of Chemical Physics 136, 064103 (2012).
+18T. W. Ko, J. A. Finkler, S. Goedecker, and J. Behler, “A fourth-
+generation high-dimensional neural network potential with accu-
+rate electrostatics including non-local charge transfer,” Nature
+Communications 12, 398 (2021).
+19O. T. Unke and M. Meuwly, “PhysNet: A neural network for
+predicting energies, forces, dipole moments, and partial charges,”
+Journal of Chemical Theory and Computation 15, 3678–3693
+(2019).
+20O. T. Unke, S. Chmiela, M. Gastegger, K. T. Sch¨utt, H. E.
+Sauceda, and K.-R. M¨uller, “SpookyNet: Learning force fields
+with electronic degrees of freedom and nonlocal effects,” Nature
+Communications 12, 7273 (2021).
+21D. M. Anstine, R. Zubatyuk, and O. Isayev, “AIMNet2: a neu-
+ral network potential to meet your neutral, charged, organic,
+and elemental-organic needs,” Chemical Science 16, 10228–10244
+(2025).
+22A. K. Rapp´e and W. A. Goddard III, “Charge equilibration for
+molecular dynamics simulations,” The Journal of Physical Chem-
+istry 95, 3358–3363 (1991).
+23S. A. Ghasemi, A. Hofstetter, S. Saha, and S. Goedecker, “Inter-
+atomic potentials for ionic systems with density functional accu-
+racy based on charge densities obtained by a neural network,”
+Physical Review B 92, 045131 (2015).
+24M. Rinaldi, A. Bochkarev, Y. Lysogorskiy, and R. Drautz,
+“Charge-constrained atomic cluster expansion,” Physical Review
+Materials 9, 033802 (2025).
+25A. Gao and R. C. Remsing, “Self-consistent determination of
+long-range electrostatics in neural network potentials,” Nature
+Communications 13, 1572 (2022).
+26B. Cheng, “Latent Ewald summation for machine learning of
+long-range interactions,” npj Computational Materials 11, 80
+
+
+14
+(2025).
+27D. S. King, D. Kim, P. Zhong, and B. Cheng, “Machine learning
+of charges and long-range interactions from energies and forces,”
+Nature Communications 16, 8763 (2025).
+28P. Zhong, D. Kim, D. S. King, and B. Cheng, “Machine learning
+interatomic potential can infer electrical response,” npj Compu-
+tational Materials 11, 384 (2025).
+29D. Kim, X. Wang, S. Vargas, P. Zhong, D. S. King, T. Jaf-
+frelot Inizan, and B. Cheng, “A universal augmentation frame-
+work for long-range electrostatics in machine learning interatomic
+potentials,” Journal of Chemical Theory and Computation 21,
+12709–12724 (2025).
+30Y. Park, D. Kim, D. S. King, N. H. D`ao, R. Savoj, S. Hamel,
+X. Wang, and B. Cheng, “Polarizable atomic multipoles for learn-
+ing long-range electrostatics,” arXiv preprint arXiv:2605.05746
+(2026).
+31F. Figueirido, G. S. Del Buono, and R. M. Levy, “On finite-size
+effects in computer simulations using the Ewald potential,” The
+Journal of Chemical Physics 103, 6133 (1995).
+32G. Hummer, L. R. Pratt, and A. E. Garc´ıa, “On the free energy
+of ionic hydration,” The Journal of Physical Chemistry 100, 1206
+(1996).
+33P. H. H¨unenberger and J. A. McCammon, “Ewald artifacts
+in computer simulations of ionic solvation and ion–ion interac-
+tion: a continuum electrostatics study,” The Journal of Chemical
+Physics 110, 1856 (1999).
+34G. J. Rocklin, D. L. Mobley, K. A. Dill, and P. H. H¨unenberger,
+“Calculating the binding free energies of charged species based on
+explicit-solvent simulations employing lattice-sum methods: An
+accurate correction scheme for electrostatic finite-size effects,”
+The Journal of Chemical Physics 139, 184103 (2013).
+35C. Freysoldt, J. Neugebauer, and C. G. Van de Walle, “Fully ab
+initio finite-size corrections for charged-defect supercell calcula-
+tions,” Physical Review Letters 102, 016402 (2009).
+36F. Grasselli and S. Baroni, “Topological quantization and gauge
+invariance of charge transport in liquid insulators,” Nature
+Physics 15, 967 (2019).
+37P. Pegolo, F. Grasselli, and S. Baroni, “Oxidation states, Thou-
+less’ pumps, and nontrivial ionic transport in nonstoichiometric
+electrolytes,” Physical Review X 10, 041031 (2020).
+38B. R. A. Nijboer and F. W. de Wette, “On the calculation of
+lattice sums,” Physica 23, 309 (1957).
+39A. P. Thompson et al., “LAMMPS – a flexible simulation tool for
+particle-based materials modeling at the atomic, meso, and con-
+tinuum scales,” Computer Physics Communications 271, 108171
+(2022).
+40S. W. de Leeuw, J. W. Perram, and E. R. Smith, “Simulation of
+electrostatic systems in periodic boundary conditions. I. Lattice
+sums and dielectric constants,” Proceedings of the Royal Soci-
+ety of London. A. Mathematical and Physical Sciences 373, 27
+(1980).
+41Z. Fan, B. Tang, E. Berger, E. Berger, E. Fransson, K. Xu,
+Z. Yan, Z. Liu, Z. Song, H. Dong, et al., “qNEP: A highly ef-
+ficient neuroevolution potential with dynamic charges for large-
+scale atomistic simulations,” Journal of Chemical Theory and
+Computation 22, 4787–4801 (2026).
+42G. L. Warren, J. E. Davis, and S. Patel, “Origin and control of
+superlinear polarizability scaling in chemical potential equaliza-
+tion methods,” The Journal of Chemical Physics 128, 144110
+(2008).
+43F. Jensen, “Unifying charge-flow polarization models,” Journal
+of Chemical Theory and Computation 19, 4047–4073 (2023).
+44I. Leontyev and A. Stuchebrukhov, “Accounting for electronic
+polarization in non-polarizable force fields,” Physical Chemistry
+Chemical Physics 13, 2613 (2011).
+45H. J. C. Berendsen, J. P. M. Postma, W. F. van Gunsteren, and
+J. Hermans, “Interaction models for water in relation to protein
+hydration,” in Intermolecular Forces, edited by B. Pullman (Rei-
+del, Dordrecht, 1981) p. 331.
+46J.-P. Hansen and I. R. McDonald, Theory of Simple Liquids:
+with Applications to Soft Matter, 4th ed. (Academic Press, Am-
+sterdam, 2013).
+47F. H. Stillinger and R. Lovett, “General restriction on the distri-
+bution of ions in electrolytes,” The Journal of Chemical Physics
+49, 1991 (1968).
+48M. Neumann, “Dipole moment fluctuation formulas in computer
+simulations of polar systems,” Molecular Physics 50, 841 (1983).
+49M. W. Finnis and J. E. Sinclair, “A simple empirical N-body
+potential for transition metals,” Philosophical Magazine A 50,
+45 (1984).
+50A. Bochkarev, Y. Lysogorskiy, S. Menon, M. Qamar, M. Mrovec,
+and R. Drautz, “Efficient parametrization of the atomic cluster
+expansion,” Physical Review Materials 6, 013804 (2022).
+51J. P. Perdew, K. Burke, and M. Ernzerhof, “Generalized gradient
+approximation made simple,” Physical Review Letters 77, 3865
+(1996).
+52V. Blum, R. Gehrke, F. Hanke, P. Havu, V. Havu, X. Ren,
+K. Reuter, and M. Scheffler, “Ab initio molecular simulations
+with numeric atom-centered orbitals,” Computer Physics Com-
+munications 180, 2175 (2009).
+53F. L. Hirshfeld, “Bonded-atom fragments for describing molecu-
+lar charge densities,” Theoretica Chimica Acta 44, 129 (1977).
+54B. Cheng, E. A. Engel, J. Behler, C. Dellago, and M. Ceriotti,
+“Ab initio thermodynamics of liquid and solid water,” Proceed-
+ings of the National Academy of Sciences 116, 1110 (2019).
+55E.
+Ibrahim,
+Y.
+Lysogorskiy,
+and
+R.
+Drautz,
+“Efficient
+parametrization of transferable atomic cluster expansion for wa-
+ter,” Journal of Chemical Theory and Computation 20, 11049–
+11057 (2024).
+56E. Ibrahim, Y. Lysogorskiy, R. Drautz, and P. M. Piaggi, “Water
+phase diagram from a general-purpose atomic cluster expansion
+potential,” Journal of Chemical Theory and Computation 22,
+4758–4766 (2026).
+57H. J. C. Berendsen, J. R. Grigera, and T. P. Straatsma, “The
+missing term in effective pair potentials,” The Journal of Physical
+Chemistry 91, 6269 (1987).
+58R. A. Nistor, J. G. Polihronov, M. H. M¨user, and N. J. Mosey, “A
+generalization of the charge equilibration method for nonmetallic
+materials,” The Journal of Chemical Physics 125, 094108 (2006).

@@ -1,0 +1,1776 @@
+EPIC: Differentiable Energy-Force Consistent
+Uncertainty Quantification and Propagation for
+Machine-Learned Interatomic Potentials
+Tianhao Su1†, Musen Li1†, Shunbo Hu1,2,3*, Tong-Yi Zhang1*
+1Materials Genome Institute, Shanghai University, Shanghai, 200444,
+China.
+2Institute for the Conservation of Cultural Heritage, Institute for
+Quantum Science and Technology, Shanghai University, Shanghai,
+200444, China.
+3Key Laboratory of Silicate Cultural Heritage Conservation (Shanghai
+University), Ministry of Education, Shanghai, 200444, China.
+*Corresponding author(s). E-mail(s): shunbohu@shu.edu.cn;
+zhangty@shu.edu.cn;
+†These authors contributed equally to this work.
+Abstract
+Machine-learned interatomic potentials (MLIPs) now rival density functional the-
+ory (DFT) in accuracy and are increasingly used to screen vast crystal databases,
+yet they can produce unreliable predictions for chemistries outside their train-
+ing distribution without clear warning. Existing force-level evidential approaches
+do not inherently define a corresponding uncertainty model over the potential
+energy surface, limiting the consistent propagation of uncertainty to energy-
+derived observables. Here we introduce Energy-Propagated Intrinsic Confidence
+(EPIC), a general energy-centered evidential framework that derives atomic
+forces as exact gradients of the predicted mean energy, ensuring conservative
+force fields while providing analytical energy uncertainty, hierarchical atom-wise
+variance allocation, and energy-propagated 3 × 3 force covariance tensors. Cou-
+pled to a MACE backbone and evaluated across the held-out Materials Project
+trajectory test partition (79,020 structures; 2,494,243 atoms), EPIC achieves
+an energy mean absolute error of 0.0281 eV/atom (0.0292 eV/atom across the
+unfiltered full set), top-5% error detection AUROCs of 0.891 for energy and
+0.883 for forces, and a calibrated 95% force interval coverage of 96.07%, recall-
+ing 64.7% of the top-5% dangerous force-error structures within a 10% DFT
+1
+arXiv:2611.00942v2  [cs.CE]  6 Nov 2026
+
+
+review budget (AUROC = 0.912). Propagating uncertainty to equations of state,
+anisotropic force uncertainty ellipsoids, and harmonic phonon dispersions across
+10,966 candidate crystals reveals that the fraction classified as robustly dynam-
+ically stable rises from 11% in the highest-uncertainty quartile to 53% in the
+lowest-uncertainty quartile, while Monte Carlo imaginary-frequency excursions
+flag high-suspicion candidates where either the MLIP force prediction is locally
+inaccurate or the unrelaxed candidate structure itself is physically unreasonable.
+EPIC thus provides a physics-aware, chemistry-sensitive uncertainty diagnostic
+for high-throughput screening and autonomous materials discovery.
+1 Introduction
+Machine learning interatomic potentials (MLIPs) based on equivariant message pass-
+ing neural networks, including NequIP [1], PaiNN [2], and MACE [3], routinely predict
+energies within a few meV/atom across diverse chemical systems. This computational
+efficiency enables molecular dynamics simulations at length and time scales previously
+inaccessible to first-principles methods [4, 5]. Yet, when an MLIP encounters atomic
+configurations outside its training distribution, such as strained interfaces, exotic coor-
+dination environments, or unrepresented phases, it can produce plausible but severely
+erroneous predictions [5, 6]. Unlike density functional theory (DFT), which typically
+signals physical difficulties through self-consistent field (SCF) non-convergence, stan-
+dard MLIPs fail silently. This absence of intrinsic reliability indicators restricts the
+deployment of MLIPs in materials discovery and high-throughput screening, where
+distinguishing reliable from unreliable predictions is essential [5, 7].
+Uncertainty quantification (UQ) provides a principled mechanism to flag anoma-
+lous out-of-distribution (OOD) configurations and guide active learning campaigns to
+iteratively expand the training set [8, 9]. Deep ensembles [10] remain the standard
+approach, offering well-characterized calibration at a linear multiplier of computa-
+tional cost. While manageable for specific tasks, this overhead becomes prohibitive
+for large-scale simulations requiring millions of force evaluations. Alternative meth-
+ods span various trade-offs: Monte Carlo (MC) dropout [11] provides lightweight but
+approximate Bayesian inference, whereas Gaussian process potentials like GAP [12]
+offer principled posterior uncertainty estimates. Because exact GP training scales
+cubically with dataset size, practical implementations must rely on sparse approx-
+imations to manage computational costs [13]. Evidential deep learning (EDL) [14]
+occupies a highly efficient position within this space. By placing a higher-order prior
+over the predictive distribution, EDL captures both aleatoric and epistemic uncer-
+tainty in a single model evaluation. Recent adaptations have integrated EDL into
+MLIPs. The eIP framework [15] models each Cartesian force component indepen-
+dently using a scalar Normal-Inverse-Gamma (NIG) prior, whereas the subsequent
+e2IP framework [16] introduces a multivariate Normal-Inverse-Wishart (NIW) formu-
+lation. Through rotation-equivariant parameterizations, e2IP enables explicit modeling
+of anisotropic force uncertainties.
+2
+
+
+Despite their utility for fine-grained local force diagnostics and active learning,
+these evidential implementations formulate uncertainty strictly at the force level.
+Because their uncertainty distributions are parameterized directly over vector com-
+ponents, they do not inherently define a corresponding explicit scalar uncertainty
+model over the potential energy surface. In physical systems, however, atomic forces
+Fi = −∇RiE(R) and local second-order curvatures Φij = ∂2E(R)/∂Ri∂Rj are
+not independent quantities, but are strictly locked to the scalar potential energy
+surface through differential constraints. While recent approaches such as Hessian Inter-
+atomic Potentials (HIP) [17] bypass coordinate differentiation to predict second-order
+Hessians directly for computational speed, and force-level evidential models parame-
+terize uncertainty without differentiating a scalar energy prior, detaching derivatives
+from the underlying energy surface sacrifices strict force conservativeness and pro-
+vides no direct way to verify whether the local curvature of the learned energy
+landscape is physically reliable. An MLIP can exhibit small total-energy residuals
+and nearly vanishing forces at symmetric equilibrium sites while silently distorting
+the local potential-energy curvature that governs equations of state, phase stability
+rankings [7], and harmonic phonon spectra [18]. To preserve and exploit this funda-
+mental differential relationship, we propose Energy-Propagated Intrinsic Confidence
+(EPIC), an energy-centered evidential framework universally applicable to autograd-
+based interatomic potentials. EPIC replaces the standard scalar energy readout with a
+hierarchical probabilistic evidential module, placing a Normal-Inverse-Gamma (NIG)
+distribution over the total potential energy alongside an atom-wise variance allo-
+cation head. The predictive mean energy acts as the scalar potential from which
+deterministic atomic forces are derived via automatic differentiation [19], preserving
+mean-level energy-force consistency and ensuring conservative force fields by construc-
+tion. Moreover, by coupling the learned energy-level epistemic evidence with last-layer
+feature-Jacobian covariance and differentiating the resulting conservative perturbed
+energy surfaces, EPIC propagates scalar energy uncertainty strictly along the physical
+derivative chain into closed-form 3×3 atomic force covariance tensors and second-order
+curvature perturbations without requiring separate non-conservative heads.
+We demonstrate the EPIC framework by integrating it into the MACE archi-
+tecture. Functioning as a complement to local force-level models, EPIC provides
+a mathematically consistent route for uncertainty quantification in energy-centered
+atomistic workflows. Through systematic validation on multi-component materials
+from the MPtrj database [20], we establish that the extracted epistemic uncertainty
+provides a robust relative ranking signal reflecting configurational data coverage,
+while post-hoc affine variance recalibration restores quantitative interval coverage
+across both energies and forces. By propagating this energy-level uncertainty to
+macroscopic physical observables, the framework yields diagnostic confidence bands
+for phonon dispersions [18], reveals explicit sampling biases in equation-of-state
+evolutions, and constructs real-space force uncertainty ellipsoids. Ultimately, by flag-
+ging high-suspicion dynamical instabilities and prioritizing uncertain candidates for
+first-principles verification in high-throughput screening [7, 21], EPIC establishes
+a practical, physics-aware foundation for reliable active learning and autonomous
+materials discovery.
+3
+
+
+2 Results
+2.1 Predictive accuracy, force uncertainty propagation, and
+DFT review prioritization on the MPtrj dataset
+To establish a baseline for predictive accuracy and evaluate the statistical reliability
+of the evidential uncertainty, we benchmarked MACE-EPIC on the held-out testing
+partition of the global MPtrj dataset [20], which comprises 79,020 crystal struc-
+tures (2,494,243 atoms and 7,482,729 Cartesian force components; dataset partitioning
+details are provided in Supplementary Note 3). Among the 79,020 test structures,
+78,495 (99.34%) satisfy the strict finite-variance condition αG −1 > 10−5 for the
+structure-level NIG shape parameter, while the remaining 525 (0.66%) boundary
+configurations lie near the αG →1+ divergence threshold and are retained as the
+highest-uncertainty group in all full-set (N = 79,020) ranking, error-detection, and
+calibrated coverage evaluations (Supplementary Note 3). On the 78,495 finite-variance
+test set, EPIC achieves a mean absolute error (MAE) of 0.0281 eV/atom, a root-
+mean-square error (RMSE) of 0.0678 eV/atom, and R2 = 0.9987 for total energy
+predictions (Fig. 1a); across all 79,020 unfiltered test structures, the energy MAE is
+0.0292 eV/atom (RMSE = 0.0707 eV/atom).
+Beyond point-estimate accuracy, the NIG formulation natively decomposes total
+predictive energy uncertainty (σtot =
+q
+σ2ep + σ2
+al) into physically distinct epistemic
+(model-structural, σep) and aleatoric (data-intrinsic, σal) contributions. Evaluating
+these raw components against the per-atom absolute energy prediction error (|∆E|)
+on the finite-variance set (N = 78,495) reveals positive monotonic correlations for
+both the epistemic (median = 16.61 meV/atom, Spearman ρ = 0.4357; ρ = 0.4431
+across the full 79,020 test set) and aleatoric (median = 5.59 meV/atom, Spearman
+ρ = 0.4248; ρ = 0.4324 across the full 79,020 test set) components, with epis-
+temic uncertainty consistently outperforming aleatoric uncertainty in error ranking
+(Table 1). Crucially, because the epistemic-to-aleatoric ratio σep/σal = ν−1/2
+G
+varies
+across configurations according to local evidence density νG, combining both compo-
+nents into the total predictive uncertainty σtot (median = 18.12 meV/atom) captures
+complementary model-driven and label-noise error sources (such as DFT relaxation
+trajectory and Hubbard-U heterogeneity in MPtrj), boosting the Spearman rank cor-
+relation to ρ = 0.4520 on the finite-variance set and ρ = 0.4591 across the full 79,020
+test set (Table 1).
+To examine how raw evidential uncertainty relates to empirical errors across the
+full dynamic range, we sorted all test predictions by their epistemic uncertainty (σep)
+into 50 equal-count bins and evaluated the mean |∆E| per bin (Fig. 1b). The empirical
+error curve increases monotonically across all 50 bins, while the gap between raw σep
+and observed error widens in the upper tail, indicating conservative (under-confident)
+raw dispersion on extreme out-of-distribution structures. Because evidential networks
+trained with regularized marginal likelihoods naturally inflate raw variance on unfa-
+miliar configurations, raw σep serves directly as a strictly positive monotonic ranking
+signal (achieving a top-5% energy error detection AUROC of 0.8907 across all 79,020
+structures), whereas quantitative Gaussian interval coverage is restored via post-hoc
+4
+
+
+Table 1 Summary of uncalibrated energy uncertainty components on the
+finite-variance MPtrj test subset (N = 78,495, αG −1 > 10−5) and the full unfiltered
+test set (N = 79,020). Full-set calibrated energy and energy-propagated force
+uncertainty metrics are reported in Table 2.
+Finite subset (N = 78,495)
+Full test set (N = 79,020)
+Uncertainty component
+median(σ)
+Spearman ρ
+median(σ)
+Spearman ρ
+(meV/atom)
+(σ, |∆E|)
+(meV/atom)
+(σ, |∆E|)
+Epistemic (σep)
+16.61
+0.4357
+16.73
+0.4431
+Aleatoric (σal)
+5.59
+0.4248
+5.65
+0.4324
+Total (σtot =
+q
+σ2ep + σ2
+al)
+18.12
+0.4520
+18.27
+0.4591
+affine variance recalibration on the disjoint calibration split, σcal =
+p
+τ 2σ2 + σ2
+0 (Sup-
+plementary Note 3). After fitting the two scalar calibration parameters (τE = 0.7278,
+σ0,E = 0.0365 eV/atom), EPIC achieves a calibrated energy negative log-likelihood
+(NLL) of −1.6152 and an empirical 95% interval coverage of 96.00% across all 79,020
+test structures (Table 2).
+Crucially, because local force errors in complex crystals do not always manifest
+as large global energy residuals, relying on structure-level energy uncertainty alone
+is insufficient to flag localized atomic force failures (energy σep versus structure force
+MAE yields Spearman ρ = 0.2043 and top-5% AUROC = 0.7471; Supplementary
+Fig. S1a). By coupling the damped structure-level energy evidence to the coordi-
+nate Jacobians of the last-layer invariant features (Methods, Eqs. (16)–(18)), EPIC
+propagates energy-level confidence directly into anisotropic atomic force uncertainties.
+Across all 79,020 test structures (7,482,729 force components), the resulting energy-
+propagated force uncertainty tightly tracks actual DFT force errors across four orders
+of magnitude (Fig. 1c and Supplementary Fig. S1b), achieving a component-level and
+structure-level Spearman correlation of ρ = 0.6600, a top-5% error detection AUROC
+of 0.8831 (AUPRC = 0.3385), a calibrated component NLL of −0.6773 (τF = 48.2697,
+σ0,F = 0.003374 eV/˚A), and a 95% interval coverage of 95.82% (Table 2).
+To further benchmark EPIC against established single-model and multi-model UQ
+baselines, we compared it on the full 79,020-structure test set against analytic last-layer
+prediction rigidity (LLPR) [22], 256-sample Monte Carlo LLPR (MC-LLPR), and a
+five-member deep ensemble (Ensemble-5), with complete metrics and wall-clock com-
+putational cost analyses provided in Supplementary Note 4 (Supplementary Tables S3
+and S4). For energy uncertainty quantification, EPIC achieves the highest Spearman
+correlation (ρ = 0.4591), top-5% error AUROC (0.8907), and AUPRC (0.4312) at a
+1.0× single-model inference cost (3.84 ms/structure vs. 3.65 ms/structure for LLPR),
+substantially outperforming both LLPR/MC-LLPR (ρ = 0.2152, AUROC = 0.6094,
+AUPRC = 0.1131) and Ensemble-5 (ρ = 0.4119, AUROC = 0.7222, AUPRC = 0.2039
+at 5.0× training and 4.9× inference cost [17.82 ms/structure]). For force uncertainty
+quantification, Ensemble-5 provides the highest raw ranking correlation (ρ = 0.7456,
+AUROC = 0.8872, AUPRC = 0.4444) at five times the training and message-passing
+cost, whereas single-model EPIC outperforms both analytic LLPR (ρ = 0.5952,
+AUROC = 0.8311, AUPRC = 0.2406, AtomNDCG = 0.8955) and MC-LLPR (ρ =
+0.5984, AUROC = 0.8326, AUPRC = 0.2490, AtomNDCG = 0.8957) across every
+5
+
+
+−12
+−10
+−8
+−6
+−4
+−2
+0
+DFT energy (eV/atom)
+−12
+−10
+−8
+−6
+−4
+−2
+0
+EPIC predicted energy (eV/atom)
+N = 78, 495
+R2 = 0.9987
+MAE = 0.0281 eV/atom
+RMSE = 0.0678 eV/atom
+(a)
+Energy parity on held-out MPtrj test set
+Parity (y = x)
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+0.12
+0.14
+Predicted energy epistemic σep (eV/atom)
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+Empirical energy MAE (eV/atom)
+N = 78, 495
+Spearman ρ(σep) = 0.4357
+Top-5% error AUROC = 0.8699
+Calibrated NLL = −1.6729 (96.38% cov.)
+(b)
+Energy epistemic uncertainty calibration
+Error quantiles (25%–75%)
+Binned empirical energy MAE (50 bins)
+Linear bin trend (r = 0.73)
+−2.0
+−1.5
+−1.0
+−0.5
+0.0
+0.5
+log10 EPIC energy-propagated force RMS(σF) (eV/Å)
+−3.0
+−2.5
+−2.0
+−1.5
+−1.0
+−0.5
+0.0
+0.5
+log10 empirical structure force MAE (eV/Å)
+N = 78, 894
+Component Spearman ρ = 0.6241
+Top-5% structure force AUROC = 0.8828
+Calibrated NLL = −0.8333
+95% coverage = 96.07%
+(c)
+Energy-propagated force uncertainty
+Binned median force MAE
+25%–75% quantile band
+1:1 reference (y = x)
+0
+5
+10
+15
+20
+25
+30
+DFT re-evaluation budget (% of 79, 020 test structures)
+0
+20
+40
+60
+80
+100
+Recall of top-5% dangerous-force structures (%)
+10% DFT budget: 64.7% recall
+(vs. 32.5% energy-only)
+15% budget: 76.3% recall
+(d)
+DFT review prioritization for dangerous force errors
+EPIC combined trigger (AUROC = 0.912, AP = 0.441)
+EPIC force UQ only (AUROC = 0.883, AP = 0.338)
+EPIC energy UQ only (AUROC = 0.747, AP = 0.149)
+Random audit baseline (AUROC = 0.500)
+100
+101
+102
+103
+Structures per hexbin
+100
+101
+102
+103
+Structures per hexbin
+Fig. 1 Comprehensive evaluation of EPIC energy and energy-propagated force uncertainty on the
+held-out MPtrj test set. (a) Parity hexbin density plot of DFT versus EPIC-predicted energies across
+78,495 finite-variance test structures (MAE = 0.0281 eV/atom, RMSE = 0.0678 eV/atom, R2 =
+0.9987); dashed red line denotes y = x. (b) Energy uncertainty calibration curve across 50 equal-
+count bins sorted by epistemic σep, showing monotonic growth of mean |∆E| (solid blue line) and
+interquartile range (shaded band), alongside finite-variance test structures (N = 78,495) ranking and
+calibrated coverage metrics. (c) Log-log hexbin density of structure-level energy-propagated force
+uncertainty RMS(σF ) versus actual DFT force MAE across all 79,020 test structures (7,482,729 force
+components (The data and statistics shown in the figure are based on a total of 78,894 structures
+after excluding some entries with zero values.); component Spearman ρ = 0.6241, top-5% AUROC
+= 0.8333, calibrated NLL = −0.6773, 95% coverage = 96.07%). (d) Active-learning DFT review
+prioritization curves across N = 79,020 structures for recalling the top-5% dangerous force-error
+configurations (MAEF ≥P95 = 0.1515 eV/˚A): the EPIC combined energy-force trigger achieves
+AUROC = 0.912 (AUPRC = 0.441) and recalls 64.7% of dangerous structures within a 10% DFT
+review budget, nearly doubling the recall of energy UQ alone (32.5%).
+metric (ρ = 0.6600, AUROC = 0.8831, AUPRC = 0.3385, AtomNDCG = 0.8973) and
+matches or exceeds the ensemble’s top-5% error discrimination (AUROC = 0.8831 at
+the component and structure levels, and 0.9116 with the combined energy-force trig-
+ger) while achieving the lowest calibrated negative log-likelihood (NLL = −0.6773 vs.
+−0.2672 for LLPR, −0.3466 for MC-LLPR, and −0.3339 for Ensemble-5) and accurate
+95% interval coverage (95.82%).
+6
+
+
+Finally, we evaluated the practical utility of EPIC as an automated gatekeeper
+for prioritizing high-risk structures for first-principles DFT verification (Fig. 1d and
+Table 2). Defining the top 5% of test structures with the largest DFT force errors
+(MAEF ≥P95 = 0.2015 eV/˚A, 3,951 structures) as dangerous force-prediction failures,
+we constructed a composite score by combining EPIC’s energy epistemic uncertainty,
+energy-propagated force uncertainty, and maximum predicted force magnitude. The
+percentile ranks of force uncertainty, energy epistemic uncertainty, and maximum pre-
+dicted force magnitude were assigned weights of 0.5, 0.2, and 0.3, respectively. Ranking
+candidate structures by this score achieved an AUROC of 0.9116 and an AUPRC of
+0.4415 for identifying dangerous force-prediction failures. Within a 10% DFT review
+budget (7,902 queried structures), the EPIC trigger captures 64.7% of all dangerous
+force failures—nearly 6.5× the random-sampling baseline (10.0%) and nearly dou-
+ble the recall obtained using energy uncertainty alone (32.5%). Expanding the review
+budget to 15% and 20% recalls 76.3% and 83.5% of all dangerous structures, respec-
+tively, demonstrating that energy-propagated force uncertainty is essential for reliable
+single-model active learning and error screening. Extended analyses of the NIG poste-
+rior phase space, aleatoric–epistemic decoupling across driving forces, within-structure
+atomic error localization, multi-model Pareto frontiers, three-stage curriculum train-
+ing dynamics, and system-size scaling invariance (Natoms ∈[1, 336]) are presented in
+Supplementary Notes 6 and 11 (Supplementary Figs. S6 and S11).
+Table 2 Full-set (N = 79,020 structures; 2,494,243 atoms; 7,482,729 force components)
+uncertainty quantification, post-hoc calibration, and DFT review prioritization metrics of MACE-
+EPIC on the held-out MPtrj test partition. Subset “finite” (N = 78,495) satisfies αG −1 > 10−5;
+“full” (N = 79,020) retains all 525 (0.66%) boundary structures (αG −1 ≤10−5). For E/N,
+Spearman ρ reports total predictive uncertainty σtot with epistemic σep in parentheses (Table 1).
+Predictive energy accuracy is MAE = 0.0281 eV/atom (RMSE = 0.0678 eV/atom) on the
+finite-variance set and 0.0292 eV/atom (0.0707 eV/atom) on the full set. Post-hoc affine calibration
+parameters: τE = 1.007753, σ0,E = 0.02228 eV/atom; τF = 47.4231, σ0,F = 0.01024 eV/˚A.
+Observable / Subset
+Evaluation
+Spearman
+Top-5% Error
+Cal. NLL /
+(eV/atom or eV/˚
+A)
+Scope (N)
+ρ
+AUROC / AUPRC
+95% Cov.
+E/N, finite subset
+78,495 struct.
+0.4520 (0.4357)
+0.8817 / 0.3505
+−1.6729 / 96.38%
+E/N, full test set
+79,020 struct.
+0.4591 (0.4431)
+0.8907 / 0.3987
+−1.6253 / 96.40%
+Fiα, component-level
+7.48 × 106 comp.
+0.6242
+0.8649 / 0.2803
+−0.8334 / 96.07%
+Struct. MAEF
+79,020 struct.
+0.6600
+0.8831 / 0.3385
+—
+DFT review trigger
+Recall
+Recall
+Recall
+Recall @ 20%
+(MAEF ≥0.2015 eV/˚
+A)
+@ 5%
+@ 10%
+@ 15%
+(AUROC)
+Energy σep,G/N alone
+20.0%
+32.5%
+44.4%
+53.9% (0.7471)
+Force RMS(σF ) alone
+36.9%
+60.0%
+71.0%
+78.3% (0.8831)
+EPIC combined trigger
+44.4%
+64.7%
+76.3%
+83.5% (0.9116)
+2.2 Energy-volume topography exposes sampling biases
+To examine the local thermodynamic self-consistency of the framework beyond
+ensemble-level statistics, we probed the behavior of individual crystal configurations
+subjected to extreme lattice deformations. Across a benchmark set of 54 structurally
+7
+
+
+and chemically diverse crystals from the held-out test set, each structure was sub-
+jected to continuous, isotropic volume scaling from 0.85V0 to 1.15V0 (linear lattice
+scaling s ∈[0.947, 1.048]), where V0 corresponds to the thermodynamic equilibrium
+volume minimizing the predicted energy curve. Figure 2 highlights six representative
+materials spanning intermetallics, oxides, and silicate frameworks.
+14
+15
+16
+17
+18
+Volume per atom (Å3)
+−8.5
+−8.4
+−8.3
+−8.2
+−8.1
+Energy (eV/atom)
+(a)
+Ti2ZrO
+13
+14
+15
+16
+Volume per atom (Å3)
+−8.2
+−8.0
+−7.8
+−7.6
+−7.4
+Energy (eV/atom)
+(b)
+CaSm4Tm4O12
+34
+36
+38
+40
+42
+44
+46
+Volume per atom (Å3)
+−3.20
+−3.15
+−3.10
+−3.05
+−3.00
+Energy (eV/atom)
+(c)
+BiKPb
+12
+13
+14
+15
+Volume per atom (Å3)
+−8.30
+−8.25
+−8.20
+−8.15
+−8.10
+−8.05
+−8.00
+Energy (eV/atom)
+(d)
+SiO2
+11
+12
+13
+14
+15
+Volume per atom (Å3)
+−8.40
+−8.35
+−8.30
+−8.25
+−8.20
+−8.15
+−8.10
+Energy (eV/atom)
+(e)
+MgMo5V5O25
+8.0
+8.5
+9.0
+9.5
+10.0
+10.5
+Volume per atom (Å3)
+−6.55
+−6.50
+−6.45
+−6.40
+−6.35
+−6.30
+Energy (eV/atom)
+(f)
+Co3Li7Mn2O12
+50
+60
+70
+80
+90
+100
+Epistemic σep (meV/atom)
+V0 = 15.56 Å3/atom,  Vepist
+min = 18.07 Å3/atom
+ΔV/V0 = +16.2%
+50
+100
+150
+200
+250
+300
+350
+400
+450
+Epistemic σep (meV/atom)
+V0 = 14.71 Å3/atom,  Vepist
+min = 16.75 Å3/atom
+ΔV/V0 = +13.9%
+30
+35
+40
+45
+50
+Epistemic σep (meV/atom)
+V0 = 39.49 Å3/atom,  Vepist
+min = 34.70 Å3/atom
+ΔV/V0 = −12.1%
+10
+20
+30
+40
+50
+60
+70
+Epistemic σep (meV/atom)
+V0 = 13.29 Å3/atom,  Vepist
+min = 11.56 Å3/atom
+ΔV/V0 = −13.0%
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+22.5
+25.0
+Epistemic σep (meV/atom)
+V0 = 13.27 Å3/atom,  Vepist
+min = 13.14 Å3/atom
+ΔV/V0 = −1.0%
+20
+30
+40
+50
+60
+Epistemic σep (meV/atom)
+V0 = 8.73 Å3/atom,  Vepist
+min = 8.73 Å3/atom
+ΔV/V0 = 0.0%
+Predicted E(V)
+±σ total band
+Epistemic σep(V)
+Energy min V0
+Epistemic min Vepist
+min
+Fig. 2 Energy-volume curves and epistemic uncertainty distributions for six representative crys-
+tal structures: (a) Ti2ZrO, (b) CaSm4Tm4O12, (c) BiKPb, (d) SiO2, (e) MgMo5V5O25, and
+(f) Co3Li7Mn2O12. Solid blue lines denote the predicted mean energy (eV/atom), and light blue
+shaded regions represent the ±σ total uncertainty bands. Dashed red lines (right axis) indicate the
+epistemic uncertainty σep (meV/atom). Vertical blue dotted lines and circles mark the predicted
+equilibrium volume V0, whereas vertical red dash-dotted lines and diamonds mark the volume of
+minimum epistemic uncertainty V epist
+min . Inset boxes report V0, V epist
+min , and the relative volume shift
+∆V/V0 = (V epist
+min
+−V0)/V0.
+As displayed in Figure 2, the predicted mean energies (solid blue lines) across
+both the compressive and tensile regimes map to smooth curves that conform closely
+to the classical Birch–Murnaghan equation of state [23, 24]. This seamless thermo-
+dynamic behavior highlights a core architectural strength of the EPIC framework.
+Because atomic forces are evaluated as the exact analytical gradients of the predicted
+mean energy, the underlying force field remains strictly conservative. Consequently,
+thermodynamic self-consistency is natively preserved even under severe volume defor-
+mation, circumventing the discontinuous force integration artifacts that can affect
+non-conservative models.
+8
+
+
+Tracking the epistemic uncertainty (red dashed lines, Fig. 2) alongside the equation
+of state reveals an important structural offset. The global minimum of the epis-
+temic uncertainty (V epist
+min , red diamonds), which corresponds to the state of highest
+model confidence, does not necessarily coincide with the physical equilibrium vol-
+ume (V0, blue circles). As quantified in Table 3, V epist
+min
+can deviate from V0 by up
+to +16.2% in expansion or −13.0% in compression. Across the complete 54-structure
+deformation benchmark (886 deformed configurations), 13 structures (24.1%) exhibit
+an epistemic uncertainty minimum aligned with V0 within |∆V/V0| ≤3%, whereas
+25 structures (46.3%) exhibit left-skewed minima shifted toward compressed volumes
+(∆V/V0 < −3%) and 16 structures (29.6%) exhibit right-skewed minima shifted
+toward expanded volumes (∆V/V0 > +3%). This separation illustrates a fundamental
+distinction between physical equilibrium and data-driven confidence: V0 is governed
+by the underlying interatomic Hamiltonian, whereas σep(V ) is governed by the local
+configurational density of the training set along the volumetric coordinate. Specifi-
+cally, the uncertainty profiles fall into three regimes: (i) U-shaped landscapes where
+the uncertainty minimum aligns closely with V0 (e.g., MgMo5V5O25 with ∆V/V0 =
+−1.0% and Co3Li7Mn2O12 with ∆V/V0 = 0.0%), (ii) right-skewed profiles where
+the model exhibits maximum confidence in expanded states (e.g., Ti2ZrO at +16.2%
+and CaSm4Tm4O12 at +13.9%), and (iii) left-skewed profiles showing minimized
+uncertainty under compression (e.g., BiKPb at −12.1% and SiO2 at −13.0%).
+Table 3 Energy-volume characteristics and locations of minimum
+epistemic uncertainty for the six representative crystal structures shown
+in Fig. 2. The relative volume shift is defined as
+∆V/V0 = (V epist
+min
+−V0)/V0 × 100%.
+Formula
+Eeq/N
+V0/N
+V epist
+min
+/N
+∆V/V0
+(eV/atom)
+(˚
+A3/atom)
+(˚
+A3/atom)
+(%)
+Ti2ZrO
+−8.453
+15.56
+18.07
++16.2
+CaSm4Tm4O12
+−8.126
+14.71
+16.75
++13.9
+BiKPb
+−3.170
+39.49
+34.70
+−12.1
+SiO2
+−8.285
+13.29
+11.56
+−13.0
+MgMo5V5O25
+−8.403
+13.27
+13.14
+−1.0
+Co3Li7Mn2O12
+−6.526
+8.73
+8.73
+0.0
+These asymmetric uncertainty profiles reflect historical sampling biases along vol-
+umetric deformation coordinates in the training database, such as PBE-GGA volume
+overestimation relative to experimental initial structures or high-pressure polymorph
+trajectories. Within an active learning workflow, the directional shift ∆V/V0 provides a
+quantitative physical diagnostic to guide targeted DFT single-point acquisitions under
+specific strain states, systematically flattening the epistemic uncertainty landscape
+across the equation of state (see Supplementary Note 9 and Supplementary Fig. S9
+for the full 54-crystal EOS curvature and tensile–compressive steepness analysis).
+9
+
+
+2.3 Force uncertainty ellipsoids in real space
+A major theoretical advantage of the EPIC framework is its ability to recover the full
+tensorial anisotropy of atomic force uncertainties without requiring complex multi-
+dimensional matrix-variate priors on vector heads. Because the energy-level epistemic
+evidence modulates a differentiable perturbation of the pooled invariant features
+(Methods, Eqs. (16)–(18)), differentiating with respect to the Cartesian coordinates
+Ri yields a complete, symmetric positive semi-definite 3 × 3 force covariance matrix
+ΣFi(R) = τ 2
+F c2
+0 Jh,i(R)ΣF Jh,i(R)⊤for each atom i. Diagonalizing ΣFi(R) produces
+three mutually orthogonal principal axes with standard-deviation semi-axis lengths
+p
+λi,1 ≤
+p
+λi,2 ≤
+p
+λi,3, which geometrically define a force uncertainty ellipsoid in
+real space closely analogous to crystallographic anisotropic displacement parameters
+(ADPs).
+(a)
+Sm8Cu4As12O4 (layered oxyarsenide)
+RMS(σF) = 0.100 eV/Å, maxi √λi, 3 = 0.305 eV/Å
+Crystal structure
+Force UQ ellipsoids
+(per-crystal normalized)
+Sm
+Cu
+As
+O
+(b)
+AgNi3 (centrosymmetric equilibrium intermetallic)
+RMS(σF) = 8.78 × 10−6 eV/Å, maxi √λi, 3 = 1.52 × 10−5 eV/Å
+Crystal structure
+Force UQ ellipsoids (per-crystal normalized)
+Ni
+Ag
+(c)
+Li14Mn10O24 (partially delithiated transition-metal oxide)
+RMS(σF) = 0.148 eV/Å, maxi √λi, 3 = 0.334 eV/Å
+Crystal structure
+Force UQ ellipsoids (per-crystal normalized)
+Li
+Mn
+O
+Fig. 3 Real-space visualization of atomic force epistemic uncertainty ellipsoids derived from the
+EPIC energy-propagated 3 × 3 force covariance ΣFi(R), rendered in VESTA alongside the ref-
+erence crystal structures (ellipsoids normalized per structure for visual clarity of relative site
+anisotropy; exact physical magnitudes are reported in each panel header). (a) Layered oxyarsenide
+Sm8Cu4As12O4, exhibiting moderate overall uncertainty (RMS(σF ) = 0.084 eV/˚A) with localized
+directional elongation on the Sm sites (maxi
+p
+λi,3 = 0.311 eV/˚A). (b) Close-packed centrosymmet-
+ric intermetallic AgNi3, where crystallographic Oh inversion symmetry strongly suppresses epistemic
+force variance (RMS(σF ) = 8.9×10−6 eV/˚A, maxi
+p
+λi,3 = 1.5×10−5 eV/˚A) and aligns the residual
+principal axes with crystallographic bonding planes. (c) Partially delithiated transition-metal oxide
+Li14Mn10O24, where oxygen anions (red) and redox-active Mn sites exhibit substantially larger and
+more diffuse uncertainty ellipsoids (RMS(σF ) = 0.131 eV/˚A, maxi
+p
+λi,3 = 0.340 eV/˚A) than the
+alkali sites.
+10
+
+
+As illustrated in Figure 3 (where ellipsoid glyphs are normalized within each
+crystal to visualize site-to-site directional anisotropy while exact physical magni-
+tudes in eV/˚A are annotated in each header), the resulting ellipsoids resolve both
+structural anisotropy and site-specific chemical sensitivity. In the layered oxyarsenide
+Sm8Cu4As12O4 (Fig. 3a), the structure-level root-mean-square force uncertainty
+is moderate (RMS(σF )
+=
+0.084 eV/˚A), with compact ellipsoids on the cova-
+lent CuAs4 and Sm4O layers and selective directional elongation at the rare-earth
+Sm sites (maxi
+p
+λi,3 = 0.311 eV/˚A). By contrast, the close-packed intermetallic
+AgNi3 (Fig. 3b) occupies centrosymmetric Oh (1a/3c) Wyckoff sites where inver-
+sion symmetry forces first-order invariant feature gradients to vanish, suppressing
+force uncertainty by four orders of magnitude (RMS(σF ) = 8.9 × 10−6 eV/˚A,
+maxi
+p
+λi,3 = 1.5 × 10−5 eV/˚A). Conversely, in the partially delithiated transition-
+metal oxide Li14Mn10O24 (Fig. 3c), the force uncertainty rises markedly to RMS(σF ) =
+0.131 eV/˚A (maxi
+p
+λi,3 = 0.340 eV/˚A), with large, anisotropic ellipsoids concen-
+trated on the oxygen sublattice (red) and distorted MnO6 octahedra, while Li sites
+remain comparatively compact. This site-resolved contrast becomes even more pro-
+nounced in out-of-distribution complex oxides from the high-error tail of the test
+set (Supplementary Fig. S2), such as HoMoO5 (MAEF = 0.348 eV/˚A, RMS(σF ) =
+0.223 eV/˚A, maxi
+p
+λi,3 = 0.414 eV/˚A), AgNiO2 (MAEF = 0.562 eV/˚A, RMS(σF ) =
+0.133 eV/˚A, maxi
+p
+λi,3 = 0.460 eV/˚A), and Co3Li7Mn2O12 (MAEF = 0.543 eV/˚A,
+RMS(σF ) = 0.143 eV/˚A, maxi
+p
+λi,3 = 0.423 eV/˚A), visually pinpointing the exact
+atomic sublattices where local message-passing descriptors struggle to resolve com-
+plex charge-transfer and Jahn–Teller distortion environments. Furthermore, because
+Fi = −∇RiEG is the gradient of an E(3)-invariant scalar potential, the rank and tri-
+axiality of ΣFi(R) rigorously obey crystallographic Wyckoff site-symmetry selection
+rules (Neumann’s principle; Supplementary Note 8 and Supplementary Fig. S8).
+2.4 Uncertainty-aware phonon screening and
+chemistry-dependent stability breakdown
+To evaluate how energy-propagated force uncertainty informs high-throughput dynam-
+ical stability screening, we computed finite-displacement harmonic phonon dispersions
+and K = 32 conservative Monte Carlo force-constant realizations across 10,966 (For
+details on the origin of the structure, see Supplementary Note 3.) candidate crystal
+structures (Methods, Section 4.6). Combining the deterministic point-predicted min-
+imum phonon frequency (ωpt
+min) with the 5th percentile (ωmin,q05) and stable fraction
+(Pstable) of the Monte Carlo dispersion ensemble under a −1.0 THz tolerance classifies
+the 10,966 candidates into 3,478 (31.7%) robustly stable, 3,782 (34.5%) marginal,
+and 3,706 (33.8%) unstable structures. Sorting candidates into quartiles (Q1 to Q4)
+by their epistemic uncertainty reveals a strong negative correlation with robust dynam-
+ical stability (Spearman r = −0.34, p < 10−300; Fig. 4a): 53% of the structures in the
+lowest-uncertainty quartile (Q1) are classified as robustly stable (32% marginal, 15%
+unstable), whereas the robustly stable fraction drops progressively to 39% in Q2, 24%
+in Q3, and only 11% in the highest-uncertainty quartile (Q4, where 32% are marginal
+and 57% are unstable).
+11
+
+
+Q1
+(lowest)
+Q2
+Q3
+Q4
+(highest)
+Epistemic standard-deviation quartile (σep)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Fraction of 10,966 candidates
+53%
+32%
+15%
+39%
+38%
+23%
+24%
+36%
+40%
+11%
+32%
+57%
+Spearman r = −0.34 (N = 10,966)
+(a)
+Robustly stable
+Marginal
+Unstable
+Γ
+X
+M
+Γ
+R
+X|R
+M
+−1
+0
+1
+2
+3
+4
+Frequency (THz)
+(b)
+InSm (robustly stable)
+5%–95% UQ band
+Mean dispersion
+0 THz
+−1.0 THz tolerance
+100% samples > −1 THz
+5th pct: −0.89 THz
+Γ
+X
+M
+Γ
+R
+X|R
+M
+−4
+−2
+0
+2
+4
+6
+8
+10
+BiSn (high-suspicion soft mode)
+Point min: +0.00 THz
+5th pct: −4.57 THz (41% stable)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Force-uncertainty prescreen percentile
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Energy epistemic uncertainty percentile
+(c)
+Joint energy–force stability landscape
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Robustly stable fraction
+10−1
+100
+101
+Mean epistemic σep (eV/atom)
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+0.8
+Fraction robustly stable
+Spearman r = −0.63
+(d)
+Element-resolved stability vs. epistemic uncertainty
+Element family
+Lanthanide
+Actinide
+Alkali/AE metal
+Non-metal
+3d transition metal
+Other metal
+Candidates (n)
+n = 50
+n = 200
+n = 500
+Ag
+Sm
+Pt
+Th
+Li
+Zr
+F
+Ni
+Ta Mn
+O
+N
+H
+Cl
+Fig. 4 Uncertainty-aware harmonic phonon stability screening across 10,966 candidate crystals.
+(a) Fraction of robustly stable (31.7% overall), marginal (34.5%), and unstable (33.8%) structures
+within each quartile of epistemic uncertainty (Q1: lowest, Q4: highest; Spearman r = −0.34). (b)
+Side-by-side phonon dispersion comparison illustrating how energy-propagated force uncertainty sep-
+arates genuinely stable candidates from high-suspicion false-stable predictions: in InSm (left, robustly
+stable), both the point prediction (ωpt
+min = 0.00 THz) and the 5th-percentile Monte Carlo mini-
+mum (ωmin,q05 = −0.89 THz, Pstable = 100%) remain above the −1.0 THz stability threshold,
+whereas in BiSn (right, marginal / high-suspicion soft mode), the deterministic point prediction
+appears dynamically stable (ωpt
+min = 0.00 THz) but local force uncertainty drives severe imaginary-
+frequency excursions down to ωmin,q05 = −4.57 THz (Pstable = 40.6%). Solid red lines denote
+point-predicted dispersions; shaded bands denote ±1.645σ (90%) Monte Carlo confidence intervals.
+(c) Two-dimensional binned map of the robustly stable fraction as a function of force-uncertainty
+prescreen percentile and energy epistemic uncertainty percentile; bins with fewer than five structures
+are masked. (d) Per-element robustly stable fraction versus mean epistemic uncertainty across ele-
+ments (n ≥15 structures, r = −0.63); bubble area is proportional to occurrence count.
+Crucially, checking the local second-order curvature through energy differential
+constraints (Φ(k)
+ij
+= ∂2E(k)
+G /∂Rα
+i ∂Rβ
+j ) provides a physical mechanism to flag high-
+suspicion candidates that would otherwise pass deterministic MLIP screening as
+false positives. In crystalline materials, equilibrium forces often vanish by symmetry
+12
+
+
+while smooth energy interpolation can produce a shallow, seemingly positive local cur-
+vature (ωpt
+min > −1.0 THz). Whether harmonic force constants are evaluated via finite
+displacements, automatic differentiation, or derivative-free Hessian predictors such as
+HIP [17], relying on deterministic curvature alone cannot distinguish a deep, well-
+constrained potential well from an unreliable shallow curvature in sparsely sampled
+configuration space. Under EPIC’s conservative differential perturbations, the dynam-
+ical matrix naturally amplifies local force uncertainties along soft lattice coordinates:
+when a candidate exhibits large imaginary-frequency excursions despite a non-negative
+point-predicted dispersion, it signals a high-suspicion regime (marginal class) where
+either the MLIP curvature prediction is locally inaccurate or the unrelaxed candidate
+crystal structure itself is physically unreasonable, thereby prioritizing the structure
+for first-principles DFT verification. Figure 4b illustrates this diagnostic contrast by
+comparing InSm (left) and BiSn (right). For InSm, the point-predicted dispersion is
+non-negative along the entire high-symmetry path (ωpt
+min = 0.004 THz) with a modest
+mean band standard deviation of ¯σω = 0.28 THz (σω,max = 0.62 THz at the M-
+point acoustic branch, where ω = 0.32 THz); all 32 Monte Carlo realizations remain
+above the −1.0 THz threshold (ωmin,q05 = −0.89 THz, Pstable = 100%), confirming its
+robustly stable assignment. By contrast, in BiSn (Fig. 4b, right), the deterministic
+point prediction also yields ωpt
+min = 0.004 THz and would be accepted as dynamically
+stable by an uncalibrated MLIP screen. However, EPIC’s energy-propagated differ-
+ential check reveals severe curvature sensitivity across the zone-boundary acoustic
+and low-lying optical branches (¯σω = 1.35 THz, σω,max = 2.68 THz), driving 59.4%
+of the Monte Carlo realizations below −1.0 THz with a 5th-percentile minimum of
+ωmin,q05 = −4.57 THz (Pstable = 40.6%). An extended phonon dispersion gallery, sum-
+mary table, and reciprocal-space perturbation-theory analysis explaining the (2|ω|)−1
+spectral Jacobian amplification of soft modes are provided in Supplementary Note 10,
+Supplementary Figs. S3 and S10, and Supplementary Table S5.
+Comparing energy epistemic uncertainty against the force-uncertainty prescreen
+score (Methods, Eq. (20)) further demonstrates their complementary filtering value
+(Fig. 4c). Even among candidates with favorable (low) prescreen scores along the left
+edge of Figure 4c, structures with elevated epistemic uncertainty exhibit markedly
+depressed fractions of robust dynamical stability (dark red bins), whereas high stability
+fractions (blue and cyan bins) cluster tightly at low uncertainty percentiles along both
+axes.
+At the chemical-element level, plotting the robustly stable fraction against mean
+epistemic uncertainty across all 81 elements occurring in at least 15 structures reveals
+a strong negative trend (Spearman r = −0.63, Fig. 4d), stratified sharply by bonding
+chemistry. Partitioning all 10,966 candidates into five mutually exclusive chemical fam-
+ilies (Supplementary Fig. S4 and Supplementary Table S6; see also the full 87-element
+periodic-table and local coordination-entropy anatomy in Supplementary Note 7 and
+Supplementary Fig. S7) shows that metallic and intermetallic systems (Other-Metals,
+n = 9,166) exhibit low mean phonon band uncertainty (¯σω = 0.59 THz) and
+high robust stability (3,393 [37.0%] robustly stable, 3,472 [37.9%] marginal, 2,301
+[25.1%] unstable). By contrast, non-metal-containing families with strong ionic polar-
+ization, charge transfer, or light-mass vibrational modes exhibit substantially larger
+13
+
+
+propagated phonon uncertainties and high fractions of unstable or marginal candi-
+dates: Oxides (n = 1,064: 2.1% robustly stable, 11.6% marginal, 86.4% unstable;
+¯σω = 2.30 THz), Halides (n = 322: 6.5% robustly stable, 21.4% marginal, 72.0%
+unstable; ¯σω = 1.41 THz), Nitrides (n = 272: 9.6% robustly stable, 29.8% marginal,
+60.7% unstable; ¯σω = 2.10 THz), and Hydrides (n = 142: 11.3% robustly stable,
+26.1% marginal, 62.7% unstable; ¯σω = 8.11 THz). This chemistry-resolved audit
+demonstrates that EPIC naturally exposes the local-cutoff message-passing limitations
+of standard MLIPs in anionic and light-element bonding environments, preventing
+over-confident false-stable discoveries in high-throughput materials screening.
+3 Conclusion
+We have introduced EPIC (Energy-Propagated Intrinsic Confidence), an energy-
+centered evidential framework for uncertainty-aware machine-learned interatomic
+potentials. By placing a hierarchical evidential distribution over the potential energy,
+supervising atom-wise epistemic allocation with detached force residuals, and deriving
+point forces as exact gradients of the predicted mean energy, EPIC preserves strict
+conservative force fields while equipping both energies and forces with single-model
+uncertainty diagnostics.
+Crucially, coupling the learned energy-level epistemic evidence with last-layer
+feature-Jacobian covariance enables EPIC to propagate scalar energy uncertainty
+directly into closed-form 3×3 atomic force covariance matrices and conservative Monte
+Carlo force ensembles. Across all 79,020 held-out MPtrj test structures (7.48×106 force
+components), raw evidential uncertainty provides a strong monotonic error-ranking
+signal (top-5% error AUROCs of 0.891 for energy and 0.883 for forces), while two-
+parameter post-hoc variance recalibration restores quantitative 95% interval coverage
+(96.00% for energy and 95.82% for forces, calibrated force NLL = −0.6773). When
+deployed as an active-learning gatekeeper, the combined EPIC energy-force trigger
+recalls 64.7% of the top-5% dangerous force-error configurations within a 10% DFT
+review budget (AUROC = 0.912), nearly doubling the recall of energy uncertainty
+alone.
+Furthermore, propagating uncertainty across volumetric deformations, real-space
+force uncertainty ellipsoids, and harmonic phonon dispersions across 10,966 candidate
+crystals exposes volumetric sampling biases in training databases, resolves sublattice-
+specific anionic uncertainty in complex oxides, and flags high-suspicion soft-mode
+instabilities where deterministic MLIP predictions appear falsely stable. As atomistic
+machine learning increasingly expands toward direct second-order curvature and Hes-
+sian prediction [17], our findings underscore the physical importance of enforcing exact
+energy-differential constraints (E →−∇E →∇2E) when assessing model reliabil-
+ity: only by propagating uncertainty self-consistently from the scalar potential energy
+surface to its first- and second-order spatial derivatives can hidden curvature distor-
+tions be systematically detected across thermodynamic, structural, and vibrational
+observables for autonomous materials discovery.
+14
+
+
+4 Methods
+Notation. We distinguish the reference (DFT) total energy label y (i.e., the refer-
+ence potential energy up to the chosen DFT functional) from the model-predicted
+structure-level mean energy ˆE(R) ≡γG(R), where the subscript G denotes graph-
+level (structure-level) quantities and the subscript i ∈{1, . . . , N} denotes atom-level
+quantities. Unless otherwise stated, point forces and harmonic force constants are
+computed by differentiating the predicted mean energy γG(R).
+4.1 Equivariant message passing backbone
+Modern MLIPs encode the local chemical environment of each atom through learned
+representations that respect the symmetries of three-dimensional Euclidean space.
+Among equivariant graph neural network potentials, the MACE architecture [3]
+achieves systematic improvability through a body-ordered expansion based on the
+Atomic Cluster Expansion (ACE) framework [25], where the correlation order con-
+trols the many-body interactions captured by each message passing layer. Each atom
+i is associated with a feature vector hi that transforms under the irreducible rep-
+resentations of O(3) up to order Lmax, and messages between neighboring atoms
+are constructed using tensor products of spherical harmonics and learnable radial
+functions. This body-ordered construction distinguishes MACE from equivariant archi-
+tectures such as NequIP [1] and Allegro [26], which rely on iterative message passing
+to build up many-body correlations.
+After T interaction layers, the scalar invariant (L = 0) component of the final node
+features is mapped to an atomic energy contribution ˆEi through a readout block. The
+structure-level predicted mean energy is obtained by summation:
+ˆE(R) =
+N
+X
+i=1
+ˆEi(R) + E0,
+(1)
+where E0 denotes per-species reference energy offsets. Atomic forces are computed
+exactly via automatic differentiation of the predicted mean energy:
+Fi = −∇Ri ˆE(R).
+(2)
+The conservative force construction in Eq. (2) is preserved throughout the EPIC
+formulation.
+4.2 Evidential deep learning preliminaries
+Evidential Deep Learning (EDL), introduced by Amini et al. [14], offers a principled
+single-pass approach to uncertainty quantification by placing a higher-order prior over
+the parameters of the predictive Gaussian likelihood N(y | µ, σ2). Treating both µ and
+σ2 as latent random variables, EDL assigns them a conjugate Normal-Inverse-Gamma
+15
+
+
+(NIG) prior through a conditional-marginal decomposition:
+p(µ, σ2) = p(µ | σ2)p(σ2)
+= N
+
+µ | γG, σ2
+νG
+
+Inv-Gamma(σ2 | αG, βG).
+(3)
+The neural network outputs the four structure-level hyperparameters (γG, νG, αG, βG),
+where γG is the expected predictive mean, νG > 0 is the virtual-observation precision
+scaling factor for µ | σ2, and αG > 1, βG > 0 are the shape and scale parameters of
+the inverse-gamma prior on σ2.
+Marginalizing over σ2 yields a Student-t marginal distribution with 2αG degrees
+of freedom. From the NIG moments, the structure-level aleatoric, epistemic, and total
+predictive variances are disentangled in closed form:
+σ2
+al,G = E[σ2] =
+βG
+αG −1,
+σ2
+ep,G = Var[µ] =
+βG
+νG(αG −1),
+σ2
+tot,G = σ2
+al,G + σ2
+ep,G.
+(4)
+Compared to deep ensembles [10], which require training and evaluating M indepen-
+dent models, EDL estimates both uncertainty components in a single forward pass,
+though its raw variance scale can exhibit under- or over-confidence requiring post-hoc
+calibration [27].
+4.3 Energy-force consistency and EPIC formulation
+The physical relation Fi = −∇RiE(R) distinguishes two notions of consistency: (i)
+mean-level conservation, where point forces are exact gradients of a scalar potential
+γG(R), and (ii) uncertainty-level propagation, where energy and force uncertainties
+stem from a unified potential energy surrogate. Recent force-level evidential models
+such as eIP [15] and e2IP [16] parameterize NIG or Normal-Inverse-Wishart priors
+directly on force components, providing valuable local force diagnostics but leaving
+the potential energy uncertainty undefined without additional integrability assump-
+tions. Conversely, EPIC places the evidential distribution directly on the potential
+energy and propagates uncertainty to forces and second-derivative observables through
+coordinate differentiation of the learned feature representation.
+4.4 Energy-level evidential formulation and hierarchical
+allocation
+We implement the EPIC readout module on top of the MACE invariant node features
+hi as illustrated in Figure 5 (an expanded six-stage mathematical flowchart is also
+provided in Supplementary Fig. S5).
+Specifically, the scalar invariant features hi from the final MACE interaction layer
+are mapped into shared hidden representations and mean-pooled across the structure:
+˜hi = ϕ(Wsharedhi) ,
+¯h = 1
+N
+N
+X
+i=1
+˜hi,
+(5)
+16
+
+
+A
+B
+Periodic atomic graph
+(rcut = 5.0 Å, Lmax = 2)
+MACE backbone
+Geometric edge basis
+Radial basis + spherical harmonics
+Equivariant message passing
+h(l + 1)
+i
+= Φl(h(l)
+i , {m(l)
+ij })
+Invariant atomic features
+hi = h(T, 0)
+i
+∈ℝD
+Hierarchical evidential readout
+Shared Linear + SiLU transformation (hi ↦̃ hi, H = Σĩ hi)
+γG
+E(k)
+G
+ATOMIC ENERGY
+γi(̃hi)
+GRAPH EVIDENCE
+νG, αG, βG
+ALLOCATION
+wi = softmaxG(ℓi)
+Σi wi = 1
+Graph-level NIG
+γG = E0 + Σi γi(̃hi)
+NIG(γG, νG, αG, βG)
+Vi, alea = uiσ2
+al, G, Vi, epi = wiσ2
+ep, G
+Coupled sampler
+δw(k) = τF c0Lz(k), z(k) ∼(0, I)
+E(k)
+G (R) = γG + [H(R) −H0] ⊤δw(k)
+c0 = (σ2
+ep, G/N2
+ref)0.075
+GRAPH ENERGY
+EG = γG(R)
+σ2
+al, G = βG/(αG −1)
+σ2
+ep, G = βG/[νG(αG −1)]
+CONSERVATIVE FORCES
+Fi = −∇RiγG,
+F(k)
+i
+= −∇RiE(k)
+G
+ΣFi(R) = τ2
+F c2
+0 Jh, iΣFJ ⊤
+h, i
+Differentiable scalar-energy path
+× 2 LAYERS
+Fig. 5 Architecture of the MACE+EPIC model. Equivariant MACE message passing produces
+invariant atomic features xi = h(T,0)
+i
+that pass through a shared linear transformation and SiLU
+activation. An atomic energy head outputs mean-energy contributions Ei ≡γi, while mean-pooled
+features feed the structure-level NIG evidence heads (νG, αG, βG) and an atom-wise softmax alloca-
+tion head produces epistemic weights wi (P
+i wi = 1). Differentiating the structure-level mean energy
+γG yields exact conservative point forces Fi = −∇iEG, while the coupled energy-propagated feature
+sampler constructs perturbed conservative energy surfaces E(k)
+G (R) and closed-form 3 × 3 atomic
+force covariance matrices ΣFi = τ 2
+F c2
+0 Jh,iΣF J⊤
+h,i.
+where ϕ denotes the second-moment-normalized SiLU activation. The EPIC readout
+heads then predict
+γi = Wγ ˜hi,
+νG = softplus(Wν ¯h) + ϵ,
+αG = softplus(Wα¯h) + 1 + ϵ,
+βG = softplus(Wβ ¯h) + ϵ,
+(6)
+with ϵ = 10−6, guaranteeing νG > 0, αG > 1, and βG > 0. The structure-level
+predicted mean energy is
+ˆE(R) ≡γG(R) =
+N
+X
+i=1
+γi(R) + E0,
+(7)
+and deterministic conservative forces follow via Fi = −∇RiγG(R).
+To resolve site-specific uncertainty while preserving exact additive consistency with
+the graph-level variance, an allocation head maps ˜hi to logits ℓi, which pass through
+a structure-wise softmax with a positive floor and renormalization to yield epistemic
+allocation weights wi = softmaxG(ℓi) > 0 satisfying PN
+i=1 wi = 1. Using uniform
+aleatoric weights ui = 1/N, the atom-wise NIG parameters and allocated variances
+are defined as
+αi = αG,
+βi = uiβG,
+νi = νG
+ui
+wi
+,
+(8)
+Vi,alea = ui
+βG
+αG −1 = ui σ2
+al,G,
+Vi,epi = wi
+βG
+νG(αG −1) = wi σ2
+ep,G,
+(9)
+such that PN
+i=1 Vi,alea = σ2
+al,G and PN
+i=1 Vi,epi = σ2
+ep,G hold identically.
+17
+
+
+4.5 Training objective and regularization
+The structure-level NIG parameters (γG, νG, αG, βG) are trained using the exact
+Student-t marginal negative log-likelihood of the Gaussian–NIG hierarchy (derivation
+in Supplementary Note 1):
+LNLL = 1
+2 log
+ π
+νG
+
+−αG log ΩG
++
+
+αG + 1
+2
+
+log
+
+νG(y −γG)2 + ΩG
+
++ log Γ(αG) −log Γ
+
+αG + 1
+2
+
+,
+(10)
+where ΩG = 2βG(1+νG) and y is the reference DFT total energy. To penalize spurious
+evidence on high-error configurations, we include the evidential regularization term [14]
+Lreg = |y −γG|(2νG + αG),
+(11)
+whose system-size scaling characteristics are analyzed in Supplementary Note 2
+(Table S1). To guide the atomic epistemic allocation weights wi toward locally
+uncertain atomic environments without corrupting the conservative energy and force
+backbone, we supervise wi using detached squared force residuals edetach
+i
+= ∥Fdetach
+i
+−
+FDFT
+i
+∥2
+2 normalized within each structure (˜ei = edetach
+i
+/ PN
+j=1 edetach
+j
+):
+Lalloc = −
+N
+X
+i=1
+˜ei log wi,
+Fdetach
+i
+= stop grad(−∇RiγG(R)) .
+(12)
+The complete training objective is
+L = ⟨LNLL + λ(t)Lreg + λallocLalloc⟩B + wfLcond. Huber
+F
+,
+(13)
+where ⟨·⟩B denotes minibatch averaging and Lcond. Huber
+F
+is a conditional Huber loss
+on Fi = −∇RiγG(R) with base threshold 0.01 eV/˚A, wf = 2000, λalloc = 0.1, and
+λ(t) linearly annealed to 10−3 over the first five epochs (full training hyperparameters
+in Supplementary Note 3, Table S2).
+4.6 Energy-propagated force uncertainty and downstream
+observable propagation
+Energy-propagated force covariance and conservative MC sampling.
+While mean forces are deterministically derived from γG(R), EPIC constructs both
+closed-form 3×3 atomic force covariance matrices and conservative Monte Carlo force
+realizations by coupling the structure-level epistemic energy variance σ2
+ep,G(R) to the
+coordinate Jacobians of the pooled shared representation H(R) = PN
+i=1 ˜hi(R) ∈RD.
+18
+
+
+Let Jh,i(R) = ∂H(R)/∂Ri ∈R3×D denote the coordinate Jacobian of the pooled
+features on atom i, and let
+GF =
+X
+c∈Dcal
+Nc
+X
+i=1
+Jh,i(Rc)⊤Jh,i(Rc),
+ΣF = (GF + λcovID)−1 = LL⊤∈RD×D
+(14)
+denote the regularized inverse Gram covariance matrix of the force-feature Jacobians
+estimated on the disjoint calibration split Dcal with λcov = 10−3 tr(GF )/D. For a
+structure with reference configuration Rref of Nref atoms, the damped energy-evidence
+reference scale is defined as
+c0(Rref) =
+ 
+σ2
+ep,G(Rref)
+N 2
+ref
+!η
+,
+η = 0.075,
+(15)
+corresponding to a power-law damping exponent of 2η = 0.15 on the per-atom epis-
+temic variance that prevents extreme heavy-tailed NIG fluctuations from destabilizing
+force covariance estimates.
+For k = 1, . . . , K Monte Carlo realizations, we sample standard normal latent
+vectors z(k) ∼N(0, ID) and construct perturbed scalar potential energy surfaces:
+δw(k) = τF c0Lz(k),
+E(k)
+G (R) = γG(R) + [H(R) −H0]⊤δw(k),
+(16)
+where H0 = H(Rref) is anchored at the undisplaced reference configuration and τF
+is the multiplicative force standard-deviation calibration factor (with variance scale
+a ≡τ 2
+F ). Differentiating E(k)
+G (R) with respect to Ri with δw(k), c0, and H0 held fixed
+across displaced geometries yields conservative force realizations
+F(k)
+i
+(R) = −∇RiE(k)
+G (R) = Fi(R) −Jh,i(R) δw(k).
+(17)
+Taking the analytical expectation over z(k) ∼N(0, ID) yields the exact closed-form
+3 × 3 atomic force covariance tensor:
+ΣFi(R) = Cov
+h
+F(k)
+i
+(R)
+i
+= τ 2
+F c2
+0 Jh,i(R) ΣF Jh,i(R)⊤,
+(18)
+and
+the
+structure-level
+root-mean-square
+force
+uncertainty
+is
+RMS(σF )
+=
+q
+1
+3N
+PN
+i=1 tr(ΣFi(R)). For quantitative Gaussian log-likelihood (NLL) and interval
+coverage evaluations across the test set, the marginal variance along Cartesian axis
+α ∈{x, y, z} incorporates an additive noise floor σ2
+0,F fitted alongside τF on the disjoint
+calibration split:
+ σcal
+F,iα(R)
+2 = (ΣFi(R))αα + σ2
+0,F = τ 2
+F c2
+0
+ Jh,i(R) ΣF Jh,i(R)⊤
+αα + σ2
+0,F ,
+(19)
+with fitted parameters τF = 48.2697 (a = τ 2
+F = 2329.97) and σ0,F = 0.003374 eV/˚A
+(and analogously (σcal
+E )2 = τ 2
+E(σep,G/N)2 + σ2
+0,E with τE = 0.7278 and σ0,E =
+19
+
+
+0.0365 eV/atom for per-atom energy). When propagating conservative force pertur-
+bations to harmonic phonon dynamical matrices via Eq. (17), only the multiplicative
+scale τF enters the coordinate derivatives while the additive constant σ2
+0,F drops out
+under differentiation.
+Structural uncertainty ellipsoids.
+From the 3×3 atomic force covariance matrix ΣFi(R) in Eq. (18), eigendecomposition
+ΣFi = Ui diag(λi,1, λi,2, λi,3)U ⊤
+i
+defines the principal standard-deviation semi-axes
+p
+λi,m (m = 1, 2, 3) and orientation vectors, which are exported in crystallographic
+CIF atom site aniso U * format and rendered in VESTA (normalized per crystal
+for visual clarity of site-to-site directional anisotropy, with exact physical magnitudes
+RMS(σF ) and maxi
+p
+λi,3 in eV/˚A reported in each panel header).
+Equation of state.
+For volumetric equation-of-state evaluations, each crystal structure is isotropically
+scaled across 16 volume points spanning V/V0 ∈[0.85, 1.15], and the predicted
+mean energy γG(V )/N, total uncertainty σtot,G(V )/N, and epistemic uncertainty
+σep,G(V )/N are evaluated at each volume to compare the physical equilibrium volume
+V0 = arg minV γG(V ) against the minimum-epistemic-uncertainty volume V epist
+min
+=
+arg minV σep,G(V ).
+Prescreen score for candidate prioritization.
+To rapidly prioritize candidate structures prior to expensive supercell phonon evalua-
+tions, we define a normalized prescreen score
+Spre =
+X
+j
+wjx′
+j,
+x′
+j =
+xj −min(xj)
+max(xj) −min(xj),
+(20)
+where x′
+j denotes min-max (or percentile) normalization across the candidate pool. In
+the two-dimensional stability map (Fig. 4c), Spre specifically evaluates the structure-
+level energy-propagated force uncertainty percentile RMS(σF ) along the horizontal
+axis against the per-atom energy epistemic uncertainty percentile σep,G/N along the
+vertical axis, isolating the complementary screening power of force- and energy-level
+confidence; more generally, Eq. (20) also supports multi-criteria pre-filtering combining
+epistemic uncertainty, total uncertainty, maximum atomic force magnitude, and unit-
+cell size.
+Phonon dispersions and dynamical stability classification.
+Harmonic phonon dispersions were computed using the finite-displacement supercell
+method implemented in Phonopy [18] with a 2 × 2 × 2 supercell expansion and a
+finite atomic displacement amplitude of 0.01 ˚A. For each candidate crystal, the deter-
+ministic harmonic force constants Φαβ
+ij
+= ∂2γG/∂Rα
+i ∂Rβ
+j and K = 32 perturbed
+force-constant tensors Φαβ,(k)
+ij
+= ∂2E(k)
+G /∂Rα
+i ∂Rβ
+j were assembled by evaluating the
+deterministic forces F(R) and conservative Monte Carlo force realizations F(k)(R)
+20
+
+
+(Eq. (17), with c0, H0, and δw(k) held fixed across all displaced supercells) and sub-
+tracting the corresponding undisplaced supercell reference forces prior to fitting the
+force constants.
+Along the standardized Seekpath high-symmetry Brillouin-zone path, we extracted
+the baseline minimum phonon frequency ωpt
+min from the deterministic force constants
+and the sample minimum frequencies {ω(k)
+min}32
+k=1 from the K = 32 Monte Carlo
+realizations. Using an empirical screening tolerance of ωtol = −1.0 THz to accommo-
+date minor numerical acoustic-sum-rule and finite-supercell discretization residuals,
+let Pstable = 1
+K
+PK
+k=1 I(ω(k)
+min ≥ωtol) denote the stable MC fraction and ωmin,q05 denote
+the 5th percentile of {ω(k)
+min}32
+k=1. Each candidate was assigned to one of three dynamical
+stability classes:
+• Robustly stable: ωpt
+min > ωtol, Pstable ≥0.95, and ωmin,q05 > ωtol.
+• Marginal (high-suspicion soft-mode candidates): ωpt
+min > ωtol, but Pstable <
+0.95 or ωmin,q05 ≤ωtol, indicating that energy-propagated force uncertainty induces
+imaginary-frequency excursions below −1.0 THz and flagging the structure for DFT
+verification.
+• Unstable: ωpt
+min ≤ωtol, irrespective of the Monte Carlo uncertainty.
+Code availability
+The code used to generate the results in this study is openly available at https://
+github.com/SuthPhy2Ai/EPIC.
+Acknowledgements
+This work is supported by the Advanced Materials-National Science and Technology
+Major Project (2025ZD0618802) and the Shanghai Technical Service Center of Science
+and Engineering Computing, Shanghai University.
+Author contributions
+Tianhao Su and Musen Li contributed equally to this work. Tianhao Su: Con-
+ceptualization, Methodology, Software, Investigation, Data curation, Visualization,
+Writing-original draft. Musen Li: Methodology, Software, Formal analysis, Validation,
+Data curation, Writing-review & editing. Shunbo Hu: Conceptualization, Methodol-
+ogy, Formal analysis, Investigation, Supervision, Funding acquisition, Writing-original
+draft, Writing-review & editing. Tong-Yi Zhang: Supervision, Project administration,
+Resources, Writing-review & editing.
+Competing interests
+The authors declare no competing interests.
+21
+
+
+Additional information
+Supplementary Information is available as a separate file.
+References
+[1] Batzner, S. et al. E(3)-equivariant graph neural networks for data-efficient and
+accurate interatomic potentials. Nature Communications 13, 2453 (2022). URL
+https://doi.org/10.1038/s41467-022-29939-5.
+[2] Sch¨utt, K., Unke, O. & Gastegger, M. Equivariant message passing for the
+prediction of tensorial properties and molecular spectra.
+Proceedings of the
+38th International Conference on Machine Learning, Vol. 139 of Proceedings of
+Machine Learning Research, 9377–9388 (PMLR, 2021). URL https://proceedings.
+mlr.press/v139/schutt21a.html.
+[3] Batatia, I., Kov´acs, D. P., Simm, G., Ortner, C. & Cs´anyi, G. MACE: Higher
+order equivariant message passing neural networks for fast and accurate force
+fields. Advances in Neural Information Processing Systems, Vol. 35, 11423–11436
+(Curran Associates, Inc., 2022). URL https://proceedings.neurips.cc/paper files/
+paper/2022/file/4a36c3c51af11ed9f34615b81edb5bbc-Paper-Conference.pdf.
+[4] Ko, T. W. & Ong, S. P. Recent advances and outstanding challenges for machine
+learning interatomic potentials.
+Nature Computational Science 3, 998–1000
+(2023). URL https://doi.org/10.1038/s43588-023-00561-9.
+[5] Mishin, Y. Machine-learning interatomic potentials for materials science. Acta
+Materialia 214, 116980 (2021).
+URL https://www.sciencedirect.com/science/
+article/pii/S1359645421003608.
+[6] Montes de Oca Zapiain, D. et al. Training data selection for accuracy and trans-
+ferability of interatomic potentials. npj Computational Materials 8, 189 (2022).
+URL https://doi.org/10.1038/s41524-022-00872-x.
+[7] Riebesell, J. et al. A framework to evaluate machine learning crystal stability
+predictions. Nature Machine Intelligence 7, 836–847 (2025). URL https://doi.
+org/10.1038/s42256-025-01055-1.
+[8] Zhang, L., Lin, D.-Y., Wang, H., Car, R. & E, W.
+Active learning of uni-
+formly accurate interatomic potentials for materials simulation. Phys. Rev. Mater.
+3, 023804 (2019).
+URL https://link.aps.org/doi/10.1103/PhysRevMaterials.3.
+023804.
+[9] Kulichenko, M. et al. Uncertainty-driven dynamics for active learning of inter-
+atomic potentials.
+Nature Computational Science 3, 230–239 (2023).
+URL
+https://doi.org/10.1038/s43588-023-00406-5.
+22
+
+
+[10] Lakshminarayanan, B., Pritzel, A. & Blundell, C. Simple and scalable pre-
+dictive uncertainty estimation using deep ensembles.
+Advances in Neu-
+ral Information Processing Systems, Vol. 30, 6402–6413 (Curran Associates,
+Inc., 2017).
+URL https://proceedings.neurips.cc/paper files/paper/2017/file/
+9ef2ed4b7fd2c810847ffa5fa85bce38-Paper.pdf.
+[11] Gal, Y. & Ghahramani, Z. Dropout as a Bayesian approximation: Represent-
+ing model uncertainty in deep learning. Proceedings of The 33rd International
+Conference on Machine Learning, Vol. 48 of Proceedings of Machine Learn-
+ing Research, 1050–1059 (PMLR, New York, New York, USA, 2016).
+URL
+https://proceedings.mlr.press/v48/gal16.html.
+[12] Bart´ok, A. P., Payne, M. C., Kondor, R. & Cs´anyi, G. Gaussian approximation
+potentials: The accuracy of quantum mechanics, without the electrons. Phys. Rev.
+Lett. 104, 136403 (2010). URL https://link.aps.org/doi/10.1103/PhysRevLett.
+104.136403.
+[13] Titsias, M. Variational learning of inducing variables in sparse Gaussian pro-
+cesses. Proceedings of the Twelfth International Conference on Artificial Intelli-
+gence and Statistics, Vol. 5 of Proceedings of Machine Learning Research, 567–574
+(PMLR, Hilton Clearwater Beach Resort, Clearwater Beach, Florida USA, 2009).
+URL https://proceedings.mlr.press/v5/titsias09a.html.
+[14] Amini, A., Schwarting, W., Soleimany, A. & Rus, D. Deep evidential regres-
+sion. Advances in Neural Information Processing Systems, Vol. 33, 14927–14937
+(Curran Associates, Inc., 2020). URL https://proceedings.neurips.cc/paper files/
+paper/2020/file/aab085461de182608ee9f607f3f7d18f-Paper.pdf.
+[15] Xu, H. et al. Evidential deep learning for interatomic potentials. Nature Com-
+munications 17, 937 (2026).
+URL https://doi.org/10.1038/s41467-025-67663-
+y.
+[16] Wang, Z. et al. Equivariant evidential deep learning for interatomic potentials.
+arXiv preprint arXiv:2602.10419 (2026). URL https://arxiv.org/abs/2602.10419.
+[17] Burger, A. et al. Hip: Hessian interatomic potentials without derivatives. Nature
+Computational Science (2026).
+[18] Togo, A. & Tanaka, I.
+First principles phonon calculations in materials sci-
+ence. Scripta Materialia 108, 1–5 (2015). URL https://www.sciencedirect.com/
+science/article/pii/S1359646215003127.
+[19] Gao, X., Ramezanghorbani, F., Isayev, O., Smith, J. S. & Roitberg, A. E. Tor-
+chANI: A free and open source PyTorch-based deep learning implementation
+of the ANI neural network potentials.
+Journal of Chemical Information and
+Modeling 60, 3408–3415 (2020). URL https://doi.org/10.1021/acs.jcim.0c00451.
+23
+
+
+[20] Deng, B. et al. CHGNet as a pretrained universal neural network potential for
+charge-informed atomistic modelling. Nature Machine Intelligence 5, 1031–1041
+(2023). URL https://doi.org/10.1038/s42256-023-00716-3.
+[21] Tawfik, S. A. et al.
+Machine learning-based discovery of vibrationally stable
+materials. npj Computational Materials 9, 5 (2023). URL https://doi.org/10.
+1038/s41524-022-00943-z.
+[22] Bigi, F., Chong, S., Ceriotti, M. & Grasselli, F. A prediction rigidity formalism for
+low-cost uncertainties in trained neural networks. Machine Learning: Science and
+Technology 5, 045018 (2024). URL https://doi.org/10.1088/2632-2153/ad805f.
+[23] Birch, F. Finite elastic strain of cubic crystals. Phys. Rev. 71, 809–824 (1947).
+URL https://link.aps.org/doi/10.1103/PhysRev.71.809.
+[24] Murnaghan, F. D. The compressibility of media under extreme pressures. Pro-
+ceedings of the National Academy of Sciences 30, 244–247 (1944). URL https:
+//www.pnas.org/doi/abs/10.1073/pnas.30.9.244.
+[25] Drautz, R. Atomic cluster expansion for accurate and transferable interatomic
+potentials. Phys. Rev. B 99, 014104 (2019). URL https://link.aps.org/doi/10.
+1103/PhysRevB.99.014104.
+[26] Musaelian, A. et al.
+Learning local equivariant representations for large-scale
+atomistic dynamics. Nature Communications 14, 579 (2023). URL https://doi.
+org/10.1038/s41467-023-36329-y.
+[27] Bengs, V., H¨ullermeier, E. & Waegeman, W. Pitfalls of epistemic uncer-
+tainty
+quantification
+through
+loss
+minimisation.
+Advances
+in
+Neural
+Information Processing Systems, Vol. 35, 29205–29216 (Curran Associates,
+Inc., 2022).
+URL https://proceedings.neurips.cc/paper files/paper/2022/file/
+bc1d640f841f752c689aae20b31198c1-Paper-Conference.pdf.
+24

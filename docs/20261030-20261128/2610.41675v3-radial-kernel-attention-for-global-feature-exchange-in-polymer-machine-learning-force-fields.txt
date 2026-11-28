@@ -1,0 +1,784 @@
+Radial Kernel Attention for Global Feature Exchange in Polymer
+Machine Learning Force Fields
+Wenbo Fu1, Chenghui Mao1, Haifeng Lv1,3, Chengwen Hu1,*, Zhou Lu1,2,†
+1Rhinovate Technology Co., Ltd., Shenzhen, China
+2Department of Computer Science and Engineering, The Chinese University of Hong Kong, Hong Kong,
+China
+3School of Materials Science and Engineering, Peking University, Beijing, China
+*chengwen@rhinovate.tech
+†zlyu25@cse.cuhk.edu.hk
+Abstract
+We introduce Radial Kernel Attention (RKA) for global feature exchange in polymer
+machine learning force fields. Local neighbor graphs constrain communication across polymer
+chains and their surrounding environments, while explicit all-pair attention incurs quadratic
+cost. RKA maps atom-to-centroid distances to learned radial features and combines their
+overlap with content-dependent queries and keys. Factorized aggregation and readout enable
+global feature exchange at linear cost in atom count for fixed feature dimensions. We insert
+the invariant scalar update between EquiformerV3 local blocks and obtain conservative forces
+by differentiating the total energy, including its radial coordinate dependence. We evaluate
+energy and force prediction for finite polymer-derived clusters in OPoly26. Our models are
+trained on the official training split for 12 epochs and evaluated directly after training on
+the complete official validation split. A matched 5M comparison shows that RKA reduces
+per-atom energy and force MAEs by 67.4% and 36.3%, respectively. The 20M RKA model
+attains a total-energy MAE of 15.81 meV, a per-atom energy MAE of 0.1182 meV/atom, and a
+force MAE of 2.619 meV/Å, improving all three metrics over UMA-S-1.2 and UMA-S-1.2.1 on
+the same validation structures. RKA provides a compact pathway for information exchange
+beyond local graph connectivity in polymer machine learning force fields.
+1
+Introduction
+Representing information beyond a local neighbor graph is an important challenge for atomistic
+models of polymers. Changes in chain conformation alter bonded geometry, bring distant chain
+segments into contact, and reorganize interactions with surrounding chains, solvent molecules, and
+ions [1]. A machine learning force field (MLFF) learns energies and forces from electronic-structure
+data and must remain accurate across these environments [2]. Polymer-derived clusters provide
+a concrete setting in which local chemical structure and the spatial arrangement of the wider
+system must be represented together. OPoly26 supplies quantum-chemical energy and force data
+across diverse polymer compositions, chain architectures, and solvation environments, making this
+setting accessible to learned atomistic models [3].
+Local geometric networks offer a useful foundation for these models, from distance-based
+filters to higher-body-order equivariant messages [4–6]. They organize computation around nearby
+atoms and encode how geometric features transform under rotations. EquiformerV3, for example,
+combines equivariant graph attention with spherical nonlinearities to represent directional local
+environments [7]. Restricting messages to a distance cutoff controls the number of interactions
+processed at each layer. The same restriction, however, makes communication depend on the
+connectivity and depth of the local graph. After a finite number of layers, a node can depend only
+1
+arXiv:2610.41675v3  [cs.AI]  6 Nov 2026
+
+
+on nodes within its graph receptive field. Increasing depth extends this field within connected
+regions, but does not create a communication path between disconnected components.
+The spatial extent of polymer clusters makes this distinction relevant. Our analysis of the
+official OPoly26 training split measures the spatial extent of each of its 5,902,827 structures by
+the maximum Euclidean distance between any pair of atoms, Dg = maxi,j∈g∥ri −rj∥2. The
+distribution of Dg across these structures has a median of 23.0 Å and a 90th percentile of 30.7 Å,
+compared with the 6 Å cutoff used by our local backbone. These distances characterize spatial
+extent rather than graph connectivity, but show why a single neighborhood does not describe
+the whole structure. More fundamentally, a purely local additive model cannot respond to the
+relative displacement of two disconnected fragments when their internal geometries and all local
+neighborhoods remain unchanged. Their relative arrangement can still matter physically. A global
+branch provides a route for such geometric changes to influence the learned representation without
+requiring a chain of local messages.
+Designing this branch requires both a computational choice and a geometric one. Explicit all-
+pair attention connects every node pair but incurs quadratic work and storage when its interaction
+matrix is constructed. Factorized attention changes the order of aggregation and querying to avoid
+that matrix [8]. For geometric systems, the factorization must also carry information about spatial
+arrangement while respecting the host model’s symmetries. Existing approaches include Fourier-
+space nonlocal messages, Euclidean positional representations, and all-to-all node attention [9–11].
+The question addressed here is whether a compact, structure-relative radial representation can
+supply a useful global interaction mechanism alongside directional local features.
+We introduce Radial Kernel Attention (RKA) for global feature exchange in polymer MLFFs.
+RKA uses distances from the cluster centroid to organize global feature exchange. Learned,
+overlapping Gaussian features map each atom into a shared radial representation. The overlap
+between two radial feature vectors defines a geometric kernel that modulates the content-dependent
+query–key interaction. RKA accumulates key–value matrices for each radial feature over the
+entire cluster, then lets each atom read these matrices through its own query and radial weights.
+Aggregation and readout are linear in atom count for fixed feature dimensions, and no all-pair
+interaction matrix is formed. The output is a gated scalar residual that can be inserted between
+local equivariant layers.
+The local and radial representations have complementary roles. Local layers encode chemical
+and directional environments; the radial branch relates those environments to the cluster as
+a whole. Equal centroid radii produce equal geometric weights, but atoms can still interact
+differently through their learned queries and keys. Updating scalar channels preserves their
+geometric invariance and allows later local layers to use the globally updated features. Here,
+global feature exchange denotes communication across the entire finite structure, including atoms
+outside a local graph receptive field. Our contribution is the centroid-based radial mechanism and
+its integration with local equivariant features; its empirical scope is energy and force prediction
+for finite polymer-derived clusters.
+We instantiate RKA in a conservative EquiformerV3 potential by placing a radial branch
+after each local block. A scalar energy readout defines the total energy, and forces follow from its
+coordinate derivative. The centroid and radial features remain in the derivative graph, so force
+supervision trains the global pathway together with the local backbone. Charge/spin conditioning
+and screened short-range repulsion are shared by the 5M baseline and its RKA counterpart.
+We evaluate two complementary comparisons on all 201,865 structures in the official OPoly26
+validation split. In the shared 5M architecture, adding RKA reduces per-atom energy MAE by
+67.4% and force MAE by 36.3%. The complete 20M RKA model improves all three reported MAEs
+over UMA-S-1.2 and UMA-S-1.2.1 [12]. Our models use the final parameters after 12 training
+epochs on the official training split; all models are evaluated on the complete validation split, with
+no skipped structures. The official test set is unavailable to us. The 5M comparison tests the
+added pathway within a shared backbone, whereas the UMA comparison assesses complete-model
+2
+
+
+accuracy without matching training budgets.
+The contributions of this work are:
+• A centroid-based radial kernel attention mechanism for global feature exchange in polymer
+force fields, combining spatial weights with content-dependent attention without constructing
+an all-pair interaction matrix.
+• A factorized implementation with linear complexity in atom count at fixed feature dimensions,
+geometric invariance of the scalar update, and integration with local equivariant layers and
+conservative force prediction.
+• An evaluation on OPoly26 that separates the effect of adding RKA to a shared 5M backbone
+from the predictive performance of a complete 20M RKA model relative to UMA, using
+official validation for both comparisons.
+2
+Related Work and Problem Formulation
+Local invariant and equivariant representations.
+Distance-based continuous-filter networks
+such as SchNet encode atomic environments without discretizing positions onto a spatial grid [4].
+Equivariant models retain features that transform with rotations: NequIP uses equivariant
+convolutions, while MACE constructs higher-body-order messages [5, 6]. These approaches enrich
+local environment descriptions in different ways. The Equiformer family brings attention to
+equivariant atomic graphs [13, 14]. Edge-aligned SO(2) operations reduce the cost of higher-degree
+representations [15], and EquiformerV3 combines local attention with smooth cutoff weighting
+and spherical nonlinearities [7]. We use EquiformerV3 as the shared backbone. RKA supplies a
+scalar communication pathway across the cluster while retaining this directional local processing.
+Global attention and geometric kernels.
+Linear attention exploits a factorized similarity
+function to aggregate features before querying them at individual nodes [8]. Global attention has
+also been used in force fields: SpookyNet combines electronic-state inputs with nonlocal attention
+and analytical energy corrections [16], and AllScAIP investigates all-to-all node attention for
+long-range prediction in energy-conserving MLIPs [11]. Thus, global attention and conservative
+forces are established design ingredients. RKA focuses on a specific geometric representation and
+its factorized evaluation. Euclidean Fast Attention encodes spatial information through Euclidean
+rotary positional encodings and angular integration [10]; RKA instead uses overlap between radial
+feature maps measured from a common centroid. Its geometric kernel is generally not a function
+only of interatomic distance. The methodological distinction lies in this spatial representation and
+its coupling to local features.
+Long-range energies and nonlocal messages.
+An alternative route introduces an explicit
+long-range energy term. DPLR models electrostatics with Gaussian charge distributions at ionic
+and learned electronic sites and combines this contribution with a short-range potential [17]. Latent
+Ewald summation learns variables from local descriptors and applies Ewald summation to capture
+long-range contributions [18]. Ewald message passing instead supplies nonlocal Fourier-space
+messages to molecular graph models [9].
+RKA supplies nonlocal messages through a finite-
+dimensional radial feature representation, complementing approaches that explicitly parameterize
+a long-range energy term.
+Setting.
+Let structure g contain Ng nodes, with positions ri ∈R3 and scalar features hi ∈RC.
+A batch consists of disjoint structures, and all sums below are restricted to nodes in the same
+structure. For geometric invariance, the input features must be invariant under a common rotation
+3
+
+
+and translation of their structure. Relabeling the nodes must correspondingly relabel their input
+features. RKA returns h′
+i ∈RC, allowing subsequent local processing or a task-dependent readout.
+Atomic identities and electronic-state variables enter through the host model and are not required
+by the definition of RKA.
+Consider a purely local additive energy model evaluated on two fragments with fixed internal
+geometries.
+Once every cross-fragment distance exceeds the cutoff, and no other geometry-
+dependent global operation is present, translating one fragment leaves all local inputs unchanged.
+The predicted energy is then independent of fragment separation. RKA introduces a route by
+which changing their arrangement can change the shared radial representation and hence the
+predicted output. The existence of this route does not, by itself, specify the quantitative distance
+dependence learned by the model.
+3
+Radial Kernel Attention
+We define RKA for finite point sets with invariant scalar features and integrate it into a polymer
+MLFF. The centroid provides a shared reference that transforms with the structure and can be
+computed in linear time. Distances from this reference give rotation- and translation-invariant
+spatial features. Representing their geometric similarity as a feature inner product makes the
+interaction separable, so global key–value statistics can be accumulated before individual nodes
+query them. This radial representation complements the chemical and directional information
+supplied by the local equivariant backbone. Figure 1 summarizes the resulting computation.
+cg
+sρi
+a  Structure-relative radii
+Common centroid; no preferred direction
+0
+2
+4
+Scaled radius ρi
+0.0
+0.5
+1.0
+Radial weight ϕia
+b  Learned radial features
+c  Global aggregation and node readout
+All nodes
+ϕj, kj, vj
+Ta = ∑
+j
+ϕjakjvT
+j
+One key–value matrix per radial feature
+Node i
+ϕi, qi
+yi = d−1
+i
+∑
+a
+ϕiaTT
+aqi
+Projection + gated scalar residual
+Figure 1: Radial Kernel Attention. A finite structure defines a centroid and node radii. Learned
+radial features organize content-dependent key–value statistics over the entire structure. Each
+node reads the shared statistics through its radial features and query, and receives a scalar residual
+update. The basis curves are schematic, rather than fitted checkpoint values.
+3.1
+Centroid-Based Radial Features
+The centroid and scaled radius of each node are
+cg = 1
+Ng
+X
+j∈g
+rj,
+ρi = ∥ri −cg∥2
+s
+,
+(1)
+where s > 0 is a fixed length scale. The centroid supplies a common reference without choosing a
+preferred direction. We use M learned Gaussian features,
+ψia = exp
+h
+−softplus(ηa)(ρi −µa)2i
+,
+ϕia =
+ψia
+max
+PM
+a′=1 ψia′, ϵ
+.
+(2)
+The parameters µa and ηa determine the radial locations and widths. These are centers on a
+one-dimensional radius axis, not learned centers in three-dimensional space. Overlapping basis
+4
+
+
+functions let neighboring radial regions share information. The denominator floor avoids division
+by very small sums; away from that floor, the radial weights sum to one.
+The geometric interaction between two nodes is
+Krad(i, j) =
+M
+X
+a=1
+ϕiaϕja.
+(3)
+This kernel measures radial-feature overlap. Nodes with identical radii have identical ϕi, even when
+their mutual distances differ. Content-dependent features distinguish their local environments in
+the attention mechanism below. Because the centroid depends on all nodes, the kernel for a pair
+can also change when the surrounding structure changes.
+3.2
+Content-Dependent Aggregation and Readout
+We compute queries and keys from scalar features normalized by root mean square layer normal-
+ization (RMSNorm) [19], while the values retain the amplitude of the unnormalized inputs:
+¯hi = RMSNorm(hi),
+qi = softplus(Wq¯hi),
+ki = softplus(Wk¯hi),
+vi = Wvhi.
+(4)
+Here qi, ki ∈RDq and vi ∈RDv. Softplus makes the query and key entries positive. The value
+projection remains signed and is not constrained to represent a charge or another physical quantity.
+For each structure and radial feature, we aggregate a key–value matrix,
+Tga =
+X
+j∈g
+ϕjakjvT
+j ∈RDq×Dv.
+(5)
+Each node reads these matrices using its own query and radial features:
+yi = 1
+di
+M
+X
+a=1
+ϕiaT T
+gaqi,
+di = max
+
+
+M
+X
+a=1
+Dq
+X
+b=1
+ϕiakib, ϵ
+
+.
+(6)
+The denominator is a node-local scaling factor. It does not sum over sending nodes and does not
+normalize the rows of the full interaction matrix to one. When the radial features sum to one
+and the outer floor is inactive, it reduces to P
+b kib. We therefore interpret RKA as kernelized
+attention with a local scaling rule, rather than a probability distribution over neighbors.
+Expanding Eq. (6) gives the equivalent all-pair form
+yi =
+X
+j∈g
+Aijvj,
+Aij = qT
+i kj
+di
+Krad(i, j).
+(7)
+Equation (7) separates the contribution of content similarity from that of radial geometry. The
+implementation evaluates Eqs. (5)–(6) and never constructs A. Self-interactions are included, and
+the branch has no pair-distance cutoff.
+The output is a gated residual,
+h′
+i = hi + γ ⊙Woyi,
+γ = 0.25 sigmoid(λ),
+(8)
+where λ ∈RC is learned. The output projection is initialized to zero, so the branch initially
+leaves the host representation unchanged. The gate is initialized to 0.05 in each channel. Zero
+initialization concerns the initial residual only; it does not remove the global pathway once the
+output projection is updated.
+5
+
+
+Algorithm.
+For a batch of structures, RKA performs the following operations:
+1. Compute a centroid for each structure and the scaled radius of every node.
+2. Evaluate and normalize the learned Gaussian feature map ϕ.
+3. Form q, k, and v from the input scalar features.
+4. Accumulate Tga independently for each structure and radial feature.
+5. Read the statistics at each node, apply di, and project the result.
+6. Add the channel-gated residual to the input scalar features.
+3.3
+Geometric Properties and Complexity
+Proposition 1 (Geometric invariance and node relabeling). If the input scalar features are
+invariant to a common translation and rotation of a structure, its RKA outputs are invariant to
+the same transformation. If inputs are relabeled by a node permutation, the outputs are relabeled
+by that permutation.
+Under a common rigid transformation r′
+i = Rri + t, the centroid becomes c′
+g = Rcg + t. Since
+∥R(ri −cg)∥2 = ∥ri −cg∥2, the radii and radial features remain unchanged. Invariant scalar inputs
+then give unchanged queries, keys, values, and outputs. A node permutation leaves the centroid
+and structure-wise sums unchanged and permutes all node-specific quantities consistently, proving
+the stated relabeling property. These properties concern RKA under the input assumptions; the
+complete model also depends on its backbone and readout.
+For fixed M, Dq, Dv, and C, the branch scales linearly with the number of nodes. Constructing
+the centroid and radial features costs O(NgM), while aggregation and readout cost O(NgMDqDv).
+The dense projections add O(NgC(Dq + Dv)) work up to constant factors. The structure-level
+statistics require O(MDqDv) storage per structure. The vectorized implementation additionally
+creates node-level intermediates of size O(NgMDqDv); force training also retains derivative state.
+Linear scaling therefore does not mean constant training memory.
+For fixed inputs, define lifted feature vectors eqi = qi ⊗ϕi and eki = ki ⊗ϕi. Then
+A = D−1 eQf
+KT,
+D = diag(d1, . . . , dNg),
+rank(A) ≤min(Ng, MDq).
+(9)
+The geometric kernel is a Gram matrix, but A need not be symmetric because queries and keys
+differ and D acts on only one side. The factorization enables all-node communication without
+explicitly constructing the all-pair interaction matrix. With M = Dq = 16, the rank bound is
+min(Ng, 256) and permits full rank when Ng ≤256. The linear computational cost follows from
+the factorized evaluation order and does not require A to be rank deficient. It is a property of a
+single mixing operation, not a bound on the expressivity of the entire nonlinear network.
+3.4
+Integration with Local Geometric Models
+Let X(t)
+i
+be a geometric node representation before local block t, and let eX(t) = Lt(X(t)) be its
+output. In an equivariant model, write its scalar channel as hi = eX(t)
+i,0,:. We set
+X(t+1)
+i,0,:
+= RKAt(h, r, g)i,
+X(t+1)
+i,ℓ>0,: = eX(t)
+i,ℓ>0,:.
+(10)
+The RKA parameters are independent across layers in the evaluated models. At the insertion
+point, only scalar components are updated. Subsequent local layers and normalization can couple
+6
+
+
+the updated scalars to the remaining representation, so Eq. (10) does not imply that higher-degree
+features are unaffected throughout the network.
+Figure 2 shows how these scalar updates connect the local equivariant blocks to the energy
+readout and conservative force prediction.
+Atomic features
+charge / spin
+Local equivariant
+block
+Updated geometric
+representation
+Scalar readout
+∑
+i
+(ui + bZi)
+Total
+energy U
+Forces
+Fi
+RKA
+scalar residual
+ℓ= 0
+Add to scalar channels
+Higher degrees pass the insertion unchanged
+Repeat local block + RKA
+Coordinates r
+Screened repulsion
+Urep(r)
+−∂U/∂ri
+Figure 2: RKA in an equivariant atomic potential. Each local block updates the geometric
+representation. RKA reads its scalar channels and positions, and writes a scalar residual before
+the next block. The final scalar readout gives atomic energies. Shared elemental references
+and screened repulsion complete the total energy, whose coordinate derivative defines the forces.
+Charge/spin conditioning and repulsion are present in both 5M models.
+3.5
+Conservative Polymer Force Field
+We use EquiformerV3 local blocks with a 6 Å neighbor cutoff. Atomic embeddings and charge/spin
+conditioning initialize the node representation. After the final block and normalization, a scalar
+readout produces ui. The total energy and forces are
+Uθ(g) =
+X
+i∈g
+(ui + bZi) + Urep(g),
+Fi,θ = −∂Uθ(g)
+∂ri
+,
+(11)
+where bZi is a fixed elemental reference and Urep is Ziegler–Biersack–Littmark (ZBL)-style screened
+short-range repulsion [20]. Both terms are shared across the matched 5M comparison. The
+supervised energy is eθ(g) = Uθ(g)/Ng.
+The derivative in Eq. (11) includes the coordinate dependence of the centroid, radial features,
+and local features. No stop-gradient is applied to the centroid or the radial map. At differentiable
+configurations, an invariant total energy yields equivariant forces.
+The RKA calculations use FP32 when the local model uses reduced-precision computation.
+Conservative force training retains the coordinate derivative graph for parameter backpropagation.
+4
+Experiments
+4.1
+Dataset and Evaluation Protocol
+We evaluate on OPoly26, a public dataset of density-functional-theory energies and forces for
+polymer-derived clusters [3]. Its structures contain up to 360 atoms and span different compositions,
+chain architectures, polymerization degrees, and solvation environments. Our models train on the
+official training split of 5,902,827 structures for 12 epochs. We directly use the model obtained at
+the end of the twelfth epoch, without selecting an intermediate checkpoint. All models, including
+the UMA comparators, are evaluated on the same 201,865 structures in the official validation
+7
+
+
+split, with no structures skipped. The official test set is unavailable to us, so the results are
+validation-set evaluations.
+The experiments address two questions. First, does adding RKA improve a 5M model when
+its local backbone, charge/spin conditioning, elemental references, and screened repulsion are
+retained? Second, how does the complete 20M RKA model compare with UMA-S-1.2 and UMA-
+S-1.2.1 on the same structures? UMA is an independently developed pretrained model [12]; the
+latter comparison measures predictive accuracy under a common evaluation protocol, rather than
+performance at a matched training budget.
+Metrics.
+We report only mean absolute error (MAE). For an evaluated set V of G structures
+and Ntot = P
+g Ng atoms, define ∆Ug = Uθ(g) −U⋆(g) and ∆Fiα = Fiα,θ −F ⋆
+iα. The metrics are
+MAEU = 1
+G
+X
+g∈V
+|∆Ug|,
+(12)
+MAEe = 1
+G
+X
+g∈V
+
+∆Ug
+Ng
+ ,
+(13)
+MAEF =
+1
+3Ntot
+X
+g∈V
+X
+i∈g
+X
+α∈{x,y,z}
+|∆Fiα|.
+(14)
+Energy and per-atom energy metrics give equal weight to each structure; the latter divides
+each energy error by its own atom count before averaging.
+Force MAE averages Cartesian
+component errors over all atoms. The reported units are meV per structure, meV/atom, and
+meV/Å, respectively. Results are point estimates from the final models, without an estimate of
+variation across training runs.
+4.2
+Models and Training
+The 5M baseline and 5M RKA model share a four-layer EquiformerV3 backbone with 128 channels,
+maximum angular degree two, and a 6 Å neighbor cutoff. Both include charge/spin conditioning
+and ZBL-style repulsion. RKA adds one scalar branch after each local block. The 20M model uses
+seven local layers, maximum angular degree three, a wider feed-forward network, and a higher
+neighbor cap. It is a larger complete model rather than a parameter-matched control for the 5M
+architecture. Table 1 lists the configurations and reported parameter counts.
+Table 1: Configurations of our polymer force fields. The 5M pair shares its local architecture,
+conditioning, and repulsion. Parameter counts are reported in millions to two decimal places.
+Setting
+5M baseline
+5M + RKA
+20M + RKA
+Local layers
+4
+4
+7
+Channels
+128
+128
+128
+Maximum degree ℓmax
+2
+2
+3
+Maximum order mmax
+2
+2
+2
+Feed-forward width
+256
+256
+512
+Attention heads
+4
+4
+4
+Neighbor cutoff (Å)
+6
+6
+6
+Maximum neighbors
+30
+30
+300
+Charge/spin conditioning
+Yes
+Yes
+Yes
+Screened repulsion
+Yes
+Yes
+Yes
+RKA after each local block
+No
+Yes
+Yes
+Parameters (M)
+5.48
+5.56
+20.62
+Every radial branch uses M = Dq = 16, Dv = 32, s = 10 Å, and a denominator floor of 10−6.
+8
+
+
+Radial centers are initialized uniformly over [0, 4] in scaled-radius units. Raw width parameters
+are initialized to log(1.5) before softplus. The output projection is zero-initialized, and the channel
+gates start at 0.05. Each local layer has its own RKA parameters. The attention spherical grid is
+8 × 8 for both sizes, while the feed-forward grid is 8 × 8 for 5M and 10 × 10 for 20M.
+Training uses AdamW [21], seed 3407, weight decay 10−3, and gradient clipping at norm 100.
+A 100-step warmup increases the learning rate from 3 × 10−5 to 3 × 10−4, followed by cosine
+decay toward 3 × 10−6. The 5M configuration uses an atom budget of 2,560 per rank and BF16
+local computation with FP32 radial computation. The 20M configuration uses an edge budget of
+60,000 per rank and FP32 computation. Candidate batches contain at most 64 structures. These
+size-dependent batching policies accommodate variable graph sizes.
+The training loss combines per-atom energy and vector force errors:
+Lg = 10|eθ(g) −e⋆(g)| + 5
+Ng
+X
+i∈g
+∥Fi,θ −F ⋆
+i ∥2.
+(15)
+The objective is averaged over structures on each rank, and gradients are averaged across ranks.
+Its atomic vector-norm force error differs from the Cartesian-component MAE reported in Eq. (14).
+Forces are obtained by differentiating total energy, retaining the coordinate derivative graph
+during parameter backpropagation.
+4.3
+Effect of RKA in the 5M Model
+Adding RKA improves all three MAEs in the matched-backbone comparison (Table 2). Per-atom
+energy MAE decreases from 0.4665 to 0.1521 meV/atom, a 67.4% reduction. Total-energy MAE
+decreases from 59.44 to 21.31 meV per structure, a 64.1% reduction, while force MAE decreases
+from 6.632 to 4.223 meV/Å, a 36.3% reduction. The RKA model has a reported parameter count
+of 5.56M.
+Table 2: Effect of RKA on the shared 5M backbone. Both models include charge/spin conditioning
+and screened repulsion, train for 12 epochs, and use the same official validation structures. Lower
+MAE is better.
+Metric
+5M baseline
+5M + RKA
+Reduction
+Per-atom energy (meV/atom)
+0.4665
+0.1521
+67.4%
+Total energy (meV/structure)
+59.44
+21.31
+64.1%
+Forces (meV/Å)
+6.632
+4.223
+36.3%
+Both total-energy and per-atom energy MAEs decrease, showing improvements under the
+two energy aggregation conventions. The accompanying decrease in force MAE extends this
+improvement to coordinate derivatives of the learned energy. With the local backbone and shared
+physical components retained, the comparison supports adding the RKA pathway within the
+evaluated model family.
+4.4
+Comparison with Universal Model for Atoms (UMA)
+UMA is a family of universal interatomic potentials developed by Meta FAIR and pretrained
+jointly on multiple atomistic datasets [12]. UMA-S-1.2 and UMA-S-1.2.1 are two publicly released
+checkpoints that both use a 64-expert mixture-of-linear-experts (MoLE) architecture, with 291.48M
+total parameters each. Their training data include OPoly26, making them relevant external
+baselines for a direct accuracy comparison under the same OPoly26 validation protocol.
+Table 3 compares the 20M RKA model with two UMA versions on the same complete validation
+set. The 20M RKA model achieves MAEs of 0.1182 meV/atom for per-atom energy, 15.81 meV
+9
+
+
+per structure for total energy, and 2.619 meV/Å for forces. Both energy MAEs and force MAE
+are lower than those of either UMA comparator.
+Table 3: Complete-model comparison on all 201,865 official validation structures, with no skipped
+structures. Parameter counts are the reported model totals in millions. All error columns are
+MAEs; lower is better.
+Model
+Parameters
+Energy/atom
+Total energy
+Forces
+(M)
+(meV/atom)
+(meV/structure)
+(meV/Å)
+UMA-S-1.2
+291.48
+0.1329
+17.03
+3.619
+UMA-S-1.2.1
+291.48
+0.1258
+16.09
+3.616
+20M + RKA
+20.62
+0.1182
+15.81
+2.619
+Relative to UMA-S-1.2, the reductions are 11.1% for per-atom energy, 7.2% for total energy,
+and 27.6% for forces. Relative to UMA-S-1.2.1, they are 6.0%, 1.7%, and 27.6%, respectively. The
+clearest margin is in forces; the total-energy improvement over UMA-S-1.2.1 is smaller.
+The complete-model comparison complements the 5M module comparison. It establishes
+the accuracy attained by the larger RKA potential, but changes in model capacity, training
+provenance, and architecture prevent attributing its difference from UMA solely to RKA. Reported
+total parameter counts also do not measure active computation or inference latency. No speed
+advantage over UMA is inferred from this table.
+5
+Discussion
+In the polymer force field, RKA connects atoms throughout a finite cluster through radial statistics
+and content-dependent readout. This supplies a communication path beyond a local graph’s
+receptive field while keeping the number of geometric channels fixed. The radial map offers a
+particular geometric inductive bias: atoms interact according to their positions relative to the
+common centroid, modulated by the chemical and directional environments encoded by the local
+backbone. The learned energy can consequently depend on remote parts of the cluster even when
+no sequence of local edges connects them.
+The present formulation and evaluation concern finite, nonperiodic polymer-derived clusters.
+RKA provides structure-level geometric information without specifying an explicit electrostatic
+or dispersion energy term. The reported results establish predictive gains within the evaluated
+EquiformerV3 model family on the OPoly26 validation set.
+6
+Conclusion
+We introduced Radial Kernel Attention for global feature exchange in polymer machine learning
+force fields. RKA combines centroid-based radial features with content-dependent attention to
+exchange information beyond local graph connectivity. Its factorized aggregation and readout
+have linear cost in atom count for fixed feature dimensions, while its scalar update preserves
+geometric invariance. Interleaving RKA with local equivariant layers yields a polymer potential
+whose total energy includes the radial coordinate dependence and defines conservative forces by
+differentiation. On the shared 5M backbone, RKA reduces per-atom energy MAE by 67.4% and
+force MAE by 36.3%. The complete 20M RKA model improves all three reported MAEs over
+UMA-S-1.2 and UMA-S-1.2.1 on the same official OPoly26 validation structures. The 20M model
+achieves reported MAEs of 15.81 meV for total energy and 2.619 meV/Å for forces. RKA offers a
+compact geometric mechanism for extending the information available to polymer MLFFs, with
+predictive gains demonstrated on finite polymer-derived clusters.
+10
+
+
+Data and Code Availability
+The OPoly26 dataset is publicly available through the official dataset release [3]. This work uses
+its official training and validation splits. The code for the RKA models and their training and
+evaluation will be publicly released in an upcoming update.
+References
+[1] Thomas E. Gartner and Arthi Jayaraman. Modeling and simulations of polymers: A roadmap.
+Macromolecules, 52(3):755–786, January 2019. ISSN 1520-5835. doi: 10.1021/acs.macromol.
+8b01836. URL http://dx.doi.org/10.1021/acs.macromol.8b01836.
+[2] Oliver T. Unke, Stefan Chmiela, Huziel E. Sauceda, Michael Gastegger, Igor Poltavsky,
+Kristof T. Schütt, Alexandre Tkatchenko, and Klaus-Robert Müller.
+Machine learning
+force fields. Chemical Reviews, 121(16):10142–10186, March 2021. ISSN 1520-6890. doi:
+10.1021/acs.chemrev.0c01111. URL http://dx.doi.org/10.1021/acs.chemrev.0c01111.
+[3] Daniel S. Levine, Nicholas Liesen, Lauren Chua, James Diffenderfer, Helgi Ingolfsson,
+Matthew P. Kroonblawd, et al. The open polymers 2026 (OPoly26) dataset and evalu-
+ations, 2026. URL https://arxiv.org/abs/2512.23117.
+[4] Kristof T. Schütt, Pieter-Jan Kindermans, Huziel E. Sauceda, Stefan Chmiela, Alexandre
+Tkatchenko, and Klaus-Robert Müller. SchNet: A continuous-filter convolutional neural
+network for modeling quantum interactions, 2017. URL https://arxiv.org/abs/1706.
+08566.
+[5] Simon Batzner, Albert Musaelian, Lixin Sun, Mario Geiger, Jonathan P. Mailoa, Mordechai
+Kornbluth, Nicola Molinari, Tess E. Smidt, and Boris Kozinsky. E(3)-equivariant graph neural
+networks for data-efficient and accurate interatomic potentials. Nature Communications, 13
+(1), May 2022. ISSN 2041-1723. doi: 10.1038/s41467-022-29939-5. URL http://dx.doi.
+org/10.1038/s41467-022-29939-5.
+[6] Ilyes Batatia, David P Kovacs, Gregor Simm, Christoph Ortner, and Gabor Csanyi. MACE:
+Higher order equivariant message passing neural networks for fast and accurate force fields.
+In S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh, editors, Advances
+in Neural Information Processing Systems, volume 35, pages 11423–11436. Curran Associates,
+Inc., 2022. doi: 10.52202/068431-0830. URL https://proceedings.neurips.cc/paper_
+files/paper/2022/file/4a36c3c51af11ed9f34615b81edb5bbc-Paper-Conference.pdf.
+[7] Yi-Lun Liao, Alexander J. Hoffman, Sabrina C. Shen, Alexandre Duval, Sam Walton Norwood,
+and Tess Smidt. EquiformerV3: Scaling efficient, expressive, and general SE(3)-equivariant
+graph attention transformers, 2026. URL https://arxiv.org/abs/2604.09130.
+[8] Angelos Katharopoulos, Apoorv Vyas, Nikolaos Pappas, and François Fleuret. Transformers
+are RNNs: Fast autoregressive transformers with linear attention. In Hal Daumé III and
+Aarti Singh, editors, Proceedings of the 37th International Conference on Machine Learning,
+volume 119 of Proceedings of Machine Learning Research, pages 5156–5165. PMLR, 13–18
+Jul 2020. URL https://proceedings.mlr.press/v119/katharopoulos20a.html.
+[9] Arthur Kosmala, Johannes Gasteiger, Nicholas Gao, and Stephan Günnemann. Ewald-based
+long-range message passing for molecular graphs. In Andreas Krause, Emma Brunskill,
+Kyunghyun Cho, Barbara Engelhardt, Sivan Sabato, and Jonathan Scarlett, editors, Pro-
+ceedings of the 40th International Conference on Machine Learning, volume 202 of Pro-
+ceedings of Machine Learning Research, pages 17544–17563. PMLR, 23–29 Jul 2023. URL
+https://proceedings.mlr.press/v202/kosmala23a.html.
+11
+
+
+[10] J. Thorben Frank, Stefan Chmiela, Klaus-Robert Müller, and Oliver T. Unke. Euclidean
+fast attention – machine learning global atomic representations at linear cost, 2025. URL
+https://arxiv.org/abs/2412.08541.
+[11] Eric Qu, Brandon M. Wood, Aditi S. Krishnapriyan, and Zachary W. Ulissi. A recipe for
+scalable attention-based MLIPs: unlocking long-range accuracy with all-to-all node attention,
+2026. URL https://arxiv.org/abs/2603.06567.
+[12] Brandon M. Wood, Misko Dzamba, Xiang Fu, Meng Gao, Muhammed Shuaibi, Luis Barroso-
+Luque, et al. UMA: A family of universal models for atoms, 2026. URL https://arxiv.
+org/abs/2506.23971.
+[13] Yi-Lun Liao and Tess Smidt. Equiformer: Equivariant graph attention transformer for 3d
+atomistic graphs, 2023. URL https://arxiv.org/abs/2206.11990.
+[14] Yi-Lun Liao, Brandon Wood, Abhishek Das, and Tess Smidt. EquiformerV2: Improved
+equivariant transformer for scaling to higher-degree representations, 2024. URL https:
+//arxiv.org/abs/2306.12059.
+[15] Saro Passaro and C. Lawrence Zitnick. Reducing SO(3) convolutions to SO(2) for efficient
+equivariant GNNs. In Andreas Krause, Emma Brunskill, Kyunghyun Cho, Barbara Engelhardt,
+Sivan Sabato, and Jonathan Scarlett, editors, Proceedings of the 40th International Conference
+on Machine Learning, volume 202 of Proceedings of Machine Learning Research, pages 27420–
+27438. PMLR, 23–29 Jul 2023. URL https://proceedings.mlr.press/v202/passaro23a.
+html.
+[16] Oliver T. Unke, Stefan Chmiela, Michael Gastegger, Kristof T. Schütt, Huziel E. Sauceda,
+and Klaus-Robert Müller. SpookyNet: Learning force fields with electronic degrees of freedom
+and nonlocal effects. Nature Communications, 12(1), December 2021. ISSN 2041-1723. doi:
+10.1038/s41467-021-27504-0. URL http://dx.doi.org/10.1038/s41467-021-27504-0.
+[17] Linfeng Zhang, Han Wang, Maria Carolina Muniz, Athanassios Z. Panagiotopoulos, Roberto
+Car, and Weinan E. A deep potential model with long-range electrostatic interactions. The
+Journal of Chemical Physics, 156(12), March 2022. ISSN 1089-7690. doi: 10.1063/5.0083669.
+URL http://dx.doi.org/10.1063/5.0083669.
+[18] Bingqing Cheng. Latent ewald summation for machine learning of long-range interactions,
+2024. URL https://arxiv.org/abs/2408.15165.
+[19] Biao Zhang and Rico Sennrich.
+Root mean square layer normalization.
+In H. Wal-
+lach, H. Larochelle, A. Beygelzimer, F. d'Alché-Buc, E. Fox, and R. Garnett, ed-
+itors, Advances in Neural Information Processing Systems, volume 32. Curran Asso-
+ciates, Inc., 2019.
+URL https://proceedings.neurips.cc/paper_files/paper/2019/
+file/1e8a19426224ca89e83cef47f1e7f53b-Paper.pdf.
+[20] J. F. Ziegler, J. P. Biersack, and U. Littmark. The Stopping and Range of Ions in Solids.
+Pergamon, 1985. ISBN 9780080216034.
+[21] Ilya Loshchilov and Frank Hutter.
+Decoupled weight decay regularization, 2019.
+URL
+https://arxiv.org/abs/1711.05101.
+12

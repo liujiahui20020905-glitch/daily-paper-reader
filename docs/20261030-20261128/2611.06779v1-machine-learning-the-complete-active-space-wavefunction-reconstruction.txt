@@ -1,0 +1,646 @@
+Machine Learning the Complete Active-Space
+Wavefunction Reconstruction
+Aniruddha Seal,† Bhavnesh Jangid,† Helen S. Clifford,† Andrew L. Ferguson,†,‡
+and Laura Gagliardi∗,†,‡
+†Department of Chemistry and Chicago Center for Theoretical Chemistry, University of
+Chicago, Chicago, IL 60637, USA
+‡Pritzker School of Molecular Engineering, University of Chicago, Chicago, IL 60637, USA
+E-mail: lgagliardi@uchicago.edu
+Abstract
+Machine-learned interatomic potentials enable multireference-quality reaction dy-
+namics but do not retain the electronic structure underlying the predicted energies
+and forces. Recovering this information by independently performing complete active
+space self-consistent field (CASSCF) calculations is both expensive and potentially
+inconsistent.
+We introduce the Complete Active-Space Wave Function Reconstruc-
+tion (CAS-WR) model, which learns the geometry-dependent electronic structure from
+CASSCF data and reconstructs the CAS wave function without repeated orbital opti-
+mization. Combined with uncertainty-based active learning, CAS-WR is demonstrated
+for the Diels–Alder reaction and TiC+-catalyzed C–H activation. The approach enables
+trajectory-resolved analysis of multiconfigurational electronic structure across reactive
+ensembles. Preliminary applications to excited-state proton transfer and transition-
+metal photocatalysis suggest that CAS-WR can provide a general route toward recov-
+ering electronic structure along complex ground- and excited-state reactive dynamics.
+1
+arXiv:2611.06779v1  [physics.chem-ph]  4 Nov 2026
+
+
+Introduction
+Machine-learned interatomic potentials (MLIPs) have transformed molecular simulation by
+enabling trajectories that approach the accuracy of an underlying electronic-structure method
+at a small fraction of its computational cost.1–3 Their accuracy has made it possible to study
+chemical reactions through long trajectories and statistically meaningful ensembles of re-
+active events. However, conventional MLIPs can only learn the potential energy and its
+nuclear derivatives. The electronic degrees of freedom are integrated out, and the resulting
+simulations do not retain direct access to the electronic structure associated with each molec-
+ular geometry. Consequently, a MLIP trajectory cannot by itself reveal how the electronic
+structure evolves during bond breaking and formation.
+This limitation restricts the use of MLIPs for electronic structure-informed design. Quan-
+tities such as orbital occupations, configuration weights, charge and spin redistribution,
+and changes in bond order often provide the most direct description of a reaction mech-
+anism. They are also needed to identify orbital-based principles for modifying catalysts,
+chromophores, and reactive intermediates.4–7 In the absence of an explicit electronic repre-
+sentation, such information must be recovered through additional electronic-structure calcu-
+lations on sub-selected structures,8,9 yet it does not provide the ensemble-level description.
+A growing class of machine-learning methods addresses this limitation by learning electronic-
+structure quantities rather than only energies and forces.10,11 These approaches have targeted
+effective Hamiltonians and wave functions,12–14 electron densities,15 and reduced density
+matrices,16 thereby retaining access to a broader range of electronic observables than con-
+ventional MLIPs. Most such methods, however, have focused on mean-field methods like
+Hartree–Fock, Kohn–Sham density functional theory, or other predominantly single-reference
+descriptions, making their extension to reactions with substantial static correlation nontriv-
+ial. In regimes such as bond dissociation, open-shell intermediates, avoided crossings, and
+transition-metal-mediated reactions, multiple electronic configurations may contribute with
+comparable weight, motivating explicitly multiconfigurational descriptions.17 Neural quan-
+2
+
+
+tum Monte Carlo methods provide an alternative by representing correlated wave functions
+directly with neural-network ans¨atze and have shown high accuracy for strongly correlated
+systems and excited states.18–21 These approaches, nevertheless, require variational opti-
+mization, making independent wave function optimization across the many configurations
+encountered in a reaction-dynamics ensemble computationally demanding.
+Complete active space self-consistent field (CASSCF) theory provides a natural frame-
+work for describing the multiconfigurational electronic structure of reactive systems.22,23
+For CASSCF, both the configuration-interaction coefficients in a selected active space and
+the molecular orbitals defining that active space are variationally optimized. In our previ-
+ous work, the weighted active space protocol (WASP) enabled the generation of consistent
+active-spaces across diverse geometries and the construction of MLIPs with multireference
+(MC-PDFT24,25) accuracy.26 This approach made multireference-quality reaction dynamics
+practical, but the resulting MLIPs still supplied only energies and forces. The CASSCF wave
+function and the electronic observables derived from it were not retained.
+Reconstructing this information by independently repeating a CASSCF calculation at
+every geometry is problematic for reasons beyond computational cost.
+CASSCF orbital
+optimization is a nonlinear, non-convex optimization problem with multiple local minima,
+and independent calculations at neighboring trajectory geometries may therefore converge to
+different stationary solutions.27,28 This is particularly problematic for reaction trajectories,
+where substantial structural changes can alter the orbital landscape and cause the opti-
+mization to switch between different CASSCF solutions. Repeating CASSCF calculations
+post-hoc at selected trajectory geometries does not guarantee recovery of the same adiabatic
+surface, potentially leading to discontinuous or inconsistent electronic-structure assignments
+between the sampled geometries. The relevant goal is therefore not merely to obtain a con-
+verged CASSCF solution at each geometry, but to consistently recover the adiabatic surface
+represented by the multireference MLIP.
+For the active space sizes that one can afford in reaction dynamics, a substantial fraction
+3
+
+
+of the CASSCF computational cost arises from iterative orbital optimization. If suitable
+active-space orbitals can instead be supplied directly, the CI problem can be solved by CASCI
+without further orbital optimization. Approximate orbitals for CASCI can be obtained, for
+example, from unrestricted natural orbitals derived from broken-symmetry Hartree–Fock or
+from MP2 natural orbitals.29,30 These approaches can reduce the cost relative to CASSCF,
+but still require an iterative mean-field or post-mean-field calculation at each new geometry
+and do not explicitly preserve the multireference electronic structure associated with the
+trajectory. A complementary strategy was introduced by Booth and co-workers, where they
+used eigenvector continuation to interpolate correlated many-body wave functions by solving
+a generalized eigenvalue problem within a model space spanned by a set of reference wave
+functions.31 These developments provide useful alternatives to repeated CASSCF orbital
+optimization and illustrate different routes to recovering active-space orbitals or correlated
+wave functions. In the context of multireference MLIP trajectories, it is also desirable to
+recover the corresponding electronic structure efficiently, consistently with the underlying
+adiabatic surface, and in a form that retains access to wave function derived observables.
+Here, we introduce the complete active space wave function reconstruction (CAS-WR)
+model, a machine-learning framework that reconstructs the CAS wave function without
+repeated orbital optimization. CAS-WR learns a geometry-dependent representation of the
+converged CASSCF solution from reference data generated across configuration space. From
+this representation, the molecular orbitals are recovered and used in a subsequent CASCI
+calculation. The approach therefore does not merely predict selected electronic properties.
+It reconstructs the multiconfigurational wave function, from which configuration weights,
+natural-orbital occupations, charge and spin distributions, bond-order measures, and other
+wavefunction-derived observables can be evaluated.
+Combined with uncertainty-based active learning,26,32 we demonstrate CAS-WR for the
+Diels–Alder reaction of 1,4-butadiene and ethylene and the TiC+-catalyzed C–H activa-
+tion of methane. The resulting framework enables ensemble analysis of charge and spin
+4
+
+
+redistribution, bond-order measures, configuration weights, natural-orbital occupations, and
+other properties derived from the reconstructed wave function.
+Therefore, this extends
+multireference-accurate MLIP dynamics from nuclear motion to trajectory-resolved electronic-
+structure analysis. Finally, we provide a preliminary demonstration of CAS-WR for excited-
+state transition-metal photocatalysis, highlighting its potential extension to excited states.
+The central challenge is to identify a representation that is compact, varies smoothly
+with nuclear geometry, and retains sufficient information to recover the reference CASSCF
+solution. We consider two representations: the one-electron reduced density matrix D and
+the effective Fock matrix22 F of the converged CASSCF solution,
+Dpq = ⟨Ψ| ˆa†
+pˆaq |Ψ⟩,
+(1)
+and
+Fpq = hpq +
+X
+rs
+Drs
+
+(pq|rs) −1
+2(pr|qs)
+
+.
+(2)
+We assess their ability to reconstruct ground- and excited-state CAS wave functions for
+processes involving strong electron correlation, namely the ground-state dissociation of N2
+and the excited-state isomerization of fulvene.33,34 Natural orbitals were obtained by solving
+(SDS)CD = SCDn, while Fock-derived orbitals were obtained from FCF = SCFε, where
+S is the AO overlap matrix; each orbital set was used in CASCI, and the resulting energies
+were compared with the reference CASSCF energies. Figure 1 shows that orbitals recon-
+structed from D consistently yield better agreement with the reference CASSCF results, with
+a particularly pronounced improvement for the excited-state isomerization of fulvene. This
+advantage can be understood from the information encoded by the two representations: the
+1-RDM directly captures the correlated one-electron structure through its natural orbitals
+and their occupations, whereas F is an effective one-electron quantity whose eigenvectors
+reflect the multiconfigurational wave function only indirectly. This limitation can become
+especially pronounced in state-averaged calculations, where constructing F from weighted-
+5
+
+
+averaged densities further reduces its state-specific orbital character. This interpretation is
+supported by the orbital overlaps with the reference CASSCF solution, as discussed in Sec-
+tion SI of the Supporting Information. The poorer recovery obtained from F also explains
+why Marquetand and co-workers required subsequent orbital optimization when reconstruct-
+ing wave functions from machine-learned Fock matrices.35 Because such optimization would
+introduce substantial overhead in trajectory-wide electronic-structure analyses, we chose D
+as the target quantity for CAS-WR.
+The 1-RDM provides a compact representation intrinsically connected to configuration
+mixing and static correlation.36 Having established the CASSCF 1-RDM as the target rep-
+resentation, we next require a geometry-dependent electronic descriptor from which the
+1-RDM can be predicted. We use the one-electron Hamiltonian h(R), which provides an
+operator-level representation of the nuclear geometry and has recently been explored as an
+input for learning electronic-structure quantities.16,37 Following the work of Pavanello and
+co-workers,16,38 we formulate CAS-WR using kernel ridge regression (KRR),39 which pro-
+vides a nonlinear but data-efficient interpolation of the electronic structure over the sampled
+region of configuration space. We write the predicted CASSCF 1-RDM as
+bDCAS-WR[h(R)] =
+Ntrain
+X
+i=1
+βiK(hi, h(R)) ,
+(3)
+where K is the kernel function, and βi contains the learned regression coefficients for the
+elements of D. We first evaluated CAS-WR on the N2 dissociation and fulvene isomerization
+benchmarks by reconstructing their state-averaged (SA)-CASSCF potential-energy profiles,
+as shown in Figure 1. Accurate recovery required training geometries not only at the ex-
+trema of the reaction coordinate, but also at intermediate configurations that capture the
+evolution of the electronic structure between them. This indicates that extending CAS-WR
+to multidimensional systems requires an automated strategy for identifying and selecting the
+geometries most informative for training.
+6
+
+
+a.
+b.
+c.
+d.
+Figure 1: Assessment of electronic representations for CAS-WR. (a) Ground-state N2 disso-
+ciation profiles from reference CASSCF and CASCI calculations using CAS(6e,6o)/cc-pVDZ.
+The CASCI orbitals are obtained by diagonalizing either the CASSCF effective Fock matrix,
+CAS(F), or the 1-RDM, CAS(D). (b) Corresponding excited-state double-bond torsion pro-
+files for fulvene using SA(2)-CAS(6e,6o)/cc-pVDZ. Orbitals obtained from D reproduce the
+reference profiles more closely, particularly for fulvene. (c) CAS-WR reconstruction of the
+N2 dissociation profile with increasing numbers of training geometries. (d) Corresponding
+CAS-WR reconstruction of the fulvene torsion profile.
+We next applied CAS-WR to the Diels–Alder cycloaddition of butadiene and ethylene to
+form cyclohexene, a multidimensional reaction with substantial multiconfigurational charac-
+ter.21 The system was modeled using a (6e, 6o) active space comprising its entire π system,
+with MC-PDFT employing the tPBE on-top functional and the def2-TZVP basis set.40,41 De-
+tails of the electronic structure setup are given in Section SII. To construct the training set ef-
+ficiently, we used a two-stage active-learning protocol. Query-by-committee was first used to
+7
+
+
+identify geometries with large disagreement among independently trained KRR models,42,43
+thereby selecting configurations with high electronic-structure uncertainty. Gaussian-process
+diversity screening was then applied in the descriptor space to remove redundant struc-
+tures.32,44 Further details are provided in Section SIII of the Supporting Information. The
+selected configurations were labeled with D and the model was iteratively retrained. Figure 2
+shows the complete active learning cycle for CAS-WR. The distribution of configurations se-
+lected over successive active-learning rounds is shown in Figure 3a, while Figure 3b reports
+the corresponding error reduction, quantified by the mean absolute error of the CASCI en-
+ergies obtained from the CAS-WR predicted 1-RDMs. The error in the predicted 1-RDMs
+along the active learning rounds are reported in Figure S4.
+Train KRR
+Sample Geometries
+QM Labeling: {Gα, Dα}
+Data-efficient Selection
+Enhanced 
+Sampling, 
+xTB MD 
+Initial Training Data
+(AIMD Simulations)
+{Gα, Dα}
+Active Learning
+CAS-WR
+Final Training Data
+QBC + ACE 
+Figure 2: Active learning workflow to train CAS-WR
+Next, we demonstrate CAS-WR for an open-shell transition-metal system requiring a
+multireference description.45 The reference data were taken from the active-learning data
+set previously constructed for the WASP-enabled multireference MLIP describing the TiC+-
+catalyzed C–H activation of methane at the SA(2)-CAS(7e,9o)/def2-TZVP level of theory.26
+These calculations already define a consistent active space and CASSCF solution branch
+8
+
+
+a.
+b.
+c.
+d.
++
+d1
+d2
+Figure 3: (a) Distribution of configurations selected over successive active-learning rounds
+for the Diels–Alder cycloaddition of butadiene and ethylene. (b) Mean absolute error of
+CASCI energies evaluated using the CAS-WR-predicted 1-RDMs as a function of active-
+learning round for the Diels–Alder system. (c) Comparison of the computational cost of a
+single energy evaluation using conventional CASSCF, CAS-WR reconstruction, and MACE
+MLIP inference for the TiC+-catalyzed C–H activation of methane.
+MACE MLIP and
+CASSCF timings are taken from Seal et al.26 (d) CASCI energy errors obtained from CAS-
+WR-predicted 1-RDMs over successive active-learning rounds for the TiC++CH4 system.
+across the reactive region, allowing CAS-WR to be trained directly on the same data, as
+an electronic-structure surrogate model. As shown in Figure 3c, CAS-WR is more compu-
+tationally expensive than a MLIP(MACE26,46) inference, but remains substantially cheaper
+than repeating CASSCF calculations. Crucially, CAS-WR restores access to arbitrary elec-
+tronic observables that can be derived from the reconstructed CAS wave function and are not
+9
+
+
+available from a conventional MLIP unless explicitly included as additional learning targets.
+Figure 3d shows the reduction in CAS-WR errors (quantified in terms of CASCI energy
+errors) over successive active-learning rounds.
+Whereas the previous study focused on the nuclear dynamics of proton-coupled elec-
+tron transfer (PCET), here we use CAS-WR to resolve the accompanying electron transfer
+along the reactive trajectories. Figure 4a compares the CAS-WR energies with the corre-
+sponding MC-PDFT reference values, showing that CASCI in the predicted orbital basis
+recovers the correct minima along the reaction pathway. We then used CAS-WR to analyze
+the electronic-structure evolution over 100 reactive trajectories. The transferring hydrogen
+retains a positive Mulliken charge throughout the reaction, supporting proton transfer, con-
+sistent with the mechanism proposed by Geng et al.45 Fragment-resolved Mulliken charges47
+further show that the TiC moiety becomes more positive while the emerging methyl fragment
+gains electron density (Figure 4b,c), indicating electron transfer from TiC to CH3.
+The bond rearrangement is captured by the Wiberg bond indices.48,49 The Ti–CTiC
+bond order decreases, while the Ti–CMe bond order increases from approximately zero to
+one as the metal–methyl bond forms (Figure 4d,e). Together with the positive charge on
+the transferring hydrogen and the increasing electron density on the methyl fragment, these
+trends support heterolytic cleavage of the methane C–H bond, with proton transfer to CTiC
+and electron transfer toward CH3. The same mechanistic picture is obtained using intrinsic
+atomic orbital partitioning evaluated along a representative reactive trajectory (Figure S5).
+10
+
+
+Ti   
+||
+C
+Ti   
+|
+C
+TiCc+ + CmH4
+HCc-Ti-CmH3+
+R
+P
+R
+P
+a.
+b.
+c.
+d.
+e.
+f.
+R
+P
+Figure 4: Trajectory-resolved electronic-structure analysis of TiC+-catalyzed methane C–
+H activation using CAS-WR. (a) Comparison of MC-PDFT energies evaluated on top of
+CASCI wave functions obtained in the CAS-WR-predicted orbital basis with those obtained
+using independently computed HF orbitals and the corresponding reference energies along
+the reaction coordinate. (b, c) Fragment-resolved Mulliken charges of the TiC and CH3
+moieties. (d, e) Wiberg bond indices describing cleavage of the Ti–Cc bond and formation
+of the Ti–Cm bond over a trajectory.
+(f) Distribution of the proton-transfer time, tPT
+given by t(¯ηPT = 0) and electron-transfer times, tET given by t(¯ηET = 0) over 100 reactive
+trajectories, where ¯ηPT and ¯ηET denote the corresponding normalized coordinates.
+11
+
+
+To quantify the relative timing of proton and electron transfer, we define two collective
+variables from nuclear (ηPT) and electronic (ηET) degrees of freedom, respectively,
+ηPT = CN(CMe, H) −CN(CTiC, H),
+ηET = qTiC −qCH3,
+(4)
+where CN denotes the coordination number and q is the fragment-resolved charge. The corre-
+sponding crossing times provide trajectory-resolved proton- and electron-transfer timescales,
+allowing synchronous and asynchronous PCET pathways to be distinguished.50 The distri-
+bution in Figure 4f indicates that the reaction proceeds through a synchronous PCET mech-
+anism. This illustrates how CAS-WR enables ensemble electronic structure analysis which
+gives mechanistic insights, inaccessible from the MLIP trajectories alone.
+As a preliminary demonstration of CAS-WR for excited-state reactivity, we tested the use
+of state-averaged 1-RDMs to interpolate excited-state potential-energy cuts. We first con-
+sidered excited-state intramolecular proton transfer in 10-hydroxybenzo[h]quinoline (HBQ),
+a system previously studied using linearized-pair density functional theory (L-PDFT),51,52
+and modeled here with SA(2)-tPBE(4e,4o)/6-31G** along the proton-transfer coordinate
+(Figure 5a). We then tested CAS-WR for transition-metal photocatalysis, modelling light-
+activated C–C coupling in dialkyl NiII complexes.53 Using (TMEDA)NiII(CH3)2 as a model
+system, we constructed the potential-energy cut along the Ni–C(CH3) stretching coordinate
+at the SA(10)-tPBE(10e,6o)/6-31G++(d,p) level (Figure 5b). Starting from reference cal-
+culations at the endpoints of each reaction coordinate described below, we iteratively added
+geometries selected to be maximally distinct from those already included in the training
+set. For both systems, CAS-WR reproduced the full potential-energy profiles using less than
+40% of the total sampled configurations. These results provide an initial demonstration that
+CAS-WR can be extended beyond ground-state wavefunctions to excited-state reactivity.
+In summary, we introduced CAS-WR a machine-learning framework for reconstructing
+geometry-dependent CAS wave functions without repeated CASSCF orbital optimization.
+12
+
+
+3d(x2-y2)/C(sp3)
+1.99
+3d(z2)
+1.60
+3d(x2-y2)/C(sp3)*
+1.60
+3d(yz)
+1.60
+3d(xz)
+1.60
+3d(xy)
+1.59
+b.
+c.
+a.
+O—H
+N—H
+Ni—C
+Figure 5: Excited-state reactivity with CAS-WR. (a) L-PDFT potential-energy profiles along
+the proton-transfer coordinate of 10-hydroxybenzo[h]quinoline. CAS-WR energies are ob-
+tained by performing multistate CASCI in the CAS-WR-predicted orbital basis followed
+by L-PDFT, and are compared with the corresponding reference L-PDFT energies. (b) L-
+PDFT potential-energy profiles along the Ni–C(CH3) bond-dissociation coordinate of the
+(TMEDA)NiII(CH3)2 complex, obtained analogously from multistate CASCI wave functions
+in the CAS-WR-predicted orbital basis and compared with reference L-PDFT calculations.
+The inset shows the Ni–C bond-breaking process. The training geometries for both the sys-
+tems are marked by black dashes. (c) Natural orbitals of the (10e, 6o) active space at the
+transition state of the Ni–C photo-dissociation with the ground-state occupation numbers.
+CAS-WR learns the one-electron reduced density matrix of a reference CASSCF solution,
+uses its natural orbitals to define the active-space orbital basis, and recovers the corre-
+sponding multiconfigurational wave function through a subsequent CASCI calculation. This
+13
+
+
+procedure reduces the computational cost by approximately a factor of 30 while preserv-
+ing access to wavefunction-derived quantities. Among the representations examined, the
+1-RDM reproduced the reference CASSCF orbital solution more reliably than the effective
+Fock matrix for both ground- and excited-state test cases.
+For multidimensional reactive systems, we combined CAS-WR with a two-stage active-
+learning procedure based on 1-RDM uncertainty and structural diversity. Applications to
+the Diels–Alder reaction and TiC+-catalyzed methane activation show that the reconstructed
+wave functions provide natural-orbital occupations, configuration weights, charge and spin
+populations, and bond-order measures across complete reactive ensembles. In the methane-
+activation example, this information identifies the redistribution of charge during C–H cleav-
+age and establishes the synchronous character of the proton-coupled electron-transfer mech-
+anism—information that cannot be obtained from the MLIP trajectory alone. The results
+therefore demonstrate that CAS-WR goes beyond predicting individual electronic properties:
+it reconstructs the CAS wave function that can be interrogated through a broad range of
+electronic observables. Preliminary calculations for excited-state proton transfer and Ni–C
+photodissociation indicate that CAS-WR can be applied to excited state properties.
+Further developments will focus on a differentiable implementation for evaluating gradi-
+ents,54 the calculation of spin–orbit couplings from the reconstructed multistate wave func-
+tions,55 and direct learning of the 1- and 2-RDMs.56 The latter would remove the CASCI
+step and permit direct evaluation of one- and two-electron observables and multireference
+energies. CAS-WR thus provides a route to retaining correlated electronic information across
+configuration space at a cost compatible with large-scale sampling.
+Supporting Information
+Computational details of the electronic-structure calculations and kernel ridge regression
+models, orbital-overlap quantification, active-learning workflow and associated error statis-
+14
+
+
+tics, and supplementary figures.
+Data Availability
+The CAS-WR code was developed using PySCF57–59 (version 2.12.1) and scikit-learn60
+(version 1.7.2), and is available at https://github.com/aniruddha-seal/cas-wr.
+Acknowledgments
+A.S. acknowledges support from the Benjamin Ball Freud Merit Scholarship Fellowship from
+the Department of Chemistry at the University of Chicago. A.S., A.L.F., and L.G. acknowl-
+edge support from the Catalyst Design for Decarbonization Center, an Energy Frontier
+Research Center funded by the U.S. Department of Energy, Office of Science, Basic Energy
+Sciences, under Award No. DE-SC0023383. B.J. and L.G. acknowledge support from the
+Computational Chemical Sciences Program under Award No. DE-SC0023382, funded by the
+U.S. Department of Energy, Office of Basic Energy Sciences, the Chemical Sciences, Geo-
+sciences, and Biosciences Division. The authors also acknowledge the University of Chicago
+Research Computing Center for providing computational resources that supported this work.
+Conflict of Interest Disclosure
+A.L.F. is a co-founder and consultant of Evozyne, Inc. and a co-author of US Patent
+Applications 16/887,710 and 17/642,582, US Provisional Patent Applications 62/853,919,
+62/900,420, 63/314,898, 63/479,378, 63/521,617, 63/510,130, 63/669,836, and 63/987,554
+and International Patent Applications PCT/US2020/035206, PCT/US2020/050466, PCT/US24/
+10805, PCT/US24/34369, and PCT/US25/35833.
+15
+
+
+References
+(1) Deringer, V. L.; Caro, M. A.; Cs´anyi, G. Machine Learning Interatomic Potentials as
+Emerging Tools for Materials Science. Advanced Materials 2019, 31, 1902765.
+(2) Schran, C.; Thiemann, F. L.; Rowe, P.; M¨uller, E. A.; Marsalek, O.; Michaelides, A.
+Machine learning potentials for complex aqueous systems made simple. Proceedings of
+the National Academy of Sciences 2021, 118, e2110077118.
+(3) Unke, O. T.; Chmiela, S.; Sauceda, H. E.; Gastegger, M.; Poltavsky, I.; Sch¨utt, K. T.;
+Tkatchenko, A.; M¨uller, K.-R. Machine Learning Force Fields. Chemical Reviews 2021,
+121, 10142–10186.
+(4) Cui, L.; Feng, J.; Wu, S.; Xu, S.; Wu, X.; Zhang, S.; Zhang, Q.; Fu, G.; Wang, Y.; Xie, S.
+Photocatalyst Design with an Electrical-Polarization-Ability Descriptor for Exclusive
+C–H Bond Activation in Methanol. Journal of the American Chemical Society 2025,
+147, 22509–22516.
+(5) Wang, X. et al. eg occupancy as an effective descriptor for the catalytic activity of
+perovskite oxide-based peroxidase mimics. Nature Communications 2019, 10, 704.
+(6) Zhang, Y.; Wu, Q.; Seow, J. Z. Y.; Jia, Y.; Ren, X.; Xu, Z. J. Spin states of metal
+centers in electrocatalysis. Chemical Society Reviews 2024, 53, 8123–8136.
+(7) Suntivich, J.; Gasteiger, H. A.; Yabuuchi, N.; Nakanishi, H.; Goodenough, J. B.; Shao-
+Horn, Y. Design principles for oxygen-reduction activity on perovskite oxide catalysts
+for fuel cells and metal–air batteries. Nature Chemistry 2011, 3, 546–550.
+(8) Yan, Y.; Yu, Y.; Hu, J.; Sun, X.; Luo, Q.; Chu, Z.; Dai, J.; Niu, H. Atomistic simulation
+study of diamond doping based on machine learning potential. Physical Chemistry
+Chemical Physics 2026, 28, 397–407.
+16
+
+
+(9) Yang, M.; Raucci, U.; Parrinello, M. Reactant-induced dynamics of lithium imide sur-
+faces during the ammonia decomposition process. Nature Catalysis 2023, 6, 829–836.
+(10) Tang, Z.; Chen, H.; Li, Y.; Qian, Y.; Wang, Y.; Fu, W.; Li, J.; Si, C.; Duan, W.;
+Chen, J.; Xu, Y. Deep-learning electronic structure calculations. Nature Computational
+Science 2025, 5, 1133–1146.
+(11) Hindges, T. S.; He, W.; Li, J. Recent advances in electronic structure learning. Modelling
+and Simulation in Materials Science and Engineering 2026, 34, 053001.
+(12) Sch¨utt, K. T.; Gastegger, M.; Tkatchenko, A.; M¨uller, K.-R.; Maurer, R. J. Unifying
+machine learning and quantum chemistry with a deep neural network for molecular
+wavefunctions. Nature Communications 2019, 10, 5024.
+(13) Cignoni, E.; Suman, D.; Nigam, J.; Cupellini, L.; Mennucci, B.; Ceriotti, M. Electronic
+Excited States from Physically Constrained Machine Learning. ACS Central Science
+2024, 10, 637–648.
+(14) Gong, X.; Li, H.; Zou, N.; Xu, R.; Duan, W.; Xu, Y. General framework for E(3)-
+equivariant neural network representation of density functional theory Hamiltonian.
+Nature Communications 2023, 14, 2848.
+(15) Grisafi, A.; Fabrizio, A.; Meyer, B.; Wilkins, D. M.; Corminboeuf, C.; Ceriotti, M.
+Transferable Machine-Learning Model of the Electron Density. ACS Central Science
+2018, 5, 57–64.
+(16) Shao, X.; Paetow, L.; Tuckerman, M. E.; Pavanello, M. Machine learning electronic
+structure methods based on the one-electron reduced density matrix. Nature Commu-
+nications 2023, 14, 6281.
+(17) Wardzala, J. J.; Hennefarth, M. R.; Agarawal, V.; Jangid, B.; Seal, A.; Hermes, M. R.;
+King, D. S.; Gagliardi, L. Multireference Methods for Chemistry and Materials Sci-
+17
+
+
+ence: Automated Active Spaces, Efficient Dynamic Correlation, and Extended Systems.
+Chemical Reviews 2026, 126, 4592–4618.
+(18) Pfau, D. Ab initio solution of the many-electron Schr¨odinger equation with deep neural
+networks. Physical Review Research 2020, 2.
+(19) Hermann, J.; Sch¨atzle, Z.; No´e, F. Deep-neural-network solution of the electronic
+Schr¨odinger equation. Nature Chemistry 2020, 12, 891–897.
+(20) Pfau, D.; Axelrod, S.; Sutterud, H.; von Glehn, I.; Spencer, J. S. Accurate computation
+of quantum excited states with neural networks. Science 2024, 385, eadn0137.
+(21) Foster, A.; Sch¨atzle, Z.; Szab´o, P. B.; Cheng, L.; K¨ohler, J.; Cassella, G.; Gao, N.; Li, J.;
+No´e, F.; Hermann, J. An ab initio foundation model of wavefunctions that accurately
+describes chemical bond breaking. Nature Communications 2026,
+(22) Roos, B. O.; Taylor, P. R.; Sigbahn, P. E. M. A complete active space SCF method
+(CASSCF) using a density matrix formulated super-CI approach. Chemical Physics
+1980, 48, 157–173.
+(23) Roos, B. O. Advances in Chemical Physics; John Wiley & Sons, Ltd, 1987; pp 399–445.
+(24) Li Manni, G.; Carlson, R. K.; Luo, S.; Ma, D.; Olsen, J.; Truhlar, D. G.; Gagliardi, L.
+Multiconfiguration Pair-Density Functional Theory. Journal of Chemical Theory and
+Computation 2014, 10, 3669–3680.
+(25) Sharma, P.; Bao, J. J.; Truhlar, D. G.; Gagliardi, L. Multiconfiguration Pair-Density
+Functional Theory. Annual Review of Physical Chemistry 2021, 72, 541–564.
+(26) Seal, A.; Perego, S.; Hennefarth, M. R.; Raucci, U.; Bonati, L.; Ferguson, A. L.; Par-
+rinello, M.; Gagliardi, L. Weighted active space protocol for multireference machine-
+learned potentials. Proceedings of the National Academy of Sciences 2025, 122,
+e2513693122.
+18
+
+
+(27) Saade, S.; Burton, H. G. A. Excited State-Specific CASSCF Theory for the Torsion of
+Ethylene. Journal of Chemical Theory and Computation 2024, 20, 5105–5114.
+(28) Marie, A.; Burton, H. G. A. Excited States, Symmetry Breaking, and Unphysical So-
+lutions in State-Specific CASSCF Theory. The Journal of Physical Chemistry A 2023,
+127, 4538–4552.
+(29) Bofill, J. M.; Pulay, P. The unrestricted natural orbital–complete active space (UNO–
+CAS) method: An inexpensive alternative to the complete active space–self-consistent-
+field (CAS–SCF) method. The Journal of Chemical Physics 1989, 90, 3637–3646.
+(30) Abrams, M. L.; Sherrill, C. D. Natural orbitals as substitutes for optimized orbitals in
+complete active space wavefunctions. Chemical Physics Letters 2004, 395, 227–232.
+(31) Rath, Y.; Booth, G. H. Interpolating numerically exact many-body wave functions for
+accelerated molecular dynamics. Nature Communications 2025, 16, 2005.
+(32) Perego, S.; Bonati, L. Data efficient machine learning potentials for modeling catalytic
+reactivity via active learning and enhanced sampling. npj Computational Materials
+2024, 10, 1–13.
+(33) Cramer, C. J. Essentials of Computational Chemistry: Theories and Models; John
+Wiley & Sons, 2013; Google-Books-ID: k4R6cf7I7q0C.
+(34) Bearpark, M. J.; Bernardi, F.; Olivucci, M.; Robb, M. A.; Smith, B. R. Can Fulvene
+S1 Decay Be Controlled? A CASSCF Study with MMVB Dynamics. Journal of the
+American Chemical Society 1996, 118, 5254–5260.
+(35) Van Workum, R.; Malhado, J.; Marquetand, P. CASNet: Learning Complete Active
+Space Orbitals using Message Passing Neural Networks. 2023; https://chemrxiv.org/
+doi/full/10.26434/chemrxiv-2023-lwj87.
+19
+
+
+(36) Zhang, D.; Truhlar, D. G. Multiconfigurational Effects on the Density Coherence. Jour-
+nal of Chemical Theory and Computation 2020, 16, 6915–6925.
+(37) Nigam, J.; Smidt, T.; Dusson, G. Machine learning of electronic structure and atomistic
+properties from the external potential. The Journal of Chemical Physics 2026, 165,
+034119.
+(38) Rana, B.; Viot, N.; Martinez B, J. A.; Shao, X.; Ramos, P.; Pavanello, M. Learning
+the One-Electron Reduced Density Matrix at SCF Convergence Thresholds. Journal of
+Chemical Theory and Computation 2025, 21, 12652–12663.
+(39) Hastie, T.; Tibshirani, R.; Friedman, J. The Elements of Statistical Learning; Springer
+Series in Statistics; Springer: New York, NY, 2009.
+(40) Seal, A.; Gagliardi, L.; Ferguson, A. L. Computing Reaction Kinetics with MC-
+PDFT–OPESf: Combining Multireference Electronic Structure Theory and Enhanced
+Sampling. The Journal of Physical Chemistry Letters 2025, 16, 11458–11463.
+(41) Mitchell, E. C.; Scott, T. R.; Bao, J. J.; Truhlar, D. G. Application of Multiconfiguration
+Pair-Density Functional Theory to the Diels–Alder Reaction. The Journal of Physical
+Chemistry A 2022, 126, 8834–8843.
+(42) Seung, H. S.; Opper, M.; Sompolinsky, H. Query by committee. Proceedings of the
+fifth annual workshop on Computational learning theory. New York, NY, USA, 1992;
+pp 287–294.
+(43) Schran, C.; Brezina, K.; Marsalek, O. Committee neural network potentials control
+generalization errors and enable active learning. The Journal of Chemical Physics 2020,
+153, 104105.
+(44) Vandermause, J.; Xie, Y.; Lim, J. S.; Owen, C. J.; Kozinsky, B. Active learning of
+20
+
+
+reactive Bayesian force fields applied to heterogeneous catalysis dynamics of H/Pt.
+Nature Communications 2022, 13, 5183.
+(45) Geng, C.; Weiske, T.; Li, J.; Shaik, S.; Schwarz, H. Intrinsic Reactivity of Diatomic 3d
+Transition-Metal Carbides in the Thermal Activation of Methane: Striking Electronic
+Structure Effects. Journal of the American Chemical Society 2019, 141, 599–610.
+(46) Batatia, I.; Kovacs, D. P.; Simm, G.; Ortner, C.; Csanyi, G. MACE: Higher Order
+Equivariant Message Passing Neural Networks for Fast and Accurate Force Fields.
+Advances in Neural Information Processing Systems 2022, 35, 11423–11436.
+(47) Mulliken, R. S. Electronic Population Analysis on LCAO–MO Molecular Wave Func-
+tions. I. The Journal of Chemical Physics 1955, 23, 1833–1840.
+(48) Wiberg, K. B. Application of the pople-santry-segal CNDO method to the cyclopropyl-
+carbinyl and cyclobutyl cation and to bicyclobutane. Tetrahedron 1968, 24, 1083–1096.
+(49) Mayer, I. Bond order and valence indices: A personal account. Journal of Computational
+Chemistry 2007, 28, 204–221.
+(50) Cukier, R. I.; Nocera, D. G. Proton-Coupled Electron Transfer. Annual Review of Phys-
+ical Chemistry 1998, 49, 337–369.
+(51) Hennefarth, M. R.; Hermes, M. R.; Truhlar, D. G.; Gagliardi, L. Linearized Pair-
+Density Functional Theory. Journal of Chemical Theory and Computation 2023, 19,
+3172–3183.
+(52) Clifford, H. S.; Seal, A.; Gagliardi, L. Ultrafast excited-state proton transfer dynamics
+using linearized pair-density functional theory. Chemical Science 2026, 17, 15607–
+15615.
+(53) Cusumano, A. Q.; Chaffin, B. C.; Cagan, D. A.; DiLuzio, S.; Sutcliffe, E.; Hadt, R. G.;
+21
+
+
+Doyle, A. G. Light-Promoted C(sp3)–C(sp3) Reductive Elimination from Dialkyl NiII
+Complexes. Journal of the American Chemical Society 2025, 147, 32941–32950.
+(54) Zhang, X.; Chan, G. K.-L. Differentiable quantum chemistry with PySCF for molecules
+and materials at the mean-field level and beyond. The Journal of Chemical Physics
+2022, 157, 204801.
+(55) Jangid, B.; Hennefarth, M. R.; Hermes, M. R.; Truhlar, D. G.; Gagliardi, L. Linearized
+Pair-Density Functional Theory with Spin–Orbit Coupling. Journal of Chemical Theory
+and Computation 2026, 22, 318–333.
+(56) B, J. A. M.; Rana, B.; Shao, X.; Pernal, K.; Pavanello, M. Machine learning the
+two-electron reduced density matrix in molecules and condensed phases. 2026; http:
+//arxiv.org/abs/2603.06882, arXiv:2603.06882 [physics.chem-ph].
+(57) Sun, Q.; Berkelbach, T. C.; Blunt, N. S.; Booth, G. H.; Guo, S.; Li, Z.; Liu, J.; Mc-
+Clain, J. D.; Sayfutyarova, E. R.; Sharma, S.; Wouters, S.; Chan, G. K.-L. PySCF: The
+Python-based Simulations of Chemistry Framework. Wiley Interdiscip. Rev. Comput.
+Mol. Sci. 2018, 8, e1340.
+(58) Sun, Q. et al. Recent Developments in the PySCF Program Package. J. Chem. Phys.
+2020, 153, 024109.
+(59) Sun, Q. et al. The Python simulations of chemistry framework: 10 years of an open-
+source quantum chemistry project. The Journal of Chemical Physics 2026, 165, 102502.
+(60) Pedregosa, F.; Varoquaux, G.; Gramfort, A.; Michel, V.; Thirion, B.; Grisel, O.; Blon-
+del, M.; Prettenhofer, P.; Weiss, R.; Dubourg, V.; others Scikit-learn: Machine learning
+in Python. the Journal of machine Learning research 2011, 12, 2825–2830.
+22
+
+
+TOC Graphic
+CAS-WR
+1-RDM Surrogate
+R + {Rᵢ}
+k(R, Ri)
+D(R)
+D(R) = Σᵢ αᵢ k(R,Rᵢ)
+CASCI Reconstruction
+⇒
+⇒
+Uncertainty + Diversity Based 
+Active Learning Samples
+[ ]
+E
+q
+WBI
+nocc
+..
+∿∿∿
+hν
+Photochemical
+Thermal
+23

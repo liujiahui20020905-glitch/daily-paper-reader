@@ -1,0 +1,1823 @@
+Path-probability gradients for optimizing force fields
+against dynamical observables
+Zhongyao Wang1,2,3,∗, Lun Song1,4,∗, Yakun Zeng5,∗, Xingao Gong6, Rui Shi5,†, Mao Su1,7,†
+1Shanghai Artificial Intelligence Laboratory, Shanghai 200232, China
+2College of Intelligent Robotics and Advanced Manufacturing, Fudan University, Shanghai 200433,
+China
+3Shanghai Innovation Institute, Shanghai 200231, China
+4Huazhong University of Science and Technology, Wuhan 430074, China
+5School of Physics, Zhejiang University, Hangzhou 310058, China
+6Key Laboratory of Computational Physical Sciences (Ministry of Education), Institute of Compu-
+tational Physical Sciences, State Key Laboratory of Surface Physics, and Department of Physics,
+Fudan University, Shanghai 200433, China
+7Shenzhen Institute of Advanced Technology, Chinese Academy of Sciences, Shenzhen 518055,
+China
+∗These authors contributed equally. †Correspondence: ruishi@zju.edu.cn, sumao@pjlab.org.cn.
+Machine learning force fields inherit the errors of the electronic-structure methods used to
+generate their training data, and refining them against experimental measurements provides
+a direct route beyond this limit. However, such refinement remains difficult for dynamical
+observables because differentiating chaotic molecular trajectories yields unstable gradients.
+Here, we introduce PathGrad, which differentiates Langevin path probabilities instead of
+the trajectories themselves. The resulting gradient estimator is accumulated on the fly from
+thermal noise and force derivatives, and its variance remains stable as the trajectory length
+increases. We validated the gradient estimator against finite-difference calculations and used
+it to fine-tune molten-copper and water potentials against experimental diffusion coefficients
+together with structural constraints. For water, jointly optimizing diffusion and the oxy-
+gen–oxygen radial distribution function also improves the predictions of shear viscosity and
+rotational relaxation, neither of which is included in the optimization objective. Alignment at
+a single temperature also improves the apparent activation energies of multiple dynamical
+observables, bringing their temperature dependences closer to experiments. Moreover, the
+optimized potential exhibits smaller force errors relative to an independent, higher-level
+quantum-chemical reference, indicating that alignment with experiments improves the fidelity
+of the potential energy surface beyond the fitted targets. PathGrad thus establishes a general
+1
+arXiv:2611.32851v1  [physics.chem-ph]  24 Nov 2026
+
+
+framework for incorporating experimental observables directly into force field optimizations.
+2
+
+
+1
+Introduction
+The predictive accuracy of molecular dynamics (MD) simulation depends on the quality of the force
+field. Classical empirical force fields are often constructed from physically motivated functional
+forms and fitted to a combination of quantum-mechanical calculations and experimental observables.
+Machine learning force fields greatly increase the flexibility of the potential energy surface and can
+reproduce ab initio energies and forces with high accuracy1. Nevertheless, a machine learning force
+field trained only in a bottom-up manner inherits the limitations of its reference electronic-structure
+method. Recent experimental benchmarks have highlighted this discrepancy, revealing that a
+potential that accurately fits quantum-mechanical forces is not guaranteed to reproduce experimental
+observables2. This motivates an increasingly important direction: refining force fields directly
+against experimental measurements3.
+Recent approaches have demonstrated the feasibility of experimental alignment using time-
+independent observables. Differentiable Trajectory Reweighting (DiffTRe) enables the optimization
+of machine learning force fields against static observables without differentiating molecular trajec-
+tories4. Subsequent studies have combined quantum-mechanical and experimental data to refine
+machine learning force fields5, and experimental density alignment has improved the prediction of
+properties of liquid electrolytes6. However, despite these advances in aligning static experimental
+properties, directly incorporating dynamical observables, such as diffusion coefficient and viscosity,
+into force field optimization remains considerably more challenging.
+Dynamical observables provide information about molecular motion and relaxation pro-
+cesses that cannot be fully characterized by static properties alone. Unlike static structural and
+thermodynamic quantities, which can be evaluated from instantaneous configurations sampled at
+equilibrium, dynamical observables depend on the temporal correlation along molecular trajectories.
+A natural approach is to differentiate these trajectories with respect to the force field parameters.
+However, molecular dynamics is inherently chaotic and small parameter perturbations can lead to
+exponentially growing trajectory sensitivities, making long-time gradient estimation numerically
+unstable7. Recent methods based on adjoint differentiation8 and reversible molecular simulation9
+have enabled the use of dynamical observables in force field optimizations. Nevertheless, these
+approaches retain the sensitivity of individual trajectories to parameter perturbations and typically
+require truncation of gradient propagation or correlation functions to control numerical instabilities.
+Such approximations can compromise gradient accuracy, particularly for observables governed by
+long-time dynamics.
+3
+
+
+A conceptually different route is to differentiate the probability of a path rather than the path it-
+self. Such score-function (likelihood-ratio) estimators10,11 do not inherit the sensitivity of chaotic dy-
+namics. For Langevin dynamics, the path probability follows from the Girsanov/Onsager–Machlup
+action and has been used for path reweighting12,13 and parametric sensitivity analysis14,15. Bolhuis
+et al.16 used path reweighting to impose rate constants on force field parameters, but only for
+overdamped dynamics of low-dimensional models with up to two parameters. Whether the path
+score can drive many-parameter force field optimization against transport coefficients has remained
+open.
+Here we develop PathGrad, a path-probability gradient framework for optimizing force fields
+against experimental dynamical observables. Building on likelihood-ratio sensitivity analysis,
+PathGrad evaluates parameter gradients from the probability measure of discretized Langevin
+trajectories, using thermal noise and force derivatives accumulated during simulation. Because static
+observables enter through the same covariance form with the configurational score, dynamical and
+structural targets can be optimized together. We first validate the estimator on a two-dimensional toy
+model against finite differences, and then apply PathGrad to an embedded-atom model (EAM)17 of
+molten copper and a neuroevolution potential (NEP)18 for water. For molten copper, PathGrad fine-
+tunes a 12-parameter EAM potential to the experimental diffusion coefficient while preserving the
+lattice constant and bulk modulus. For water, an NEP model is optimized against the experimental
+diffusion coefficient and O–O radial distribution function (RDF). The O–H and H–H RDFs, the
+shear viscosity, and the rotational relaxation time also improve, although none of them enters the
+loss. Remarkably, alignment at a single temperature also improves the apparent activation energies
+of these dynamical observables, bringing their temperature dependences into substantially better
+agreement with experiment. Moreover, the force error relative to the CCSD(T)-level reference data
+is decreased, which provides evidence that this experimental alignment improves the fidelity of
+the potential energy surface beyond the fitted targets. These results support PathGrad as a general
+framework for refining force fields directly against experimental observables.
+2
+Results
+Path-probability gradient (PathGrad). We consider a force field Fθ(r) = −∇rUθ(r) with
+parameters θ, where r denotes the coordinates of all particles in the system. Static properties like
+pressure and radial distribution functions depend only on r and θ, while dynamical properties like
+diffusion coefficient depend on the whole trajectory Γ = {rt}. The gradient of an observable O
+4
+
+
+against the parameters can be calculated using
+∇θ⟨O⟩θ = ⟨∇θO⟩θ + ⟨(O −⟨O⟩)∇θ log pθ⟩θ
+(1)
+where pθ is the probability density function. For static observables, this reduces to the thermodynamic-
+fluctuation formula underlying ensemble-reweighting schemes such as DiffTRe4. For dynamical
+observables, the most intuitive way is to consider the dynamical observable as a function of the
+initial positions and the force field parameters. In this case, we need to differentiate the trajectory
+directly using methods like differentiable simulation19,20. However, along MD trajectories, the
+variance of this gradient grows exponentially with trajectory length, thereby hindering its practical
+applicability. To overcome this limitation, we propose to treat the whole trajectory instead of the
+initial positions as random variable. In this case, the first term on the right hand side of Eq. (1)
+vanishes, and now the goal is to derive the probability density for a trajectory. We consider the
+discretized Langevin dynamics
+rn+1 = rn + vn∆t
+(2)
+vn+1 = vn +
+Fθ(rn)
+M
+−γvn
+
+∆t +
+r
+2γkBT∆t
+M
+ξn
+(3)
+where ξn ∼N(0, I) are independent standard Gaussian vectors. For simplicity of presentation
+we use the Euler-Maruyama scheme here; the numerical implementation uses the A-BO Langevin
+integrator21,22 detailed in the Supplemental Material. For a trajectory Γ = {rn, vn}, the noise at
+each step can be inferred by inverting Eq. (3):
+ξn(Γ, θ) =
+s
+M∆t
+2γkBT
+hvn+1 −vn
+∆t
++ γvn −Fθ(rn)
+M
+i
+(4)
+Since each ξn is a standard Gaussian, the path probability with given initial conditions r0 and
+v0 is
+pθ(Γ| r0, v0) =
+Y
+n
+exp
+h
+−1
+2ξn(Γ, θ)2i
+,
+(5)
+Note that the normalization constant can be ignored since Eq. (1) doesn’t require the proba-
+bility density to be normalized. This probability density becomes the Onsager–Machlup action in
+the limit ∆t →0. The total probability is pθ(Γ) = pθ(Γ|r0, v0) pθ(r0, v0) where pθ(r0, v0) is the
+5
+
+
+−8
+0
+8
+x
+−8
+0
+8
+y
+a
+Potential
+−8
+0
+8
+x
+−8
+0
+8
+y
+b
+Langevin paths
+10²
+10³
+Trajectories per batch K
+−5
+0
+5
+∂D / ∂θ
+c
+Finite Difference Reference
+PathGrad
+Trajectory differentiation
+-21.3
+0
+21.3
+Sθ
+Figure 1: Path-score differentiation on a two-dimensional toy model.
+(a) Corrugated potential
+U(x, y; θ) = −θ[cos(πx) + cos(πy)] with θ = 0.5. Darker regions denote lower potential energy; the
+barrier between neighboring minima is 2θ. (b) Twenty-four illustrative Langevin trajectories starting from
+rest at the origin, colored by their path score Sθ[Γi]. The gradient is determined by the covariance between
+the diffusion estimate and the path score. (c) Estimates of ∂D/∂θ from PathGrad and direct trajectory
+differentiation as a function of the number of trajectories per batch. Points and error bars denote the mean
+and sample standard deviation over five independent batches. The blue dashed line and shaded band show the
+finite-difference reference, −1.261 ± 0.093, obtained from five batches with K = 2000.
+Boltzmann distribution. The gradient of the log probability is
+∇θ log pθ(Γ) = Sθ[Γ] −β∇θU(r0)
+(6)
+where Sθ[Γ] = ∇θ log pθ(Γ|r0, v0) is the path score function. From Eq. (4) and Eq. (5), we have
+Sθ[Γ] =
+s
+∆t
+2γMkBT
+X
+n
+ξn · ∇θFθ(rn)
+(7)
+This path score Sθ[Γ] is computed on the fly accumulating ξn and ∇θFθ(rn) stepwise during
+a standard Langevin simulation. It requires no derivative through the trajectory, thereby avoiding the
+Lyapunov instability of chaotic dynamics. The fine-tuning process is as follows: in each iteration,
+we run multiple independent simulations in parallel. During the simulation, we not only evolve the
+positions and velocities, but also accumulate the path score function according to Eq. (7). Then we
+calculate the dynamics observables for each simulation, and use Eq. (1) to calculate the gradient.
+6
+
+
+Toy model. We first validate the path-score estimator on a system for which the gradient can be
+independently estimated by finite differences. A single particle evolves under Langevin dynamics
+on a two-dimensional corrugated potential U(x, y; θ) = −θ[cos(πx) + cos(πy)], where θ sets the
+height of the barriers between adjacent minima (Fig. 1a). Increasing θ suppresses thermally activated
+hopping and lowers the diffusion coefficient D, so ∂D/∂θ < 0. We propagate K independent
+trajectories from r0 = (0, 0) and estimate D from their mean-squared displacement (MSD).
+Figure 1b illustrates different trajectories. Each trajectory Γi is colored by its path score
+Sθ[Γi] = ∂θ log pθ[Γi]. A positive score means that a small increase in θ increases the relative
+likelihood of this path, whereas a negative score means that its likelihood decreases. Trajectories
+that diffuse farther tend to have negative scores, whereas less mobile trajectories tend to have
+positive scores. Their negative covariance ⟨(Di −⟨D⟩) ∂θ log pθ[Γi]⟩therefore gives ∂D/∂θ < 0.
+The covariance quantifies how a small change in θ redistributes the probability between high- and
+low-mobility paths.
+Figure 1c compares the path-score estimator with direct trajectory differentiation as the
+batch size K increases. The path-score estimate converges to the finite-difference reference, and its
+statistical uncertainty decreases approximately as 1/
+√
+K. In contrast, direct trajectory differentiation
+remains highly variable even at K = 2000, giving −0.06 ± 6.94, whose spread is much larger than
+the gradient value itself. Near a barrier top, the dynamics contains an unstable direction, so small
+parameter perturbations can be strongly amplified and can sharply alter the timing or occurrence of
+a crossing event7,23. Path-score differentiation estimates the gradient from changes in the statistical
+weights of sampled paths, and therefore avoids propagating this trajectory sensitivity.
+Fine-tuning an embedded-atom potential for molten copper. The embedded-atom model (EAM)
+of Mishin et al.17 was fitted to lattice structure, elastic properties, and ab initio data, and accurately
+describes defects in copper. Here we use a 12-parameter analytic representation fitted to the Mishin
+potential (Methods), which reproduces the crystalline lattice properties while failing to reproduce
+the experimental diffusion coefficient of the melt. We use it as a first atomistic demonstration,
+fine-tuning the potential to recover the target diffusion coefficient while preserving its structural
+fidelity.
+Specifically, we fine-tune the potential against three targets simultaneously: the diffusion
+coefficient D, the lattice constant a0, and the bulk modulus B. The structural constraints are applied
+through derivatives of the total energy U(L) of a 4 × 4 × 4 FCC supercell with respect to its side
+length L. At the equilibrium supercell side L0 = 4a0 the pressure vanishes, giving the bulk modulus
+7
+
+
+0
+1000
+2000
+Iteration
+4.2
+4.4
+4.6
+4.8
+5.0
+D (10⁻⁹ m² s⁻¹)
+a
+0
+1000
+2000
+Iteration
+3.6125
+3.6150
+3.6175
+3.6200
+Lattice constant (Å)
+b
+0
+1000
+2000
+Iteration
+139.2
+139.8
+140.4
+Bulk modulus (GPa)
+c
+Training target
+Figure 2: Fine-tuning the EAM potential for molten copper. (a) Langevin diffusion estimate D versus
+optimization iteration, with the experimental target Dtarget = 4.3 × 10−9 m2 s−1 (dashed). (b) Equilibrium
+lattice constant a0 and (c) bulk modulus B versus optimization iteration, with targets a0 = 3.615 Å and
+B = 140 GPa (dashed).
+as B = (9L)−1∂2U/∂L2|L=L0. The combined loss is
+L = λ1
+ D −Dtarget
+2 +
+h
+λ2
+
+∂U
+∂L
+2
++ λ3
+
+∂2U
+∂L2 −9BL
+2i
+L=L0,
+(8)
+where Dtarget is the experimental target24–27 and λ1, λ2, λ3 are adjustable weights.
+The optimization trajectory is shown in Fig. 2. The diffusion coefficient starts from a larger
+value and converges to the target within the first few hundred iterations. The structural constraint
+is transiently perturbed while D is being corrected and is then gradually restored over subsequent
+iterations.
+Fine-tuning a machine learning force field for water. We next apply PathGrad to a machine
+learning force field, where the parameter space is larger and the potential is more flexible. The
+neuroevolution potential (NEP)18 offers high computational efficiency while retaining fidelity to
+reference quantum chemistry data. When trained on MB-pol reference data28,29 that approach the
+accuracy of CCSD(T), which is the benchmark "gold standard" of molecular quantum chemistry30,
+an NEP model can accurately reproduce the experimental RDF, density, and diffusion coefficient of
+water31. When trained on density functional theory (DFT) data with the SCAN meta-generalized-
+gradient-approximation functional32,33, however, the diffusion coefficient is significantly lower than
+the experimental target (Supplementary Table S2). Starting from a publicly available NEP model34
+trained on the SCAN dataset35, we fine-tune it to recover the experimental diffusion coefficient while
+8
+
+
+simultaneously fitting the O–O radial distribution function (RDF) to prevent structural degradation,
+using the combined loss
+L = (D −Dtarget)2 + λS
+X
+i
+
+g(ri) −g0(ri)
+2,
+(9)
+where g(r) is computed per frame as a Gaussian-smeared RDF (width ε = 0.1 Å) and g0(r) is
+the neutron-scattering reference36 smoothed with the same width. Gaussian smearing provides
+a smooth, differentiable target and suppresses the high-variance binning noise of a conventional
+histogram. The RDF gradient follows from Eq. (1) using the configurational score −β∇θUθ(r) with
+β = 1/(kBT).
+The optimization results are shown in Fig. 3. The diffusion coefficient rises from 0.61 ×
+10−9 m2 s−1 and reaches the training target of 2.3 × 10−9 m2 s−1 after about 450 iterations (Fig. 3a).
+The root-mean-square error (RMSE) of the RDF also decreases from 0.230 to 0.055 (Fig. 3b).
+Correspondingly, the final O–O RDF visibly approaches the X-ray-scattering reference37 (Fig. 4a),
+and the O–H and H–H RDFs, which are not constrained in the loss, also approach their experimental
+references (Fig. 4b,c). We also calculate the force RMSE relative to the CCSD(T)-level MB-pol
+reference dataset31 every 10 iterations (Fig. 3c). The force RMSE is observed to decrease by 7.5%
+over the first 450 iterations, even though the CCSD(T) forces were not included in the loss. This
+suggests that correcting the dynamics does not come at the expense of force field fidelity; on the
+contrary, the fine-tuned model moves closer to the high-level reference in force space as well.
+We then evaluated the shear viscosity η and the second-order rotational relaxation time τ2 of
+the intramolecular H–H vector against experimental measurements to determine whether fine-tuning
+improved the description of observables not included in the loss function. As shown in Fig. 4d–f,
+the initial model exhibits slow diffusion and reorientation and excessive viscosity; all properties
+improve after fine-tuning.
+Because the model was fine-tuned using trajectories at a single temperature of 300 K, we also
+evaluated its performance at other temperatures. Without retraining, we evaluated D, η, and τ2 at
+288.15, 298.15 and 308.15 K, each at the experimental density at that temperature38 (Fig. 5). Before
+fine-tuning, the discrepancy with experiment grows on cooling; after fine-tuning, the model stays
+close to the measured values over the whole 20 K window, although none of these temperatures
+entered the training. Notably, fine-tuning also brings the apparent activation energies of these
+dynamical observables substantially closer to experimental values (Supplementary Fig. S3 and
+Table S4). Thus, single-temperature experimental alignment improves not only the magnitudes of
+9
+
+
+0
+200
+400
+600
+Iteration
+0.5
+1.0
+1.5
+2.0
+D (10⁻⁹ m² s⁻¹)
+a
+Target
+0
+200
+400
+600
+Iteration
+0.05
+0.10
+0.15
+0.20
+0.25
+O–O RDF RMSE
+b
+0
+200
+400
+600
+Iteration
+0.11
+0.12
+0.13
+0.14
+0.15
+0.16
+0.17
+Force RMSE (eV Å⁻¹)
+c
+Initial
+Figure 3: Fine-tuning the water potential. (a) Diffusion during optimization, with its target (dashed).
+(b) O–O RDF RMSE during optimization. (c) Force RMSE against the CCSD(T)-level reference31, evaluated
+every 10 iterations.
+molecular transport and relaxation but also their temperature dependences, suggesting a physically
+meaningful refinement of the underlying potential energy surface.
+10
+
+
+2
+3
+4
+5
+6
+Distance (Å)
+0
+1
+2
+3
+4
+O–O RDF
+a
+2
+4
+6
+Distance (Å)
+0.0
+0.5
+1.0
+1.5
+2.0
+O–H RDF
+b
+2
+3
+4
+5
+6
+Distance (Å)
+0.0
+0.5
+1.0
+1.5
+2.0
+H–H RDF
+c
+0
+200
+400
+680
+Iteration
+0.5
+1.0
+1.5
+2.0
+2.5
+D (10⁻⁹ m² s⁻¹)
+d
+0
+200
+400
+680
+Iteration
+2
+4
+6
+Viscosity (mPa s)
+e
+0
+200
+400
+680
+Iteration
+5
+10
+15
+Rotational relaxation time (ps)
+f
+Initial
+Fine-tuned
+Experiment
+Figure 4: Water structure and dynamics before and after fine-tuning. All results are evaluated at
+T = 298.15 K and ρ = 0.99704 g cm−3. (a–c) O–O, O–H and H–H RDFs for the initial and fine-tuned
+(at iteration 680) models. Blue dashed curves are experimental references: O–O from X-ray scattering at
+299.5 K37; O–H and H–H from empirical potential structure refinement (EPSR) of scattering data at 298 K39.
+Shading shows the uncertainty or variation reported by the corresponding sources. Only intermolecular
+regions are shown for O–H (r ≥1.3 Å) and H–H (r ≥2.0 Å). (d–f) Diffusion coefficient D, shear viscosity
+η and H–H rotational relaxation time τ2 at iterations 0, 200, 400 and 680. Symbols are means over five
+independent 5 ns trajectories and error bars are sample standard deviations. Some error bars are too small to
+be visible in the figure. Dashed lines are experimental values40–43. The optimization loss included only D
+and the O–O RDF. The estimation windows and underlying curves are shown in Supplementary Fig. S2.
+11
+
+
+288.15
+298.15
+308.15
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+D (10⁻⁹ m² s⁻¹)
+a
+288.15
+298.15
+308.15
+Temperature (K)
+0
+2
+4
+6
+8
+10
+η (mPa s)
+b
+288.15
+298.15
+308.15
+Temperature (K)
+0
+5
+10
+15
+20
+25
+τ₂ (ps)
+c
+Initial (NVT)
+Fine-tuned (NVT)
+Experiment
+Figure 5: Temperature transferability after fine-tuning at 300 K. (a) Diffusion coefficient D, (b) shear
+viscosity η and (c) rotational relaxation time τ2 at 288.15, 298.15 and 308.15 K, before (initial, grey) and
+after (fine-tuned, orange) optimization at 300 K (Methods). Simulations at each temperature were performed
+in the NVT ensemble using the corresponding experimental density38. Symbols and error bars denote the
+mean and sample standard deviation, respectively, over five independent trajectories. Some error bars are too
+small to be visible in the figure. Experimental references40–43 are shown as triangles. Open triangles mark
+the τ2 references at 288.15 and 308.15 K, digitized from a fitted experimental curve44 (see Supplementary
+Tab. S3).
+0.1
+1.0
+2.0
+Time (ps)
+10³
+10⁵
+10⁷
+10⁹
+Gradient s.d.
+a
+0.1
+1
+10
+γ (ps⁻¹)
+10³
+10⁵
+10⁷
+10⁹
+Gradient s.d.
+b
+0.1
+1
+10
+γ (ps⁻¹)
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+D (10⁻⁹ m² s⁻¹)
+c
+0.0
+0.5
+1.0
+Lag time (ps)
+−0.5
+0.0
+0.5
+1.0
+Normalized VACF
+d
+PathGrad
+Trajectory differentiation
+Figure 6: Gradient standard deviation and dynamics of the initial NEP water model. (a) Gradient
+standard deviation versus trajectory length at γ = 1 ps−1. The results for longer trajectories are presented in
+Supplementary Fig. S1. (b) Gradient standard deviation versus γ for 2 ps trajectories. Both methods estimate
+the gradient of the diffusion observable with respect to the potential parameters. (c) Diffusion coefficient D
+versus γ. Each point is obtained from a single 5 ns trajectory using oxygen MSD fit. (d) All-atom velocity
+autocorrelation function (VACF), normalized by its ensemble mean at zero lag, at γ = 1 ps−1.
+12
+
+
+3
+Discussion
+Differentiating path probabilities rather than the trajectories themselves avoids the exponential
+growth of gradient variance with trajectory length that arises in chaotic molecular dynamics. For the
+NEP water model, the variance of direct trajectory differentiation over a 2 ps trajectory is already
+several orders of magnitude larger than the PathGrad variance (Fig. 6a) and the gradient overflows
+numerically from the very first optimization step. The variance of the path score, by contrast, grows
+only linearly (see Supplemental Material), as expected for likelihood-ratio estimators10,45. At the
+same time, the statistical error of a diffusion estimate averaged over time origins decreases with t.
+These two trends largely compensate, so the variance of the gradient estimator depends only weakly
+on the trajectory length, as shown in Supplementary Fig. S1.
+An important practical consideration is the choice of the Langevin friction coefficient γ,
+which sets a trade-off between gradient noise and dynamical fidelity. At fixed trajectory length, the
+variance of the path score scales as 1/γ (Fig. 6b), so smaller friction requires more independent
+trajectories for training. Larger friction gives less noisy gradients, but perturbs transport more
+strongly (Fig. 6c). Smaller values of γ interfere less with the intrinsic dynamics and yield results
+closer to those obtained in the microcanonical (NVE) ensemble. The value used here, γ = 1 ps−1,
+is a common choice for Langevin thermostats and was also used for reversible simulation9.
+The length of each independent trajectory is another key parameter. Because the PathGrad
+variance remains almost unchanged with trajectory length (Fig. 6a and Supplementary Fig. S1), the
+trajectory length can be chosen by physical rather than numerical considerations: trajectories should
+be sufficiently long for the target observable to enter the relevant long-time dynamical regime. We
+selected 1 ps for copper and 2 ps for water according to the decay of the velocity autocorrelation
+function (VACF) (Fig. 6d), which is sufficient for the diffusion coefficient. Observables with slower
+relaxation, such as shear viscosity or reorientation in supercooled liquids, require longer windows,
+and for these targets the weak length dependence of the PathGrad variance is a particular advantage.
+When additional computational resources were available, we increased the number of independent
+trajectories rather than their length, since the gradient variance decreases as 1/K.
+Machine-learning force fields are trained on ever larger electronic-structure datasets, yet their
+accuracy remains bounded by the reference method, usually density functional theory. Learning
+from experiment is the most direct route beyond this ceiling. The experimental observables that
+MD simulation predicts fall broadly into structural quantities and dynamical quantities. Configu-
+rational reweighting4 already provides efficient and general gradients for structural observables,
+13
+
+
+whereas differentiating dynamical observables remains a challenge8,9,16. PathGrad differentiates
+both structural and dynamical observables through a single, untruncated gradient estimator accu-
+mulated within a standard Langevin simulation. In principle, it applies to any observable that can
+be expressed as an average over finite-length Langevin paths. The water results suggest what this
+enables. In particular, the force error relative to CCSD(T)-level reference data decreased by about
+7.5%, despite the absence of quantum-chemical data from the loss function. PathGrad is thus a
+unified gradient-based route to using both structural and dynamical experimental data as direct
+learning targets for machine-learning force fields, removing gradient instability that limits the time
+window of dynamical training targets.
+14
+
+
+Methods
+Simulation and fine-tuning protocols All simulations use the Langevin A–BO discretization and
+the system-specific parameters are collected in Table S5.
+Toy model. In dimensionless units, we set M = T = 1, γ = 0.5, ∆t = 0.005 and θ = 0.5.
+Each trajectory starts from rest at the potential minimum r0 = (0, 0) and is integrated for 2000
+steps. Central finite differences use perturbations θ ± 0.02 with common random numbers. The
+path-score covariance centers both Dk and Sθ[Γk] within each batch. Error bars report the sample
+standard deviation across the five independent batch estimates.
+Copper. We use a 12-parameter analytic representation fitted to the EAM potential of Mishin
+et al.17, comprising an embedding function F(¯ρ) = FC[exp(−Fk¯ρ) −1] (two parameters), a
+pair potential ψ(r) = P4
+i=1 Ci exp(−kir) (eight parameters), and a host electron-density function
+ρ(r) = Cρ exp(−kρr) (two parameters), where ¯ρ is the sum of neighbor electron densities. We
+simulate 256 copper atoms at T = 1500 K and mass density ρ = 7.94 g cm−3 with γ = 1 ps−1
+and t = 1 ps, using the combined loss in Eq. (8). The structural constraint is evaluated from
+the total energy U(L) of a 4 × 4 × 4 FCC supercell (256 atoms) with side length L evaluated
+at L0 = 4a0 = 14.46 Å, corresponding to the experimental lattice constant a0 = 3.615 Å and
+bulk modulus B = 140 GPa46,47. In each optimization step, the dynamical gradient is projected
+orthogonal to the structural gradient before updating the parameters.
+Water. Starting from a publicly available NEP model34 trained on DFT data generated with
+the SCAN functional35, we simulate 512 water molecules (1536 atoms) at ρ = 0.994 g cm−3 with
+γ = 1 ps−1 and trajectory length t = 2 ps. The Langevin thermostat target is set to T = 300 K with
+initial velocities drawn from the Boltzmann distribution, resulting in a recorded kinetic temperature
+during training between 297 and 301 K (mean 299 K). The structural target g0(r) is the neutron-
+scattering O–O RDF36, Gaussian-smeared with width ε = 0.1 Å, and g(r) is evaluated per frame
+with the same kernel.
+Transport-coefficient analysis The diffusion coefficient is defined by the Einstein relation:
+D = lim
+t→∞
+1
+6t
+
+|r(t0 + t) −r(t0)|2
+,
+(10)
+where the angle brackets denote an average over both time origins t0 and atoms. In practice, we
+extract D by fitting the linear regime of the mean-squared displacement (MSD).
+15
+
+
+The shear viscosity of water is obtained from the Green–Kubo relation for the autocorrelation
+of the symmetric traceless stress tensor Παβ = (σαβ + σβα)/2 −δαβ tr(σ)/3. Because the liquid
+water is isotropic, all components of Π can be combined to improve statistics48, giving the running
+integral
+η(t) =
+V
+10kBT
+Z t
+0
+X
+α,β
+⟨Παβ(t0)Παβ(t0 + s)⟩t0 ds,
+where V is the volume and the sum runs over all nine Cartesian component pairs (α, β), including
+both orders of off-diagonal indices, which accounts for the prefactor 1/10. In practice we accumulate
+the running integral over lag time and identify η with its plateau mean over 25–75 ps.
+Molecular reorientation is characterized by the second-order Legendre time-correlation func-
+tion of the unit intramolecular H–H vector ˆu:
+τ2 =
+Z ∞
+0
+CHH
+2
+(t) dt,
+CHH
+2
+(t) =
+
+P2
+ ˆu(t0) · ˆu(t0 + t)
+
+,
+(11)
+where P2(x) = 1
+2(3x2 −1) is the second Legendre polynomial, and the average is taken over all
+water molecules and time origins. In the extreme-narrowing regime applicable to liquid water near
+room temperature, τ2 is the rotational correlation time governing intramolecular 1H spin–lattice
+relaxation42,43,49. We evaluate the integral numerically using the trapezoidal rule from t = 0 out to a
+lag beyond which the integral no longer changes. At 298.15 K, the recorded windows are 149.5,
+69.5, 39.5 and 29.5 ps for iterations 0, 200, 400 and 680, respectively; at 288.15 K the initial and
+fine-tuned windows are 349.5 and 49.5 ps, and at 308.15 K they are 149.5 and 29.5 ps.
+References
+[1] Unke, O. T. et al. Machine learning force fields. Chemical reviews 121, 10142–10186 (2021).
+[2] Mannan, S. et al. UniFFBench: evaluating universal machine learning force fields against
+experimental measurements. Nature Computational Science 6, 894–906 (2026). URL https:
+//doi.org/10.1038/s43588-026-01019-4.
+[3] Fröhlking, T., Bernetti, M., Calonaci, N. & Bussi, G. Toward empirical force fields that match
+experimental observables. The Journal of chemical physics 152 (2020).
+[4] Thaler, S. & Zavadlav, J. Learning neural network potentials from experimental data via
+Differentiable Trajectory Reweighting. Nature Communications 12, 6884 (2021).
+[5] Röcken, S. & Zavadlav, J. Accurate machine learning force fields via experimental and
+simulation data fusion. npj Computational Materials 10, 69 (2024).
+16
+
+
+[6] Gong, S. et al. A predictive machine learning force-field framework for liquid electrolyte
+development. Nature Machine Intelligence 7, 543–552 (2025).
+[7] Metz, L., Freeman, C. D., Schoenholz, S. S. & Kachman, T. Gradients are not all you need.
+arXiv preprint arXiv:2111.05803 (2021).
+[8] Han, B. & Yu, K. Refining potential energy surface through dynamical properties via differen-
+tiable molecular simulation. Nature Communications 16, 816 (2025).
+[9] Greener, J. G. Reversible molecular simulation for training classical and machine-learning
+force fields. Proceedings of the National Academy of Sciences 122, e2426058122 (2025).
+[10] Glynn, P. W. Likelihood ratio gradient estimation for stochastic systems. Communications of
+the ACM 33, 75–84 (1990).
+[11] Mohamed, S., Rosca, M., Figurnov, M. & Mnih, A. Monte carlo gradient estimation in
+machine learning. Journal of Machine Learning Research 21, 1–62 (2020).
+[12] Donati, L., Hartmann, C. & Keller, B. G. Girsanov reweighting for path ensembles and markov
+state models. The Journal of Chemical Physics 146, 244112 (2017).
+[13] Kieninger, S. & Keller, B. G. Path probability ratios for langevin dynamics—exact and
+approximate. The Journal of Chemical Physics 154 (2021).
+[14] Warren, P. B. & Allen, R. J. Malliavin weight sampling for computing sensitivity coefficients
+in brownian dynamics simulations. Physical review letters 109, 250601 (2012).
+[15] Warren, P. B. & Allen, R. J. Steady-state parameter sensitivity in stochastic modeling via
+trajectory reweighting. The Journal of chemical physics 136 (2012).
+[16] Bolhuis, P. G., Brotzakis, Z. F. & Keller, B. G. Optimizing molecular potential models by
+imposing kinetic constraints with path reweighting. The Journal of Chemical Physics 159,
+074102 (2023).
+[17] Mishin, Y., Mehl, M. J., Papaconstantopoulos, D. A., Voter, A. F. & Kress, J. D. Structural sta-
+bility and lattice defects in copper: Ab initio, tight-binding, and embedded-atom calculations.
+Physical Review B 63, 224106 (2001).
+[18] Fan, Z. et al. Neuroevolution machine learning potentials: Combining high accuracy and low
+cost in atomistic simulations and application to heat transport. Physical Review B 104, 104309
+(2021).
+17
+
+
+[19] Schoenholz, S. S. & Cubuk, E. D. JAX MD: A framework for differentiable physics. In
+Advances in Neural Information Processing Systems, vol. 33, 11428–11441 (Curran As-
+sociates, Inc., 2020). URL https://proceedings.neurips.cc/paper/2020/
+hash/83d3d4b6c9579515e1679aca8cbc8033-Abstract.html.
+[20] Wang, X. et al. DMFF: An open-source automatic differentiable platform for molecular force
+field development and molecular dynamics simulation. Journal of Chemical Theory and
+Computation 19, 5897–5909 (2023).
+[21] Leimkuhler, B. & Matthews, C. Rational construction of stochastic numerical methods for
+molecular sampling. Applied Mathematics Research eXpress 2013, 34–56 (2013).
+[22] Leimkuhler, B. & Matthews, C. Robust and efficient configurational molecular sampling via
+langevin dynamics. The Journal of chemical physics 138 (2013).
+[23] Suh, H. J., Simchowitz, M., Zhang, K. & Tedrake, R. Do differentiable simulators give better
+policy gradients? In Proceedings of the 39th International Conference on Machine Learning,
+vol. 162 of Proceedings of Machine Learning Research, 20668–20696 (2022).
+[24] Meyer, A. Self-diffusion in liquid copper as seen by quasielastic neutron scattering. Physical
+Review B 81, 012102 (2010).
+[25] Meyer, A. The measurement of self-diffusion coefficients in liquid metals with quasielastic
+neutron scattering. In EPJ Web of Conferences, vol. 83, 01002 (EDP Sciences, 2015).
+[26] Brillo, J. Thermophysical Properties of Multicomponent Liquid Alloys (De Gruyter Olden-
+bourg, 2016).
+[27] Hoyt, J., Sadigh, B., Asta, M. & Foiles, S. Kinetic phase field parameters for the cu–ni system
+derived from atomistic computations. Acta Materialia 47, 3181–3187 (1999). URL https:
+//www.sciencedirect.com/science/article/pii/S1359645499001895.
+[28] Babin, V., Leforestier, C. & Paesani, F. Development of a “first principles” water potential with
+flexible monomers: Dimer potential energy surface, vrt spectrum, and second virial coefficient.
+Journal of chemical theory and computation 9, 5395–5403 (2013).
+[29] Babin, V., Medders, G. R. & Paesani, F. Development of a “first principles” water potential
+with flexible monomers. ii: Trimer potential energy surface, third virial coefficient, and small
+clusters. Journal of chemical theory and computation 10, 1599–1607 (2014).
+[30] Bartlett, R. J. & Musiał, M. Coupled-cluster theory in quantum chemistry. Reviews of Modern
+Physics 79, 291–352 (2007).
+18
+
+
+[31] Xu, K. et al. NEP-MB-pol: a unified machine-learned framework for fast and accurate
+prediction of water’s thermodynamic and transport properties. npj Computational Materials
+11, 279 (2025).
+[32] Sun, J., Ruzsinszky, A. & Perdew, J. P. Strongly constrained and appropriately normed
+semilocal density functional. Physical Review Letters 115, 036402 (2015).
+[33] Chen, M. et al. Ab initio theory and modeling of water. Proceedings of the National Academy
+of Sciences 114, 10846–10851 (2017).
+[34] Fan, Z. et al. qNEP: A highly efficient neuroevolution potential with dynamic charges for large-
+scale atomistic simulations. Journal of Chemical Theory and Computation 22, 4787–4801
+(2026).
+[35] Xu, K. et al. Accurate prediction of heat conductivity of water by a neuroevolution potential.
+The Journal of Chemical Physics 158, 204114 (2023).
+[36] Soper, A. K. The radial distribution functions of water and ice from 220 to 673 K and at
+pressures up to 400 MPa. Chemical Physics 258, 121–137 (2000). URL https://www.
+sciencedirect.com/science/article/pii/S0301010400001798.
+[37] Skinner, L. B., Benmore, C. J., Neuefeind, J. C. & Parise, J. B. The structure of water around
+the compressibility minimum. The Journal of Chemical Physics 141, 214507 (2014).
+[38] Kell, G. S. Density, thermal expansivity, and compressibility of liquid water from 0 ◦c to
+150 ◦c: Correlations and tables for atmospheric pressure and saturation reviewed and expressed
+on 1968 temperature scale. Journal of Chemical & Engineering Data 20, 97–105 (1975).
+[39] Soper, A. K. The radial distribution functions of water as derived from radiation total scattering
+experiments: Is there anything we can say for sure? ISRN Physical Chemistry 2013, 279463
+(2013).
+[40] Holz, M., Heil, S. R. & Sacco, A. Temperature-dependent self-diffusion coefficients of water
+and six selected molecular liquids for calibration in accurate 1H NMR PFG measurements.
+Physical Chemistry Chemical Physics 2, 4740–4742 (2000).
+[41] Korson, L., Drost-Hansen, W. & Millero, F. J. Viscosity of water at various temperatures. The
+Journal of Physical Chemistry 73, 34–39 (1969).
+[42] Jonas, J., DeFries, T. & Wilbur, D. J. Molecular motions in compressed liquid water. The
+Journal of Chemical Physics 65, 582–588 (1976).
+19
+
+
+[43] Kumar, R. & Skinner, J. L. Water simulation model with explicit three-molecule interactions.
+The Journal of Physical Chemistry B 112, 8311–8318 (2008).
+[44] Krynicki, K. Proton spin-lattice relaxation in pure water between 0◦c and 100◦c. Physica 32,
+167–178 (1966).
+[45] Arampatzis, G., Katsoulakis, M. A. & Rey-Bellet, L. Efficient estimators for likelihood ratio
+sensitivity indices of complex stochastic dynamics. The Journal of Chemical Physics 144
+(2016).
+[46] Arblaster, J. W. Selected Values of the Crystallographic Properties of the Elements (ASM
+International, 2018).
+[47] Haynes, W. M. (ed.) CRC Handbook of Chemistry and Physics (CRC Press, 2016), 97 edn.
+[48] González, M. A. & Abascal, J. L. F. The shear viscosity of rigid water models. The Journal of
+Chemical Physics 132, 096101 (2010).
+[49] Bloembergen, N., Purcell, E. M. & Pound, R. V. Relaxation effects in nuclear magnetic
+resonance absorption. Physical Review 73, 679–712 (1948).
+Acknowledgements
+This work was supported by the National Natural Science Foundation of China (Grant
+No. 12404291) and the New Generation Artificial Intelligence National Science and Technology Major
+Project (2025ZD0121802). Z.W. and L.S. did this work during their internship at Shanghai Artificial
+Intelligence Laboratory.
+Author contributions
+M.S. and R.S. conceived the idea and designed the study. L.S. and Z.W. developed
+the path-score formalism and implemented the code. Y.Z. performed the transport-coefficient simulations and
+analysis. X.G., R.S., and M.S. contributed to the analysis and provided scientific insights. L.S. wrote the first
+draft. All authors reviewed and approved the final manuscript.
+Competing interests
+The authors declare no competing interests.
+Correspondence
+Correspondence and requests for materials should be addressed to R.S. (ruishi@zju.edu.cn)
+or M.S. (sumao@pjlab.org.cn).
+20
+
+
+Supplementary Information for
+Path-probability gradients for optimizing force fields against
+dynamical observables
+Zhongyao Wang, Lun Song, Yakun Zeng, Xingao Gong, Rui Shi, Mao Su
+Contents
+S1 Theory
+2
+S1.1 Gradient of an ensemble average
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+2
+S1.2 Configurational score and structural observables . . . . . . . . . . . . . . . . . . . . .
+2
+S1.3 Path score and dynamical observables
+. . . . . . . . . . . . . . . . . . . . . . . . . .
+3
+S1.4 Variance . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+5
+S2 Additional results of validating the water potential.
+7
+List of Figures
+S1
+Standard-deviation decomposition for the water gradient . . . . . . . . . . . . . . . .
+6
+S2
+Extraction of water transport coefficients . . . . . . . . . . . . . . . . . . . . . . . . .
+9
+S3
+Arrhenius analysis of water dynamics . . . . . . . . . . . . . . . . . . . . . . . . . . .
+12
+List of Tables
+S1
+Water validation protocol
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+8
+S2
+Transport coefficients at 298.15 K . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+10
+S3
+Transferability across temperature
+. . . . . . . . . . . . . . . . . . . . . . . . . . . .
+11
+S4
+Apparent activation energies of water dynamics . . . . . . . . . . . . . . . . . . . . .
+11
+S5
+Simulation and optimization parameters . . . . . . . . . . . . . . . . . . . . . . . . .
+13
+1
+
+
+S1
+Theory
+S1.1
+Gradient of an ensemble average
+We consider a force field with parameters θ and denote a configuration of the system by r, with
+probability density pθ(r). For an observable O that depends on r and possibly on θ, its ensemble
+average is
+⟨O⟩θ =
+R
+O(r, θ) pθ(r) dr
+R
+pθ(r) dr
+.
+(S1)
+Its parameter gradient is obtained from the quotient rule,
+∇θ⟨O⟩θ =
+R
+(∇θO pθ + O ∇θpθ) dr
+R
+pθ dr
+−
+R
+∇θpθ dr
+R
+O pθ dr
+ R
+pθ dr
+2
+=
+R
+∇θO pθ dr
+R
+pθ dr
++
+R
+O ∇θ log pθ pθ dr
+R
+pθ dr
+−
+R
+∇θ log pθ pθ dr
+R
+pθ dr
+R
+O pθ dr
+R
+pθ dr
+= ⟨∇θO⟩θ + ⟨O ∇θ log pθ⟩θ −⟨∇θ log pθ⟩θ⟨O⟩θ
+= ⟨∇θO⟩θ +
+
+ O −⟨O⟩θ
+
+∇θ log pθ
+
+θ.
+(S2)
+This is the score-function or likelihood-ratio gradient estimator used in stochastic simulation, opera-
+tions research, and reinforcement learning [1–5]: the score ∇θ log pθ reweights observable fluctuations
+by the parameter sensitivity of the sampling distribution. Because the right-hand side of Eq. (S2)
+involves only ∇θ log pθ, and any additive constant in log pθ drops out of the covariance, we may
+work with unnormalized densities throughout. In the following we apply Eq. (S2) to two sampling
+distributions: the Boltzmann distribution of single configurations, which yields the configurational
+score used for structural observables such as the radial distribution function (Sec. S1.2), and the
+probability distribution over Langevin trajectories, which yields the path score used for dynamical
+observables such as the diffusion coefficient (Sec. S1.3).
+S1.2
+Configurational score and structural observables
+For a static observable Q(r), such as the radial distribution function (RDF), the sampling distribu-
+tion is the Boltzmann distribution pθ(r) ∝exp[−βUθ(r)] with β = 1/(kBT), whose score is
+∇θ log pθ(r) = −β ∇θUθ(r) + const,
+(S3)
+where the configuration-independent constant (the gradient of the log partition function) drops out
+of the covariance in Eq. (S2). The gradient of a static ensemble average therefore reduces to the
+configurational form
+∇θ⟨Q⟩θ = ⟨∇θQ⟩θ −β
+
+ Q −⟨Q⟩θ
+
+∇θUθ
+
+θ,
+(S4)
+which is the estimator underlying the DiffTRe method [6].
+The RDF g(r) is evaluated per configuration as a Gaussian-smeared histogram:
+g(ri) =
+1
+4πr2
+i ρN
+N
+X
+a=1
+X
+b̸=a
+1
+√
+2πε2 exp
+h
+−(ri −|ra −rb|)2
+2ε2
+i
+,
+(S5)
+where ρ is the number density and ε is the smearing width (we use ε = 0.1 Å). The smearing
+provides a smooth RDF estimate and reduces binning noise.
+A conventional histogram would
+introduce discontinuous bin counts and high-variance shot noise.
+2
+
+
+S1.3
+Path score and dynamical observables
+Dynamical observables such as the diffusion coefficient depend on the whole trajectory rather than
+on a single configuration. We therefore take the trajectory itself as the random variable in Eq. (S2).
+Below we first discuss the general structure of the path probability and its score, including the
+treatment of the initial condition (Sec. S1.3.1), and then evaluate the score explicitly for the A-BO
+Langevin scheme used in our numerical implementation (Sec. S1.3.2).
+S1.3.1
+Path probability, score function, and initial conditions
+We denote the mass of particle i by Mi and write the multi-particle Langevin dynamics as
+dri = vi dt,
+dvi = Fi(r)
+Mi
+dt −γvi dt +
+r
+2γ kBT
+Mi
+dWi,
+(S6)
+where Fi(r) = −∇riUθ(r) and dWi is a Wiener process.
+A numerical integrator advances the phase point z(n) = (r(n), v(n)) to z(n+1) over a time step
+∆t by drawing Gaussian noise ξ(n)
+i
+∼N(0, I). For the integrators considered here, the noise can
+be inferred a posteriori from the stored positions and velocities, and the map from ξ(n)
+i
+to the
+updated phase point has a parameter-independent Jacobian, as shown explicitly in Secs. S1.3.2.
+The probability of a trajectory Γ conditioned on the initial phase point z0 = (r0, v0) is therefore,
+up to a parameter-independent factor,
+pθ(Γ | z0) ∝
+Y
+i,n
+exp
+
+−
+ξ(n)
+i
+2
+2
+
+.
+(S7)
+Because Eq. (S2) involves only ∇θ log pθ, the parameter-independent Jacobian factor and the overall
+normalization of the density drop out and need not be computed.
+The full path probability factorizes as
+pθ(Γ) = pθ(Γ | z0) pθ(z0).
+(S8)
+We define the path score
+Sθ[Γ] ≡∇θ log pθ(Γ | z0) = −
+X
+i,n
+ξ(n)
+i
+· ∇θξ(n)
+i
+,
+(S9)
+whose explicit form depends on the integrator through the inferred noise and is derived in Secs. S1.3.2.
+[7–9]. The score thus records the accumulated mismatch between the noise required to generate the
+observed path under the original and perturbed force fields.
+It remains to specify pθ(z0), i.e., how the initial condition is treated. Two situations arise. If
+the initial phase point is held fixed, pθ(z0) is parameter-independent and ∇θ log pθ(Γ) = Sθ[Γ]. If
+the initial condition is instead sampled from the equilibrium distribution of the force field,
+pθ(z0) ∝exp
+h
+−β
+
+Uθ(r0) +
+X
+i
+1
+2Mi|vi,0|2i
+,
+(S10)
+the velocities follow the parameter-independent Maxwell–Boltzmann distribution, while the posi-
+tions carry the configurational score of Sec. S1.2, giving
+∇θ log pθ(Γ) = Sθ[Γ] −β∇θUθ(r0)
+(S11)
+3
+
+
+up to an additive constant.
+In the examples presented in this work, the initial configurations
+are drawn from the equilibrium distribution of the current force field, and both contributions are
+retained in practice: the diffusion gradient is evaluated with the total score (S11), so each trajectory
+contributes its accumulated path score Sθ[Γ] together with the configurational score −β ∇θUθ(r0)
+of its initial configuration.
+For a dynamical observable O[Γ] with no explicit parameter dependence, the first term of Eq. (S2)
+vanishes and the gradient is the covariance of the observable with the total score (S11). With K
+independent trajectories {Γk}K
+k=1 started from initial positions rk,0, we estimate
+¯O = 1
+K
+K
+X
+k=1
+O[Γk],
+∇θ⟨O⟩θ ≈
+1
+K −1
+K
+X
+k=1
+ O[Γk] −¯O
+ 
+Sθ[Γk] −β ∇θUθ(rk,0)
+
+.
+(S12)
+For a squared-error loss L = (⟨O⟩θ −Otarget)2,
+∇θL = 2(⟨O⟩θ −Otarget) ∇θ⟨O⟩θ
+≈2( ¯O −Otarget)
+1
+K −1
+K
+X
+k=1
+ O[Γk] −¯O
+ 
+Sθ[Γk] −β ∇θUθ(rk,0)
+
+.
+(S13)
+S1.3.2
+A-BO Langevin splitting scheme
+The numerical experiments in this work use the A-BO Langevin discretization [10, 11] of Eq. (S6).
+For particle i one step advancing (r(n)
+i
+, v(n)
+i
+) to (r(n+1)
+i
+, v(n+1)
+i
+) reads
+r(n+1)
+i
+= r(n)
+i
++ v(n)
+i
+∆t,
+(S14)
+v(n+1)
+i
+= c0 v(n)
+i
++ c1,i ξ(n)
+i
++ c2,i Fi,θ(r(n+1)),
+(S15)
+with
+c0 = e−γ∆t,
+c1,i =
+s
+(1 −c2
+0) kBT
+Mi
+,
+c2,i = 1 −c0
+γMi
+,
+(S16)
+and ξ(n)
+i
+∼N(0, I). This scheme applies a full position-drift step with the current velocity and then
+updates the velocity with the exact Ornstein–Uhlenbeck propagator for a constant force evaluated
+at the new position [12, 13].
+The Gaussian noise can be inferred from the stored positions and velocities,
+ξ(n)
+i
+=
+1
+c1,i
+h
+v(n+1)
+i
+−c0 v(n)
+i
+−c2,i Fi,θ(r(n+1))
+i
+.
+(S17)
+The map from the noise ξ(n)
+i
+to the new velocity is linear with determinant cd
+1,i, where d is the spatial
+dimension, while the position update is deterministic given the old velocity; the Jacobian relating
+pθ(Γ | z0) to the Gaussian noise distribution is therefore parameter-independent, and Eq. (S7) holds.
+Substituting (S17) into (S7) gives the discrete Onsager–Machlup action [14, 15]
+pθ(Γ | z0) ∝exp
+"
+−
+X
+i
+1
+2c2
+1,i
+X
+n
+
+v(n+1)
+i
+−c0 v(n)
+i
+−c2,i Fi,θ(r(n+1))
+2
+#
+.
+(S18)
+4
+
+
+Differentiating the logarithm gives the path score
+Sθ[Γ] = ∇θ
+
+−1
+2
+X
+i,n
+ξ(n)
+i
+2
+= −
+X
+i,n
+ξ(n)
+i
+· ∇θξ(n)
+i
+=
+X
+i,n
+c2,i
+c1,i
+ξ(n)
+i
+· ∇θFi,θ(r(n+1))
+=
+X
+i,n
+1
+γ
+s
+1 −e−γ∆t
+(1 + e−γ∆t) kBTMi
+ξ(n)
+i
+· ∇θFi,θ(r(n+1)).
+(S19)
+In the small-time-step limit, (1 −e−γ∆t)/(1 + e−γ∆t) →γ∆t/2 and the prefactor reduces to
+p
+∆t/(2γMikBT), recovering the Euler–Maruyama form of the score presented in the main text.
+S1.4
+Variance
+The primary difficulty in differentiating dynamical observables is the growth of the gradient variance
+with the trajectory length. In direct differentiation through the equations of motion, derivatives
+are propagated recursively along the trajectory. In a chaotic many-body system, small changes in
+the force field may be rapidly amplified, causing the resulting trajectory derivatives to explode with
+simulation time.
+The path-score method avoids propagating these trajectory derivatives. To examine its variance,
+we consider the small-time-step limit form of Eq. S19. The contribution from time step n is
+sn =
+X
+i
+s
+∆t
+2γMikBT ξ(n)
+i
+· ∇θFi,θ
+
+r(n+1)
+,
+Sθ =
+Nt−1
+X
+n=0
+sn.
+(S20)
+The ordering of the A-BO integrator is important here. The position r(n+1), and hence the force
+derivative evaluated at that position, is determined before the current noise ξ(n) is applied to update
+the velocity. Therefore, for a given trajectory history, the sign and direction of each score increment
+are determined by a newly drawn zero-mean Gaussian noise. Positive and negative contributions
+cancel on average, giving ⟨sn⟩= 0.
+The same argument applies to correlations between different time steps. For n < m, the force
+derivative at step m may depend on the earlier trajectory and therefore on the earlier noises, but
+it is independent of the newly drawn noise ξ(m). Averaging over this new noise makes the cross
+correlation between sn and sm vanish. The accumulated score therefore behaves as a random walk
+with configuration-dependent step sizes, rather than as an iteratively amplified trajectory derivative.
+As a result, the score variance is the sum of the variances of its individual increments. Averaging
+over the unit Gaussian noise converts the squared noise projection into the squared norm of the
+force derivative, giving
+Var(Sθ) ≃
+Nt−1
+X
+n=0
+X
+i
+∆t
+2γMikBT
+∇θFi,θ(r(n+1))
+
+2
+.
+(S21)
+After equilibration, the average force-gradient norm is approximately stationary. Since t = Nt∆t,
+Eq. S21 shows that
+Var(Sθ) ∝t.
+(S22)
+5
+
+
+Thus, the path score has random-walk-like fluctuations whose variance grows linearly rather
+than exponentially with the trajectory length. The equilibrium initial-condition contribution in
+Eq. S11 adds a time-independent term and does not change this long-time scaling.
+The gradient estimator involves the product of the score and the observable, δOtSθ. We assume
+that the observable is evaluated by averaging over particles and time origins, and that the trajectory
+length substantially exceeds the relevant correlation time, as is standard practice in molecular
+dynamics simulations. Under this standard long-trajectory approximation, the number of effectively
+independent samples is proportional to t, and the variance of the observable decreases as
+Var(δOt) ∝1
+t .
+(S23)
+Approximating the observable and score fluctuations as jointly Gaussian, the variance of their
+product satisfies
+Var(δOtSθ) = Var(δOt)Var(Sθ) + Cov(δOt, Sθ)2 ≤2Var(δOt)Var(Sθ).
+(S24)
+Therefore, the dependence on trajectory length is expected to cancel. Longer trajectories in-
+crease the variance of the accumulated path score but simultaneously improve the statistical estimate
+of the observable. We assessed this compensation for the initial NEP water model using 128 sep-
+arately equilibrated Langevin trajectories at γ = 1 ps−1 (Supplementary Fig. S1). The diffusion
+standard deviation decreases with trajectory length, while the cumulative path-score standard de-
+viation increases. The resulting standard deviation of the gradient shows a modest variation in this
+range.
+It should be noted that the variance retains a dependence on the Langevin friction coefficient,
+which scales approximately as O(1/γ). Because γ is fixed throughout the simulations, this depen-
+dence does not affect the trajectory length scaling considered here.
+2
+10
+20
+40
+Trajectory length (ps)
+0.0
+0.1
+0.2
+0.3
+D s.d. (10⁻⁹ m² s⁻¹)
+a
+2
+10
+20
+40
+Trajectory length (ps)
+0
+1
+2
+3
+Path-score s.d.
+1e7
+b
+2
+10
+20
+40
+Trajectory length (ps)
+0
+1
+2
+3
+Gradient s.d.
+1e5
+c
+Figure S1: Standard-deviation decomposition for the water gradient. (a) Sample standard devi-
+ation of diffusion coefficient across 128 trajectories. (b) Square root of the sample covariance trace of the
+accumulated dynamical path score. (c) Standard deviation of the gradient estimate.
+6
+
+
+S2
+Additional results of validating the water potential.
+To validate the fine-tuned water potential, we selected four checkpoints along the fine-tuning trajec-
+tory at iterations 0, 200, 400, and 680. We further evaluated the initial (iteration 0) and fine-tuned
+(iteration 680) models at 288.15 and 308.15 K to test temperature transferability.
+For each model and temperature, five independent starting configurations were prepared by
+scaling the molecular positions to the cubic box length corresponding to the experimental density
+of liquid water at that temperature and atmospheric pressure [16], leaving intramolecular bond
+lengths and angles unchanged. All simulations use 512 water molecules (1536 atoms), a time step
+of ∆t = 1 fs, and Langevin dynamics at γ = 1 ps−1 at fixed volume.
+At 288.15 K, both the
+equilibration and production trajectories were lengthened to account for the slower decay of the
+stress autocorrelation in the initial model.
+Supplementary Fig. S2 displays the underlying correlation functions and extraction windows at
+298.15 K, averaged over the five independent production trajectories for each checkpoint. Supple-
+mentary Table S2 lists the three transport coefficients for the four checkpoints along the optimization
+iterations, and Supplementary Table S3 compares the initial and fine-tuned models across the three
+temperatures 288.15, 298.15 and 308.15 K. Every entry is the mean and sample standard deviation
+over five independent production trajectories with the simulation lengths specified in Table S1.
+To quantify the temperature dependence of water dynamics, we analyzed the three dynamical
+observables using the Arrhenius relation
+Q(T) = Q0 exp
+
+± Ea
+RT
+
+,
+(S25)
+where Q denotes the self-diffusion coefficient D, shear viscosity η, or second-rank rotational relax-
+ation time τ2 of the intramolecular H–H vector, R is the gas constant, and Ea is the activation
+energy. The negative sign applies to D, while the positive sign applies to η and τ2.
+We performed ordinary least-squares fits of ln(Q/Qref) versus 1000/T at 288.15, 298.15 and
+308.15 K, using the experimental density at each temperature. The resulting apparent activation
+energies, shown in Fig. S3 and summarized in Table S4, characterize the temperature dependence
+over this 20 K interval.
+Experimental activation energies were obtained using the same fitting
+procedure applied to the reference data listed in Table S3. Fine-tuning brings the apparent acti-
+vation energies of all three dynamical observables substantially closer to their experimental values,
+demonstrating improved temperature dependence beyond the training condition.
+7
+
+
+Table S1: Water validation protocol. Production lengths are per trajectory; five trajectories are used
+for each available parameter set.
+T (K)
+Density (g cm−3)
+Equilibration
+Production
+288.15
+0.99910
+400 ps
+10 ns
+298.15
+0.99704
+200 ps
+5 ns
+308.15
+0.99403
+200 ps
+5 ns
+8
+
+
+0
+25
+50
+75
+100
+125
+150
+Lag time (ps)
+0
+50
+100
+150
+200
+MSD (Å²)
+a
+0
+20
+40
+60
+80
+100
+120
+Lag time (ps)
+0
+2
+4
+6
+η running integral (mPa s)
+b
+0
+25
+50
+75
+100
+125
+150
+Lag time (ps)
+0.00
+0.25
+0.50
+0.75
+1.00
+C₂(H–H)
+c
+0
+25
+50
+75
+100
+125
+150
+Lag time (ps)
+0
+5
+10
+C₂ integral (ps)
+d
+Iter. 0
+Iter. 200
+Iter. 400
+Iter. 680
+Figure S2: Extraction of water transport coefficients. (a) Mean MSD with the 20–100 ps fitting
+window shaded and linear fits over that window.
+(b) Mean viscosity running integral with its 25–75 ps
+plateau window shaded. (c) Mean H–H second-rank rotational correlation and (d) its running trapezoidal
+integral over each set’s sampled window. Curves are averages over five independent trajectories per parameter
+set.
+9
+
+
+Table S2: Transport coefficients at 298.15 K. T = 298.15 K, ρ = 0.99704 g cm−3. Only D and the O–O
+RDF entered the loss. Values are means ± standard deviation over five independent trajectories.
+Iteration
+D (10−9 m2 s−1)
+η (mPa s)
+τ2 (ps)
+0
+0.507 ± 0.005
+4.98 ± 0.28
+12.99 ± 0.21
+200
+1.446 ± 0.007
+1.59 ± 0.08
+3.73 ± 0.05
+400
+2.200 ± 0.025
+0.99 ± 0.12
+2.23 ± 0.02
+680
+2.114 ± 0.018
+1.08 ± 0.07
+2.32 ± 0.01
+Experiment
+2.299
+0.890
+2.36
+10
+
+
+Table S3: Transferability across temperature. Initial and fine-tuned values at 288.15, 298.15 and
+308.15 K, each at the experimental density of that temperature. Experimental references: D [17]; η [18]; τ2
+at 298.15 K [19, 20].
+Quantity
+Set
+288.15 K
+298.15 K
+308.15 K
+D (10−9 m2 s−1)
+Initial
+0.275 ± 0.005
+0.507 ± 0.005
+0.832 ± 0.011
+Fine-tuned
+1.602 ± 0.010
+2.114 ± 0.018
+2.712 ± 0.005
+Experiment
+1.766
+2.299
+2.895
+η (mPa s)
+Initial
+9.897 ± 0.482
+4.977 ± 0.283
+2.901 ± 0.185
+Fine-tuned
+1.346 ± 0.079
+1.077 ± 0.071
+0.861 ± 0.077
+Experiment
+1.138
+0.890
+0.720
+τ2 (ps)
+Initial
+26.51 ± 0.75
+12.990 ± 0.214
+7.396 ± 0.057
+Fine-tuned
+3.208 ± 0.014
+2.318 ± 0.011
+1.763 ± 0.004
+Experiment
+2.93∗
+2.36
+1.81∗
+∗The experimental τ2 values at 288.15 and 308.15 K are digitized from the fitted temperature dependence of
+the intramolecular proton dipolar correlation time τd reported by Krynicki [21], and are therefore plotted
+as open symbols in Fig. 5c of the main text. Reading the same fitted curve at 298.15 K gives 2.28 ps,
+consistent with the 2.36 ps value derived from the measurements of Jonas et al. [19, 20]. Separating the
+intermolecular contribution to the proton spin–lattice relaxation rate introduces an additional, model-
+dependent uncertainty in NMR estimates of τ2 [22]. In the extreme-narrowing limit, the intramolecular
+correlation time inferred from proton relaxation corresponds to the time integral of C2(t), matching the
+definition of τ2 used here, whereas stretched-exponential (Kohlrausch–Williams–Watts) fit parameters and
+1/e decay times characterize different relaxation measures.
+Table S4: Apparent activation energies of water dynamics over 288.15–308.15 K. Values for initial
+and fine-tuned models and experiments were obtained from three-point Arrhenius fits at 288.15, 298.15 and
+308.15 K (Fig. S3). Experimental values were fitted using the reference data listed in Table S3. All activation
+energies are reported in kJ mol−1.
+Quantity
+Initial
+Fine-tuned
+Experiment
+D
+40.86
+19.44
+18.25
+η
+45.35
+16.47
+16.94
+τ2 (HH)
+47.17
+22.11
+17.75
+11
+
+
+3.25
+3.35
+3.45
+1000/T (K⁻¹)
+−1.2
+−0.6
+0.0
+0.6
+1.2
+ln[D/(10⁻⁹ m² s⁻¹)]
+a
+3.25
+3.35
+3.45
+1000/T (K⁻¹)
+0.0
+0.8
+1.6
+2.4
+ln[η/(mPa s)]
+b
+3.25
+3.35
+3.45
+1000/T (K⁻¹)
+0.8
+1.6
+2.4
+3.2
+ln[τ₂/ps]
+c
+Initial (NVT)
+Fine-tuned (NVT)
+Experiment
+Figure S3: Arrhenius analysis of water dynamics over 288.15–308.15 K. (a) Diffusion coefficient D,
+(b) shear viscosity η and (c) second-rank rotational relaxation time τ2 of the intramolecular H–H vector, for
+the initial and fine-tuned models and experimental measurements. Results are plotted as ln(Q/Qref) versus
+1000/T, where Q represents D, η, or τ2. Simulation symbols represent means over five independent NVT
+trajectories. The corresponding standard errors are too small for the error bars to be visible in the figure.
+Lines represent linear Arrhenius fits, from which the apparent activation energies reported in Table S4 are
+determined.
+12
+
+
+Table S5: Simulation and optimization parameters. t is the trajectory length used to evaluate D, ∆t
+the time step, γ the Langevin friction, T the thermostat temperature, ρ the density, Natoms the number of
+atoms simulated, K the number of independent trajectories used to estimate the gradient, and αD, αstruct
+the learning rates for the dynamical and structural loss terms.
+Parameter
+Molten Cu
+water
+t (ps)
+1
+2
+∆t (ps)
+10−3
+10−3
+γ (ps−1)
+1
+1
+T (K)
+1500
+300
+ρ (g cm−3)
+7.94
+0.994
+Dtarget (10−9 m2 s−1)
+4.3†
+2.3‡
+Natoms
+256
+1536
+K
+64
+64
+αD
+10−4
+10−3
+αstruct
+10−6
+10−2
+†Refs. [23–26]; ‡Refs. [17, 27, 28].
+13
+
+
+References
+[1] Glynn, P. W. Likelihood ratio gradient estimation for stochastic systems. Communications of
+the ACM 33, 75–84 (1990).
+[2] Williams, R. J. Simple statistical gradient-following algorithms for connectionist reinforcement
+learning. Machine Learning 8, 229–256 (1992).
+[3] Kleijnen, J. P. & Rubinstein, R. Y. Optimization and sensitivity analysis of computer sim-
+ulation models by the score function method. European Journal of Operational Research 88,
+413–427 (1996).
+[4] Fu, M. C. Gradient estimation. In Henderson, S. G. & Nelson, B. L. (eds.) Simulation, vol. 13
+of Handbooks in Operations Research and Management Science, chap. 19, 575–616 (Elsevier,
+2006).
+[5] Mohamed, S., Rosca, M., Figurnov, M. & Mnih, A. Monte carlo gradient estimation in machine
+learning. Journal of Machine Learning Research 21, 1–62 (2020).
+[6] Thaler, S. & Zavadlav, J.
+Learning neural network potentials from experimental data via
+Differentiable Trajectory Reweighting. Nature Communications 12, 6884 (2021).
+[7] Donati, L., Hartmann, C. & Keller, B. G. Girsanov reweighting for path ensembles and markov
+state models. The Journal of Chemical Physics 146, 244112 (2017).
+[8] Kieninger, S., Ghysbrecht, S. & Keller, B. G. Girsanov reweighting for simulations of under-
+damped langevin dynamics. Theory. arXiv preprint arXiv:2303.14696 (2023).
+[9] Bolhuis, P. G., Brotzakis, Z. F. & Keller, B. G. Optimizing molecular potential models by
+imposing kinetic constraints with path reweighting. The Journal of Chemical Physics 159,
+074102 (2023).
+[10] Leimkuhler, B. & Matthews, C. Rational construction of stochastic numerical methods for
+molecular sampling. Applied Mathematics Research eXpress 2013, 34–56 (2013).
+[11] Leimkuhler, B. & Matthews, C. Robust and efficient configurational molecular sampling via
+langevin dynamics. The Journal of chemical physics 138 (2013).
+[12] Paterlini, M. G. & Ferguson, D. M.
+Constant temperature simulations using the langevin
+equation with velocity verlet integration. Chemical Physics 236, 243–252 (1998).
+[13] Melchionna, S. Design of quasisymplectic propagators for langevin dynamics. The Journal of
+Chemical Physics 127, 044108 (2007).
+[14] Onsager, L. & Machlup, S. Fluctuations and irreversible processes. Physical Review 91, 1505–
+1512 (1953).
+[15] Machlup, S. & Onsager, L. Fluctuations and irreversible process. ii. systems with kinetic energy.
+Physical Review 91, 1512–1515 (1953).
+[16] Kell, G. S. Density, thermal expansivity, and compressibility of liquid water from 0 ◦c to 150 ◦c:
+Correlations and tables for atmospheric pressure and saturation reviewed and expressed on 1968
+temperature scale. Journal of Chemical & Engineering Data 20, 97–105 (1975).
+14
+
+
+[17] Holz, M., Heil, S. R. & Sacco, A. Temperature-dependent self-diffusion coefficients of water
+and six selected molecular liquids for calibration in accurate 1H NMR PFG measurements.
+Physical Chemistry Chemical Physics 2, 4740–4742 (2000).
+[18] Korson, L., Drost-Hansen, W. & Millero, F. J. Viscosity of water at various temperatures. The
+Journal of Physical Chemistry 73, 34–39 (1969).
+[19] Jonas, J., DeFries, T. & Wilbur, D. J. Molecular motions in compressed liquid water. The
+Journal of Chemical Physics 65, 582–588 (1976).
+[20] Kumar, R. & Skinner, J. L. Water simulation model with explicit three-molecule interactions.
+The Journal of Physical Chemistry B 112, 8311–8318 (2008).
+[21] Krynicki, K. Proton spin-lattice relaxation in pure water between 0◦c and 100◦c. Physica 32,
+167–178 (1966).
+[22] Lankhorst, D., Schriever, J. & Leyte, J. C. Determination of the rotational correlation time of
+water by proton NMR relaxation in H17
+2 O and some related results. Berichte der Bunsenge-
+sellschaft für physikalische Chemie 86, 215–221 (1982).
+[23] Meyer, A. Self-diffusion in liquid copper as seen by quasielastic neutron scattering. Physical
+Review B 81, 012102 (2010).
+[24] Meyer, A.
+The measurement of self-diffusion coefficients in liquid metals with quasielastic
+neutron scattering. In EPJ Web of Conferences, vol. 83, 01002 (EDP Sciences, 2015).
+[25] Brillo, J. Thermophysical Properties of Multicomponent Liquid Alloys (De Gruyter Oldenbourg,
+2016).
+[26] Hoyt, J., Sadigh, B., Asta, M. & Foiles, S.
+Kinetic phase field parameters for the cu–ni
+system derived from atomistic computations. Acta Materialia 47, 3181–3187 (1999). URL
+https://www.sciencedirect.com/science/article/pii/S1359645499001895.
+[27] Mills, R. Self-diffusion in normal and heavy water in the range 1–45◦. The Journal of Physical
+Chemistry 77, 685–688 (1973).
+[28] Krynicki, K., Green, C. D. & Sawyer, D. W. Pressure and temperature dependence of self-
+diffusion in water. Faraday Discussions of the Chemical Society 66, 199–208 (1978).
+15

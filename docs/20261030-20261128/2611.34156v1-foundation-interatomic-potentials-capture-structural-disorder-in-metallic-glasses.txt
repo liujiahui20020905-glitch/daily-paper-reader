@@ -1,0 +1,2331 @@
+Foundation interatomic potentials capture structural
+disorder in metallic glasses
+Dario Massa1, Luca Leoni2,+,*, Antoni Wadowski3,4,+, Kacper Cybinski1,7, Anshul D. S.
+Parmar4, Carmine Autieri6, Cesare Franchini2,5, Jan Wrobel3, Silvia Bonfanti4,*, and Piotr
+Sankowski1,8,*
++These authors contributed equally to this work
+*Corresponding authors: piotr.sankowski@ideas.edu.pl, luca.leoni12@unibo.it, silvia.bonfanti@ncbj.gov.pl
+1IDEAS Research Institute, 13 Krakowskie Przedmie´scie Street, 00-071 Warsaw, Poland
+2Department of Physics and Astronomy ’Augusto Righi’, Alma Mater Studiorum - Universit`a di Bologna, Viale Berti
+Pichat 6/2, 40127, Bologna, Italy, Europe
+3Warsaw University of Technology, Faculty of Materials Science and Engineering, Wołoska St. 141, 02-507 Warsaw,
+Poland
+4NOMATEN Centre of Excellence, National Center for Nuclear Research, 05-400, Otwock, Poland, Europe
+5University of Vienna, Vienna Doctoral School in Physics, Boltzmanngasse 5, 1090, Vienna, Austria
+6International Research Centre Magtop, Institute of Physics, Polish Academy of Sciences, Aleja Lotnik´ow 32/46,
+PL-02668 Warsaw, Poland
+7University of Warsaw, Faculty of Physics, Ludwika Pasteura 5, 02-093 Warsaw, Poland
+8University of Warsaw, Faculty of Mathematics, Informatics, and Mechanics, Stefana Banacha 2, 02-097 Warsaw,
+Poland
+ABSTRACT
+Foundation machine-learning interatomic potentials have recently shown remarkable transferability across broad chemical
+and structural spaces, yet their reliability for highly disordered metallic states remains less established. Metallic glasses
+(MGs) provide a particularly demanding benchmark: they have traditionally been modeled with empirical Embedded Atom
+Method (EAM) potentials, which are fitted to specific target compositions and have limited transferability outside their fitting
+domain, while ab initio molecular dynamics (AIMD) remains prohibitively expensive at the large system sizes and lengthy
+timescales required for amorphous metals. Here we demonstrate that foundation potentials are ready to describe structural
+disorder—reproducing the structure, quenching dynamics, and mechanical and thermal properties of the amorphous state at
+near first-principles accuracy—using the prototypical Cu-Zr-Al MG as a rigorous benchmark.
+We systematically evaluate the performance of MACE foundation models against a classical EAM potential by analyzing
+Molecular Dynamics (MD) quenching trajectories, validating structural, elastic, mechanical, and thermal properties against
+Density Functional Theory (DFT) and experimental baselines. Focusing initially on a reference composition (Cu0.46Zr0.46Al0.08),
+we then extend our evaluation across a varied compositional space within the expected good glass-forming range to assess the
+models’ generalization power. Furthermore, we investigate the efficacy of specializing these potentials using two distinct data-
+generation workflows: physically-guided thermodynamic sampling via Lennard-Jones (LJ) surrogate models, and automated,
+symmetry-driven structural exploration via small periodic cells (ASSYST).
+Our results demonstrate that foundation models pre-trained on expansive databases containing non-equilibrium liquid and highly
+amorphous states—such as the OMAT database—already achieve high predictive accuracy and compositional generalization
+out-of-the-box, significantly outperforming the composition-specific EAM potential. At the same time, fine-tuning on target
+MG structures derived from LJ surrogate models yields only modest improvements over the pre-trained baseline, whereas
+specialization on the automated small-cell database (ASSYST) proves detrimental for capturing disordered dynamics. Taken
+together, these findings indicate that the readiness of foundation potentials for disorder is set primarily by the diversity of their
+pre-training data rather than by system-specific fine-tuning, shifting the modeling effort from bespoke dataset generation toward
+the coverage of pre-training corpora and the careful validation of the resulting dynamics.
+1 Introduction
+Machine-learning interatomic potentials (MLIPs) have transformed atomistic modeling by mapping the high-dimensional
+configuration of a material directly onto its quantum-mechanical potential energy surface (PES), from which atomic forces are
+1
+arXiv:2611.34156v1  [cond-mat.mtrl-sci]  25 Nov 2026
+
+
+obtained as the analytical gradient of the predicted energy1. Trained on high-fidelity Density Functional Theory (DFT) data,
+they capture intricate many-body interactions within the classical Molecular Dynamics (MD) framework. Their most recent
+evolution is that of foundation MLIPs2–9: pre-trained on extremely large and diverse datasets10,11, they aim to act as zero-shot
+force evaluators across nearly the entire periodic table.
+These models are, however, intrinsically bound by their training distributions and often struggle to extrapolate to out-of-
+distribution scenarios. The amorphous state is emerging as a central challenge in this respect, since early pre-trained models and
+benchmarks have largely targeted ordered, crystalline structures, and their transferability to non-crystalline solids is far from
+established12. The difficulty is compounded by the fact that accuracy on single-point energies and forces does not necessarily
+translate into a faithful description of structural and dynamical observables at finite temperature, as recent finite-temperature
+benchmarks such as Dyna-Mat have highlighted13. To mitigate this distributional gap, fine-tuning strategies are increasingly
+adopted to specialize pre-trained models14–16.
+Metallic glasses (MGs)17,18 provide an especially demanding test of such transferability. Lacking long-range crystalline
+periodicity and microstructural defects such as grain boundaries and dislocations, they combine low elastic moduli with high
+yield strengths, large elastic limits and good thermoplastic formability19; more importantly for the present purpose, their
+disordered structure probes exactly the local chemical environments that a general-purpose potential must learn rather than
+memorize. Traditionally, MGs have been modeled with classical MD driven by Embedded Atom Method (EAM) potentials20;
+the Mendelev Cu-Zr potential21, for instance, was parameterized against experimental diffraction data and first-principles liquid
+mixing enthalpies, reproducing the liquid-to-glass transition temperature in good agreement with calorimetry. Such empirical
+potentials, however, have limited transferability outside their parameterization domain and are ill-suited to explore the wide
+compositional space of MGs, while ab initio molecular dynamics (AIMD) remains prohibitively expensive at the system sizes
+and timescales required for amorphous metals.
+For the specific problem of disorder, the composition of the pre-training corpus is decisive: databases that explicitly include
+high-temperature dynamics and non-equilibrium amorphous states, such as the Open Materials (OMAT) database10, offer a
+promising route to model MGs directly. Building a representative training set for these systems is itself non-trivial. Modern
+workflows integrate active learning with advanced thermodynamic sampling—using Lennard-Jones (LJ) surrogate models
+combined with swap Monte Carlo (swap-MC) moves to computationally age the glass toward deeply relaxed states22—but
+require DFT on large supercells and must be repeated for each composition of interest. Alternatively, automated pipelines built
+on small periodic cells, such as ASSYST23, yield reliable potentials for the energetics of complex crystalline systems, although
+their ability to capture the dynamics of structurally disordered phases is less clear.
+In this work, we focus on the widely studied Cu-Zr-Al metallic glass, which enables comparison with a body of com-
+putational and experimental studies24–33. Complementary to broad, multi-system surveys of the amorphous challenge12, we
+provide an in-depth study of a glass-forming family: we assess the capability of MACE foundation potentials6 to reproduce
+the quenching dynamics and the structural, elastic, mechanical and thermal properties of a reference stoichiometry, as well as
+their extrapolation across composition. We compare pre-trained MACE models with fine-tuned versions specialized on i) an
+LJ-surrogate database of representative quenched configurations, and ii) an ASSYST database of small cells subject to random
+rattling of atomic positions. Together, these comparisons address the practical applicability of general-purpose potentials to
+MGs—based both on their pre-training databases and on modern data-generation workflows—delivering an overview from
+composition-specific to composition-dependent properties.
+2 Results
+This Section assesses how foundation potentials describe the Cu-Zr-Al MG, moving from a single reference stoichiometry,
+Cu0.46Zr0.46Al0.08, to the whole good glass-forming ability (GFA) region of the ternary.
+The comparison involves a classical EAM potential21 as baseline, four pre-trained MACE foundation models that differ
+essentially in their pre-training corpus—OMAT10, which explicitly contains high-temperature and off-equilibrium configu-
+rations, against the near-equilibrium MPTrj11 and MPTrj+sAlex34 data—and two fine-tuned versions of the MACE-OMAT
+backbone, hereafter MACE-OMAT-LJ and MACE-OMAT-ASSYST, specialized respectively on: i) a Lennard-Jones (LJ)
+surrogate database of quenched target-composition structures; and ii) an automatically generated small-cell database (ASSYST).
+Both data-generation strategies and the fine-tuning protocol are detailed in the Methods (Sec. 4.1 and Sec. 4.2.2), with dataset
+and hyperparameter specifics reported in the Supplementary Material.
+Across all potentials we benchmark the thermodynamic quantities sampled along MD quenching (energies, atomic forces
+and cell stresses, against static DFT), the short-range order encoded in the radial distribution functions, the isotropic elastic
+constants (E, B, G, ν), the mechanical response under simple shear, and the constant-pressure heat capacity across the glass
+transition, following the simulation protocols of Sec. 4.4. Preliminary to any deployment in dynamics, we asked the question of
+how accurately a model reproduces energies, forces and stresses (E, F, S), monitored either zero-shot on held-out splits or
+along the fine-tuning protocol on a reference dataset. We report this stage in Methods: the original LJ database provides the
+2/67
+
+
+arena for a first zero-shot screening among the pre-trained models (Sec. 4.2.1), after which one of the best-scoring backbones
+is fine-tuned on the LJ and ASSYST databases following two distinct strategies, single-head full-parameter (Naive-FT) and
+multi-head with replay (MH-FT) (Sec. 4.2.2); hyper-parameter searches, learning curves, parity plots and per-model metrics are
+collected in Supplementary Secs. II, V and III.
+2.1 Performance on reference Cu-Zr-Al system
+2.1.1 MD quenching - benchmark
+To assess the readiness of foundation models for structural disorder—i.e. their ability to reproduce the first-principles potential-
+energy surface of the disordered state along its thermal evolution—we first evaluated their performance during the simulated
+MD quenching of the target composition. Figure (1) tracks the thermodynamic evolution of the system, benchmarking the
+potentials’ predictions of energy, atomic forces, and cell stresses against static DFT evaluations. The foundation models,
+a)
+b)
+Figure 1. Benchmark of the evaluated interatomic potentials on the reference Cu0.46Zr0.46Al0.08 glass. a) Analysis of the
+quenching trajectories as generated from the different interatomic potentials and evaluated through DFT calculations. The
+panels track the mean energy, force magnitude, and volume as generated by various interatomic potentials and evaluated
+against DFT. To ensure statistical robustness, 17 independent MD replicas were simulated for each potential, from which 12
+frames were extracted for static DFT evaluation. Solid colored lines track the mean predicted values, while the shaded regions
+indicate the ±1 standard deviation (σ) configurational variance across the replicas. Vertical error bars represent the Root Mean
+Square Error (RMSE) of the potentials’ predictions relative to the DFT baseline at each specific temperature step. Global error
+scores, integrated over the entire quenching trajectory, are displayed on the secondary top horizontal axes, with colored arrows
+mapping each model to its cumulative performance. A single, neutral volume curve (black) is presented in the third panel;
+because the static evaluations are performed on fixed atomic coordinates, the simulation cell volume is an identical, intrinsic
+property of the extracted frames across all models. b) Total and partial radial distribution functions, g(r), of the same system at
+300 K, obtained from the same MD trajectories and averaged over ten independent runs. The panels display the total pair
+distribution alongside all individual atomic pairs (Cu-Cu, Cu-Zr, Cu-Al, Zr-Zr, Zr-Al, and Al-Al) across an interatomic distance
+range of r = 1.8 to 4.9 Å. Calculations are compared using different interatomic potentials: MACE-OMAT-LJ (blue),
+MACE-OMAT (teal), MACE-OMAT-ASSYST (orange), and a traditional embedded-atom method (EAM) potential (pink
+dashed line). The horizontal dashed line denotes the ideal disordered limit where g(r) = 1.
+particularly the pre-trained MACE-OMAT and its LJ-fine-tuned variant (MACE-OMAT-LJ), demonstrate exceptional predictive
+accuracy out-of-the-box. Both models maintain a minimal energy Root Mean Square Error (RMSE) of roughly 1−2 meV/atom
+3/67
+
+
+Figure 2. Aggregate benchmark of interatomic potentials on the elastic-property prediction task. For each potential we
+evaluate four elastic observables—Young’s modulus E, bulk modulus B, shear modulus G, and Poisson’s ratio ν—on
+amorphous configurations generated at six swap-Monte-Carlo cooling rates τswap
+CR
+∈[10−8,10−3] expressed in the LJ reduced
+units, corresponding to quenching rates between [10−20,10−8] Kps−1, thanks to swap-Monte-Carlo acceleration22. Then, we
+compare the predictions against two independent references: the corresponding DFT values (evaluated on the same structures)
+and an experimental literature value. Each potential is shown as a single bar whose height is its Normalized Error Score (NES;
+lower is better), as defined in Sec. 4.4.2. Within each bar, a 4×6 grid resolves the underlying errors: rows are the four
+properties (E,B,G,ν, top to bottom) and columns are the six cooling rates. Every cell is split along its diagonal into two
+triangles that encode the normalized error against DFT (upper-left, red colormap) and against experiment35 (lower-right, teal
+colormap), with the two shared color scales given by the stacked colorbars. Supplementary Figs. (38)–(41) plot the actual
+predicted moduli against both references to resolve deviations for each potential.
+and a force RMSE of ∼80 meV/Å across the entire temperature range. In stark contrast, the classical Embedded-Atom Method
+(EAM) potential exhibits larger energy offsets and a high force error exceeding 200 meV/Å. Interestingly, fine-tuning the
+foundation model on the automated small-cell database (MACE-OMAT-ASSYST) degrades its energetic and force predictive
+capabilities compared to the pre-trained baseline, increasing the energy RMSE to ∼3.8 meV/atom and force RMSE to ∼110
+meV/Å.
+The structural representation of the amorphous phase is examined through the total and partial radial distribution functions,
+g(r), extracted from the same MD trajectories and reported in Fig. (1b). While the total g(r) appears relatively consistent
+across all evaluated potentials, the partial distributions expose the differences in the EAM baseline: it slightly deviates from
+the MLIPs’ representation of the local chemical ordering, by overestimating the first coordination peaks of Cu-Al and Zr-Zr,
+while underestimating Al-Al and Cu-Cu interactions. Conversely, all three MACE variants (pre-trained, LJ-fine-tuned, and
+ASSYST-fine-tuned) almost perfectly overlap across every atomic pair. Since no experimental structural reference is included
+here, this comparison demonstrates the mutual consistency of the MACE variants rather than an absolute validation: regardless
+of their specific fine-tuning, they learn a robust and unified representation of the complex, disordered local environments
+inherent to the MG.
+2.1.2 Elastic property - benchmark
+The elastic-property benchmark is summarized through the aggregate Normalized Error Score (NES), together with its property-
+and cooling-rate-resolved decomposition (Fig. (2)). The three MACE-OMAT variants possess low NES of 0.40–0.53, whereas
+4/67
+
+
+the classical EAM potential reaches 2.54—roughly five times larger. In absolute terms, the FPs predict the elastic moduli of the
+glass to within 2–3 GPa of DFT on average, against ≈17 GPa for EAM. The data-driven potentials therefore reproduce the
+elastic response of these amorphous configurations at near-DFT fidelity, while the embedded-atom description does not. Within
+the MACE-OMAT family, MACE-OMAT-LJ is the most accurate with a NES of 0.40; notably, the ASSYST fine-tuning leaves
+the elastic predictions essentially unchanged relative to the bare foundation model, which is reflected in the respective NES of
+0.531 vs. 0.533. The per-property rows reveal that, for all MACE potentials, the residual error is concentrated in the Young’s
+(E) and shear (G) moduli, while the bulk modulus B and Poisson’s ratio ν are better captured (e.g. RMSE(B) < 1.3 GPa and
+RMSE(ν) ∼0.01 against DFT). EAM instead fails across all four observables and, more importantly, in a systematic and
+qualitative manner: it overestimates E and G while underestimating B and ν (mean E = 134, G = 54, B = 88 GPa and ν = 0.24,
+against the DFT values 109, 41, 114 GPa and 0.34). It thus describes a glass that is too stiff under shear yet too compliant
+under hydrostatic compression, with a low Poisson ratio—a distortion of the elastic character rather than a mere quantitative
+offset. The sign and cooling-rate dependence of these deviations are resolved per potential in Supplementary Figs. (38)–(41),
+which plot the actual predicted moduli against both references.
+The cooling-rate axis exposes a further, physically informative trend. EAM potential’s error is strongly rate-dependent,
+rising from near-quantitative agreement for the most slowly cooled, deeply supercooled samples to 3–4× larger errors for
+the fast-quenched, more liquid-like glasses (see Supplementary Fig. (39) for a property- and rate-specific breakdown). This
+indicates that this potential captures the elastic response of well-relaxed, low-energy inherent structures but degrades markedly
+for the disordered, higher-energy configurations retained at fast quench.
+Finally, comparing the two references (upper-left vs. lower-right triangles) shows that, for every machine-learned potential,
+the error against experiment systematically exceeds the error against DFT. This gap is not a deficiency of the potentials
+but a property of the reference electronic-structure method: DFT itself is offset from the measured values. In particular,
+first-principles predictions are over-stiff in E and G, under-stiff in B, and low in ν with respect to the experimental values.
+Because the MACE-OMAT potentials faithfully reproduce their DFT training target, they inherit this offset, which therefore
+sets the floor on their achievable agreement with experiment.
+2.1.3 Shear-stress response
+The shear stress and the excess potential energy per atom (pe−⟨pe⟩)/Nat, with Nat the number of atoms, are shown in Fig. (3)
+(top and bottom panels, respectively) as a function of applied shear strain for all four interatomic potential descriptions, each
+sampled over six independent amorphous realizations. All four potentials qualitatively reproduce the same characteristic
+mechanical response: a linear elastic rise at small strains, a sublinear hardening region, a distinct yield peak, and a discontinuous
+post-yield regime in which the stress drops in discrete events before settling into a lower-stress flowing state. The pre-yield
+regime is highly informative in our comparison. In this regime, the mean stress–strain curves are nearly superimposed across
+all foundation potentials up to approximately 50–60% of the peak strain, indicating that the initial elastic response and early
+stages of plastic deformation are largely indistinguishable among these. The potentials diverge most visibly at and around
+the yield point. EAM predicts the highest ultimate shear strength τu and the earliest yield γu, while the three MACE-based
+potentials cluster in a significantly narrower band. The spread among the three MACE variants is only ∼3%, which reflects
+the internal consistency of that family despite differences in training protocol. The EAM overestimate of τu by roughly 18%
+relative to the MACE mean is notable and might lie in the reduced capability to capture higher-order effects contributing to the
+local resistance to shear, as well as in limited sampling for training (see Sec. 4.3). The run-to-run variability, reported as ±1σ
+error bars on both axes, is comparable across potentials in the yield-stress direction (≲5%), but MACE-OMAT-LJ shows a
+notably wider spread in yield strain relative to EAM, suggesting that the fine-tuning on specific configurations from the target
+MG system makes the onset of shear-band nucleation more sensitive to the specific initial amorphous configuration.
+2.1.4 Heat capacity and the glass transition
+To characterize the thermodynamic liquid-to-glass transition, we evaluated the specific heat capacity (Cp) as a function of
+temperature during the simulated heating of the quenched structures. We use a stepwise protocol in which the samples are
+carried through a staircase of isothermal plateaus joined by short ramps, so that every measurement is made at a well-defined
+state point; this is what allows Cp to be extracted from equilibrium enthalpy fluctuations at each temperature, and it also makes
+a second, independent estimator—the calorimetric slope (∂⟨H⟩/∂T)P between successive plateaus—available from the same
+trajectory, both described in detail in Sec. 4 and Supplementary Sec. VII.
+Fig. (4a) shows the resulting Cp(T) for eight independently quenched glasses. Below 800 K the heat capacity is flat and sits
+at the Dulong–Petit value, 26.1Jmol−1 K−1 against 3kB = 24.9Jmol−1 K−1, as expected for a solid whose accessible excitations
+are purely vibrational. Above 900 K it rises to a liquid plateau of 39.5Jmol−1 K−1, the additional capacity reflecting the
+configurational degrees of freedom that become accessible once the structure is able to rearrange on the observation timescale.
+The step between the two branches, ∆Cp = 13.4±1.2 J mol−1K−1 is the calorimetric signature of the glass transition, and its
+onset defines T slope
+g
+= 862K.
+5/67
+
+
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+Shear strain
+0.0
+0.5
+1.0
+1.5
+2.0
+Shear stress (GPa)
+0.13
+1.86
+0.11
+2.19
+0.12
+1.89
+0.12
+1.94
+stress (left)
+energy (right)
+a) MACE-OMAT-LJ
+b) EAM
+c) MACE-OMAT-ASSYST
+d) MACE-OMAT
+10
+5
+0
+5
+10
+(pe
+pe ) / Nat  (meV/atom)
+4.86
+4.68
+4.38
+4.25
+Figure 3. Shear stress (left) and shifted potential energy per atom (right) as a function of shear strain for four interatomic
+potentials on the Cu0.46Zr0.46Al0.08 system. Each potential is represented by a distinct color (see legend); thin transparent lines
+are individual statistical realizations and the bold line is the mean response interpolated on a common strain grid. The right
+panel shows (pe−⟨pe⟩)/Nat (meV/atom), where ⟨pe⟩is the grand mean of the potential energy over all strain steps and
+realizations for each potential. In both panels, colored dots mark the mean yield state, defined as the shear-stress maximum
+averaged over realizations; dashed crosshairs project this state onto both axes. Staggered floating error bars on each axis report
+the standard deviation (±1σ); the thin colored stems connect each error bar to its reference position on the spine, and the
+numerical mean value is printed above the upper cap. Note that the annotated yield state in the above curves is evaluated at the
+strain of maximum stress — not at the maximum of the energy curve — so that both panels refer to the same physical event and
+can be read in conjunction. The combined panels share identical x-axis limits to facilitate direct comparison across potentials.
+The two estimators are constructed independently—one from the variance of the enthalpy at fixed temperature, the other
+from the temperature derivative of its mean—so their agreement provides an internal consistency check. In particular, they
+return step heights of 14.1 and 13.4 Jmol−1 K−1. The residual difference is smaller than the systematic uncertainty associated
+with the choice of baseline windows, which dominates the error on ∆Cp because the supercooled branch is defined by only
+the two highest plateaus. The transition is corroborated by two further signatures obtained from the same simulations and
+shown in Fig. (5): a kink in the mean potential energy at TU
+g = 905K (5 K standard deviation over replicas) and a kink in
+the mean atomic volume at TV
+g = 918K, the latter accompanied by an increase of the thermal expansivity from 7.4×10−4 to
+12.7×10−4 Å
+3atom−1K−1. These are mean-based determinations and are therefore the most robust of the set; the calorimetric
+onset in Fig. (4a), which derives from a variance, lies somewhat lower. Taken together, the estimates place the transition in the
+range 862 K to 918 K.
+Compared with the experimental values for this alloy, 701 and 706 K36,37, the simulated transition is higher by a factor of
+1.2 to 1.3. This offset is expected rather than anomalous. The glass transition is kinetic in origin—it marks the temperature at
+which the structural relaxation time becomes comparable to the observation time—and the observation windows differ by some
+twelve orders of magnitude between the present simulations (∼102 ps per state point) and a scanning calorimetry experiment
+(∼102 s). A shift of this magnitude is typical for metallic glass formers. By contrast ∆Cp, being thermodynamic rather than
+kinetic, depends far more weakly on the observation timescale and is the more directly comparable quantity.
+That the glass branch below 800 K is a genuine non-equilibrium measurement deserves emphasis, since it is common to both
+simulation and experiment. Direct inspection of the plateau enthalpies (Supplementary Fig. (42)) shows three regimes which
+directly relate to the character of Cp(T) fluctuation errors: below 800 K the enthalpy is stationary and the replicas fluctuate
+independently; at 1000 K and above it relaxes upward and saturates within 100 ps to 150 ps, so those plateaus reach equilibrium;
+while at 850 and 900 K all replicas drift downward coherently as the glass ages. Fits to saturating and non-saturating relaxation
+6/67
+
+
+a)
+b)
+Figure 4. Constant-pressure heat capacity of Cu46Zr46Al8 across the glass transition, and its dependence on heating rate.
+(a) Cp(T) obtained by stepwise heating of eight independently quenched 6000-atom glasses with the MACE-OMAT-LJ
+potential, each temperature sampled under isothermal NPT conditions. Blue squares: fluctuation route, Cp = ⟨δH2⟩/kBT 2,
+with the kinetic contribution treated analytically. Orange triangles: calorimetric slope route, Cp = (∂⟨H⟩/∂T)P, evaluated from
+plateau averages. Error bars denote ±1 s.d. across the eight replicas; faint grey lines show the individual replicas. The dotted
+horizontal line marks the Dulong–Petit value of 24.9Jmol−1 K−1. Dashed orange horizontals are the glass (T ≤800K) and
+supercooled-liquid (T ≥1100K) baselines, whose separation defines the step ∆Cslope
+p
+= 13.4Jmol−1 K−1 (double arrow); the
+dashed orange vertical marks T slope
+g
+= 862K, taken where Cp has traversed 10 % of the step. The two estimators are obtained
+independently and are not adjusted to agree. (b) Cp(T) from single continuous heating ramps at 10 Kps−1, 5 Kps−1,
+1.7 Kps−1 and 0.6 Kps−1, obtained from the same equilibrated 300 K configurations as in (a) and analyzed solely through
+dH/dT along the scan; shaded bands are ±1 s.d. over eight replicas. Color encodes the heating rate (light to dark with
+decreasing rate) and line style the interatomic potential: solid, MACE-OMAT-LJ; dashed, MACE-OMAT. The green vertical
+band in both panels indicates the experimental glass transition temperature (701 K, Zhou et al.; 706 K, Zhang et al.)36,37.
+Right-hand axes give the same quantity in kB per atom.
+laws would distinguish these cases quantitatively, and the baselines used in ∆Cp were restricted to the temperatures that are
+either arrested or genuinely equilibrated. The crossover between aging and equilibration, which falls between 900 and 1000 K,
+constitutes a further and purely dynamical estimate of the transition, consistent with the thermodynamic ones. Fig. (4b)
+addresses how much of this depends on the measurement protocol itself. The same samples were heated in single uninterrupted
+ramps at 10 Kps−1, 5 Kps−1, 1.7 Kps−1 and 0.6 Kps−1, with Cp taken solely from dH/dT along the scan, so that the heating
+schedule is the only difference from the plateau measurement.
+In the glass, the ramps converge cleanly and monotonically towards the equilibrium result. At 300 K the apparent heat
+capacity rises from 17.1 Jmol−1 K−1, 20.0 Jmol−1 K−1, 23.9 Jmol−1 K−1 and 25.2 Jmol−1 K−1 as the rate is lowered through
+10 Kps−1, 5 Kps−1, 1.7 Kps−1 and 0.6 Kps−1, against a plateau value of 25.7 Jmol−1 K−1; by 500 K every rate has converged.
+At the fastest rate the structure simply cannot absorb enthalpy quickly enough to follow the imposed temperature, and the
+apparent Cp falls far below the Dulong–Petit value. The vibrational heat capacity of the glass is therefore accessible to a direct
+scan, provided the rate is low enough, and the temperature at which a given rate becomes adequate tracks the local equilibration
+time measured on the plateaus (15 ps to 22 ps in the glass, Supplementary Eq. (15)). Through the transition, the situation is
+qualitatively different, and the ramps do not converge. At 900 K every rate examined returns ≈27.4Jmol−1 K−1 against the
+equilibrium 30.4 Jmol−1 K−1, and even at 0.6 Kps−1—which spends 167 ps per 100 K, longer than the 130 ps to 150 ps that
+the plateaus require to equilibrate—the scan reaches only 32.9 Jmol−1 K−1 at 1000 K against 38.0 Jmol−1 K−1. The deficit
+reappears as an overshoot above 1100 K, the enthalpy not absorbed at the transition being released at higher temperature.
+A criterion based on comparing the ramp’s dwell time per unit temperature with the plateau equilibration time is therefore
+too permissive here: the plateau value measures how long a system held at fixed temperature takes to relax, whereas a ramp
+continuously displaces the target, and the relaxation time is itself growing steeply through this region, so the lag accumulates
+rather than saturating.
+The practical conclusion is that a direct continuous scan recovers the vibrational heat capacity of the glass at modest rates,
+7/67
+
+
+a)
+b)
+c)
+Figure 5. Three independent signatures of the glass transition from the same simulations. (a) Mean potential energy per
+atom and (b) mean atomic volume, both averaged over the eight replicas at each plateau. Solid and dashed grey lines are
+least-squares fits to the glass and supercooled-liquid branches; stars mark their intersection, giving TU
+g = 905K and
+TV
+g = 918K (dashed orange verticals). The thermal expansivity increases from 7.4×10−4 Å
+3atom−1K−1 in the glass to
+12.7×10−4 Å
+3atom−1K−1 in the liquid, a factor of 1.7. Because PextV contributes only 0.01 meVatom−1 at ambient pressure,
+⟨U⟩and ⟨H⟩are numerically interchangeable here and yield the same transition temperature; the volume therefore provides the
+independent thermodynamic signature. (c) Time that must be discarded from the start of each plateau before its enthalpy record
+satisfies a stationarity criterion. This remains at the few-tens-of-ps level throughout the glass and rises abruptly from 53 ps to
+351 ps between 800 and 850 K; T relax
+g
+= 850K is assigned to the first plateau above the jump. This quantity diagnoses the onset
+of structural relaxation on the simulation timescale rather than measuring a relaxation time, since the drift that can be resolved
+depends on how long each plateau is observed; it is reported as corroboration of the mean-based determinations in (a) and (b).
+Green bands mark the experimental Tg as in Fig. (4).
+but does not recover ∆Cp or Tg at any rate accessible to this class of simulation—the stepwise protocol used here corresponds to
+an effective rate of only ≈0.16Kps−1 while additionally providing equilibrium sampling at every temperature. This provides
+a quantitative justification for the plateau approach rather than a convention. Finally, repeating the slowest ramp with a
+second interatomic potential, each acting on glasses generated by its own quench, leaves the result essentially unchanged:
+MACE-OMAT-LJ and MACE-OMAT agree to within 0.3 Jmol−1 K−1 across most of the range and everywhere within the
+replica scatter, the largest single-temperature difference being 3.0 Jmol−1 K−1 at 1100 K where the uncertainties are themselves
+comparable. The heat capacity and the location of the transition are thus robust to this change of description, encompassing
+both the energetics and the quenched structure each potential produces.
+2.2 Performance across compositions
+2.2.1 MD-quench benchmark
+Moving beyond the reference stoichiometry, we evaluated the models’ extrapolation capabilities across a diverse compositional
+space within the expected Glass Forming Ability (GFA) region.Starting from the quenching dynamics, Fig. (6) aggregates the
+global prediction errors on a series of MD-quenching frames computed across 40 different sampled compositions against DFT.
+8/67
+
+
+Figure 6. Global prediction error comparison of the evaluated interatomic potentials across the sampled compositional space.
+The lollipop charts present the cumulative Root Mean Square Error (RMSE) for (a) energy, (b) forces, and (c) stresses,
+calculated relative to ground-truth static DFT evaluations. These global metrics are aggregated over all representative
+compositions within the good glass-forming ability (GFA) region, encompassing 10 independent molecular dynamics
+quenching replicas per composition with 5 frames extracted per trajectory. Lower values indicate higher overall predictive
+accuracy and closer agreement with the DFT baseline across the analyzed phase space. Supplementary Fig. (43) shows the
+explicit distribution of these errors across the Cu-Zr-Al ternary space for the focus subset of potentials.
+Figure 7. Normalized error score in the ternary space, computed as the average of the normalized errors over energy, force
+and stress: for a given composition X, NESX = (εE,X +εF,X +εS,X)/3, where εE,X = RMSEE,X/⟨RMSEE⟩X, denoting ⟨·⟩X the
+average over all compositions. The labels a), b), c), d) have a 1:1 correspondence with the potentials in Supplementary
+Fig. (43).
+The results highlight the exceptional out-of-the-box generalization power of the foundational architecture. Focusing first on
+our subset of interest, the pre-trained MACE-OMAT and its LJ-specialized variant (MACE-OMAT-LJ) maintain remarkable
+accuracy across the varied stoichiometries, achieving cumulative energy RMSEs of 1.9 and 1.6 meV/atom, respectively, and
+force RMSEs of 81.0 and 80.1 meV/Å. In stark contrast, the classical EAM potential fails to generalize efficiently, yielding
+a massive global energy error of 9.1 meV/atom and a force RMSE of 214.7 meV/Å. Notably, fine-tuning the foundation
+architecture on the automated small-cell database (MACE-OMAT-ASSYST) degrades its intrinsic compositional generalization,
+pushing the global energy RMSE up to 4.1 meV/atom and the force RMSE to 109.9 meV/Å. The explicit distribution of these
+errors across the Cu-Zr-Al ternary space is detailed in Supplementary Fig. (43), while Fig. (7) presents a normalized error
+score (NES) useful to grasp where each potential from the focus set, separately, is working best in the ternary good GFA
+space. While MACE-OMAT and MACE-OMAT-LJ provide a uniformly stable, low-error predictive surface across all evaluated
+concentrations, the EAM potential suffers from high errors throughout the entire mapped phase space. Furthermore, a closer
+look at the NES reveals that the ASSYST-fine-tuned model’s predictive accuracy degrades noticeably as concentrations shift
+toward the boundaries of the ternary space, indicating that fine-tuning on small periodic cells disrupts the broad compositional
+9/67
+
+
+coverage originally present in the pre-trained backbone.
+Finally, to validate dynamic stability, we tracked the thermodynamic evolution during MD quenching for specific target
+compositions and computed their global normalized error scores, which we report in Supplementary Fig. (44). For the
+MACE-OMAT-LJ potential, the thermodynamic trajectories demonstrate reliability with respect to DFT; even for the “Worst”
+performing composition, the model exhibits minimal deviation from the ground-truth (represented by small vertical error bars)
+and tightly bound configurational variance across 10 independent replicas (narrow shaded regions) over the entire cooling range.
+The EAM potential instead exhibits larger absolute energy offsets and force evaluation errors across all ranked compositions.
+Going back to the comparison between different out-of-the-box foundation architectures, Fig. (6) strikingly highlights the
+critical role of the underlying pre-training database. As discussed, models pre-trained on the OMAT database, which explicitly
+includes high-temperature liquids and amorphous configurations—namely, MACE-OMAT and mace-mh-1—exhibit exceptional
+zero-shot baseline accuracy. Conversely, MACE-MP-0a_medium, which is pre-trained predominantly on near-equilibrium
+crystalline structures from the MPTrj database, fails to generalize to structural disorder. It yields the highest global energy error
+of the entire set at 12.3 meV/atom and massive force deviations reaching 191.0 meV/Å. While adding the sAlex dataset to the
+pre-training mix (mace-mpa-0-medium) noticeably recovers performance—dropping energy errors to 2.8 meV/atom and forces
+to 113.7 meV/Å—it still fundamentally lags behind the architectures exposed to true disorder during pre-training.
+2.2.2 Elastic property - discovery task assessment
+Having established the accuracy of the potential on its training targets, we now test how well it generalizes to a bulk mechanical
+property that was not fitted directly: the isotropic elastic response of the as-quenched glass, evaluated across the selected
+Cu–Zr–Al composition space. We sample 40 compositions spanning the ternary (Cu 30 % to 65 %, Zr 30 % to 70 %, Al 0 %
+to 30 %), each represented by 10 statistically independent quench replicas. For every configuration, the full 6 × 6 elastic
+stiffness tensor is computed from finite deformations at the as-quenched geometry and reduced to the isotropic bulk (B),
+shear (G) and Young (E) moduli, the Poisson ratio (ν) and the B/G Pugh ductility indicator through the Voigt–Reuss–Hill
+average. Averaging over the replica ensemble yields a smooth composition map of each modulus (Fig. (8)); the replica scatter
+quantifies the sensitivity to the underlying structural disorder (Supplementary Fig. (45)); and a direct comparison with ultrasonic
+measurements collected from the literature tests the quantitative accuracy (Fig. (9)).
+The predicted moduli vary smoothly and monotonically over the sampled region (Fig. (8)), spanning B ≈103GPa to 121GPa,
+G ≈33GPa to 53GPa, E ≈90GPa to 139GPa, ν ≈0.29 to 0.36 and B/G ≈2.1 to 3.1, values characteristic of Cu–Zr-based
+bulk metallic glasses. Two physical trends emerge. First, enriching the alloy in Cu stiffens the glass, raising both B (from
+≈103GPa at 30 % Cu to ≈122GPa at 65 % Cu) and G. Second, Al additions act predominantly on the shear response: along
+the (Cu50Zr50)100−xAlx pseudo-binary, adding 10 % Al leaves B essentially unchanged (≈111 →112GPa) while raising G from
+≈39 to ≈44GPa and E from ≈105 to ≈117GPa, and lowering B/G (2.85→2.53) and ν (0.343→0.326). The Al-induced
+stiffening of G and E reproduces the trend reported experimentally for the same alloys30,32.
+The statistical robustness of these predictions is documented in Supplementary Fig. (45), which maps the standard deviation
+of each modulus over the ten quench replicas. The spreads are small throughout the ternary—σB,σG ≲3GPa, σE ≲4GPa (a
+few percent of the mean) and σν ≲0.004—and are everywhere much smaller than the composition-driven variation of Fig. (8).
+The elastic response is therefore essentially insensitive to the particular realization of the quenched glass, so that composition,
+rather than quench-to-quench disorder, controls the moduli; these replica statistics are what propagate into the ±1σ error bars
+of the validation below.
+Finally, Fig. (9) confronts the predictions with experiment at every measured composition, mapping the standardized
+residual z = (model−exp)/σmodel—with model and σmodel the replica mean and standard deviation of the prediction at that
+composition—directly onto the ternary; the model value is again obtained by interpolation of the 40-composition grid, reducing
+to the direct prediction on a sampled node. Measuring the discrepancy in units of the quench-replica spread is what makes
+this view diagnostic: since σmodel amounts to only a few GPa (Supplementary Fig. (45)), |z| reaches values of order ten across
+the measured region, so the gap cannot be ascribed to quench-to-quench scatter. The panels separate cleanly by sign. The
+shear-dominated moduli are over-predicted at every single composition, z ≈+7 to +15 for both G and E (bias +10GPa,
+31 %, and +23GPa, 27 %, respectively), and the two ratios built on them follow mechanically: B/G and ν are under-predicted
+everywhere (≈−1.0 and ∆ν ≈−0.04, 10 %), and carry the largest excursions of the whole figure, down to z ≈−37 and
+z ≈−25, simply because their replica spreads are the tightest (σν ≲0.004). The bulk modulus stands apart: it stays pale over
+most of the simplex at |z| ≈2–5, corresponding to a mean absolute error of 6.6 GPa (6 %) and a mild underestimate, and turns
+red only at the Al-free Cu50Zr50 binary, the one composition where B is over-predicted. Resolving the residuals spatially
+also localizes where the description degrades most: the Cu-rich corner sampled by the (Cu56Zr44)100−xAlx series32 carries
+the larger error in the B, G, E and B/G panels (z ≈−10 to −12 for B, +13 to +15 for G and E), while the Al-containing
+(Cu50Zr50)100−xAlx pseudo-binary remains the best described. Crucially, within each family the model tracks the experimental
+ordering and composition trend while sitting on a nearly constant offset (for completeness see Supplementary Fig. (46)), so
+what the maps expose is a single, spatially smooth shear-stiffness bias rather than a complete breakdown of transferability.
+10/67
+
+
+Figure 8. Composition dependence of the isotropic elastic moduli of the Cu–Zr–Al metallic glasses predicted by the
+MACE-OMAT-LJ model. Each panel maps one property over the sampled region of the ternary (bottom/right/left axes:
+Cu/Zr/Al mole fractions): bulk modulus B, shear modulus G, Young modulus E, the B/G ratio (Pugh ductility indicator) and
+Poisson ratio ν. For every configuration, the full 6×6 elastic tensor is obtained from finite deformations (normal strain up to
+1 %, shear strain up to 6 %, five deformations per mode) at the as-quenched geometry, and reduced to the isotropic moduli
+through the Voigt–Reuss–Hill average. The color field is a linear (barycentric) interpolation of the replica-averaged prediction
+over the 40 sampled compositions (white crosses), each averaged over 10 independent quench replicas. B, G and E are in GPa;
+B/G and ν are dimensionless. Supplementary Fig. (45) maps the standard deviation of each modulus over the ten quench
+replicas.
+Partially, this offset is expected for multiple reasons, including small sample size and fast quenching.
+11/67
+
+
+Figure 9. Spatially resolved validation of the MACE elastic predictions against experiment across the Cu–Zr–Al ternary,
+expressed as the standardized residual. Each panel maps one property (bulk modulus B, shear modulus G, Young modulus E,
+the B/G Pugh ratio and Poisson ratio ν) on the same zoomed simplex and axis convention as Fig. (8) and Supplementary
+Fig. (45) (bottom/right/left = Cu/Zr/Al mole fraction). Black crosses mark the 40 computationally sampled compositions;
+filled discs mark the experimentally measured compositions, colored by z = (model−exp)/σmodel, where model and σmodel
+are the replica mean and replica standard deviation of the prediction at that composition. The model value is obtained by the
+same linear (barycentric) interpolation of the computed grid used for the property maps, reducing to the direct prediction when
+the composition coincides with a sampled node (thick disc edge) rather than being interpolated (thin disc edge). The diverging
+scale is symmetric about zero and set independently for each panel: red marks compositions where the model over-predicts,
+blue where it under-predicts, and near-white agreement to within the replica scatter. Since σmodel is only a few GPa, |z| ≳1
+over almost the whole measured region, i.e. the deviations are statistically significant and systematic rather than a reflection of
+quench-to-quench scatter. A property is shown only at the compositions for which it was reported, and regions of the ternary
+with no nearby measurement are left blank. The experimental set comprises the (Cu50Zr50)100−xAlx series (x = 0–10)29,30, the
+(Cu56Zr44)100−xAlx series32, a Zr–Cu–Al series at fixed 10 % Al with varying Zr/Cu ratio31, and Cu50Zr45Al533. The maps
+localize the shear over-stiffness of the potential: G and E are systematically over-predicted (deep red), B/G and ν
+correspondingly under-predicted (deep blue), whereas the bulk modulus B is reproduced within a few standard deviations
+(mixed, near white to blue).
+12/67
+
+
+3 Discussion
+Our results indicate that pre-training coverage is a key factor in whether a machine-learned potential can describe structural
+disorder—at least for the architecture examined here—more so than the amount of system-specific data it is shown afterwards.
+The pre-trained MACE-OMAT model, which has not been exposed to BMG configurations, follows the quench of the target
+glass to within 1–2 meV/atom in energy and ≈80 meV/Å in force (Fig. (1a)), generalizing such performance level to the
+entire good GFA region in the ternary space, reproduces reasonable partial radial distribution functions (Fig. (1b)) of the target
+glass, predicts the elastic moduli at near-DFT fidelity (Fig. (2)), gives a mechanical response indistinguishable from that of
+its BMG-fine-tuned variant up to and beyond yielding (Fig. (3)), and captures the signature of the glass transition in the heat
+capacity. It is worth underlining that, for this model, none of this required a dedicated training campaign and its pre-trained
+stage was not exposed to quenched glassy metals to the best of our knowledge.
+The comparison across pre-training corpora makes the argument sharp. The same architecture pre-trained on the near-
+equilibrium MPTrj data11 fails outright (12.3 meV/atom, 191.0 meV/Å), and adding sAlex34 recovers only part of the gap
+(Fig. (6)) in the MD-quenching test over the ternary space. Since MPTrj+sAlex is the larger of the two near-equilibrium
+corpora and still lags, the relevant quantity is not dataset size but explicit coverage of liquid and off-equilibrium environments:
+physically, the model must have learned how to map the short- to medium-range order of the local chemical environment of a
+glass, leveraging these mixed and rich representations.
+We present supporting evidence of the available EAM baseline failing in dynamical tests. The EAM potential38 (Sec. 4.3)
+was fitted to a few hundred DFT configurations of 96–128 atoms at a single composition, below the size argued to be the
+minimum for bulk metallic glasses, and is by construction non-exploratory. Its total g(r) looks acceptable while its partials
+slightly misplace the chemical short-range order, overestimating the first Cu–Al and Zr–Zr peaks and underestimating Al–Al
+and Cu–Cu. Its elastic description produces a glass too stiff in shear and too compliant hydrostatically (E and G overestimated,
+B and ν underestimated), giving an aggregate score of NES = 2.54 against 0.40–0.53 for the MACE family. That error
+grows systematically from slowly to rapidly quenched samples, whereas the OMAT-based foundation models are almost
+rate-insensitive, indicating that the embedded-atom description captures well-relaxed inherent structures but degrades on the
+higher-energy configurations retained at fast quench. Finally, as MD-quenching tests show, it does not transfer in composition
+(9.1 meV/atom, 214.7 meV/Å), which is what disqualifies it for screening applications.
+Fine-tuning on target-composition disorder improves, but unevenly and by little. Specializing the backbone on the LJ
+database moves the energy and force errors from 1.9 to 1.6 meV/atom and from 81.0 to 80.1 meV/Å—changes of a few percent.
+The genuine gains are elsewhere: the stress error drops from 3.9 to 1.2 meV/Å3 and the elastic score improves from 0.53 to
+0.40, the best of the set. The natural reading is that the pre-trained model is already interpolating these environments, so that
+further target data enters a regime of diminishing returns. For this system the bottleneck is no longer training data.
+Specializing instead on automatically generated small cells is found to be harmful. The underlying question of whether a
+very rich exploration of (rattled) stoichiometries and (sheared) symmetries in the ternary CuZrAl space could mimic the very
+local environment of real glasses has a negative answer: the ASSYST-fine-tuned model degrades the MD-quench generalization
+test to 4.1 meV/atom and 109.9 meV/Å while leaving the elastic score untouched (0.531 against 0.533). The degradation is
+structured: it grows towards the boundaries of the ternary (Fig. (7)), eroding the balanced compositional coverage acquired
+during pre-training. The ASSYST and LJ distributions do overlap in the pre-trained model’s own embedding space, but
+coverage in a learned representation is found to be a necessary but not a sufficient condition for successful specialization, just
+as are good energy, force and stress metrics; deployment in long MD-production better exposes improvements or degradation
+against emerging dynamics-related phenomena.
+Structure and the hydrostatic response are consistent: all MACE variants superpose on every atomic pair, and the bulk
+modulus is reproduced to 6.6 GPa on average (6%). Shear-dominated quantities carry a systematic offset, with G and E
+overestimated by 31% and 27% and the derived B/G and ν correspondingly low (Fig. (9)). That offset is spatially smooth
+across the ternary and largest in the Cu-rich corner, which identifies it as a single correctable bias rather than a breakdown of
+transferability. Part of it is not attributable to the potential: DFT is itself offset from experiment for these observables, setting a
+floor on the achievable agreement, and the moduli are evaluated at the as-quenched geometry of rather small, rapidly cooled
+samples. The same distinction applies to the glass transition, where the simulated Tg exceeds the calorimetric value by a factor
+1.2–1.3 (Figs. (4) and (5)); this is the expected consequence of an observation window some twelve orders of magnitude shorter
+than a scanning experiment, and it is ∆Cp, being thermodynamic rather than kinetic, that remains the directly comparable
+quantity. This study underlines the capability of existing foundational architectures to capture the glass transition, both in the
+rigorous regime of plateau enthalpy acquisition and in very slow direct ramping.
+Sampling the glass-forming region yields smooth maps of B, G, E, ν and B/G (Fig. (8)) that reproduce the experimentally
+reported trends—Cu enrichment stiffens the glass, while Al acts selectively on the shear response, raising G and E at nearly
+constant B—with quench-to-quench scatter far smaller than the composition-driven variation. Composition, not the particular
+glass realization, controls the moduli, which is the condition that makes screening meaningful.
+13/67
+
+
+These conclusions are drawn from one alloy family and one architecture family, at the PBE level, with cooling rates and
+observation windows far from experiment. Within those limits, we expect the implications to hold more broadly, although
+confirming this for other glass families—including non-metallic ones—will require further work. Foundation datasets should
+include strong off-equilibrium, high-T configurations by design, since the MPTrj–OMAT contrast shows this is what separates a
+usable model from an unusable one towards structural disorder. Because additional target data buys so little, the next substantial
+gain is more likely to come from architectures adapted to the non-local, medium-range character of disorder than from further
+fine-tuning.
+4 Methods
+All DFT calculations were performed using the Vienna Ab-initio Simulation Package (VASP) version 6.5.139,40 without spin
+polarization and employing the Perdew–Burke–Ernzerhof (PBE) exchange-correlation functional41. The systems under study
+were composed of different concentrations of aluminum, copper, and zirconium, for which the suggested VASP pseudopotentials
+were employed. Details on the KPOINTS, ENCUT and smearing used in the calculations reported in this manuscript are shown
+in Supplementary Tab. IV.
+Every molecular dynamics simulation was based on the use of LAMMPS version 10 Sep 202542, and the simulations with
+the MACE models utilized the ML-IAP package.
+4.1 Data generation strategies
+4.1.1 The LJ-supported method
+In their recent work, A. Wadowski et al.22 deploy a framework for developing MLIPs specifically tailored for the complex,
+disordered structures of metallic glasses. The process begins by utilizing a computationally inexpensive LJ surrogate model
+to explore the PES of the material. Accelerated sampling is achieved through swap-Monte Carlo moves, which allow the
+system to reach deeply supercooled and ultrastable glassy states that are typically inaccessible via standard molecular dynamics.
+Single-point DFT corrections are applied to the configurations generated by the surrogate model, refining energies and forces,
+limiting the need for exhaustive and expensive full structural relaxations. The training database is strategically built to cover a
+wide configurational space, including globally disordered states, various crystalline phases, and configurations subjected to
+volumetric expansions, compressions, and distortions. Finally, a machine-learning potential can be trained on the resulting
+configurations and further refined through active learning.
+In this work, we consider the original database from the publication of Wadowski et al.22 for fine-tuning the foundation
+potentials, which is focused on the composition Cu0.46Zr0.46Al0.08. We address this database with the suffix “LJ”, and we keep
+unaltered train and test separation.
+4.1.2 ASSYST
+The ASSYST (Automated Small SYmmetric Structure Training)23 method is an automated framework designed to create
+diverse datasets for training MLIPs. The core idea is to explore the PES by generating a wide variety of crystal configurations
+without the need for prior specialized knowledge of the material. Training on small cells (i.e., 12 atoms) leverages the cubic
+scaling of DFT, providing more useful data points per unit of computing time compared to larger supercells. The authors show
+that a moment tensor potential (MTP) trained on small, varied cells can extrapolate remarkably well on the energetics of unseen
+larger structures, including point defects, surfaces, and grain boundaries.
+For a comprehensive presentation of the approach, we address the reader to the reference work from M. Poul et al.23. The
+key workflow follows these steps (parameters in Supplementary Tab.(IV)):
+1. Initial Generation: The system creates random periodic structures across various space group symmetries.
+2. Two-Stage Relaxation: These random structures undergo preliminary volume relaxation followed by full structural
+relaxation using low-convergence DFT settings.
+3. Enhanced Sampling: To capture the regions surrounding energy minima, the relaxed structures are modified with
+random atomic displacements and cell deformations.
+4. Final Data Acquisition: High-precision static DFT calculations are performed on all gathered configurations to produce
+the final energy, force, and stress data.
+The parameters used during acquisition of the ASSYST database are reported in Supplementary Tab.(IV). As reported
+in Fig. (10a), the database generated via the ASSYST framework exhibits a broad, dense cloud mapping out formation
+enthalpies from the ground-state up to highly unstable configurations (> 5.0 eV/atom), stretching across volumes spanning from
+approximately 15 to over 100 Å
+3/atom. This extensive coverage reflects the design principle of ASSYST: by systematically
+14/67
+
+
+scanning random crystal structures across multiple space groups, the approach successfully probes not only low-energy
+crystalline ground states, but also captures the broad potential energy landscape (PES) corresponding to highly non-equilibrium
+phases. Conversely, the LJ dataset features a severely localized footprint. As zoomed in the inset, the sampled configurations
+are exclusively tightly bound to a narrow low-volume region (10 to 30 Å
+3/atom) and a restricted low-enthalpy regime
+(∆Hform ≲1.0 eV/atom), omitting highly expanded or highly unstable states, in agreement with liquid/glass thermal sampling
+which focuses on regions accessible under close-to-equilibrium thermodynamic paths. Instead, Fig. (10b) compares the explored
+forces in the two approaches. ASSYST displays a highly dense and continuous distribution of atomic forces reaching 7.5 eV/Å
+over a wide area of nearest-neighbor (NN) distances (1.75 Å to 3.5 Å), a consequence of the recursive nested deformation
+workflow, forcing atoms closer together into highly non-equilibrium, repulsive states. The physics-guided liquid/glass thermal
+baseline is restricted to a more compact region. Forces truncate around 4 eV/Å, and the structural environments are bounded
+within a narrower range of stable interatomic bonds (2.0 Å to 2.75 Å), as thermal paths naturally avoid high-energy barriers or
+unphysical atom overlaps, so they do not explore very harsh coordinate displacements.
+a)
+b)
+Figure 10. Comparison of structural and thermodynamic property distributions between the ASSYST and LJ databases. a)
+Distribution of formation enthalpy per atom as a function of volume per atom for the ASSYST dataset (left) and the LJ dataset
+(right), with the latter featuring an inset detailing the low-volume, low-enthalpy regime where data is found. b)
+Nearest-neighbor distance (NN Dist) plotted against atomic force for ASSYST (left) and LJ (right). Data density is indicated by
+color heatmaps, revealing the distinct structural spaces, force ranges, and phase stability bounds sampled by each database.
+Finally, Supplementary Figs. (36) and (37) compare the ternary composition space and space groups coverage in the two
+approaches.
+15/67
+
+
+Figure 11. Evaluation of four pre-trained MACE foundation models on the LJ-test database of CuZrAl bulk metallic glasses.
+The heatmaps compare the Root Mean Square Error (RMSE) for energy (meV/atom), forces (meV/Å), and stress (meV/Å³)
+across training and test sets.
+4.2 Foundation models
+4.2.1 Screening strategy
+A variety of foundation models are available as open source, based on different architectures and training datasets. In this work,
+we focus on models from the MACE6 family.
+As a first strategy to rank different pre-trained (PT) models, we evaluate them on the original train and test split of the LJ
+database as its reference work22, focusing on the RMSE metrics on energy, forces and cell stress. The results in Fig. (11) show
+the mace-omat and mace-MH1 models being more competitive. In the context of this work, the reason is to be found in the
+larger pre-training database of the two models with respect to the others. As shown in Supplementary Tab. (I), these models
+have been trained on the OMAT10 database, which spans ∼100M structures, including off-equilibrium, high-temperature
+configurations, critical for learning the PES in liquids and amorphous phases. Such structures clearly represent an advantage
+when it comes to predicting the properties of amorphous metals, with respect to simpler and less populated databases mainly
+focusing on near-equilibrium structures like the MPTrj11 or the sAlex34 databases.
+Foundational models and their zero-shot evaluation can also be used to better inspect data distributions, as the higher-
+dimensional representations (embeddings) that the model creates to describe the system and its atomic environments are highly
+informative. In order to visualize structural and atomic descriptors, we rely on Principal Component Analysis43 to reduce their
+dimensionality to the components capturing the largest variance. To estimate how close a structure x is to the training data used
+for fine-tuning we propose a metric based on the following score function, built on a Gaussian Kernel Density Estimate of the
+training distribution
+s(x) = logGKDE(x);
+GKDE(x) = C
+N
+∑
+n
+exp
+
+−∥P(x−xn)∥2
+2h2
+
+,
+where C is the normalization constant, P is the matrix projecting x on the first k principal components of the train set, and h is
+selected as N−1/(k+4). Therefore, s(x) represents how likely it is to find the given structure inside (or close enough) the training
+distribution, allowing us to mark a structure as Out Of Distribution (OOD) when its score falls below the first percentile of the
+training scores. We use this metric to ask whether the coverage provided by the small periodic cells of ASSYST, generated
+automatically across a wide variety of crystalline phases, overlaps with bulk glass-like samples of a ternary alloy such as the
+one examined here, represented by the LJ data. To this end, each structure is represented by the mean, over its atoms, of the
+invariant node features of the pre-trained MACE-OMAT model (the parent model before fine-tuning), projected onto the first
+two principal components of a PCA fitted jointly on the ASSYST and LJ data. A Gaussian kernel density estimate fitted on the
+ASSYST structures alone then assigns to each LJ structure an OOD score, namely its log-likelihood under the training density
+(higher values meaning better represented); structures scoring below the first percentile of the training scores are flagged as
+OOD (181 of the 4037 LJ structures, 4.5%). Finally, the 647 LJ-test structures are ranked by ascending score, so that OOD rank
+1 is the structure least supported by the ASSYST data and rank 647 the best supported. Full definitions, together with additional
+results of the embedding analysis (PCA maps of the ASSYST and LJ structural and atomic embeddings, which overlap to
+a large extent, and the full correlation between OOD rank and energy, force and stress errors), are given in Supplementary
+16/67
+
+
+Figure 12. Force errors of the MACE-OMAT-ASSYST model on the LJ-test set in energy space, and the configurations
+responsible for the largest ones. Left: per-structure force RMSE against the DFT reference energy per atom for the 647 LJ-test
+structures; marker shape gives the generation class and color the out-of-distribution (OOD) rank, with rank 1 the structure least
+supported by the ASSYST training data (definition in the text and in Supplementary Sec. VI A). The largest errors
+(≈0.32–0.36 eV/Å) belong to a small group of Expanded/Compressed configurations that have the lowest OOD ranks and are
+also the highest-energy structures of the set (≈−3.7 to −3.95 eV/atom, against ≈−6 eV/atom for the bulk of the data); a
+second Expanded/Compressed group near −5.2 eV/atom shows intermediate errors (≈0.15–0.21 eV/Å). Labels mark
+structures #510, #511 and #513, of OOD rank 1, 4 and 3, respectively. Right: structures #513 (top) and #510 (bottom); in each
+pair, atoms are colored by the magnitude of the per-atom force error |Fpred −Fref| (left) and by species, Cu, Zr and Al (right).
+Sec. VI A.
+Figure (12) shows the force RMSE of the ASSYST-fine-tuned model (MACE-OMAT-ASSYST) on the LJ-test structures
+against their DFT reference energy, colored by OOD rank. The largest errors, ≈0.32–0.36 eV/Å, roughly twice those of typical
+structures, belong to a small group of Expanded/Compressed glass configurations. These are at the same time the highest-energy
+structures of the set (≈−3.7 to −3.95 eV/atom, against ≈−6 eV/atom for the bulk of the data) and the least supported by
+ASSYST, with OOD ranks 1 to 4: strongly compressed cells whose local environments lie outside the range covered by the
+fine-tuning data. A second Expanded/Compressed group, at ≈−5.2 eV/atom and with less extreme ranks, shows intermediate
+errors, while for the bulk of the test set the error level is set mainly by the type of configuration rather than by the OOD rank.
+The OOD score therefore singles out the extreme failure cases of the fine-tuned model. Such observations focused attention on
+the level of expansion/compression that was considered in that reference database and led to considerations on its usefulness in
+terms of representations and impact on performance. To this aim, a cleaned version of LJ was prepared (LJ-c), the zero-shot
+errors were analyzed again and the model was fine-tuned separately for comparison also on this variant. The related results are
+reported in Supplementary Figs. (17), (18) and (19).
+4.2.2 Training strategy
+Following a zero-shot performance benchmark of various foundational architectures on the LJ reference, the MACE-OMAT
+model was selected as the foundational backbone for downstream optimization. Transfer learning via fine-tuning (FT) enables
+foundation models to circumvent the high data costs of training from scratch by providing an informed parameter initialization.
+This optimization strategy leverages learned equivariant representations of local atomic environments, accelerating gradient
+convergence. To explore model adaptation, we compare Single-Head Full-Parameter Fine-Tuning (Naive-FT) against Direct
+Multi-Head Fine-Tuning with Replay (MH-FT):
+• Naive-FT: subjects the entire network weights—both the underlying message-passing layers and the terminal atomic
+energy prediction readouts—to a non-constrained modification against the new target coordinates. While this usually
+yields highly tailored results, the method exposes the network to the so-called catastrophic forgetting, potentially
+17/67
+
+
+Figure 13. Evaluation of the selected pre-trained (PT) MACE-OMAT foundation model and its LJ fine-tuned (-FT) versions
+on the LJ-test database of CuZrAl bulk metallic glasses. The heatmaps compare the Root Mean Square Error (RMSE) for
+energy (meV/atom), forces (meV/Å), and stress (meV/Å3) across LJ training and test sets.
+corrupting previously learned generalized principles.
+• MH-FT: a multi-head adaptation pipeline that uses simultaneous replay sampling. The deep invariant feature-extraction
+layers of MACE-OMAT are shared as a universal backbone across all domains, but the architecture attaches independent,
+low-dimensional multi-layer perceptrons (readout heads) dedicated to each dataset. Throughout the fine-tuning phase,
+the shared backbone parameters and the freshly initialized readout head are updated simultaneously via backpropagation.
+To maintain gradient stability, training batches are dynamically mixed, co-sampling structures from the target domain
+alongside a representative subset (replay buffer) drawn from the foundational OMAT training corpus. This multi-objective
+loss formulation forces the model to accommodate localized chemical variations while locking in the global constraints
+learned during large-scale pre-training.
+In Fig. (13) we show the results of the fine-tuning procedures applied to the LJ database. While the model has already seen
+instances of amorphous, non-glassy systems in its large pre-training step, by further updating its representations on meaningful
+CuZrAl-BMGs structures in the training set, the errors lower significantly. The learning curves follow the two-step procedure
+in which energy and force weights in the loss are changed to improve training quality and convergence. Details of all the
+parameters can be found in the Supplementary Tables (II and III). Further results can be seen in Supplementary Fig. (13).
+The Naive-FT procedure has also been applied for fine-tuning of the MACE-OMAT model on the ASSYST (AS) database.
+As can be observed from Supplementary Figs. (28) and (29), the model adapts to the new data, with a similar learning trend
+to the one observed above. While for the LJ database case we decided to keep the exact train-test splitting as in the original
+reference work22 for comparison, on the newly generated ASSYST database, we perform a more complete analysis by varying
+data and model seeds, which, however, does not highlight qualitative changes in the learning process.
+4.3 About the selected EAM potential
+The database construction and training for this open-source ternary EAM potential were entirely computational, with no
+direct experimental parameters used during the fitting process38. The training database consisted of a potential energy surface
+representing over 600 configurations comprising 96-128 atoms, which included a comprehensive mix of crystalline phases,
+liquids, and Cu46Zr47Al7 MGs simulated and evaluated using DFT. The potential parameters were fitted to the ab initio database
+employing the force-matching approach with the potfit program44. This fitting process was further optimized and refined
+through self-consistent recursive refinements.
+4.4 Computational procedure
+4.4.1 Quenching simulations
+Fixed compound composition: Firstly, to create the representative structures of the Cu0.46Zr0.46Al0.08 metallic glass, ten
+independent 6000-atom structures were equilibrated for each interatomic potential. The equilibration was performed using
+the isothermal–isobaric NPT ensemble for 10 ps at 2000 K, with the pressure held at 0 bar. The next NPT ensemble quenched
+the samples from 2000 to 300 K at 0 bar, with 106 timesteps, resulting in a cooling rate of 1.7 Kps−1. The timestep of both
+18/67
+
+
+equilibration and quenching was set to 0.001 ps.
+Variable compound composition study: To generate the samples for the composition-dependent characterization, a similar
+generation procedure was followed. The only difference was the system size, set to 150 atoms, to enable DFT verification of
+those configurations. This is not done for the Cu0.46Zr0.46Al0.08 metallic glass, as the LJ database already contains structures of
+this composition. The set of compositions was selected by sampling the ternary space of a supposedly good GFA region. The
+supporting evidence for this decision lies in two factors: literature work45 and thermodynamic arguments via inspection of the
+CuZrAl phase diagram at 1000 K (see Supplementary Fig. (31)).
+4.4.2 Structural and elastic properties
+The structure of the Cu0.46Zr0.46Al0.08 glass was quantified by calculating total and partial radial distribution functions for the
+6000-atom configurations, which were averaged over ten independent runs.
+The elastic property prediction accuracy for different potentials is quantified by applying finite structural deformations
+to the 150-atom configurations. The resulting changes in potential energy and stress are used to derive the stiffness matrix
+components, C11, C12, and C44. This enables application of the Voigt-Reuss-Hill averaging method46,47 to calculate four elastic
+observables—Young’s modulus E, bulk modulus B, shear modulus G, and Poisson’s ratio ν.
+Fixed compound composition: In the case of Cu0.46Zr0.46Al0.08 metallic glass, the distorted samples were based on the
+DFT-minimized configurations from the LJ-database, enabling consistent comparison with available DFT data. To benchmark
+the potentials on the prediction of elastic properties (Fig. (2)), we summarize their accuracy across four elastic observables
+using a single Normalized Error Score (NES) with respect to the DFT and experimental data. For a potential m, property
+P, cooling rate X and reference r ∈{DFT,exp} we first compute the root-mean-square error over the structures available at
+that cooling rate, RMSEr
+m,P,X. Because the properties span very different magnitudes (e.g. E ∼102 GPa vs. ν ∼0.3), each
+error is made dimensionless by dividing by the mean error of that property over all potentials and cooling rates (computed
+separately for each reference) ε r
+m,P,X =
+RMSEr
+m,P,X
+
+RMSEr
+P
+
+m,X
+,
+
+RMSEr
+P
+
+m,X =
+1
+NmNX ∑m′,X′ RMSEr
+m′,P,X′. These normalized errors
+ε r
+m,P,X are exactly the quantities color-coded in the grid cells of Fig. (2). The final score of a potential is their average over
+the two references, the four properties and the six cooling rates, NESm =
+1
+2NP NX ∑r ∑P ∑X ε r
+m,P,X, so that NES≈1 denotes a
+potential of average accuracy across the task, while NES<1 (>1) marks below- (above-) average error. The normalization is
+deliberately cross-model: it removes the disparate physical units of the four properties while preserving the relative ranking of
+the potentials.
+Variable compound composition study: To verify the performance of the models across composition space, the new initial
+samples were generated using EAM and MACE-based interatomic potentials. The protocol described in Section 4.4.1 was
+the basis for the quenching procedure, but the system size was reduced to 150 atoms. For each considered composition, we
+generate 10 independent samples, which are subjected to distortions. Then, elastic properties are derived, as done for the
+Cu0.46Zr0.46Al0.08 samples.
+4.4.3 Stress-strain response
+To capture mechanical response behavior, the shearing simulations were performed using the 6000-atom Cu0.46Zr0.46Al0.08
+configurations, representative of the temperature of 300 K. However, to capture the mechanical response of metallic glasses, the
+sample subjected to shearing should originate from relatively deep regions of the potential energy landscape48. Therefore, the
+initial samples originated from a procedure described in Section 4.4.1, but with longer quenching of 1.5·108 timesteps, and
+using a relatively fast EAM potential. The resulting cooling rate was equal to 0.0113 Kps−1, much lower than the original
+1.7 Kps−1. Such configurations served as a starting point for shearing with EAM and MACE-based potentials. In the latter
+case, the quenched samples were additionally equilibrated via a short NPT run at 300 K and 0 bar for 5.0 · 104 timesteps
+of 0.001 ps, to compensate for the atomic force mismatch between EAM and MACE-like potentials. In this way, for each
+interatomic potential, six independent samples are prepared and subsequently sheared. Mechanical deformation is performed
+by incrementally tilting the simulation box in the xy plane with a strain size of 0.0001. After each step, the atomic positions are
+minimized via conjugate gradient method, and the simulation stops when the strain reaches a value of 0.2.
+4.4.4 Specific heat
+The constant-pressure heat capacity was obtained by stepwise heating of eight independently quenched Cu46Zr46Al8 glass
+samples (N = 6000 atoms each), using a MACE machine-learning interatomic potential fine-tuned for this system and
+propagated in the isothermal–isobaric ensemble with a Langevin thermostat and barostat at ambient pressure (1 fs timestep).
+After equilibration at 300 K — with the amorphous, dynamically arrested character of each sample verified through its mean-
+squared displacement and pair distribution function — the samples were heated along a grid of 13 temperatures spanning
+300 K to 1200 K, refined across the transition region. Each temperature step comprised a rapid linear ramp (50 Kps−1), an
+isothermal hold, and a long isothermal production segment (179 ps to 899 ps, longest near and above the transition) during
+19/67
+
+
+which the enthalpy was sampled every 0.01 ps, giving ≈5.6ns per replica in total. Every plateau was given the same 25 ps
+of effective equilibration before sampling began, a value verified sufficient by requiring the cross-replica coherence of the
+initial enthalpy drift to be statistically insignificant. Measuring under isothermal conditions rather than during a continuous
+scan ensures that the ensemble underlying the fluctuation formula is well defined; the full microstate — including the barostat
+degrees of freedom — was checkpointed at every plateau, so that sampling could be extended at selected temperatures as
+exact continuations of the same trajectory. The heat capacity was determined by two independent routes: the equilibrium
+enthalpy fluctuations at each plateau, Cp = ⟨δH2⟩/kBT 2, with the kinetic contribution treated analytically (see Supplementary
+Eq. (12)); and the calorimetric slope Cp = (∂⟨H⟩/∂T)P. For a glass, these carry different physical content — the fluctuation
+route probes only the degrees of freedom accessible within the observation window at fixed temperature, whereas the slope
+route additionally absorbs irreversible relaxation along the heating path — and the former is therefore used as the primary
+measure of the calorimetric signature. Because the fluctuation formula is an equilibrium identity, the analysis window at each
+state point was fixed by a stationarity criterion applied to the enthalpy record itself, with no parameter adjusted to reconcile
+the two estimators. Particle-swap moves were deliberately omitted, as they would artificially equilibrate the configurational
+degrees of freedom whose freezing constitutes the transition. Fitting the plateau relaxation to saturating and non-saturating
+laws identifies which temperatures genuinely equilibrate and which merely age, and the baselines defining the heat-capacity
+step were restricted to the former. The glass transition temperature was extracted from the heat-capacity step, from the kinks
+in ⟨U⟩(T) and ⟨V⟩(T), and from the onset of structural relaxation; uncertainties combine batch-means statistics within each
+trajectory, the dispersion across the eight independent replicas, and the choice of baseline windows. The same protocol was
+applied to a second interatomic potential — each acting on glasses produced by its own quench — and, by comparison against
+continuous ramps spanning nearly two orders of magnitude in heating rate, was used to calibrate how slowly a direct scan must
+be driven to recover equilibrium thermodynamics. Full details are given in the Supplementary Methods (Sec. VII).
+Data Availability statement
+The data that support the findings of this study, including the generated datasets, the trained models and the simulation outputs,
+are available from the corresponding author upon reasonable request.
+Acknowledgments
+We gratefully acknowledge Polish high-performance computing infrastructure PLGrid (HPC Center: ACK Cyfronet AGH) for
+providing computer facilities and support within computational grant no. PLG/2025/018702.
+D.M., K.C. and P.S. acknowledge support from the Polish Ministry of Science and Higher Education (MNiSW) through the
+targeted grant for the “AI x Science Connect Poland” initiative (AIxSCP), agreement No. MNiSW/2026/DIR/1121.
+L.L. and C.F. acknowledge support by the National Recovery and Resilience Plan (NRRP), Mission 4 Component 2
+Investment 1.3 - Project NEST (Network 4 Energy Sustainable Transition) and CN-HPC grant no. (CUP) J33C22001170001,
+SPOKE 7, of Ministero dell’Università e della Ricerca (MUR), funded by the European Union – NextGenerationEU. This
+research was partially funded by the Austrian Science Fund (FWF) 10.55776/F8100 project TACO.
+A.W. and S.B. are supported by the European Union Horizon 2020 research and innovation program under grant agreement
+no. 857470 and from the European Regional Development Fund via the Foundation for Polish Science International Research
+Agenda PLUS program grant No. MAB PLUS/2018/8. S.B. acknowledges support from the National Science Center in
+Poland through the SONATA BIS grant DEC-2023/50/E/ST3/00569 (PI: S.B.). S.B. and A.D.S.P. are supported by the project
+“Projektowanie Ulepszonych Szkieł Metalicznych” (FIRST TEAM FENG.02.02-IP.05-0177/23, PI: S.B.) under the 2.2 First
+Team program of the Foundation for Polish Science co-financed by the European Union from the European Funds for Smart
+Economy 2021–2027 (FENG).
+C.A. was supported by the “MagTop” project (FENG.02.01-IP.05-0028/23) carried out within the “International Research
+Agendas” program of the Foundation for Polish Science, co-financed by the European Union under the European Funds for
+Smart Economy 2021-2027 (FENG).
+J.W. acknowledges support from the statutory funds of the Faculty of Materials Science and Engineering, Warsaw University
+of Technology.
+Author Contribution
+Conceptualization: D. Massa, S. Bonfanti, P. Sankowski.
+Methodology and calculations: D. Massa, A. Wadowski, L. Leoni, K. Cybinski.
+Supervision: D. Massa, P. Sankowski, S. Bonfanti, J. Wrobel, A. Parmar, C. Franchini, C. Autieri.
+Writing: All authors.
+Discussion and reviewing: All authors.
+20/67
+
+
+Competing Interests
+The authors declare no competing interests.
+References
+1. Park, I. K. et al. Machine learning interatomic potentials for energy materials: Architectures, training strategies, and
+applications. Adv. Energy Mater. e71046 (2026).
+2. Riebesell, J. et al. A framework to evaluate machine learning crystal stability predictions. nature machine intelligence 7,
+836–847 (2025).
+3. Mazitov, A. et al. Pet-mad as a lightweight universal interatomic potential for advanced materials modeling. Nat. Commun.
+16, 10653 (2025).
+4. Rhodes, B. et al. Orb-v3: atomistic simulation at scale. arXiv preprint arXiv:2504.06231 (2025).
+5. Lysogorskiy, Y., Bochkarev, A. & Drautz, R. Graph atomic cluster expansion for foundational machine learning interatomic
+potentials. npj Comput. Mater. (2026).
+6. Batatia, I., Kovacs, D. P., Simm, G., Ortner, C. & Csányi, G. Mace: Higher order equivariant message passing neural
+networks for fast and accurate force fields. Adv. neural information processing systems 35, 11423–11436 (2022).
+7. Tahmasbi, H., Knüpfer, A., Kühne, T. D. & Mirhosseini, H. Benchmarking universal machine learning interatomic
+potentials on elemental systems. npj Comput. Mater. 12, 251 (2026).
+8. Liu, K. et al. Heterogeneous ensemble enables a universal uncertainty metric for atomistic foundation models. npj Comput.
+Mater. 12, 34 (2025).
+9. Kong, L., Shim, J., Hu, G. & Fung, V. Scalable foundation interatomic potentials via message-passing pruning and graph
+partitioning. npj Comput. Mater. (2026).
+10. Barroso-Luque, L. et al.
+Open materials 2024 (omat24) inorganic materials dataset and models.
+arXiv preprint
+arXiv:2410.12771 (2024).
+11. Deng, B. Materials Project Trajectory (MPtrj) Dataset, DOI: 10.6084/m9.figshare.23713842.v2 (2023).
+12. Fragapane, N. L. & Deringer, V. L. Amorphous materials as a frontier challenge for universal interatomic potentials. arXiv
+preprint arXiv:2607.11384 DOI: 10.48550/arXiv.2607.11384 (2026).
+13. Gawkowski, M. J. et al. Dyna-mat: End-to-end benchmarking of foundation machine learning interatomic potentials in
+finite-temperature ensembles. arXiv preprint arXiv:2607.03433 (2026).
+14. Liu, X. et al. Fine-tuning universal machine-learned interatomic potentials: A tutorial on methods and applications. J.
+Appl. Phys. 139 (2026).
+15. Radova, M., Stark, W. G., Allen, C. S., Maurer, R. J. & Bartók, A. P. Fine-tuning foundation models of materials interatomic
+potentials with frozen transfer learning. npj Comput. Mater. 11, 237 (2025).
+16. Angeletti, A. et al. Hydrogen diffusion in magnesium using machine learning potentials: a comparative study. npj Comput.
+Mater. 11, DOI: 10.1038/s41524-025-01555-z (2025).
+17. Klement, W., Willens, R. & Duwez, P. Non-crystalline structure in solidified gold–silicon alloys. Nature 187, 869–870
+(1960).
+18. Bonfanti, S. et al. Metallic glasses: Experiments, additive manufacturing, multiscale modeling, and machine learning. Rev.
+Mod. Phys. https://doi.org/10.1103/jjtx-1mfr (2026).
+19. Wang, W. Bulk metallic glasses with functional physical properties. Adv. Mater. 21, 4524–4544 (2009).
+20. Daw, M. S. & Baskes, M. I. Embedded-atom method: Derivation and application to impurities, surfaces, and other defects
+in metals. Phys. review B 29, 6443 (1984).
+21. Mendelev, M. et al. Development of suitable interatomic potentials for simulation of liquid and amorphous Cu–Zr alloys.
+Philos. Mag. 89, 967–987 (2009).
+22. Wadowski, A. et al. Efficient training of machine learning potentials for metallic glasses: CuZrAl validation. Mater. &
+Des. 115985 (2026).
+23. Poul, M., Huber, L. & Neugebauer, J. Automated generation of structure datasets for machine learning potentials and
+alloys. npj Comput. Mater. 11, 174 (2025).
+21/67
+
+
+24. Jiang, H.-R. et al. In-situ scattering and calorimetric studies of crystallization pathway and kinetics in a Cu-Zr-Al bulk
+metallic glass. J. alloys compounds 1006, 176243 (2024).
+25. Poltronieri, C. et al. Mechanical properties and thermal stability of ZrCuAlx thin film metallic glasses: Experiments and
+first-principle calculations. Acta Materialia 258, 119226 (2023).
+26. Mäkinen, T., Parmar, A. D., Bonfanti, S. & Alava, M. J. Avalanches in Cu-Zr-Al metallic glasses. Phys. Rev. E 111,
+014107 (2025).
+27. Inoue, A. & Zhang, W. Formation, thermal stability and mechanical properties of Cu-Zr and Cu-Hf binary glassy alloy
+rods. Mater. Transactions 45, 584–587 (2004).
+28. Cheung, T. & Shek, C. Thermal and mechanical properties of Cu–Zr–Al bulk metallic glasses. J. alloys compounds 434,
+71–74 (2007).
+29. Fan, G. et al. Thermophysical and elastic properties of cu50zr50 and (cu50zr50) 95al5 bulk-metallic-glass-forming alloys.
+Appl. physics letters 89 (2006).
+30. Yu, P. & Bai, H. Poisson’s ratio and plasticity in cuzral bulk metallic glasses. Mater. Sci. Eng. A 485, 1–4 (2008).
+31. Idriss, M., Célarié, F., Yokoyama, Y., Tessier, F. & Rouxel, T. Evolution of the elastic modulus of zr–cu–al bmgs during
+annealing treatment and crystallization: Role of zr/cu ratio. J. Non-Crystalline Solids 421, 35–40 (2015).
+32. Li, P., Hao, J., Tan, J. & Wang, Q. The effect of al on the elastic properties of (cu0. 56zr0. 44) 100- xalx bulk metallic
+glasses. Mater. Sci. Eng. A 518, 16–18 (2009).
+33. Plummer, J., Figueroa, I., Hand, R., Davies, H. & Todd, I. Elastic properties of some bulk metallic glasses. J. non-crystalline
+solids 355, 335–339 (2009).
+34. Schmidt, J. et al. Machine-learning-assisted determination of the global zero-temperature phase diagram of materials. Adv.
+Mater. 35, 2210788 (2023).
+35. Jiang, Q. et al. Zr–(cu, ag)–al bulk metallic glasses. Acta Materialia 56, 1785–1796 (2008).
+36. Zhang, Q., Zhang, W., Xie, G. & Inoue, A. Glass-forming ability and mechanical properties of the ternary cu-zr-al and
+quaternary cu-zr-al-ag bulk metallic glasses. Mater. transactions 48, 1626–1630 (2007).
+37. Zhou, W. et al. Microstructure and mechanical properties of cu–zr–al bulk metallic glass with addition of co. Mater.
+Transactions 54, 286–290 (2013).
+38. Cheng, Y., Ma, E. & Sheng, H. Atomic level structure in multicomponent bulk metallic glass. Phys. review letters 102,
+245501 (2009).
+39. Kresse, G. & Furthmüller, J. Efficiency of ab-initio total energy calculations for metals and semiconductors using a
+plane-wave basis set. Comput. Mater. Sci. 6, 15–50, DOI: 10.1016/0927-0256(96)00008-0 (1996).
+40. Kresse, G. & Joubert, D. From ultrasoft pseudopotentials to the projector augmented-wave method. Phys. Rev. B 59,
+1758–1775, DOI: 10.1103/PhysRevB.59.1758 (1999).
+41. Perdew, J. P., Burke, K. & Ernzerhof, M. Generalized gradient approximation made simple. Phys. Rev. Lett. 77, 3865–3868,
+DOI: 10.1103/PhysRevLett.77.3865 (1996).
+42. Thompson, A. P. et al. LAMMPS - a flexible simulation tool for particle-based materials modeling at the atomic, meso,
+and continuum scales. Comp. Phys. Comm. 271, 108171, DOI: 10.1016/j.cpc.2021.108171 (2022).
+43. Abdi, H. & Williams, L. J. Principal component analysis. Wiley interdisciplinary reviews: computational statistics 2,
+433–459 (2010).
+44. Brommer, P. & Gähler, F. Potfit: effective potentials from ab initio data. Model. Simul. Mater. Sci. Eng. 15, 295–304, DOI:
+10.1088/0965-0393/15/3/008 (2007).
+45. Mäkinen, T., Parmar, A. D., Bonfanti, S. & Alava, M. J. Bayesian exploration of the composition space of cuzral metallic
+glasses for mechanical properties. npj Comput. Mater. 11, 96 (2025).
+46. Hill, R. The elastic behaviour of a crystalline aggregate. Proc. Phys. Soc. Sect. A 65, 349, DOI: 10.1088/0370-1298/65/5/307
+(1952).
+47. Singh, S. et al. Mechelastic: A python library for analysis of mechanical and elastic properties of bulk and 2d materials.
+Comput. Phys. Commun. 267, 108068, DOI: https://doi.org/10.1016/j.cpc.2021.108068 (2021).
+48. Ka´skosz, F., Alvarez-Donado, R., Alava, M., Parmar, A. D. S. & Bonfanti, S. Transmutation-accelerated sampling method
+for multicomponent zrcu(al) metallic glasses, DOI: 10.1103/wzrq-jx1k (2026).
+22/67
+
+
+Supplementary Materials for
+“Foundation interatomic potentials capture structural disorder in metallic glasses”
+Dario Massa,1 Luca Leoni,2, ∗Antoni Wadowski,3, 4, † Kacper Cybinski,1, 5 Anshul D. S. Parmar,4
+Carmine Autieri,6 Cesare Franchini,2, 7 Jan Wrobel,3 Silvia Bonfanti,4, ‡ and Piotr Sankowski1, 8, §
+1IDEAS Research Institute, 13 Krakowskie Przedmie´scie Street, 00-071 Warsaw, Poland
+2Department of Physics and Astronomy ’Augusto Righi’,
+Alma Mater Studiorum - Universit`a di Bologna,
+Viale Berti Pichat 6/2, 40127, Bologna, Italy, Europe
+3Warsaw University of Technology, Faculty of Materials Science and Engineering, Wo loska St. 141, 02-507 Warsaw, Poland
+4NOMATEN Centre of Excellence, National Center for Nuclear Research, 05-400, Otwock, Poland, Europe
+5University of Warsaw, Faculty of Physics, Ludwika Pasteura 5, 02-093 Warsaw, Poland
+6International Research Centre Magtop, Institute of Physics,
+Polish Academy of Sciences, Aleja Lotnik´ow 32/46, PL-02668 Warsaw, Poland
+7University of Vienna, Vienna Doctoral School in Physics, Boltzmanngasse 5, 1090, Vienna, Austria
+8University of Warsaw, Faculty of Mathematics, Informatics,
+and Mechanics, Stefana Banacha 2, 02-097 Warsaw, Poland
+TABLE I: Overview of the pre-trained MACE foundation models screened in this work, with their pre-training
+database, level of theory, type of interaction block, maximum spherical-harmonic order L and number of channels.
+Model Name
+Pre-training Dataset
+Theory Level Interaction Max L Channels
+mace-omat-0-medium OMAT (100M configs)
+PBE+U
+Linear
+1
+128
+mace-mh-1
+OMAT/OMOL/OC20/MATPES PBE/r2SCAN
+Non-Linear
+2
+512
+mace-MP-0a-medium MPTrj (1.5M configs)
+PBE+U
+Linear
+1
+128
+mace-mpa-0-medium MPTrj + sAlex (3.5M)
+PBE+U
+Linear
+1
+128
+∗luca.leoni12@unibo.it; These authors contributed equally to this work.
+† These authors contributed equally to this work.
+‡ silvia.bonfanti@ncbj.gov.pl
+§ piotr.sankowski@ideas.edu.pl
+
+
+2
+I.
+THE “LJ” DATABASE: A CLOSE-UP
+Supplementary Figure 1: Energy–volume map of the LJ database. Main panel: formation enthalpy per atom against
+volume per atom for the 4037 configurations of the LJ database (training and test splits pooled). Each marker is
+one configuration, colored by the shortest interatomic distance found in its cell (minimum over a neighbor list built
+with a 3.5 ˚A cutoff; horizontal color bar on top). Formation enthalpies are referred to the elemental bulk ground
+states, ∆Hform = E/N −P
+i NiEbulk
+i
+/N, with Ebulk = −3.741, −3.725 and −8.520 eV/atom for Al, Cu and Zr
+respectively; the dashed horizontal line marks ∆Hform = 0. Right panel: kernel-density estimate of the formation-
+enthalpy distribution (black, total), decomposed into element-resolved contributions obtained by weighting the same
+estimate with the Al (blue), Cu (orange) and Zr (green) atomic fractions of each configuration and rescaling by the
+corresponding total weight, giving a density-of-states-like view of how each species populates the sampled enthalpy
+range. The database occupies a narrow, low-volume and low-enthalpy region, as expected from configurations sampled
+thermally in the liquid and glassy state around a single nominal stoichiometry.
+
+
+3
+Supplementary Figure 2: Distribution of atomic force magnitudes in the LJ database. Normalized histogram (100 bins,
+logarithmic vertical axis) of the reference DFT force magnitude |Fi|, pooled over every atom of every configuration
+in the database. The dashed red line marks the mean force magnitude, whose value is reported in the legend.
+Supplementary Figure 3: Distribution of the reference stress components in the LJ database. Normalized histograms
+(50 bins) of the normal components σxx, σyy, σzz (left) and of the shear components σyz, σxz, σxy (right), pooled over
+all configurations of the database. Values are the DFT reference stresses stored in the dataset, expressed in eV/˚A3.
+
+
+4
+Supplementary Figure 4: Compositional coverage of the LJ database. Every marker is one distinct Cu–Zr–Al compo-
+sition present in the database (atomic fractions rounded to four decimals), placed in barycentric coordinates with Cu
+at the apex, Zr at the bottom-right and Al at the bottom-left vertex; the color encodes how many configurations share
+that composition. The sampling is dominated by the target Cu0.46Zr0.46Al0.08 stoichiometry, with a small number of
+additional binary and ternary crystalline compositions.
+
+
+5
+Supplementary Figure 5: Symmetry content of the LJ database. Counts of the twenty most frequent space groups,
+assigned configuration by configuration with spglib under a loose symmetry tolerance of 0.1 ˚A suited to thermally
+sampled structures, and labeled by their international (Hermann–Mauguin) symbol. Liquid and glassy configurations
+possess no symmetry beyond translation and are therefore classified as P1, so that the histogram is a direct measure
+of how much crystalline character the database retains.
+Supplementary Figure 6: Simulation-cell statistics of the LJ database. Normalized histograms of (left) the three
+lattice-vector lengths a, b and c, superimposed on a common binning, (center) the cell volume, and (right) the mass
+density, computed over all configurations of the database.
+
+
+6
+Supplementary Figure 7: System size and cell shape in the LJ database. (Left) histogram of the number of atoms per
+configuration. (Right) normalized histograms of the three cell angles α, β and γ, superimposed on a common binning.
+Together with Fig. (6), these distributions show that the database is built from a small number of large, nearly cubic
+supercells rather than from a variety of cell shapes.
+II.
+TRAINING ON DISORDER (MACE-OMAT-LJ): HYPER-PARAMETERS SPACE
+Supplementary Figure 8: Identification of optimal Stage I hyperparameters via parallel coordinate analysis. The plot
+details the impact of, from left to right, varying Learning Rate, Batch Size, and Validation Fraction on the predictive
+accuracy of the MACE-OMAT model during Naive-FT. The optimal configuration is highlighted in pink, serving as
+the baseline for subsequent fine-tuning stages.
+
+
+7
+Supplementary Figure 9: Identification of optimal Stage II hyperparameters via parallel coordinate analysis. The
+plot details the impact of, from left to right, varying Batch Size, Forces Weight and Learning Rate on the predictive
+accuracy of the MACE-OMAT model during Naive-FT. The optimal configuration is highlighted in pink, serving as
+the baseline for subsequent fine-tuning stages.
+Supplementary Figure 10: Identification of optimal Stage III hyperparameters via parallel coordinate analysis. The
+plot details the impact of, from left to right, varying 2nd Stage Learning Rate, Learning Rate, Starting 2nd Stage
+Epoch, and 2nd Stage Forces Weight on the predictive accuracy of the MACE-OMAT model during Naive-FT. The
+optimal configuration is highlighted in pink, serving as the baseline for subsequent fine-tuning stages.
+
+
+8
+Supplementary Figure 11: Identification of optimal Stage IV hyperparameters via parallel coordinate analysis. The
+plot details the impact of, from left to right, varying 2nd Stage Learning Rate, Learning Rate, Starting 2nd Stage
+Epoch, and 2nd Stage Forces Weight on the predictive accuracy of the MACE-OMAT model during Naive-FT. The
+optimal configuration is highlighted in pink, serving as the baseline for subsequent fine-tuning stages.
+Supplementary Figure 12: Identification of optimal Stage V hyperparameters via parallel coordinate analysis. The
+plot details the impact of varying the 2nd Stage Learning Rate on the predictive accuracy of the MACE-OMAT model
+during Naive-FT. The optimal configurations are highlighted in pink.
+
+
+9
+TABLE II: Hyperparameter Configuration for MACE Model Fine-Tuning
+Parameter
+Value
+Parameter
+Value
+Architecture & Model
+Training & Optimization
+Model Type
+MACE
+Base Learning Rate (lr) 0.0005
+Foundation Model
+mace-omat-0-medium
+Batch Size
+16
+Max L / Max ℓ
+1 / 3
+Max Epochs
+260
+Correlation
+3
+Weight Decay
+5 × 10−6
+Channels
+128
+Gradient Clip
+10
+Interactions
+2
+EMA Decay
+0.99
+Radial / Cutoff Basis 8 / 5
+Multi-head Fine-tuning False
+Cutoff Radius (rmax) 6.0 ˚A
+Validation Fraction
+0.05
+Random Seed
+241
+Loss Function Weights
+SWA (Stochastic Weight Averaging)
+Loss Type
+stress
+SWA Start Epoch
+170
+Error Table Metric
+PerAtomRMSEstressvirials
+SWA Learning Rate
+1 × 10−4
+Energy Weight
+1
+SWA Energy Weight
+1000
+Forces Weight
+100
+SWA Forces Weight
+10
+Stress Weight
+1
+SWA Stress Weight
+0.1
+Virials Weight
+1
+SWA Virials Weight
+0.1
+TABLE III: Hyperparameter Configuration for MACE Multi-Head Fine-Tuning (MH-FT)
+Parameter
+Value
+Parameter
+Value
+Architecture & Model
+Training & Optimization
+Model Type
+MACE
+Base Learning Rate (lr)
+0.0005
+Foundation Model
+mace-omat-0-medium
+Batch Size
+16
+Max L / Max ℓ
+1 / 3
+Max Epochs
+30
+Correlation
+3
+Weight Decay
+5 × 10−6
+Channels
+128
+Gradient Clip
+10
+Interactions
+2
+EMA Decay
+0.99
+Radial / Cutoff Basis
+8 / 5
+Multi-head Fine-tuning
+True
+Cutoff Radius (rmax)
+6.0 ˚A
+Force MH-FT Learning Rate True
+Pre-training (PT) File
+mp traj combined...
+Validation Fraction
+0.05
+PT Samples / Subselect
+10,000 / FPS
+Random Seed
+241
+PT Filter Type / Weight combinations / 0.1
+Loss Function Weights
+SWA (Stochastic Weight Averaging)
+Loss Type
+stress
+SWA Start Epoch
+20
+Error Table Metric
+PerAtomRMSEstressvirials
+SWA Learning Rate
+1 × 10−4
+Energy Weight
+1
+SWA Energy Weight
+1000
+Forces Weight
+100
+SWA Forces Weight
+10
+Stress Weight
+1
+SWA Stress Weight
+0.1
+Virials Weight
+1
+SWA Virials Weight
+0.1
+
+
+10
+III.
+TRAINING ON DISORDER (MACE-OMAT-LJ): ADDITIONAL RESULTS
+Supplementary Figure 13: MACE-OMAT-LJ training convergence (in Naive-FT) and performance monitoring on the
+LJ dataset. The evolution of the validation loss and Root Mean Square Error (RMSE) for energy (meV/atom), forces
+(meV/˚A), and stress (meV/˚A3) is shown over 250 epochs. The vertical red dotted line marks the onset of the second
+stage of training. The horizontal dashed lines serve as benchmarks, representing the final evaluated performance on
+the Training (black), Validation (blue), and Test (green) sets.
+
+
+11
+Supplementary Figure 14: Multi-head fine-tuning of the MACE-OMAT model. The evolution of Validation Loss
+and RMSE for energy (meV/atom), forces (meV/˚A), and stress (meV/˚A3) is monitored for two distinct heads: the
+Target Head (blue circles), which validates on the target LJ dataset, and the PT Head (orange crosses), which tracks
+performance on the original pre-training database. The vertical red dotted line marks the transition to the “2nd
+Stage” of training. Horizontal dashed lines represent the final converged performance on the target LJ dataset for
+Train (black), Validation (blue), and Test (green) splits.
+Supplementary Figure 15: Focus on force predictions of the MACE-OMAT-LJ model on the LJ-test dataset: predicted
+force magnitude (a), absolute error magnitude (b), error distribution (c) by configuration type.
+
+
+12
+Supplementary Figure 16: Parity plots of the pre-trained MACE-OMAT model (PT: mace-omat-0-medium, blue
+circles) and of its two LJ fine-tuned versions (FT: Naive-FT, green squares; MH-FT, red triangles) on the LJ database.
+Columns: energy per atom (eV/atom), force components (eV/˚A) and stress components (eV/˚A3), predicted versus
+DFT reference; top row: training split; bottom row: test split. The dashed line marks perfect agreement (y = x). All
+three models reproduce the energies closely. The pre-trained model shows a visibly broader force scatter, which both
+fine-tuning strategies tighten around the diagonal, and it underestimates the most negative stresses (≈−1 eV/˚A3,
+i.e. the strongly compressed Expanded/Compressed cells), which the fine-tuned models bring back onto the diagonal.
+
+
+13
+Supplementary Figure 17: Parity plots of the pre-trained MACE-OMAT model (PT: mace-omat-0-medium, blue
+circles) and of its Naive-FT version (green squares) on the cleaned LJ database (LJ-c), from which the most extreme
+expanded/compressed configurations were removed. Columns: energy per atom (eV/atom), force components (eV/˚A)
+and stress components (eV/˚A3), predicted versus DFT reference; top row: training split; bottom row: test split. The
+dashed line marks perfect agreement (y = x). Without the strongly compressed cells, the stress range shrinks to
+≈−0.27–0.12 eV/˚A3 and the pre-trained model already lies close to the diagonal for all three quantities; fine-tuning
+mainly narrows the force scatter and removes a small energy offset of a group of test structures near 0.07 eV/atom.
+Supplementary Figure 18: Evaluation of four pre-trained MACE foundation models on the LJ-CLEAN-test database
+of CuZrAl bulk metallic glasses. The heatmaps compare the Root Mean Square Error (RMSE) for energy (meV/atom),
+forces (meV/˚A), and stress (meV/˚A³) across training and test sets.
+
+
+14
+Supplementary Figure 19: Evaluation of the selected pre-trained (PT) MACE-OMAT foundation model and its LJ
+fine-tuned (-FT) versions on the LJ-CLEAN-test database of CuZrAl bulk metallic glasses. The heatmaps compare the
+Root Mean Square Error (RMSE) for energy (meV/atom), forces (meV/˚A), and stress (meV/˚A3) across LJ training
+and test sets.
+IV.
+THE “AS” DATABASE: A CLOSE-UP
+A.
+Database generation and coverage
+TABLE IV: Input parameters used for the ASSYST structural database generation flow.
+Category
+Parameter
+Description
+Value
+Composition & boundary elements
+Selected alloy species
+Cu, Zr, Al
+max atoms
+Upper limit of atom count
+12
+stoichiometry
+Atomic combinations per cell
+1–12
+Phase-space sampling
+min dist
+Interatomic distance threshold
+1.8 ˚A
+trace
+Relaxation steps written to database
+1
+rattle repetitions
+Perturbation copies per minimum cell 4
+rattle disp
+Atomic displacement limit (σ)
+1.0 ˚A
+stretch repetitions Strain matrices per structure
+4
+stretch hydro
+Max. hydrostatic tensor scaling
+0.8
+stretch shear
+Max. shear boundaries applied
+0.2
+Ab initio (DFT)
+encut
+VASP plane-wave cutoff energy
+400 eV
+kmesh
+KSPACING grid density
+0.5
+ediff
+Convergence threshold
+10−6
+ismear
+Smearing used for integration
+1
+sigma
+Sigma used in smearing
+0.01
+
+
+15
+Supplementary Figure 20: Energy–volume map of the ASSYST (AS) database. Main panel: formation enthalpy per
+atom against volume per atom for the 39 720 configurations of the database (training and test splits pooled). Each
+marker is one configuration, colored by the shortest interatomic distance found in its cell (minimum over a neighbor
+list built with a 3.5 ˚A cutoff; horizontal color bar on top); markers are drawn in order of increasing distance, so that
+the most compressed configurations remain visible. Formation enthalpies use the same elemental bulk references as
+Fig. (1), and the dashed horizontal line marks ∆Hform = 0. Right panel: kernel-density estimate of the formation-
+enthalpy distribution (black, total), decomposed into element-resolved contributions weighted by the Al (blue), Cu
+(orange) and Zr (green) atomic fractions of each configuration. Dotted leaders connect four reference points of the
+total distribution—the 90th percentile, ∆Hform = 0, the mode, and the 10th percentile, ordered by decreasing enthalpy
+from left to right—to the corresponding mean Cu, Zr and Al atomic percentages, evaluated over the configurations
+lying within ±0.15 eV/atom of each point and printed above the panel. In contrast with the LJ database (Fig. (1)), the
+automated generator populates a broad, continuous region extending from the ground-state manifold up to strongly
+unstable, expanded and compressed configurations.
+
+
+16
+Supplementary Figure 21: Distribution of atomic force magnitudes in the ASSYST database. Normalized histogram
+(100 bins, logarithmic vertical axis) of the reference DFT force magnitude |Fi|, pooled over every atom of every
+configuration. The dashed red line marks the mean force magnitude, whose value is reported in the legend. The
+random rattling and cell straining applied during generation (Tab. IV) push a sizeable fraction of atoms into strongly
+repulsive environments, producing a tail that extends well beyond the range covered by the LJ database (Fig. (2)).
+Supplementary Figure 22: Distribution of the reference stress components in the ASSYST database. Normalized
+histograms (50 bins) of the normal components σxx, σyy, σzz (left) and of the shear components σyz, σxz, σxy (right),
+pooled over all configurations. Values are the DFT reference stresses stored in the dataset, expressed in eV/˚A3. The
+hydrostatic and shear cell deformations applied by the generator (parameters stretch hydro and stretch shear in
+Tab. IV) are what broaden both distributions relative to the LJ case of Fig. (3).
+
+
+17
+Supplementary Figure 23: Compositional coverage of the ASSYST database. Every marker is one distinct Cu–Zr–Al
+composition present in the database (atomic fractions rounded to four decimals), placed in barycentric coordinates with
+Cu at the apex, Zr at the bottom-right and Al at the bottom-left vertex; the color encodes how many configurations
+share that composition. Because the generator enumerates all atomic combinations compatible with cells of at most
+12 atoms (Tab. IV), the accessible compositions form a discrete lattice of rational stoichiometries covering the whole
+ternary, excluding the pure elements and the binary edges.
+
+
+18
+Supplementary Figure 24: Symmetry content of the ASSYST database. Counts of the twenty most frequent space
+groups, assigned configuration by configuration with spglib under a loose symmetry tolerance of 0.1 ˚A and labeled by
+their international (Hermann–Mauguin) symbol; the absolute count is annotated next to each bar. Since the workflow
+seeds random periodic structures across many symmetry groups and then perturbs them by rattling and straining,
+the ranking mixes the genuinely symmetric relaxed cells with the P1 configurations produced by those perturbations.
+Supplementary Figure 25: Simulation-cell statistics of the ASSYST database. Normalized histograms of (left) the
+three lattice-vector lengths a, b and c, superimposed on a common binning, (center) the cell volume, and (right) the
+mass density, computed over all configurations. The spread of each distribution reflects both the variety of randomly
+generated cells and the hydrostatic and shear scalings subsequently applied to them.
+
+
+19
+Supplementary Figure 26: System size and cell shape in the ASSYST database. (Left) histogram of the number of
+atoms per configuration, bounded above by the 12-atom limit imposed on the generator (Tab. IV). (Right) normalized
+histograms of the three cell angles α, β and γ, superimposed on a common binning; the dashed vertical line marks 90◦.
+The peak at 90◦collects the cubic, tetragonal and orthorhombic seeds, while the broad background comes from the
+low-symmetry cells and from the shear deformations applied during generation. This is the complementary picture
+to Fig. (7): many small cells of widely varying shape, rather than few large and nearly cubic ones.
+V.
+TRAINING ON ASSYST DATA (MACE-OMAT-ASSYST): HYPER-PARAMETERS SPACE AND
+ADDITIONAL RESULTS
+Supplementary Figure 27: Hyperparameter search for the Naive-FT of MACE-OMAT on the ASSYST database,
+shown as a parallel coordinate plot. Each line is one fine-tuning run; from left to right, the axes report the energy
+and force loss weights used during the Stochastic Weight Averaging stage (SWA EW and SWA FW), followed by the
+resulting force and energy RMSEs on the ASSYST test split (AS RMSE F, AS RMSE E) and on the LJ test split (LJ
+RMSE F, LJ RMSE E). Evaluating every run on both test sets shows how the choice of SWA weights trades accuracy
+on the fine-tuning data against transferability to the glassy target configurations.
+
+
+20
+Supplementary Figure 28: Final performance of the MACE-OMAT-ASSYST model.
+
+
+21
+Supplementary Figure 29: MACE-OMAT-ASSYST training dynamics and convergence on the ASSYST dataset.
+Evolution of the validation loss (log-scale) and Root Mean Square Error (RMSE) for energy (meV/atom), forces
+(meV/˚A), and stress (meV/˚A3) is shown over 150 epochs. Solid colored lines represent the mean performance for
+specific data seeds, averaged across multiple model seeds, with the associated shaded regions indicating one standard
+deviation (±1σ). The dashed black line denotes the grand average across all experiments. The vertical red dotted
+line at epoch 104 marks the onset of Stochastic Weight Averaging (SWA), showing a characteristic drop in validation
+metrics.
+Supplementary Figure 30: Focus on force predictions of the MACE-OMAT-ASSYST model on the LJ-test dataset:
+predicted force magnitude (a), absolute error magnitude (b), error distribution (c) by configuration type.
+
+
+22
+VI.
+ADDITIONAL PROPERTIES AND PLOTS
+Supplementary Figure 31: The CuZrAl phase diagram at 1000 K as obtained with the Thermo-Calc software.
+A.
+Embedding analysis
+To relate the accuracy of the ASSYST-fine-tuned model (MACE-OMAT-ASSYST) on the target configurations to
+how well these configurations are represented in the ASSYST training set, we project both datasets into a common
+descriptor space and quantify the training-set density around every target structure.
+a.
+Datasets.
+The training distribution is the full ASSYST dataset (Ntrain = 39 720 structures).
+The target
+distribution is the full LJ dataset (Ntarget = 4 037 structures, 453 597 atomic environments), i.e. the union of its
+training and test splits. Only the M = 647 LJ-test structures have predictions from MACE-OMAT-ASSYST; these
+are the structures for which errors are reported below. Each target structure is assigned to one of the generation
+classes {Ab initio MD, DFT minimized, Distorted, Expanded/Compressed, LJ-surrogate model, MLIP feedback,
+Stable/Unstable crystal series} according to its configuration tag; the two crystal-series classes occur only in the
+LJ-train split.
+b.
+Descriptors.
+Atomic environments are encoded with the invariant node features of the pre-trained MACE-
+OMAT model, i.e. the parent foundation model before fine-tuning. The descriptor space therefore shares the archi-
+tecture and the starting weights of the evaluated MACE-OMAT-ASSYST model, but not what the latter learned
+from the ASSYST data. For atom i, the descriptor di ∈RD is the concatenation of the scalar (L = 0) features of all
+interaction layers. A structure S with NS atoms is represented by the mean of its atomic descriptors,
+¯dS =
+1
+NS
+X
+i∈S
+di.
+(1)
+
+
+23
+c.
+Dimensionality reduction.
+Atomic and structural descriptors are treated separately. In each case, a principal
+component analysis (PCA) with k = 20 components is fitted jointly on the union of training and target descriptors,
+so that both sets share the same linear basis,
+zi = W ⊤
+at(di −µat) ∈R20,
+ZS = W ⊤
+st
+ ¯dS −µst
+
+∈R20.
+(2)
+The two-dimensional maps shown in the figures below are the first two principal components, (PC1, PC2), of the
+atomic and structural PCA, respectively. We denote the structural two-dimensional embedding by yS = (ZS,1, ZS,2).
+d.
+Density estimation and OOD criterion.
+The training distribution is modeled with a Gaussian kernel density
+estimate (KDE),
+ˆp(x) =
+1
+n (2πh2)d/2
+n
+X
+j=1
+exp
+
+−∥x −xj∥2
+2h2
+
+,
+h = n−1/(d+4),
+(3)
+where {xj}n
+j=1 are the training points only and h follows Scott’s rule (applied to the unstandardized PCA coordinates).
+Two KDEs are built: (i) an atomic KDE in the d = 20 PCA space of atomic environments, and (ii) a structural KDE
+in the d = 2 structural embedding yS. The OOD score of a sample is its log-likelihood under the training density,
+s(x) = log ˆp(x), with higher values meaning closer to the training data. A sample is flagged as out-of-distribution
+(OOD) when its score falls below the first percentile of the training scores,
+OOD(x) ⇐⇒s(x) < τ,
+τ = Q0.01({s(xj)}j∈train) .
+(4)
+With this criterion, 2 910 of the 453 597 target atomic environments (0.6%; τat = −15.20) and 181 of the 4 037 target
+structures (4.5%; τst = −5.30) are classified as OOD.
+e.
+OOD rank.
+To compare the OOD score with model errors, the M = 647 evaluated LJ-test structures are
+ranked by their structural score sS = s(yS) in ascending order,
+rS = 1 +
+{ S′ ∈LJ-test : sS′ < sS }
+,
+rS ∈{1, . . . , M},
+(5)
+so that rS = 1 is the structure least supported by the training data and rS = M the best supported. The rank is
+an ordinal position rather than a normalized score: it depends only on the order of the scores, and hence not on the
+absolute scale of the KDE.
+f.
+Error metrics.
+For each evaluated structure, the MACE-OMAT-ASSYST predictions are compared with the
+DFT reference,
+RMSEF (S) =
+v
+u
+u
+t
+1
+3NS
+X
+i∈S
+3
+X
+α=1
+ F MACE
+iα
+−F DFT
+iα
+2,
+(6)
+∆E(S) =
+EMACE
+S
+−EDFT
+S
+
+NS
+,
+(7)
+RMSEσ(S) =
+s
+1
+9
+X
+α,β
+
+σMACE
+αβ
+−σDFT
+αβ
+2
+,
+(8)
+and, per atom, the force-error magnitude εi = ∥FMACE
+i
+−FDFT
+i
+∥. Because each structure has a single energy, the
+per-structure “energy RMSE” reported in the figures is the absolute energy error per atom ∆E(S).
+g.
+Coverage of the target set.
+Supplementary Fig. (32) shows the target data projected onto the training distri-
+bution in both the structural and the atomic space. In the structural map, the ASSYST training set covers a broad
+region, including a sparse tail of high-energy configurations (large negative PC1); the target structures sit inside or
+at the edge of the dense part of the training cloud. In the atomic map, most target environments overlap with the
+training environments. The exception is a group of environments from the Expanded/Compressed class, which form
+a separate lobe outside the training support (lower-left region of Supplementary Fig. (32b)).
+
+
+24
+Supplementary Figure 32: Mapping of structural and atomic training distributions against the configuration types
+belonging to the target distribution. a) Structural map utilizing PCA to project global configurations. The extensive
+training set (the complete ASSYST dataset) is denoted by faint cyan triangles, while distinct configurations from
+the test set of the target distribution are overlaid as distinct markers to visualize interpolative versus extrapolative
+regimes. b) Atomic map showing the projection of local atomic environments, detailing the extent to which the target
+atomic configurations overlap with the diverse local environments present in the training corpus.
+h.
+Spatial distribution of the errors.
+In Supplementary Fig. (33), the evaluated target structures and atoms are
+colored by their MACE-OMAT-ASSYST force errors. At the structural level, the largest force RMSEs (≳0.3 eV/˚A)
+belong to a small cluster at the lower-left boundary of the target cloud, where the training density is low, whereas
+structures inside the densely sampled region have force RMSEs around 0.1 eV/˚A. The atomic map shows the same
+pattern at the level of individual environments: the largest per-atom errors εi fall in the Expanded/Compressed lobe
+outside the training support.
+
+
+25
+Supplementary Figure 33: Principal Component Analysis (PCA) projection of embeddings from the pre-trained
+MACE-OMAT model and colored by force prediction errors. a) Structural embedding map showing the training
+distribution (ASSYST) alongside the LJ target distributions (train and test).
+Target test structures are colored
+by the MACE-OMAT-ASSYST structural force RMSE (eV/˚A). b) Corresponding atomic embedding map for local
+environments, with target atoms colored by the absolute force prediction error. These projections highlight the regions
+within the reduced-dimensional representation space where the model exhibits higher predictive uncertainty relative
+to the training data manifold.
+i.
+OOD rank versus errors.
+Supplementary Fig. (34) plots the energy, force and stress errors of the 647 evaluated
+structures against their OOD rank. All three metrics rise sharply for the lowest-ranked structures. The ten structures
+with the lowest KDE score (rS ≤10, sS ∈[−9.1, −2.2]) are all Expanded/Compressed configurations, except rank 10,
+which is an LJ-surrogate structure; they carry the largest errors in the whole test set, with RMSEF up to 0.36 eV/˚A,
+∆E up to 63 meV/atom and RMSEσ up to 0.023 eV/˚A3 (Supplementary Tab. V). The four structures with the very
+lowest scores (sS < −8), well below the OOD threshold τst, have force RMSEs of 0.32–0.36 eV/˚A, roughly twice the
+error of typical in-distribution structures.
+The relation between rank and error is not monotonic over the whole range, and several classes form their own
+bands. The LJ-surrogate structures occupy intermediate ranks (rS ≈1–250) with a systematically higher force RMSE
+(≈0.14 eV/˚A); the Ab initio MD trajectory traces a continuous curve at high ranks; MLIP-feedback structures are
+the most in-distribution (rS ≳500) and have low errors. The KDE score therefore identifies the extreme failure cases
+reliably, while inside the training support the error is mostly set by the type of configuration rather than by the
+descriptor-space density.
+TABLE V: The ten evaluated LJ-test structures with the lowest structural KDE log-likelihood sS (OOD threshold
+τst = −5.30), with their MACE-OMAT-ASSYST errors. The index refers to the position of the structure in the
+prediction file.
+rS Index
+sS RMSEF (eV/˚A) ∆E (eV/atom) RMSEσ (eV/˚A3)
+1
+510 −9.10
+0.344
+0.022
+0.011
+2
+516 −8.76
+0.360
+0.020
+0.007
+3
+513 −8.66
+0.322
+0.063
+0.023
+4
+511 −8.43
+0.359
+0.034
+0.012
+5
+517 −2.27
+0.213
+0.014
+0.011
+6
+512 −2.24
+0.166
+0.011
+0.010
+7
+515 −2.24
+0.163
+0.013
+0.008
+8
+514 −2.24
+0.164
+0.021
+0.007
+9
+519 −2.22
+0.199
+0.014
+0.010
+10
+441 −2.20
+0.148
+0.004
+0.002
+
+
+26
+j.
+Errors in energy space.
+The left panel of Fig. (12) of the main text shows the force RMSE against the DFT
+reference energy per atom, colored by OOD rank. The worst-ranked structures (Expanded/Compressed) are also the
+most energetic configurations in the test set (E ≈−3.7 to −3.9 eV/atom, against ≈−6 eV/atom for the bulk of the
+data). These are strongly compressed cells, with the lattice rescaled by a factor of 0.9 or 0.95 (a volume reduction of
+about 14–27%); their reference pressure is of order 1 eV/˚A3 (≈160 GPa), and their local environments lie outside the
+range covered by ASSYST. Three of the four lowest-ranked structures (indices 510, 513 and 511, i.e. rS = 1, 3 and
+4 in Supplementary Tab. V) are labeled in that panel, and structures 513 and 510 are rendered in its right column,
+colored by the per-atom force error and by species.
+Supplementary Figure 34: Correlation between the out-of-distribution (OOD) rank of the 647 LJ-test structures and
+the per-structure errors of the MACE-OMAT-ASSYST model. The panels display the absolute energy error per atom
+(eV/atom), and the root mean square error (RMSE) of forces (eV/˚A) and stress (eV/˚A3), plotted against the OOD
+rank. Structures are ranked by ascending log-likelihood of their structural descriptor (pre-trained MACE-OMAT
+features) under a kernel density estimate of the ASSYST training set: rank 1 is the structure least supported by
+the training data and rank 647 the best supported. The rank is therefore an ordinal position, not a normalized
+score, as defined in Sec. VI A. Data points are color-coded by the generation method of the target configurations: Ab
+initio MD, DFT minimization, structural distortions, volume expansions/compressions, LJ surrogate modeling, and
+Machine Learning Interatomic Potential (MLIP) feedback. The errors rise sharply for the lowest-ranked structures,
+all Expanded/Compressed configurations (see also Fig. (12) of the main text), while within the training support the
+error level is set mainly by the generation class.
+k.
+Energetic organization of the embedding.
+Supplementary Fig. (35) colors the structural map by formation
+enthalpy (relative to the elemental bulk phases). In the training set, PC1 largely follows the formation enthalpy: the
+sparse tail towards negative PC1 consists of strongly unfavorable, high-energy configurations. The target structures
+all lie in the low-enthalpy region. The main difference between the two datasets is therefore not their energy range
+but the distribution of local environments within that range.
+
+
+27
+Supplementary Figure 35: Structural embedding space and corresponding formation enthalpies. A) Coverage map
+showing the first two principal components (PCA 1 vs. PCA 2) of the structural embeddings, contrasting the training
+distribution (total ASSYST dataset, black triangles) with various colored target sets. B) The training set structures
+colored by their DFT-computed formation enthalpy (eV/atom). C) The target set structures plotted in the same
+PCA space, colored by their respective formation enthalpies. This comparison demonstrates how physical properties
+like thermodynamic stability map onto the learned structural representation space.
+a)
+b)
+Supplementary Figure 36: Composition spaces covered by the a) ASSYST and b) LJ databases with structure count.
+
+
+28
+a)
+b)
+Supplementary Figure 37: Top 20 space groups covered by the a) ASSYST and b) LJ databases with structure count.
+B.
+Per-model elastic benchmarks underlying the NES score
+The Normalized Error Score of Fig. (2) of the main text compresses the elastic-property errors into a single number
+and color-codes their magnitude, but not their sign. Figs. (38)–(41) unfold that score: for each potential we plot the
+actual predicted values of the four elastic observables (E, B, G, ν) as a function of the swap-Monte-Carlo cooling rate,
+overlaid on both references. Open grey markers (dashed line) are the DFT values of the individual structures and their
+per-rate mean; filled blue markers (solid line) are the potential under test; the dotted red line is the experimental
+value. Each panel is annotated with the potential’s RMSE against DFT and against experiment, pooled over all
+cooling rates.
+
+
+29
+Supplementary Figure 38: Elastic benchmark of MACE-OMAT-LJ (best aggregate score, NES = 0.40). The
+predictions track the DFT reference across the whole cooling-rate range for every property. The residual error is
+concentrated in the Young’s and shear moduli (RMSEE = 7.9, RMSEG = 3.3 GPa vs. DFT), whereas the bulk
+modulus and Poisson’s ratio are reproduced almost exactly (RMSEB = 0.8 GPa, RMSEν = 0.01). The potential
+marginally softens E and G relative to DFT (mean E = 103 vs. 109 GPa, G = 38 vs. 41 GPa). As for all machine-
+learned potentials, the error against experiment is larger than against DFT (RMSEE = 10.2, RMSEB = 8.3 GPa)
+and is dominated by the systematic DFT–experiment offset in B and ν.
+
+
+30
+Supplementary Figure 39: Elastic benchmark of the EAM potential (worst aggregate score, NES = 2.54). The
+deviations are large and, more importantly, systematic and qualitatively wrong: EAM overestimates the Young’s and
+shear moduli (mean E = 134 vs. DFT 109 GPa; G = 54 vs. 41 GPa) while underestimating the bulk modulus and
+Poisson’s ratio (B = 88 vs. 114 GPa; ν = 0.24 vs. 0.34), i.e. it describes a glass that is too stiff in shear yet too
+compliant in compression (RMSEE = 34.5, RMSEB = 26.6, RMSEG = 17.9 GPa vs. DFT). The error grows markedly
+with cooling rate: near-quantitative agreement for the slowly cooled, deeply supercooled samples (τ swap
+CR
+= 10−8–10−7)
+degrades to 3–4× larger errors for the fast-quenched, more liquid-like configurations.
+
+
+31
+Supplementary Figure 40: Elastic benchmark of MACE-OMAT-ASSYST (NES = 0.53). The ASSYST-fine-
+tuned potential follows the DFT trend closely at all cooling rates, with the residual again dominated by E (RMSEE =
+10.0 GPa) and G (RMSEG = 4.1 GPa) and near-exact B and ν (RMSEB = 1.0 GPa, RMSEν = 0.01). Its predictions
+are numerically indistinguishable from those of the unmodified foundation model (Fig. (41)), showing that the ASSYST
+fine-tuning does not measurably alter the elastic response for these configurations.
+
+
+32
+Supplementary Figure 41: Elastic benchmark of the MACE-OMAT foundation model (NES = 0.53). The
+unmodified pre-trained potential yields the mean predictions closest to DFT across all four observables (mean E = 109,
+B = 114, G = 41 GPa, ν = 0.34, against DFT 109, 114, 41, 0.34), with residuals of RMSEE = 8.3, RMSEG = 3.5 GPa
+and RMSEB = 1.4 GPa. As above, the larger error against experiment (RMSEE = 14.7, RMSEB = 7.9 GPa) reflects
+the DFT–experiment offset inherited through the training target rather than a deficiency of the potential itself.
+VII.
+HEAT CAPACITY AND GLASS TRANSITION: SIMULATION METHODOLOGY
+A.
+Overview and rationale
+The constant-pressure heat capacity Cp(T) of the amorphous alloy is obtained by stepwise heating of independently
+prepared glass samples, rather than by a continuous temperature scan. The trajectory therefore consists of a sequence
+of isothermal–isobaric plateaus connected by short temperature ramps, and all thermodynamic quantities are measured
+on the plateaus, where the ensemble is well defined. This design is motivated by three requirements.
+1. A well-defined statistical ensemble at each temperature. The fluctuation formula for Cp (Sec. VII H 1)
+is an equilibrium identity of the isothermal–isobaric (NPT) ensemble. It is meaningful only if evaluated over
+a trajectory segment sampled at a fixed thermodynamic state point, which a continuous heating scan does not
+provide.
+2. Two independent estimators. Measuring on plateaus makes both the fluctuation route and the calorimetric
+slope route available from the same trajectory (Sec. VII H). The two carry different physical content for a
+non-equilibrium solid, and their comparison is itself informative.
+
+
+33
+3. Decoupling equilibration from statistics. Each plateau is checkpointed at the full microstate level, so
+the sampling time at any temperature can be extended after the fact without repeating the thermal history
+(Sec. VII F). Statistical precision can thus be increased selectively, where the physics demands it, at controlled
+computational cost.
+B.
+Glass samples
+All simulations use the ternary composition Cu46Zr46Al8, represented by a cubic periodic cell of N = 6000 atoms
+(2760 Cu, 2760 Zr, 480 Al). At 300 K the equilibrated cell edge is ≈47.4 ˚A, corresponding to a volume of ≈17.7 ˚A
+3
+per atom and a mass density of ≈6.9 g cm−3.
+Eight statistically independent glass configurations (replicas) are used.
+Each was produced by an independent
+quench of the liquid, and the replicas differ in their frozen structural state. They are treated throughout as independent
+samples of the glass, so that the spread across replicas provides a physically meaningful measure of sample-to-sample
+variability, distinct from the statistical uncertainty of a single trajectory. No configuration is reused between replicas
+at any stage.
+C.
+Interatomic potential
+Interatomic interactions are described by a machine-learning interatomic potential of the MACE architecture — a
+higher-order equivariant message-passing neural network — fine-tuned for the Cu–Zr–Al system on energies, forces
+and stresses. Because the barostat and the PV term of the enthalpy both require the stress tensor, the potential is
+evaluated with analytic stresses in addition to forces at every step.
+Evaluations are performed in single precision. For a cell of this size, single precision reduces the memory footprint by
+approximately a factor of two relative to double precision and permits several replicas to be propagated concurrently
+on one accelerator; potential energies obtained in the two precisions agree to better than 0.1 meV/atom, which is
+negligible compared with the enthalpy fluctuations that enter Cp.
+D.
+Molecular dynamics engine, ensemble and numerical settings
+Dynamics are propagated in the isothermal–isobaric (NPT) ensemble using a Langevin thermostat combined with a
+Langevin barostat, which couples the cell degrees of freedom to the same stochastic bath as the particles. The external
+pressure is held at 1.013 25 bar (ambient) throughout, and the cell is allowed to change volume while remaining periodic
+in three dimensions. The integration timestep is 1 fs.
+Simulations are carried out with the TorchSim atomistic simulation framework built on PyTorch, with the MACE
+potential evaluated through cuEquivariance kernels for the equivariant tensor products, neighbor lists constructed
+with Vesin, and structure handling through the Atomic Simulation Environment (ASE). All production simulations
+were executed on NVIDIA GH200 accelerators.
+A distinctive feature of the implementation is that several independent replicas are propagated simultaneously as a
+single batched system on one accelerator. Because the replicas do not interact, this is exact: it amortizes the cost of
+the neural-network evaluation across replicas and improves throughput per unit of computing time, without altering
+the dynamics of any individual trajectory.
+E.
+Thermal protocol
+1.
+Initial state, verification and equilibration
+Each replica is first subjected to a single-point evaluation to confirm that energies, forces and stresses are finite
+and that the maximum force is physically reasonable, guarding against corrupted or overlapping input configurations.
+Velocities present in the input files are discarded; momenta are drawn afresh from the Maxwell–Boltzmann distribution
+at the starting temperature, so that the thermal state at the beginning of the protocol is unambiguous.
+Each replica is then equilibrated in NPT at 300 K for 30 ps. This stage serves primarily to relax the simulation
+cell: the as-quenched cell volume is not exactly the equilibrium volume of the present potential at ambient pressure,
+and the barostat requires a finite time to establish the correct density. Convergence is verified by requiring that the
+
+
+34
+mean potential energy and volume over the second half of the equilibration agree with those over the final quarter to
+within a fixed tolerance.
+The amorphous, dynamically arrested character of each starting configuration is verified by a dedicated 5 ps probe
+at 300 K in which the mean-squared displacement (MSD) is accumulated from unwrapped particle trajectories. A
+glass exhibits a plateau in the MSD with no diffusive regime; a linearly growing MSD would indicate that the sample
+is already flowing and that the starting temperature is inappropriate. The pair distribution function g(r) is computed
+at the same state point and confirms the absence of long-range order.
+2.
+Stepwise heating
+Heating proceeds along an ascending grid of 13 target temperatures,
+T ∈{300, 400, 500, 600, 650, 700, 750, 800, 850, 900, 1000, 1100, 1200} K,
+(9)
+deliberately refined in the interval where the calorimetric response is expected to develop. Each transition between
+consecutive grid points consists of three consecutive stages, performed as one continuous trajectory without reinitial-
+izing momenta:
+Ramp.: The target temperature of the thermostat is increased linearly at a rate of 50 K ps−1, so that a leg of ∆T
+occupies ∆T/(50 K ps−1), i.e. 1 ps to 2 ps. The ramp merely transports the system between state points; no
+data used for Cp are taken during it.
+Hold.: An isothermal NPT segment at the new target temperature, which re-equilibrates the sample — in particular
+the cell volume, which must expand in response to the temperature increase.
+The hold is longest in the
+temperature interval where structural rearrangement is slowest.
+Production.: A long isothermal NPT segment during which the observables entering Cp are recorded densely
+(Sec. VII G).
+An additional production block is performed at the starting temperature (300 K) before the first ramp, so that
+every grid point — including the lowest — carries a production segment. The protocol parameters are summarized
+in Table VI.
+TABLE VI: Thermal protocol per replica. Hold and production durations are specified per temperature window.
+Production durations are the totals accumulated after the staged extension described in Sec. VII F.
+Stage
+Temperature window (K) Duration (ps) Recording interval (ps)
+Initial equilibration
+300
+30
+0.2
+Arrest / MSD probe
+300
+5
+0.25
+Ramp (per leg)
+all
+1–2
+0.1
+Hold
+≤600
+12
+0.1
+Hold
+650–800
+25
+0.1
+Hold
+≥850
+15
+0.1
+Production
+300–600
+179
+0.01
+Production
+650–800
+190
+0.01
+Production
+850–900
+589
+0.01
+Production
+1000–1200
+863–899
+0.01
+3.
+Equalization of the effective equilibration
+The holds in Table VI are not identical across the grid, so the plateaus do not all begin production equally
+equilibrated.
+Since the analysis compares plateaus with one another, this inequality is itself a systematic effect
+and is removed explicitly: a uniform 25 ps of effective equilibration is imposed at every temperature by discarding
+max(0, 25 ps −thold(T)) from the front of each production record before any statistic is computed.
+The value is not arbitrary. Scanning the discarded interval and monitoring the cross-replica coherence of the initial
+enthalpy drift (Sec. VII I) shows that the transient following a temperature step requires ≈22 ps to disappear at 400 K
+to 500 K, falling to ≈17 ps at 600 K and ≈15 ps by 900 K; the requirement decreases with temperature because the
+
+
+35
+cell relaxes faster as the dynamics accelerate. A uniform 25 ps therefore clears every plateau below the transition.
+Above it the residual drift persists however much is discarded, because there it is not incomplete equilibration but
+physical relaxation (Sec. VII J).
+4.
+Rationale for the plateau design
+The ramp rate between plateaus is deliberately fast, whereas the plateaus themselves are long.
+This is not a
+continuous-scan calorimetry experiment: the thermodynamic information is extracted from the isothermal plateaus,
+and the ramps serve only to transport the system between them. What controls the measured transition is therefore
+the total time spent at each temperature, not the instantaneous ramp rate.
+Hold durations are longest across the interval in which structural relaxation is slowest, because this is where the
+system requires the most time to lose the memory of the preceding state point. Production durations are longest at
+high temperature, where the enthalpy autocorrelation time is longest and the variance estimator therefore converges
+most slowly (Sec. VII K).
+F.
+Restartable production and convergence strategy
+At the end of every plateau the complete microstate of the system is stored: particle positions and velocities, the
+cell matrix, and — importantly — the internal degrees of freedom of the barostat (reference cell, cell coordinates,
+cell velocities and cell masses). Storing the barostat state is what makes a restart a true continuation rather than
+a re-thermalization: the cell dynamics resume in the state they had reached, with no transient associated with
+re-initializing the barostat.
+This enables a two-stage strategy that separates equilibration from statistics:
+1. A first pass establishes a well-equilibrated configuration at every temperature for every replica, with generous
+holds and comparatively short production segments.
+2. Production is subsequently extended at selected temperatures by resuming from the stored microstates. Each
+extension continues the same physical trajectory and is appended to the existing record, so that Cp is always
+evaluated on the full accumulated sampling time at that state point.
+Each extension segment resumes with an independent stochastic noise stream. The continuation is therefore a
+physically correct prolongation of the same NPT trajectory, statistically equivalent to — though not bitwise identical
+with — an uninterrupted run of the same total length. Continuity is verified at every restart by confirming that the
+enthalpy resumes within its own fluctuation amplitude, with no discontinuity at the junction.
+Because plateaus are checkpointed independently, this scheme also exposes a second axis of parallelism: extensions
+at different temperatures are mutually independent and are executed concurrently, in addition to the batching of
+replicas within each temperature.
+G.
+Recorded observables
+During production the following per-replica quantities are recorded every 0.01 ps: the potential energy U, the cell
+volume V , the instantaneous kinetic temperature, the kinetic energy K, and the total instantaneous pressure. The
+pressure is evaluated as the sum of the potential (virial) contribution and the kinetic contribution 2K/3V ; the latter
+is not negligible, growing from a few kbar at 300 K to nearly 10 kbar at 1200 K for this system, and must be included
+for the reported pressure to correspond to the applied external pressure.
+The quantity of central interest is the configurational enthalpy
+Hcfg = U + PextV,
+(10)
+formed from the instantaneous fluctuating volume and the constant applied pressure Pext, which is the thermodynam-
+ically appropriate enthalpy in the NPT ensemble. The dense recording interval is essential: the fluctuation estimator
+is a variance, and its precision is governed by the number of statistically independent samples it contains.
+
+
+36
+H.
+Heat capacity estimators
+1.
+Fluctuation route
+In the NPT ensemble the constant-pressure heat capacity follows from the equilibrium enthalpy fluctuations,
+Cp = ⟨δH2⟩
+kBT 2 ,
+H = K + U + PextV.
+(11)
+Since the momenta are statistically independent of the configurational coordinates, the variance separates, and the
+kinetic contribution is the exact ideal result. This gives
+Cp =
+3
+2NkB
+| {z }
+kinetic
++ Var(U + PextV )
+kBT 2
+|
+{z
+}
+Ccfg
+p
+,
+(12)
+so that only the configurational part must be estimated from the trajectory, with the kinetic part treated analytically.
+This separation is advantageous because Ccfg
+p
+is precisely the physically discriminating term: below the glass transition
+the sample explores only vibrational fluctuations within a frozen inherent structure and Ccfg
+p
+is small, whereas above
+it configurational degrees of freedom become accessible on the observation timescale and Ccfg
+p
+rises. The step in Cp is
+thus a direct measure of the unfreezing of configurational entropy.
+As an internal consistency check, the variance of the full enthalpy K + U + PextV is also evaluated directly and
+compared with Eq. (12); the two agree within statistical uncertainty, confirming that the kinetic–configurational cross
+term is negligible as assumed.
+2.
+Calorimetric slope route
+Independently, the heat capacity is obtained from the temperature derivative of the mean enthalpy along the heating
+path,
+Cslope
+p
+=
+∂⟨H⟩
+∂T
+
+P
+,
+(13)
+evaluated by central finite differences on the plateau-averaged enthalpies, with the same analytic kinetic term added.
+This estimator uses only mean values and is therefore insensitive to the precision of the variance, but it requires
+differences between distinct state points.
+3.
+Distinct physical content of the two routes
+For a system in true equilibrium the two estimators must coincide. For a glass they need not, and their difference
+is physically meaningful rather than an indication of error.
+Equation (11) probes the fluctuations accessible at a fixed temperature within the observation window of the
+plateau. Below the glass transition the sample is confined to a single metastable basin and the estimator returns
+the vibrational heat capacity alone. Equation (13), by contrast, is a difference between successive state points and
+therefore incorporates any irreversible enthalpy change that occurs as the sample is carried between them, including
+structural relaxation during the ramps and holds. The slope route consequently returns a larger value in the glass
+and varies smoothly through the transition region, whereas the fluctuation route resolves the transition as a step.
+Both estimators are reported. The fluctuation route is regarded as the primary measure of the calorimetric signature,
+because it is a genuine equilibrium property evaluated at a single, well-defined state point and is the direct analogue
+of the quantity accessed in a calorimetric experiment. No adjustable parameter is introduced to reconcile the two.
+I.
+Stationarity criterion for the analysis window
+Equation (11) is an equilibrium identity and is valid only if Hcfg is stationary over the analyzed window. If the
+sample is still relaxing, the systematic drift contributes to the empirical variance and inflates the apparent Cp without
+
+
+37
+bound. A drift-contaminated window therefore does not yield an underestimated or noisy heat capacity — it yields
+a quantity that is not a heat capacity at all.
+Accordingly, the analysis window at each state point is not fixed a priori but determined from the data. For each
+plateau and replica, the shortest initial portion of the production record is discarded such that the remaining window
+satisfies a stationarity condition: the difference between the mean of its final and initial fifths is smaller than half of
+its standard deviation,
+⟨H⟩last 20% −⟨H⟩first 20%
+ <
+1
+2 σH.
+(14)
+The criterion is applied independently at each state point and for each replica, and depends only on the series being
+analyzed. In particular it makes no reference to the slope-route estimator, so the two determinations in Sec. VII H
+remain genuinely independent.
+The discarded interval required to satisfy Eq. (14) is itself a physical observable. At temperatures where the sample
+is dynamically arrested the record is stationary from the outset, whereas once structural relaxation becomes active
+on the plateau timescale a substantial initial portion must be discarded before equilibrium sampling is achieved. The
+temperature at which this requirement rises sharply provides an estimate of the glass transition that is independent
+of the heat capacity itself (Sec. VII L).
+J.
+Which plateaus reach equilibrium, and which age
+A glass below its transition is out of equilibrium by definition, so it is essential to establish which plateaus can
+legitimately carry an equilibrium statistic and which cannot. This is decided from the data rather than assumed. The
+plateau-averaged enthalpy is fitted with two competing laws,
+(i) ⟨H⟩(t) = H∞−A e−t/τ,
+(ii) ⟨H⟩(t) = H0 −B ln(1 + t/t0) ,
+(15)
+the first saturating at a finite relaxation time, the second never saturating, as expected for physical aging.
+The outcome divides the grid cleanly:
+• At and above 1000 K the exponential form is strongly preferred, with finite relaxation times τ ≈59 ps at
+1000 K and ≈19 ps at 1200 K, decreasing with temperature as expected. These plateaus genuinely equilibrate,
+and the burn-in applied to them corresponds to several relaxation times.
+• Between 800 and 900 K the exponential fit degenerates and a non-saturating law describes the record sub-
+stantially better: over the accessible window the drift does not converge. This is physical aging of the glass, and
+no practically attainable run length removes it.
+• Below 800 K the sample is dynamically arrested and the residual drift falls below the statistical resolution of
+the record; the enthalpy is stationary for all practical purposes.
+Two consequences follow, and both are built into the analysis.
+First, the crossover between aging and equilibration lies between 900 and 1000 K and constitutes a further, dynam-
+ically defined estimate of the glass transition, independent of any thermodynamic fit (Sec. VII L).
+Second, the baselines used for the heat-capacity step deliberately exclude the aging region: the glass branch is
+averaged over T ≤800 K and the liquid branch over T ≥1100 K, so that ∆Cp is constructed only from plateaus that
+are either arrested or genuinely equilibrated. The intermediate plateaus still enter the reported curve, but they are
+not allowed to define either baseline, and the temperatures extracted from them are treated as the least reliable.
+It should be emphasized that measuring a non-equilibrium glass below its transition is not a limitation peculiar to
+simulation: a calorimetric scan is performed under exactly the same condition, and the glass-branch heat capacity
+reported here—the vibrational response of the frozen structure at its own fictive temperature—is the same quantity
+the experiment records.
+K.
+Uncertainty quantification
+Four distinct sources of uncertainty are tracked.
+1. Finite sampling within a trajectory. Each stationary production record is divided into contiguous blocks
+and the heat capacity is evaluated independently in each, the scatter among blocks providing a batch-means
+estimate of the statistical uncertainty of that replica.
+
+
+38
+2. Correlation of successive samples. The integrated autocorrelation time τ of Hcfg is computed at each state
+point. The number of effectively independent samples in a window of duration t is ≈t/2τ, and since the relative
+uncertainty of a variance estimator decreases only as the inverse square root of that number, τ determines the
+sampling time required for a target precision. Because τ increases markedly on approaching and exceeding the
+transition, production lengths were extended preferentially at high temperature.
+3. Sample-to-sample variability. The dispersion across the eight independent glass replicas is reported as the
+uncertainty of the mean curve. These two contributions are physically distinct: in the equilibrated liquid all
+replicas must describe the same state, so the observed dispersion there is purely statistical and is reduced by
+longer sampling; in the glass, part of the dispersion reflects genuine structural differences between independently
+quenched samples and is not reducible by additional sampling of any individual replica.
+4. Choice of baseline windows. ∆Cp and the onset temperature depend on where the glass and liquid branches
+are taken to begin and end. This is quantified rather than fixed by fiat: varying the glass edge over 600 K to
+900 K and the liquid edge over 1000 K to 1200 K produces a spread in ∆Cp that is reported as a systematic
+contribution alongside the statistical one. The glass baseline is by far the better determined of the two, being
+an average over eight temperatures, whereas the liquid baseline rests on the two highest plateaus and dominates
+the systematic term.
+L.
+Determination of the glass transition temperature
+Five mutually independent determinations of Tg are extracted from the same dataset.
+Heat capacity step.: A glass baseline is obtained by averaging the fluctuation Cp over the low-temperature plateaus
+where the response is flat and vibrational, and a liquid baseline by averaging over the highest plateaus, where
+the sample is equilibrated. The step ∆Cp is their difference; the onset and midpoint temperatures are defined
+as the temperatures at which Cp has traversed 10% and 50% of the step, respectively.
+Enthalpy kink.: The mean enthalpy curve ⟨H⟩(T) is fitted with two straight lines, representing the glass and
+supercooled-liquid branches, with the crossover point optimized; their intersection defines a calorimetric Tg.
+Physically the liquid-branch slope must exceed the glass-branch slope, and this ordering is verified.
+Volume kink.: The same bilinear construction applied to the mean atomic volume ⟨V ⟩(T) yields a dilatometric
+T V
+g . Because it derives from a different observable, this is a genuinely independent determination, and it also
+quantifies the jump in thermal expansivity across the transition.
+Onset of structural relaxation.: The sampling time required for the enthalpy record to become stationary rises
+abruptly between two consecutive plateaus (Sec. VII I); T relax
+g
+is assigned to the first plateau above that jump.
+Aging/equilibration crossover.: The temperature at which the plateau relaxation changes from saturating (expo-
+nential) to non-saturating behavior, Eq. (15), marks where the structural relaxation time crosses the observation
+window—the kinetic definition of the transition on the simulation timescale.
+These estimates draw on the variance, on two different means, and on the relaxation dynamics respectively, so
+their agreement is a genuine internal consistency check. The mean-based determinations (T U
+g , T V
+g ) are the most
+robust and are quoted as the primary values: a residual aging drift of a few meV per atom is negligible against the
+several hundred meV per atom spanned by those curves, whereas the same drift enters the variance directly. The
+two dynamical estimates are reported as corroboration rather than as independent precision measurements, since the
+sampling time required to reach stationarity necessarily depends on how long each plateau was observed.
+Because the constant-pressure term PextV amounts to only ∼0.01 meV per atom at ambient pressure—five orders
+of magnitude below the span of the energy curve—⟨U⟩and ⟨H⟩are numerically interchangeable here and yield the
+same transition temperature. The potential energy is used for the energetic signature, and the volume provides the
+independent one.
+M.
+Calibration of continuous-ramp heating
+The plateau protocol also provides a reference against which a conventional continuous heating scan can be
+calibrated—the practical question of how slowly a direct ramp must be driven before it reports equilibrium ther-
+modynamics.
+
+
+39
+Identical samples were heated from the same equilibrated 300 K microstates in a single uninterrupted linear ramp
+from 300 to 1200 K at several rates, with Cp obtained solely from dH/dT along the scan by local linear regression.
+Because the only difference from the stepwise protocol is the heating schedule, the comparison isolates the effect of
+the rate itself.
+The results are governed by a simple and transportable criterion: a continuous ramp reproduces the equilibrium
+result wherever the time it spends per unit temperature exceeds the local equilibration time measured on the plateaus
+(Sec. VII J). Where that condition is satisfied the ramp and plateau curves coincide; where it fails the scan lags, the
+transition is displaced upward in temperature and smeared, and the enthalpy absorbed at the transition is released
+only at higher temperature. At sufficiently fast rates the measured response collapses onto the kinetic contribution
+alone and no transition is resolved at all.
+This calibration is a by-product of having measured the equilibration times directly, and it converts the choice of
+heating rate from a convention into a quantity that can be justified from the data.
+N.
+Timescale dependence and comparison with experiment
+The glass transition is a kinetic phenomenon: the measured Tg is the temperature at which the structural relaxation
+time becomes comparable with the observation time.
+Molecular dynamics accesses observation windows of order
+102 ps per state point, compared with 102 s in differential scanning calorimetry — a difference of some twelve orders of
+magnitude. The simulated Tg is therefore expected to exceed the calorimetric value substantially, by a factor typically
+in the range 1.2–1.5 for metallic glass formers, and the two must be compared with this shift in mind rather than
+directly. By contrast, the magnitude of the heat-capacity step ∆Cp is a thermodynamic rather than kinetic quantity
+and depends far more weakly on the observation timescale; it is therefore the more directly comparable quantity
+between simulation and experiment.
+O.
+Deliberate methodological choices
+Several choices merit explicit statement because they materially affect what is measured.
+• No swap Monte Carlo. Particle-swap moves, which accelerate the equilibration of glass formers by orders of
+magnitude, are deliberately not used. Such moves artificially equilibrate configurational degrees of freedom that
+are physically frozen on the timescale of interest, and would therefore suppress the very calorimetric signature
+that this protocol is designed to measure.
+• Heating rather than cooling. The samples are heated from the glass, which reproduces the experimental
+protocol of a calorimetric scan on a previously quenched specimen and probes the release of the frozen-in
+configurational state.
+• Plateau measurement rather than continuous scan. As set out in Sec. VII E, all thermodynamic quantities
+are measured under isothermal conditions, so that the ensemble underlying Eq. (11) is well defined.
+• Analysis window fixed by stationarity alone. The criterion of Eq. (14) involves no parameter adjusted to
+the result, and in particular is not tuned to bring the two estimators into agreement.
+• Independent replicas. All eight glass samples are propagated through the identical protocol and are never
+averaged before the final analysis, so that the reported dispersion retains its interpretation as sample-to-sample
+variability.
+P.
+Computational cost
+Each replica accumulates of order 5.6 ns of NPT trajectory across the full protocol, dominated by the production
+segments; the corresponding mean heating rate of the stepwise protocol is ≈0.16 K ps−1, an order of magnitude slower
+than the fastest continuous ramps it is compared against (Sec. VII M). All eight replicas were propagated through
+the identical protocol. Batching replicas within a temperature, and distributing independent temperature plateaus
+across accelerators, allows the two parallel axes to be exploited simultaneously.
+
+
+40
+Q.
+Comparison between interatomic potentials
+The same protocol is applied to a second interatomic potential to separate features of the material from features
+of the model. Each potential is applied to glasses produced by its own quench, so that the amorphous structure and
+the energetics are mutually consistent; using a common set of configurations would compare the potentials’ energetics
+on structures equilibrated for only one of them. Because the glass transition depends on the fictive temperature
+fixed during the quench, any difference between the two therefore reflects the complete description—the structure
+it generates together with the energetics it assigns—rather than the energetics alone.
+Structures produced by a
+different potential are re-equilibrated at the starting temperature before heating begins, and the resulting densities
+are compared to confirm that the two descriptions place the glass at a consistent state point.
+Supplementary Figure 42: Stationarity of the configurational enthalpy within individual temperature
+plateaus. Configurational enthalpy H = U + PextV of all eight replicas (thin colored lines), plotted relative to the
+mean of the retained window, against elapsed time within the plateau at 300 K, 500 K, 850 K, 900 K, 1000 K and
+1200 K. Orange shading marks the interval discarded before any statistic is computed, determined from the record
+itself by requiring that the remaining window be stationary; the discarded fraction is 36 ps of 179 ps at 300 K, 7 ps at
+500 K, 350 and 361 ps of 589 ps at 850 and 900 K, and 135 and 92 ps of 899 ps at 1000 and 1200 K. The panels reveal
+three qualitatively distinct regimes. Below 800 K the enthalpy fluctuates about a constant from the outset and the
+replicas wander independently, so the discarded interval reflects the finite resolution of the stationarity test rather
+than any physical transient. At 1000 and 1200 K all replicas relax upward coherently and saturate within 100 ps to
+150 ps, after which the record is genuinely stationary—these plateaus reach equilibrium, with fitted relaxation times
+of 59 and 19 ps respectively. At 850 and 900 K the replicas instead drift downward together across the entire 589 ps
+without flattening: the glass is aging, and fits to the plateau enthalpy favor a non-saturating over an exponential law,
+indicating that no practically attainable run length would equilibrate these state points. The baselines used to define
+∆Cp in Fig. (4) of the main text therefore exclude this region by construction.
+
+
+41
+R.
+Generalization in the ternary space
+Supplementary Figure 43: Composition-dependent prediction error along quenching with respect to DFT. A set of
+40 compositions within the good GFA region was selected, and the results interpolated.
+Statistics aggregate 10
+independent replicas per composition, with 5 frames extracted per trajectory.
+
+
+42
+Supplementary Figure 44: Thermodynamic and prediction error evolution during the quenching of three representative
+compositions, evaluated using the a) MACE-OMAT-LJ and b) EAM potential. The plotted compositions correspond
+to the ”Best,” ”Middle,” and ”Worst” performers from the sampled dataset, ranked by their normalized global error
+score. The panels track the mean energy, force magnitude, and volume as a function of temperature. A set of 10
+independent MD replicas were simulated for each composition, from which 5 frames were extracted per trajectory
+for static Density Functional Theory (DFT) baseline evaluation.
+Solid lines track the mean predicted values for
+each composition, while shaded regions indicate the ±1 standard deviation (σ) configurational variance across the 10
+replicas. Vertical error bars denote the Root Mean Square Error (RMSE) of the predictions relative to the ground-
+truth DFT calculations at each specific temperature step.
+
+
+43
+Supplementary Figure 45: Statistical (quench-replica) uncertainty of the predicted elastic moduli across the Cu–Zr–Al
+ternary, companion to Fig. (8) of the main text. The layout, compositions and interpolation are identical, but the
+color now encodes the standard deviation σ over the 10 independent quench replicas of each composition (magma color
+map); it measures the reproducibility of each property across independent glass realizations rather than its magnitude.
+White crosses mark the sampled compositions. σB, σG and σE are in GPa; σB/G and σν are dimensionless. The
+replica spreads remain small (σB, σG ≲3 GPa, σE ≲4 GPa, σν ≲0.004) compared with the composition-driven
+variation in Fig. (8) of the main text, confirming that the predictions are well converged with respect to the quench
+ensemble.
+
+
+44
+Supplementary Figure 46: Validation of the MACE-OMAT-LJ elastic predictions against experimental
+measurements on Cu–Zr–Al bulk metallic glasses. Parity plots (model versus experiment) for B, G, E, B/G and ν;
+the dashed line marks perfect agreement and the shaded envelope a 10 % deviation. For each measured composition
+the model value is obtained by the same linear (barycentric) interpolation of the 40-composition grid used in
+Fig. (8) of the main text and Supplementary Fig. (45), which reduces to the direct prediction when the composition
+coincides with a sampled grid node (bold versus thin marker ring); vertical bars give the ±1σ replica spread.
+Markers are grouped by composition family: (Cu50Zr50)100−xAlx with x = 0–10 [1, 2], the (Cu56Zr44)100−xAlx series
+[3], a Zr–Cu–Al series at fixed 10 % Al with varying Zr/Cu ratio [4], and Cu50Zr45Al5 [5]. Since not every source
+reports every modulus, each panel includes only the compositions for which that property is available (n per panel).
+The in-panel annotations give the mean absolute error (MAE, with the mean relative deviation in percent) and the
+signed bias (model −experiment). The potential reproduces the bulk modulus closely (MAE = 6.6 GPa, 6 %) but is
+systematically stiffer in shear (G overestimated by ≈10 GPa, 31 %; E by ≈23 GPa, 27 %), consistent with the
+moduli being evaluated at the unrelaxed as-quenched geometry; this in turn yields an underestimated B/G (≈−1.0)
+and Poisson ratio (∆ν ≈−0.04, 10 %).
+
+
+45
+[1] G. Fan, M. Freels, H. Choo, P. Liaw, J. Li, W.-K. Rhim, W. Johnson, P. Yu, and W. Wang, Applied physics letters 89
+(2006).
+[2] P. Yu and H. Bai, Materials Science and Engineering: A 485, 1 (2008).
+[3] P. Li, J. Hao, J. Tan, and Q. Wang, Materials Science and Engineering: A 518, 16 (2009).
+[4] M. Idriss, F. C´elari´e, Y. Yokoyama, F. Tessier, and T. Rouxel, Journal of Non-Crystalline Solids 421, 35 (2015).
+[5] J. Plummer, I. Figueroa, R. Hand, H. Davies, and I. Todd, Journal of non-crystalline solids 355, 335 (2009).

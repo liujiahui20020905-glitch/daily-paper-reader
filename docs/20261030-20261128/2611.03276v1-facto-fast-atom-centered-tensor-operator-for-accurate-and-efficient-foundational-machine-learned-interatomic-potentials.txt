@@ -1,0 +1,2663 @@
+FACTO: fast atom-centered tensor operator for
+accurate and efficient foundational machine-learned
+interatomic potentials
+Siyuan Liu†, Chang Han, Sheng Gong, Yanping Yang, Tianze Zheng, Yu Xia,
+Kuang Yu, Shenzhen Xu, Wen Yan†
+ByteDance Seed
+†Corresponding authors
+Abstract
+High-throughput inference remains a central challenge for equivariant machine-learned interatomic
+potentials. Here we introduce FACTO, an atom-centered equivariant architecture that confines
+evolving learned state and dense channel mixing to atoms, expressing neighbor interactions as
+fully fusible reductions. We complement this design with custom register-accumulated aggregation
+kernels and tensor-core FP32 emulation, accelerating inference while retaining FP32-level energy
+conservation under emulated arithmetic in molecular dynamics. Comprehensive evaluations on
+Matbench Discovery, MLIP Arena and MatCalc demonstrate high throughput alongside strong
+predictive accuracy and physical reliability. On Matbench Discovery, the four FACTO-OAM
+variants show top-tier performance by overall rank sum among 46 models with complete scores,
+advancing the accuracy–throughput Pareto frontier. On MLIP Arena, FACTO achieves state-
+of-the-art stability under extreme heating and compression, alongside high fidelity in hydrogen
+combustion. On MatCalc, FACTO outperforms the compared baselines in structural and elastic
+predictions while retaining competitive accuracy for energetic and thermal properties.
+Date: October 30, 2026
+Correspondence: Siyuan Liu at siyuan.liu@bytedance.com and Wen Yan at wen.yan@bytedance.com.
+1
+Introduction
+The scientific reach of atomistic simulation depends on the fidelity of an interatomic potential and the
+cost of exploring its energy landscape.
+Structural relaxation and molecular dynamics require repeated
+force evaluations, whose cost limits system size, trajectory length and statistical sampling under a fixed
+computational budget. Machine-learned interatomic potentials (MLIPs) reduce this cost by learning from
+density-functional theory (DFT) calculations, extending materials modeling across chemical compositions
+and beyond the scales accessible to direct first-principles simulation [1]. When an MLIP drives relaxation or
+dynamics, each predicted force determines the subsequent configuration, so force errors can deflect trajectories
+even when static test-set errors appear small[2].
+Practical atomistic simulation therefore requires joint
+optimization of evaluation speed and physical fidelity across the potential-energy surface.
+1
+arXiv:2611.03276v1  [physics.chem-ph]  2 Nov 2026
+
+
+0
+20
+40
+Rank sum (lower is better)
+FACTO-OAM-XL
+FACTO-OAM-L
+FACTO-OAM-M
+FACTO-OAM-S
+TACE-OAM-L
+ORB v3
+GRACE-3L-OAM-L
+NequIP-OAM-L
+GRACE-2L-OAM-L
+EquFlashV2
+0
+50
+100
+150
+Throughput (call/s)
+0.75
+0.80
+0.85
+0.90
+0.95
+CPS
+0.890
+0.883
+0.863
+0.855
+1,000 Si atoms
+101
+102
+103
+104
+Number of atoms
+101
+102
+103
+Mean inference time (ms)
+a
+Matbench Discovery ranking
+b
+CPS versus throughput
+c
+Inference time scaling
+CPS + CMDS + CDS ranks
+CPS
+CMDS
+CDS
+FACTO-OAM-XL
+Prophet-OAME-MBD
+NequIP-OAM-L
+MACE-MPA-0
+FACTO-OAM-L
+EquiformerV3+DeNS-OAM
+TACE-OAM-L
+GRACE-2L-OAM-L
+FACTO-OAM-M
+GRACE-3L-OAM-L
+eSEN-30M-OAM
+FACTO-OAM-S
+NequIP-OAM-XL
+ORB v3
+Figure 1 Matbench Discovery performance and silicon inference scaling. a, Rank sums across the Matbench
+Discovery combined performance (CPS), molecular-dynamics (CMDS) and diatomic (CDS) scores (lower is better).
+The ten lowest rank sums among the four FACTO-OAM variants and 42 public models with complete scores [3] are
+shown (end markers match the shared legend). b, CPS versus inference throughput for 1,000-atom silicon supercells.
+Numbers give the FACTO-OAM CPS values, and dashed lines trace separate Pareto frontiers for the FACTO series
+(blue) and leading public models (grey). c, Inference latency versus atom count for silicon supercells on logarithmic
+axes, comparing the four FACTO-OAM variants with ten public models. For the FACTO series, curves trace optimized
+inference scaling, transitioning from standard FP32 AOTI compilation at small system sizes to the fully accelerated
+pipeline beyond the crossover threshold (see Fig. 5 and Methods for details).
+An MLIP’s representation of local environments around atoms shapes both the interactions it can learn and
+the operations required to evaluate them. Equivariant neural networks encode directional information in
+vector and tensor features that are exchanged through pairwise edge operations in each message-passing
+layer during force evaluation[4–6]. Previous studies have simplified these tensor interactions and moved
+equivariant operations onto atoms[7–9], while complementary work on kernel fusion has reduced the storage
+of edge intermediates and associated data movement[10]. Yet the model architecture itself limits how much
+edge memory traffic can be removed: computationally intensive edge operations inevitably materialize large
+temporary edge tensors within each layer, while learned edge embeddings require persistent state to be carried
+across layers. Avoiding both bottlenecks motivates retaining geometric state in atom-wise features while
+making all edge operations fusible.
+Here we introduce FACTO, the Fast Atom-Centered Tensor Operator, an equivariant neural network designed
+to reduce the computational cost and memory traffic of repeated force evaluations. Rather than evaluating
+explicit Clebsch–Gordan tensor products or dense projections on edges, FACTO encodes directional geometry
+in atom-centered tensor features and couples scalar and tensor streams through atom-wise projections and
+dot-product contractions. All evolving learned state resides on atoms, unlike the scalar edge embeddings
+propagated between layers in Geodite[9]. Once the shared geometric edge encodings are computed, each
+interaction block avoids both temporary edge intermediates and cross-layer edge state, leaving only lightweight,
+fully fusible pairwise reductions.
+2
+
+
+Beyond kernel fusion, we reduce message-aggregation overhead with custom atom-centered kernels that
+accumulate neighbor contributions without GPU atomic operations. Alongside memory-bound neighbor
+aggregation, inference throughput is governed by the dense matrix multiplications in atom-wise projections.
+Standard lower-precision tensor-core formats increase throughput, but their rounding errors can degrade
+energy and force fidelity during dynamics. We therefore adopt tensor-core FP32 emulation via a three-product
+bfloat16 decomposition (BF16×3)[11] to exploit bfloat16 tensor-core throughput while recovering the leading
+FP32 residual bits. Together, these optimizations target the two primary bottlenecks of equivariant force
+evaluation: memory-bound neighbor aggregation and compute-bound atom-wise projections. Because both
+patterns recur across modern MLIPs, the optimizations transfer beyond FACTO.
+We evaluate FACTO on Matbench Discovery, MatCalc and MLIP Arena[12–14] and benchmark large-system
+inference scaling and microcanonical dynamics in silicon to assess physical fidelity alongside computational
+cost. The FACTO-OAM family occupies the top four overall rank-sum positions on Matbench Discovery
+(Fig. 1a). Across model sizes, it advances the accuracy–throughput frontier (Fig. 1b) and maintains efficient
+inference as silicon system size grows (Fig. 1c). On MatCalc, the family outperforms the compared baselines on
+structural and elastic benchmarks, with FACTO-OAM-XL also leading formation-energy accuracy while nearly
+eliminating off-equilibrium force softening. On MLIP Arena, it combines tight force–energy conservation with
+state-of-the-art survival under extreme heating, high-pressure compression and reactive hydrogen combustion.
+Our silicon benchmarks further confirm that pairing custom neighbor aggregation with BF16×3 emulation
+yields compounding speedups for large systems, while BF16×3 emulation retains strict-FP32-level energy
+fluctuations in microcanonical dynamics. Our main contributions are:
+• Atom-centered equivariant architecture with fully fusible pairwise operations. FACTO confines evolving
+learned state and dense channel mixing to atoms and expresses directional couplings through dot-
+product feedback and factorized transport, allowing all within-block pairwise operations to be fused into
+single-pass neighbor reductions.
+• Advancing the accuracy–throughput frontier across atomistic benchmarks. Across Matbench Discovery,
+MatCalc and MLIP Arena, FACTO delivers high accuracy spanning crystal discovery, crystalline
+structural and mechanical response, off-equilibrium force fidelity and extreme dynamical stability at
+substantially higher throughput than existing equivariant potentials.
+• Custom atom-centered aggregation and transferable tensor-core FP32 emulation. We pair register-
+accumulated neighbor kernels that avoid GPU atomic additions in forward neighbor reductions with
+three-product bfloat16 FP32 emulation (BF16×3) to accelerate memory-bound neighbor reductions
+and compute-bound atom-wise projections, with BF16×3 preserving trajectory energy conservation in
+microcanonical dynamics and both optimizations transferring to future MLIPs.
+2
+Results
+2.1
+The FACTO architecture
+We designed FACTO to keep evolving learned state and dense channel mixing on atoms, expressing neighbor
+interactions as fusible reductions (Fig. 2a). Within each interaction block, four operations couple the scalar
+and tensor streams: Factorized Scalar Attention aggregates scalar neighbor information to drive both streams,
+Tensor-to-scalar Feedback returns accumulated angular information to the scalar update, and Geometric
+Tensor Injection and Tensor Transport create and propagate directional tensor features. Bias terms are
+omitted from the equations below for clarity.
+Feature initialization. We represent each structure as a periodic neighbor graph in which each atom i of
+atomic number Zi carries scalar features hi ∈RD and tensor features Tℓ
+i ∈R(2ℓ+1)×Cℓacross angular orders
+1 ≤ℓ≤L. The channel counts Cℓcan vary with ℓ; in particular, we use fewer channels at higher angular
+orders. We initialize the scalar state by applying a learned affine projection and the SiLU activation ψ to
+fixed elemental descriptors, whereas the tensor state starts at zero and is populated by the first application of
+Geometric Tensor Injection.
+Each directed edge from neighbor j to atom i (including periodic images) is characterized by the displacement
+3
+
+
+vector rij, distance rij = ∥rij∥and unit direction brij = rij/rij. We expand the interatomic distance relative
+to the interaction radius Rc using fixed Gaussian smearing:
+uij,n = exp
+
+−(rij/Rc −µn)2
+2s2r
+
+,
+(1)
+where the centers µn and width sr are fixed. To smoothly limit the interaction range and suppress learned
+contributions at very short distances, we combine C3-smooth polynomial cutoffs fR at Rc and a short-range
+radius Rs:
+fR(r) =
+(
+1 −84
+  r
+R
+6 + 216
+  r
+R
+7 −189
+  r
+R
+8 + 56
+  r
+R
+9 ,
+0 ≤r < R,
+0,
+r ≥R,
+χij = fRc(rij)[1 −fRs(rij)].
+(2)
+We multiply the Gaussian basis uij by the cutoff envelope to obtain the shared radial features ϕij = χijuij.
+We project these features directly, without a radial multilayer perceptron or pair-type embeddings, to obtain
+the scalar filter ρij for Factorized Scalar Attention and the tensor filters ξℓ
+ij for Geometric Tensor Injection:
+ϕij = χijuij,
+ρij = χijψ(Wρϕij),
+ξℓ
+ij = W ℓ
+ξ ϕij,
+(3)
+where the outer envelope factor on ρij ensures an exact zero cutoff when the linear projection includes a
+bias term (whereas W ℓ
+ξ is bias-free). Separately from the radial filters, we evaluate real spherical harmonics
+Yℓm(brij) from the unit direction brij to encode edge orientation. Both the radial filters and spherical harmonics
+are computed once per forward pass and reused across all interaction blocks, keeping radial projections outside
+the repeated message-passing loop.
+Coupled RMS normalization. At the start of block t, we normalize the stored states h(t)
+i
+and T(t,ℓ)
+i
+to
+obtain the block inputs hi and Tℓ
+i used in the operations below:
+νi = 1
+D
+D
+X
+a=1
+(h(t)
+i,a)2,
+ωℓ
+i,c =
+1
+2ℓ+ 1
+ℓ
+X
+m=−ℓ
+(T (t,ℓ)
+i,mc)2,
+hi,a =
+γh
+ah(t)
+i,a
+√νi + ϵ,
+T ℓ
+i,mc =
+γℓ
+cT (t,ℓ)
+i,mc
+q
+νi + ωℓ
+i,c + ϵ
+,
+(4)
+where a and c index channels, m indexes angular components, γh
+a and γℓ
+c are learned per-channel gains, and
+ϵ > 0 stabilizes the denominators. Including the scalar mean square νi in the tensor denominator provides a
+finite normalization scale even when angular features vanish in highly symmetric local environments.
+Factorized Scalar Attention. To aggregate scalar neighbor information across G channel groups of width
+D/G, we first apply atom-wise linear projections to obtain per-group queries qg
+i = W g
+q hi on atom i and
+shared keys and values kj = Wkhj and vj = Wvhj on neighbor j. In each group g, we couple the query gate
+ψ(qg
+i ), the radial filter ρg
+ij, and the key–value product ψ(kj) ⊙vj. Because the query gate depends only on
+atom i and the key–value product depends only on atom j, we precompute sj = ψ(kj) ⊙vj on atoms and
+factor ψ(qg
+i ) outside the neighbor sum (Fig. 2b):
+zg
+i =
+X
+j∈N(i)
+ψ(qg
+i ) ⊙ρg
+ij ⊙ψ(kj) ⊙vj
+= ψ(qg
+i ) ⊙
+X
+j∈N (i)
+ρg
+ij ⊙sj,
+sj = ψ(kj) ⊙vj,
+xi = ψ
+ Wx[z1
+i ; · · · ; zG
+i ]
+
+,
+(5)
+where N(i) is the neighbor set of atom i, ⊙denotes channelwise multiplication and brackets denote channel
+concatenation. Rather than repeating ψ(kj) ⊙vj and ψ(qg
+i ) on every edge, we evaluate the key–value product
+sj and query gate ψ(qg
+i ) once per atom and apply ψ(qg
+i ) after aggregation, leaving only radial weighting and
+summation on the edges.
+4
+
+
+b Factorized Scalar Attention
+Unfactorized evaluation
+zᵢ = Σ [ψ(qᵢ) 
+ ρᵢ 
+ ψ(k ) 
+ v ]
+ⱼ
+⊙
+ⱼ⊙
+ⱼ⊙ⱼ
+Atoms
+Edges
+Atoms
+Projected features
+qᵢ, k , v
+ⱼ
+ⱼ
+Radial weighting
++ edgewise gating
+Neighbor sum
+Σⱼ
+Key–value products ψ(k ) 
+ v and query gates ψ(qᵢ) repeat on edges
+ⱼ⊙ⱼ
+Factorized evaluation
+zᵢ = ψ(qᵢ) 
+ Σ (ρᵢ 
+ s ),   s = ψ(k ) 
+ v
+⊙
+ⱼ
+ⱼ⊙ⱼ
+ⱼ
+ⱼ⊙ⱼ
+Atoms
+Fusible edge reduction
+Atoms
+Key–value product
+s = ψ(k ) 
+ v
+ⱼ
+ⱼ⊙ⱼ
+Radial weighting
++ neighbor sum
+Query gate
+ψ(qᵢ)
+s = ψ(k ) 
+ v and ψ(qᵢ) are evaluated once per atom
+ⱼ
+ⱼ⊙ⱼ
+q, k, v projections act on atoms in both forms
+c Atom-centered aggregation
+Edge-centered scatter
+Atom-centered accumulation
+Edge-message buffer
+Neighbor features
+m₁
+m₂
+m₃
+output[i]
+Repeated atomic additions
+j₁
+j₂
+j₃
+Form messages
+and sum locally
+m + m + m
+₁
+₂
+₃
+output[i]
+One non-atomic output store
+Local message evaluation avoids an edge-message buffer
+Atom-centered forward accumulation avoids GPU atomics
+a
+FACTO architecture
+Atomic structure
+Types and geometry
+Feature initialization
+Scalars h; T = 0
+Interaction blocks
+Scalar and tensor updates
+Atomic energy readout
+All block scalar states
+Total energy E
+Sum + repulsion
+Forces and stress
+Shared geometry: ρ, ξ, χ, Y
+computed once and reused across blocks
+Interior interaction block
+coupled RMS
+normalization
+Factorized Scalar
+Attention
+Radial neighbor sum
+then query gating
+Tensor-to-scalar
+Feedback
+Tensor dot products
+modulate scalar updates
+Geometric Tensor
+Injection
+Scalars and geometry
+create angular features
+Tensor Transport
+Aligned messages
+carry angular context
+hᵗ
+Tᵗ
+h
+T
+x
+scalar intermediate
+incoming T
+Δh
+J
+P
+hᵗ
+Tᵗ
+hᵗ¹⁺
+Tᵗ¹⁺
++
++
+ρ
+ξ, Y
+χ, Y
+Scalar features
+Tensor features
+Shared geometry
+Figure 2 FACTO architecture and atom-centered execution. a, Coupled scalar and tensor updates in block t
+with scaled residual additions. Shared scalar filters ρ, tensor filters ξ, cutoff weights χ and spherical harmonics Y
+are supplied along dashed arrows. b, Equivalent evaluations of one scalar-attention group using the same atom-wise
+projections q, k, v (group index g omitted for clarity). Here ψ is SiLU and ⊙denotes channelwise multiplication.
+Factorization reduces the edge stage to the dashed, fusible neighbor sum. c, Forward aggregation for one output
+component. In the materialized reference, edge messages are stored and accumulated with GPU atomic additions
+(indivisible memory updates); in receiver-owned accumulation, they are formed and summed locally before a single
+ordinary output store, without a GPU atomic read–modify–write update. Neighbor indices and shared geometry
+remain in memory; the three neighbors are illustrative.
+5
+
+
+Tensor-to-scalar Feedback. Tensor-to-scalar Feedback incorporates accumulated angular information
+into the scalar stream. For each angular order ℓ, we apply atom-wise channel projections Uℓand Vℓto the
+normalized tensor state and contract over the angular index m via componentwise dot products:
+dℓ
+i =
+ℓ
+X
+m=−ℓ
+(Tℓ
+iUℓ)m ⊙(Tℓ
+iVℓ)m,
+fi = Wf[d1
+i ; · · · ; dL
+i ],
+∆hi = fi ⊙(W1xi) + W2xi,
+(6)
+where a subscript m selects the channel vector corresponding to angular component m (with channel
+indices suppressed). Because these rotationally invariant dot products compare directional features already
+accumulated on each atom, both the channel projections and angular contractions scale with the number of
+atoms rather than edges and require no explicit Clebsch–Gordan tensor products.
+Geometric Tensor Injection. Geometric Tensor Injection constructs new directional features by coupling
+the scalar intermediate to edge geometry. We first project this intermediate on each atom as pℓ
+j = W ℓ
+injxj and
+then modulate it on edges with the precomputed radial filters and spherical harmonics:
+Jℓ
+i,m =
+X
+j∈N (i)
+ pℓ
+j ⊙ξℓ
+ij
+
+Yℓm(brij).
+(7)
+Because the radial filter ξℓ
+ij is precomputed once and shared across blocks, no radial network is evaluated
+inside the interaction block, and the remaining gather, elementwise product and neighbor sum fuse into
+atom-centered aggregation.
+Tensor Transport. Tensor Transport propagates existing angular information between neighboring atoms.
+An edgewise formulation would compute invariant alignment scores by contracting incoming tensors with
+edge spherical harmonics and then mixing channels on every edge:
+aℓ
+ij =
+"
+ℓ
+X
+m=−ℓ
+Tℓ
+j,mYℓm(brij)
+#
+W ℓ
+align.
+(8)
+Instead, exploiting linearity to avoid a dense projection on each edge, we project each atom’s tensor once and
+reuse it across all of its incident edges:
+Aℓ
+j = Tℓ
+jW ℓ
+align,
+aℓ
+ij =
+ℓ
+X
+m=−ℓ
+Aℓ
+j,mYℓm(brij).
+(9)
+We similarly precompute the projected tensor messages Mℓ
+j = Tℓ
+jW ℓ
+msg and scalar gates W ℓ
+gatexj on atoms
+before forming the gated neighbor sum:
+gℓ
+ij = χij(W ℓ
+gatexj) ⊙aℓ
+ij,
+Pℓ
+i,m =
+X
+j∈N (i)
+gℓ
+ij ⊙Mℓ
+j,m.
+(10)
+Because the alignment gate gℓ
+ij is rotationally invariant, it preserves the tensor transformation law of Mℓ
+j
+while leaving only angular contractions, elementwise products and neighbor reductions on edges.
+Atom-centered aggregation. By eliminating dense linear operations from the three pairwise paths—
+Factorized Scalar Attention, Geometric Tensor Injection and Tensor Transport—we can form and accumulate
+each neighbor contribution directly at the receiving atom without storing intermediate edge messages (Fig. 2c).
+Residual updates. At the end of block t, we update the stored scalar and tensor states with a fixed residual
+scale α:
+h(t+1)
+i
+= h(t)
+i
++ α∆hi,
+T(t+1,ℓ)
+i
+= T(t,ℓ)
+i
++ α(Jℓ
+i + Pℓ
+i).
+(11)
+6
+
+
+Graph readout. After all K interaction blocks, we concatenate the post-block scalar states as hcat
+i
+=
+[h(1)
+i ; . . . ; h(K)
+i
+]. Let hiso
+Z denote the corresponding state for an isolated atom of element Z, evaluated with
+the same parameters and no neighbors. We apply a bias-free shared linear projection w to define per-atom
+energy contributions:
+Ei = eref
+Zi + δZi + λZiw⊤(hcat
+i
+−hiso
+Zi ),
+(12)
+where eref
+Z
+is a fixed elemental reference, λZ is a learned elemental scale and δZ is a learned elemental shift
+initialized to zero. The isolated-atom energy is therefore eref
+Z + δZ; geometry-independent reference terms
+do not contribute to forces or stress. We obtain the total potential energy by summing these per-atom
+contributions together with a short-range screened pair-repulsion term Erep [15] inspired by the implementation
+in MatGL[16]:
+E =
+X
+i
+Ei + Erep,
+(13)
+from which forces and stress follow as analytical derivatives.
+2.2
+Materials discovery and inference scaling
+We first evaluate FACTO on Matbench Discovery[3,12], which jointly assesses crystal stability and thermal
+conductivity (CPS), finite-temperature dynamical fidelity (CMDS)[17] and short-range pairwise physicality
+(CDS). Across the 46 ranked models, comprising the 42 public default-cohort models with complete score
+triplets plus the four FACTO-OAM variants, the FACTO-OAM family occupies the top four overall positions
+when ranked by the sum of CPS, CMDS and CDS ranks, ahead of TACE-OAM-L and ORB v3 (Fig. 1a and
+Table 1; component metrics in Appendix Note 3). Whereas models with slightly higher static CPS, such as
+Prophet-OAME-MBD and EquiformerV3+DeNS-OAM, rank 26 and 24 overall because of lower dynamical and
+diatomic scores, the FACTO-OAM family maintains high accuracy across all three axes: FACTO-OAM-XL
+ranks in the top eight on every composite metric, while FACTO-OAM-S and FACTO-OAM-M take the top two
+positions in CMDS and ranks 3 and 4 in CDS. This accuracy is paired with an order-of-magnitude advantage in
+inference throughput (Fig. 1b,c). Along with Prophet-OAME-MBD, the four FACTO-OAM variants define the
+CPS–throughput Pareto frontier on 1,000-atom silicon (Fig. 1b). At the high-accuracy end, FACTO-OAM-XL
+is more than 15× faster than Prophet-OAME-MBD, EquiformerV3+DeNS-OAM and eSEN-30M-OAM, and
+roughly 3–4× faster than GRACE-3L-OAM-L and TACE-OAM-L at comparable CPS. Across the faster
+tiers, FACTO-OAM-L through FACTO-OAM-S achieve throughputs of 64.88 to 149.6 call/s, outpacing
+lighter baselines including NequIP-OAM-L, GRACE-2L-OAM-L, ORB v3 and MACE-MPA-0 while achieving
+superior overall rank sums (with FACTO-OAM-L also surpassing all four in CPS and FACTO-OAM-M and
+FACTO-OAM-S trading a small CPS reduction for higher dynamical scores and speed). This efficiency stems
+from eliminating edge matrix multiplications and persistent edge state rather than from static graph pruning.
+At larger system sizes, we further accelerate inference with custom aggregation and tensor-core emulation
+kernels (Section 2.5). Beyond the smallest 8-atom cell, FACTO maintains lower latency across all evaluated
+system sizes (Fig. 1c).
+Trained from scratch on MPtrj and subsampled Alexandria (sAlex) without OMat24 pretraining, the FACTO-
+MPA series also achieves strong performance across all three benchmarks at the same high throughput (Table 1,
+bottom block). On the same training corpus, both FACTO-MPA-XL and FACTO-MPA-L substantially
+outperform MACE-MPA-0 across CPS, CMDS, CDS and speed, and match or surpass OAM-pretrained
+baselines such as GRACE-2L-OAM-L and ORB v3 in CPS, while FACTO-MPA-M and FACTO-MPA-S closely
+match their OAM counterparts on CMDS and CDS. Comparing the two families indicates that, with MPA
+training alone, the models produce smooth molecular-dynamics trajectories and diatomic curves, whereas
+OMat24 pretraining primarily improves equilibrium stability and anharmonic phonon transport (reducing
+κSRME from 0.2218 in FACTO-MPA-XL to 0.1560 in FACTO-OAM-XL; Appendix Table A5).
+Within both families, scaling from L to XL brings a modest gain in CPS while slightly lowering CMDS and
+CDS, reflecting the runtime subscore penalty at larger model sizes and higher diatomic force-reversal counts
+on steep repulsive walls (Appendix Tables A6 and A8). This plateau reflects both diminishing architectural
+returns once Tensor Transport and ℓ≤4 equivariant channels are active in FACTO-L and our use of a uniform
+training recipe across all four model sizes without size-specific hyperparameter or loss-weight tuning (Methods
+7
+
+
+Table 1 Matbench Discovery scores, ranks and inference throughput. Dataset codes denote training data: O
+= OMat24 [18], M = MPtrj [1], A = Alexandria [19] and E = ELEMENTA [20] (MPA = MPtrj + Alexandria). For the
+46 ranked models (four FACTO-OAM variants and 42 public models with complete scores; Fig. 1a) [3], CPS, CMDS,
+CDS and Sum-of-ranks are reported as value/rank; the FACTO-MPA series is listed below without ranks. Throughput
+is measured on 1,000- and 8,000-atom silicon supercells (Fig. 1b); OOM denotes out of memory. Bold values mark
+the best ranked and overall results in each column. Component metrics and the full public cohort are reported in
+Appendix Note 3.
+Model
+Dataset
+CPS ↑
+CMDS ↑
+CDS ↑
+Sum-of-ranks ↓
+Throughput ↑(call/s)
+1,000 Si
+8,000 Si
+FACTO-OAM-XL
+OAM
+0.890/7
+0.751/6
+0.771/8
+21/1
+29.84
+6.858
+FACTO-OAM-L
+OAM
+0.883/12
+0.773/3
+0.781/7
+22/2
+64.88
+14.30
+FACTO-OAM-M
+OAM
+0.863/17
+0.789/2
+0.822/4
+23/3
+117.3
+39.33
+FACTO-OAM-S
+OAM
+0.855/19
+0.792/1
+0.825/3
+23/3
+149.6
+53.69
+Prophet-OAME-MBD [21]
+OAME
+0.912/1
+0.578/43
+0.572/28
+72/26
+1.924
+OOM
+EquiformerV3+DeNS-OAM [22]
+OAM
+0.902/4
+0.638/24
+0.269/43
+71/24
+1.833
+OOM
+GRACE-3L-OAM-L [23]
+OAM
+0.900/5
+0.739/9
+0.699/17
+31/7
+10.08
+1.308
+TACE-OAM-L [24]
+OAM
+0.889/8
+0.728/11
+0.761/9
+28/5
+6.878
+1.085
+eSEN-30M-OAM [25]
+OAM
+0.888/9
+0.625/30
+0.648/24
+63/18
+1.779
+OOM
+NequIP-OAM-XL [26]
+OAM
+0.886/11
+0.623/31
+0.796/6
+48/10
+15.67
+2.171
+NequIP-OAM-L [26]
+OAM
+0.870/15
+0.670/15
+0.818/5
+35/8
+42.11
+6.902
+GRACE-2L-OAM-L [23]
+OAM
+0.865/16
+0.759/4
+0.694/19
+39/9
+20.66
+2.923
+ORB v3 [27]
+OAM
+0.860/18
+0.736/10
+0.834/1
+29/6
+14.29
+1.937
+MACE-MPA-0 [28]
+MPA
+0.795/26
+0.659/16
+0.728/13
+55/12
+19.40
+5.229
+FACTO-MPA-XL
+MPA
+0.867
+0.756
+0.770
+—
+29.84
+6.858
+FACTO-MPA-L
+MPA
+0.859
+0.775
+0.801
+—
+64.88
+14.30
+FACTO-MPA-M
+MPA
+0.847
+0.793
+0.813
+—
+117.3
+39.33
+FACTO-MPA-S
+MPA
+0.832
+0.790
+0.807
+—
+149.6
+53.69
+and Appendix Note 1). Achieving rank-1 overall standing and leading throughput under this fixed recipe
+underscores that FACTO’s performance stems from its atom-centered equivariant design while leaving scope
+for training-recipe optimization at the largest scale (Discussion).
+2.3
+Out-of-equilibrium stability and reactive dynamics
+To probe physical reliability far from equilibrium, we evaluate the FACTO-OAM family on MLIP Arena[14,29],
+where it achieves state-of-the-art performance across pairwise potentials, bulk deformation scans, extreme
+thermodynamic stress tests and reactive molecular dynamics (Fig. 3; full diagnostics in Appendix Note 3). On
+static diatomic scans (Fig. 3a), all four FACTO-OAM variants have low finite-grid force–energy conservation
+deviations of 0.01360–0.01707 eV Å−1, more than 4× smaller than those of MACE-MPA and MACE-MP(M)[28]
+and orders of magnitude smaller than those of ORBv2[30], CHGNet[1] and SevenNet[31] (Appendix Table A11).
+For volumetric crystal deformations across all 1,000 WBM structures[32] (Fig. 3b), both relaxed equation-of-
+state and fixed-coordinate energy–volume tortuosities remain near unity (1.000–1.011) with 100% completion
+(Appendix Tables A14 and A15).
+This smooth potential energy surface translates directly into trajectory stability in the molecular-dynamics
+stress benchmark (Fig. 3c), which measures the area under the finite-energy survival curve (AUC) during heating
+ramps from 300 to 3,000 K and compression ramps up to 100 GPa. Most public baselines exhibit substantially
+reduced trajectory survival under high-pressure compression: SevenNet, MACE-MP(M), M3GNet[33] and
+CHGNet fall to compression AUCs of 0.1550–0.3998, ORBv2 drops from 0.9848 in heating to 0.7725 in
+compression, and MACE-MPA (0.9635 and 0.8986) and MatterSim[34] (0.9511 and 0.9207) also fall short
+8
+
+
+0.01
+0.1
+1
+10
+Conservation deviation (eV Å−1)
+1
+2
+3
+4
+Force reversals
+a
+Diatomics
+1.005
+1.020
+1.035
+EOS tortuosity
+1.00
+1.04
+1.08
+E–V tortuosity
+b
+Deformation curves
+0.65
+0.80
+0.95
+1.00
+Heating AUC
+0.2
+0.4
+0.6
+0.8
+1.0
+Compression AUC
+c
+Dynamical stability
+1
+10
+100
+|Enthalpy residual| (kcal mol−1)
+0
+30
+60
+90
+Yield (%)
+d
+Hydrogen combustion
+FACTO-OAM-XL
+MACE-MPA
+CHGNet
+FACTO-OAM-L
+MACE-MP(M)
+SevenNet
+FACTO-OAM-M
+MatterSim
+M3GNet
+FACTO-OAM-S
+NequIP-OAM-L
+ORBv2
+Figure 3 Out-of-equilibrium physicality, dynamical stability and reactive dynamics on MLIP Arena. a,
+Mean diatomic force reversals versus finite-grid force–energy conservation deviation on a logarithmic x-axis; the dashed
+line marks the ideal reversal count of one. b, Tortuosity for relaxed equation-of-state (EOS) and fixed-coordinate
+energy–volume (E–V) curves. Both axes are linear; values closer to one indicate smoother curves. c, Area under the
+heating and compression survival curves (AUC); dashed lines mark the discrete 100-bin scorer ceiling of 65/66 ≈0.9848
+(continuous ideal of one). Coincident FACTO points (FACTO-OAM-XL, FACTO-OAM-L and FACTO-OAM-S at
+(0.9848, 0.9848)) are shown with nested symbols at their measured coordinates. d, Water yield versus absolute
+potential-energy reaction-enthalpy residual in hydrogen combustion on a logarithmic x-axis. For CHGNet and M3GNet,
+the published combustion endpoints are from partial trajectories. Public baseline values are from the MLIP Arena
+leaderboard [29]; full FACTO-OAM diagnostics are reported in Appendix Note 3.
+of the benchmark’s discrete 100-bin ceiling (65/66 ≈0.9848). By contrast, all four FACTO-OAM variants
+cluster at the upper-right of the plot, with FACTO-OAM-XL, FACTO-OAM-L and FACTO-OAM-S reaching
+the 0.9848 ceiling in both heating and compression AUC and FACTO-OAM-M recording 0.9799 and 0.9848,
+surpassing every compared baseline in joint thermal and barostat robustness across all 400 trajectories
+(Appendix Table A12).
+This dynamical stability extends to the 1 ns (2,000,000-step) reactive hydrogen combustion benchmark on 384
+atoms (128 H2+64 O2; Fig. 3d). Among the public baselines, trajectories evaluated with CHGNet and M3GNet
+terminate prematurely (26.30% and 22.70% completion) with large enthalpy residuals (> 55 kcal mol−1),
+whereas the ORBv2 trajectory reaches completion without ignition (0% water yield and a 227.5 kcal mol−1
+residual). With MatterSim and SevenNet, water yields are moderate (75.00% and 71.09%), with residuals
+of 13.38 and 16.70 kcal mol−1. By contrast, for all four FACTO-OAM variants, the reactive trajectories
+reach completion in the high-yield, low-residual regime alongside MACE-MPA and MACE-MP(M), achieving
+85.94–90.10% water yield, with FACTO-OAM-M reaching the highest yield (90.10%) among all compared
+9
+
+
+0.20 0.26 0.32
+fingerprint
+distance
+FACTO-OAM-XL
+FACTO-OAM-L
+FACTO-OAM-M
+FACTO-OAM-S
+NequIP-OAM-XL
+NequIP-OAM-L
+Allegro-OAM-L
+MatterSim-5M
+UMA-s
+0.1959
+20
+30
+40
+MAE
+(meV atom−1)
+22.35
+10
+14
+18
+MAE (GPa)
+11.05
+12
+17
+22
+MAE (GPa)
+12.39
+3.5 4.5 5.5
+MAE
+(J mol−1 K−1)
+4.397
+0.97
+1.00
+mean
+force slope
+0.9861
+a
+structure
+b
+formation
+energy
+c
+bulk
+modulus
+d
+shear
+modulus
+e
+heat
+capacity
+f
+force
+softening
+Figure 4 Crystalline-property accuracy and off-equilibrium force amplitudes. a–e, CrystalNN structural-
+fingerprint distance, formation-energy MAE, bulk- and shear-modulus MAEs, and 300 K harmonic heat-capacity MAE;
+lower values indicate smaller errors. f, Mean proportional slope between predicted and DFT force components; the
+dashed line marks the ideal value of one. Filled circles, diamonds, squares and triangles denote FACTO-OAM-XL,
+FACTO-OAM-L, FACTO-OAM-M and FACTO-OAM-S, respectively; open circles denote published baselines. Top
+annotations give the FACTO-OAM-XL values. Each panel uses a separately labeled linear scale. Published baseline
+values are taken from ref. 37. Complete property values are reported in Appendix Note 3.
+models and FACTO-OAM-L reaching 88.80%. Across the series, we also observe small reaction-enthalpy
+residuals (1.878–5.288 kcal mol−1, down to 1.878 kcal mol−1 for FACTO-OAM-L) and negligible center-of-
+mass drift (0.001247–0.001764 Å), while sustaining rollout throughputs of 45.41–157.7 steps s−1 (Appendix
+Table A13).
+2.4
+Crystalline elastic, thermal and force response
+We next evaluate crystalline property prediction on MatCalc[13,35,36], comparing the FACTO-OAM series
+against five published baselines (NequIP-OAM-XL and NequIP-OAM-L [4,26], Allegro-OAM-L[6,26], MatterSim-
+5M[34] and UMA-s[37]) across equilibrium structure, energetics and continuum elasticity (Fig. 4a–d; full
+values in Appendix Note 3). Despite operating at substantially higher inference throughput than competing
+equivariant models (Table 1), the FACTO-OAM family matches or surpasses the baselines across these
+observables. All four FACTO-OAM variants have lower errors than every published baseline in relaxed
+CrystalNN structural-fingerprint distance (0.1959–0.2291 versus 0.2670–0.3220; Fig. 4a) as well as Voigt–
+Reuss–Hill bulk-modulus (11.05–12.58 versus 12.70–16.90 GPa; Fig. 4c) and shear-modulus (12.04–13.54
+versus 14.10–21.50 GPa, led by FACTO-OAM-L at 12.04 GPa; Fig. 4d) MAEs.
+On formation energy
+(Fig. 4b), FACTO-OAM-XL achieves the lowest error among all compared models (22.35 meV atom−1), while
+FACTO-OAM-M, FACTO-OAM-L and FACTO-OAM-S (24.73–26.06 meV atom−1) perform on par with
+Allegro-OAM-L, UMA-s, NequIP-OAM-XL and NequIP-OAM-L (24.70–26.60 meV atom−1) and substantially
+ahead of MatterSim-5M (40.50 meV atom−1).
+Comparable accuracy extends to vibrational thermodynamics and off-equilibrium force calibration (Fig. 4e,f).
+For 300 K harmonic heat capacity across 1,170 crystals (Fig. 4e), where finite-displacement force constants
+are sensitive to small fluctuations in predicted forces, FACTO-OAM-XL (4.397 J mol−1 K−1) and FACTO-
+10
+
+
+OAM-L (4.801 J mol−1 K−1) perform comparably to Allegro-OAM-L (4.380 J mol−1 K−1) and NequIP-OAM-L
+(4.490 J mol−1 K−1), while trailing UMA-s (3.600 J mol−1 K−1) and NequIP-OAM-XL (4.020 J mol−1 K−1).
+Conversely, on high-energy WBM configurations (Fig. 4f), FACTO-OAM-XL (0.9861) and FACTO-OAM-
+L (0.9847) closely approach the ideal force-calibration slope of unity, nearly eliminating systematic force
+softening. Even the fastest variants, FACTO-OAM-S and FACTO-OAM-M, which run 2.785–9.546× faster
+than NequIP-OAM-L and NequIP-OAM-XL on 1,000-atom silicon (Table 1), outperform both NequIP-OAM
+models on structural relaxation and elastic moduli while matching their formation-energy and force-slope
+accuracy.
+2.5
+Accelerating FACTO inference
+Because FACTO separates matrix-multiplication-free neighbor reductions from dense atom-wise channel
+mixing, its inference can be accelerated through two orthogonal optimizations in addition to PyTorch ahead-
+of-time Inductor (AOTI) compilation[38]. First, although pointwise edge operations are fused across the
+unified energy, force and stress graph in AOTI, standard scatter reductions still incur global-memory traffic
+and contention from GPU atomic additions. Our custom atom-centered forward kernels avoid materializing
+intermediate edge messages and eliminate GPU atomic additions to the aggregation outputs: neighbor
+contributions are accumulated in registers, and each output component is written once with an ordinary store
+(Fig. 2c). Neighbor indices, shared geometry and final outputs still require global-memory accesses. Second,
+to accelerate the dense atom-wise linear projections in both the forward energy evaluation and backward
+differentiation for forces and stress while retaining near-single-precision numerical fidelity, we apply tensor-core
+FP32 emulation via a three-product bfloat16 decomposition (BF16×3) that recovers the leading FP32 residual
+terms[11] (Appendix Note 2).
+Targeting memory-bound neighbor aggregation and compute-bound node projections together yields com-
+pounding speedups as the simulated system grows (Fig. 5a,b). On the smallest diamond-silicon supercells
+(N ≤216 atoms), kernel-launch and operand-splitting overheads outweigh the savings from custom aggregation
+and BF16×3. Once the workload saturates the GPU (N ≥1, 000 atoms), combining both optimizations
+achieves the lowest latency at every system size, with custom aggregation also reducing latency on its own
+for N ≥4, 096 atoms. For the wide (D = 2, 048, L = 6) FACTO-XL backbone, where dense atom-wise
+projections dominate runtime, BF16×3 alone delivers a 1.339× speedup at 21,952 atoms, and adding custom
+receiver accumulation increases the combined speedup to 1.441× (reducing calculator-call latency from 546.3
+to 379.1 ms).
+Tensor-core FP32 emulation avoids the dynamical degradation caused by standard reduced-precision tensor-
+core arithmetic (Fig. 5c,d). Across three 500 ps microcanonical (NVE) simulations of 64-atom silicon with
+FACTO-OAM-M (∆t = 1 fs), standard TF32 arithmetic inflates the geometric-mean detrended total-energy
+fluctuation by 7.424× relative to strict FP32 (31.74 versus 4.276 µeV atom−1) and increases the mean
+absolute energy drift by 15.00× (0.1727 versus 0.01151 µeV atom−1 ps−1; Appendix Table A4 and Appendix
+Fig. A1). By recovering the leading residual bits of each matrix product, BF16×3 restores the geometric-mean
+detrended energy fluctuation to the strict-FP32 level (4.141 versus 4.276 µeV atom−1) while keeping the mean
+absolute drift in the 10−2 µeV atom−1 ps−1 regime (0.02695 µeV atom−1 ps−1). Tensor-core FP32 emulation
+thus provides a transferable path to accelerate dense equivariant projections while preserving the energy
+conservation required for long-horizon molecular dynamics.
+11
+
+
+8
+64
+512
+4,096
+21,952
+Number of atoms
+0
+200
+400
+600
+Inference latency (ms)
+a
+Latency
+8
+64
+512
+4,096
+21,952
+Number of atoms
+0.5
+1.0
+1.5
+Speedup over FP32 AOTI
+1.441×
+b
+Acceleration
+FP32
+BF16×3
+TF32
+−0.2
+−0.1
+0.0
+0.1
+0.2
+Energy drift (μeV atom−1 ps−1)
+c
+Energy drift
+0.01151
+0.02695
+0.1727
+FP32
+BF16×3
+TF32
+0
+10
+20
+30
+40
+Detrended RMS (μeV atom−1)
+d
+Energy fluctuations
+4.276
+4.141
+31.74
+FP32 AOTI
++ custom aggregation
++ BF16×3
++ both
+Figure 5 Faster large-system evaluation with controlled energy fluctuations. a, FACTO-XL inference latency
+for diamond-silicon supercells. b, Speedup relative to plain FP32 AOTI. The combination of custom aggregation
+and FP32 emulation (labeled BF16×3) is compared with each optimization alone; the annotation marks the peak
+combined speedup (1.441× at 21,952 atoms). c,d, Signed total-energy drift and detrended RMS fluctuation for three
+500 ps trajectories per arithmetic mode using FACTO-OAM-M, 64-atom silicon and a 1 fs timestep. Each point
+represents an independent trajectory. Numbers in c give the mean absolute drift across the three trajectories for
+each arithmetic mode. Short horizontal bars and numbers in d show the geometric means. Under FP32 emulation
+(BF16×3), fluctuation amplitudes remain close to those of FP32, whereas they are substantially increased under TF32.
+Total-energy traces are shown in Appendix Fig. A1.
+3
+Discussion
+We introduced FACTO, an equivariant interatomic potential that confines evolving learned state and dense
+channel mixing to atoms while factoring pairwise interactions into lightweight, fully fusible neighbor reductions.
+By pairing this atom-centered architecture with custom register-accumulated neighbor kernels and three-
+product bfloat16 tensor-core FP32 emulation (BF16×3), we accelerate both memory-bound edge aggregation
+and compute-bound node projections while retaining strict-FP32-level energy fluctuations under BF16×3
+in microcanonical dynamics. Across Matbench Discovery, MLIP Arena and MatCalc, the FACTO family
+advances the accuracy–throughput frontier, combining leading positions in the overall Matbench Discovery
+rank-sum comparison and state-of-the-art dynamical and reactive stability on MLIP Arena with competitive
+crystalline-property predictions at substantially higher throughput than existing equivariant potentials.
+Several limitations suggest directions for future work. First, wide atom-wise projections and high angular
+orders (D up to 2,048 and L up to 6) increase parameter counts and per-atom memory footprints in our largest
+models, restricting single-GPU evaluation of FACTO-L and FACTO-XL to smaller maximum atom counts
+than FACTO-S and FACTO-M (Fig. 1c). Parameter sharing, low-rank node projections or multi-GPU domain
+decomposition will be needed to extend the largest backbones to larger systems. Second, computational
+constraints limited training-recipe exploration. We used the same optimizer hyperparameters across model
+12
+
+
+scales, concatenated sAlex and MPtrj without dataset reweighting, adopted a two-stage conservative OAM
+pipeline without auxiliary denoising objectives, and fixed the energy, force and stress loss weights at 1 : 1 : 1.
+Systematic recipe exploration should further improve accuracy at a fixed inference cost. Third, scaling from
+FACTO-L to FACTO-XL yields diminishing returns: modest gains in static discovery, formation energy
+and bulk modulus alongside a slight increase in shear-modulus error at higher latency.
+Distinguishing
+training-recipe saturation from the intrinsic limits of semi-local message passing remains an open challenge
+for foundation interatomic potentials.
+Looking forward, co-designing equivariant architectures, arithmetic schemes and hardware-level execution
+opens promising avenues for atomistic modeling at unprecedented scales.
+By eliminating the memory
+bottlenecks of pairwise edge tensors and preserving numerical fidelity under hardware-accelerated emulation,
+the atom-centered paradigm provides a natural foundation for multi-GPU spatial domain decomposition,
+making million-atom simulations and long-timescale investigations of defect kinetics, crack propagation and
+phase transitions accessible with quantum accuracy. Beyond crystalline materials, extending these efficient
+equivariant operators to multiphase interfaces, amorphous electrolytes and complex chemical reaction networks
+could substantially broaden their physical domain. Ultimately, pairing high-throughput foundational potentials
+with autonomous active-learning workflows and robotic synthesis offers a practical path toward accelerating
+scientific discovery across diverse materials spaces.
+4
+Methods
+4.1
+Model specification
+We implement FACTO using the model settings in Appendix Table A1. Tensor Transport is omitted in the
+small and medium backbones (FACTO-S and FACTO-M) and enabled in the large and extra-large backbones
+(FACTO-L and FACTO-XL), whereas Geometric Tensor Injection and Tensor-to-scalar Feedback are retained
+in all four. Only scalar features are updated in the final interaction block. To construct periodic neighbor
+graphs, we include periodic images of atoms within 6 Å and exclude zero-distance self-interactions. The
+neighbor limit is given in Appendix Table A1.
+We initialize scalar features by applying an affine projection and SiLU to fixed elemental descriptors. For the
+Gaussian radial basis, we use centers µn = (n −1)/(Nr −1) for n = 1, . . . , Nr, with Nr = 32 for FACTO-S
+and Nr = 64 for FACTO-M, FACTO-L and FACTO-XL. Real spherical harmonics are normalized according
+to the integral convention
+R
+S2 |Yℓm|2 dΩ= 1.
+4.2
+Training data and optimization
+We train FACTO-MPA from random initialization on the MPtrj dataset released with CHGNet[1] and
+subsampled Alexandria (sAlex). For FACTO-OAM, we first pretrain the model on OMat24 and then finetune
+it on the MPtrj–sAlex mixture[18,19]. During finetuning, we retain the pretrained architecture and matching
+parameters but restart the optimizer and learning-rate schedule. We concatenate MPtrj and sAlex without
+additional dataset balancing.
+Fitting and validation partitions are kept separate during OMat24 pretraining. In MPA training and OAM
+finetuning, the validation partitions are included in the training set and used to monitor training loss. We use
+the final exponential-moving-average (EMA) checkpoint for evaluation. Structures are randomly permuted
+and packed by atom count up to a per-device limit; larger structures are omitted. Appendix Note 1 specifies
+partitions, batching and stage hyperparameters.
+Fixed elemental references are subtracted before evaluating the energy loss and restored in physical predictions.
+Isolated-atom references are used in MPA training and OAM finetuning, whereas OMat24 references are used
+in pretraining. For B structures with atom counts Nb, let A denote the set of atoms not marked as fixed.
+13
+
+
+With prediction-minus-target differences denoted by ∆, the objective is
+L = wELE + wF LF + wσLσ,
+LE = 1
+B
+B
+X
+b=1
+|∆Eb|
+Nb
+,
+LF =
+1
+|A|
+X
+i∈A
+∥∆Fi∥2,
+Lσ =
+1
+9B
+B
+X
+b=1
+3
+X
+u,v=1
+|∆σb,uv|.
+(14)
+We evaluate the loss terms in eV for energy, eV Å−1 for force and eV Å−3 for stress. We average absolute
+energy errors per atom across structures, force-vector error norms across free atoms and absolute errors
+across all nine stress components. In distributed training, loss reductions are normalized by the global counts
+of structures, free atoms and stress components. Loss weights and shared optimizer settings are given in
+Appendix Table A3.
+We use Muon[39] for hidden weight matrices and AdamW[40] for the elemental input projection, embeddings,
+energy head and non-matrix parameters, similar to the hybrid optimizer setup in DPA4[41]. In Muon, Nesterov
+momentum, Newton–Schulz orthogonalization and matrix-size scaling[42] are combined, and updates are
+damped using an exponential moving average of momentum–gradient alignment[41,43] (Appendix Note 1).
+Biases, normalization gains, embeddings and elemental readout scales and shifts are excluded from weight
+decay. In each training stage, we use a learning-rate schedule with linear warmup, a constant-rate phase and
+cosine decay, together with gradient clipping and an exponential moving average of model parameters.
+4.3
+Benchmark definitions and comparisons
+Matbench Discovery. We use the benchmark’s default combined performance score (CPS), molecular-
+dynamics score (CMDS) and diatomic score (CDS)[3]. CPS combines stability-classification F1 on unique WBM
+prototypes[32], StructureMatcher RMSD[44] and thermal-conductivity symmetric relative mean error[12,45].
+CMDS combines discrepancies in vibrational spectra, angular distributions and pressure distributions from
+DynaMat trajectories with runtime[17]. CDS combines energy/force accuracy, diatomic geometry, curve shape
+and runtime. Appendix Note 3 reports the component subscores and the full public comparison cohort.
+For Fig. 1a and Table 1, we summarize overall standing by the sum of CPS, CMDS and CDS ranks. For each
+metric, we rank models with complete CPS, CMDS and CDS scores in the public default cohort accessed on
+22 October 2026 together with the four FACTO-OAM variants. We order the sums of the three ranks from
+smallest to largest. The resulting comparison contains 42 public models and four FACTO-OAM variants (46
+complete models). Table 1 reports the same 46-model ranks alongside unranked FACTO-MPA scores.
+MatCalc. We evaluate equilibrium formation energy and structural-fingerprint distance (972 materials[32]),
+Voigt–Reuss–Hill bulk and shear moduli (3,953 materials[46]), harmonic heat capacity at 300 K (1,170
+materials[47,48]), and force-softening slope (979 materials)[13,35,36,49]. Formation energies are evaluated relative
+to elemental references, and the dimensionless structural-fingerprint distance is computed from CrystalNN
+environment descriptors[50]. We compute mean absolute errors (MAEs) in the predicted properties across all
+successful evaluations. Full property values and baseline comparisons are reported in Appendix Note 3.
+MLIP Arena. We compare diatomic, equation-of-state, energy–volume, heating/compression and hydrogen-
+combustion diagnostics[14,29]. We evaluate conservation deviation by comparing predicted forces with numerical
+energy derivatives; tortuosity measures excess curve variation, and the force-flip count has an ideal value
+of one. The area under the stability curve (AUC) measures finite-energy survival (with a discrete 100-bin
+scorer ceiling of 65/66 ≈0.9848 for complete survival), and the combustion residual serves as an operational
+potential-energy diagnostic. Appendix Note 3 reports the complete set of diagnostics across these tasks.
+4.4
+Inference measurements and numerical fidelity
+Acceleration ablation. We compare plain FP32 AOTI, custom aggregation, BF16×3 and their combination
+for the FACTO-XL model. For each system size, we perform five warmup calls followed by 20 timed evaluations.
+14
+
+
+Multi-model speed comparison. Fourteen implementations (the four FACTO backbones and ten public
+baselines) are timed at the Atomic Simulation Environment (ASE)[51] calculator-call boundary using silicon
+supercells with 8n3 atoms, n = 1, . . . , 20. We report mean latencies and standard deviations from direct ASE
+calculator-call measurements. For FACTO, we report plain FP32 AOTI throughputs at 1,000 atoms (Fig. 1b
+and Table 1) and throughputs obtained with custom aggregation and BF16×3 at 8,000 atoms (Table 1). The
+scaling curves in Fig. 1c switch from plain FP32 AOTI to custom aggregation with BF16×3 at each backbone’s
+measured crossover size (N ≥512, 1, 728, 2, 744 and 4, 096 atoms for FACTO-XL, FACTO-L, FACTO-M
+and FACTO-S, respectively). Runtime dispatch overhead is excluded. OAM and MPA models of the same
+size have identical architectures and inference latencies. For each public model, we use the fastest available
+implementation in the speed comparison. Model-specific precision, acceleration backends, compilation settings
+and software versions for the public comparators are listed in Appendix Table A16.
+Silicon NVE trajectories. To isolate the effect of matrix-multiplication arithmetic on trajectory conservation,
+we evaluate strict FP32, BF16×3 and TF32 using the same FACTO-OAM-M checkpoint with custom
+aggregation disabled. For each arithmetic mode, we perform three independent runs of a 64-atom diamond-
+silicon supercell with a lattice constant of 5.43 Å. In each run, we equilibrate the system for 2 ps at a
+target temperature of 300 K using a Langevin thermostat with a friction coefficient of 0.01 fs−1 under the
+corresponding arithmetic mode, then collect 500 ps of fixed-cell velocity-Verlet NVE dynamics at a 1 fs
+timestep. Energy is sampled every ten steps, including both endpoints.
+For atom count N and Ns = 50, 001 samples of total energy per atom uk = (Epotential,k + Ekinetic,k)/N
+at time tk, we fit uk = a + btk by ordinary least squares and report the signed drift b and the detrended
+root-mean-square (RMS) fluctuation:
+RMSdetrended =
+"
+1
+Ns
+Ns
+X
+k=1
+(uk −a −btk)2
+#1/2
+.
+(15)
+Both quantities are evaluated over all Ns samples, and we summarize the three detrended RMS values for
+each mode by their geometric mean. We plot total-energy changes without subtracting the fitted drift.
+Author contributions
+S.L. led the project and contributed to all aspects of the work, including designing and implementing the
+model and acceleration methods, conducting the experiments and writing the manuscript. C.H. implemented
+acceleration methods and the training and evaluation pipeline. S.G. designed an earlier version of the
+model. Y.Y. implemented acceleration methods. T.Z., Y.X., K.Y. and S.X. contributed to discussions. W.Y.
+contributed to model design and project administration.
+References
+[1] Bowen Deng, Peichen Zhong, KyuJung Jun, Janosh Riebesell, Kevin Han, Christopher J. Bartel, and Gerbrand
+Ceder. CHGNet as a pretrained universal neural network potential for charge-informed atomistic modelling.
+Nature Machine Intelligence, 5(9):1031–1041, 2023. doi: 10.1038/s42256-023-00716-3.
+[2] Xiang Fu, Zhenghao Wu, Wujie Wang, Tian Xie, Sinan Keten, Rafael Gomez-Bombarelli, and Tommi Jaakkola.
+Forces are not enough: Benchmark and critical evaluation for machine learning force fields with molecular
+simulations. Transactions on Machine Learning Research, 2023. doi: 10.48550/arXiv.2210.07237.
+[3] Matbench Discovery contributors. Matbench Discovery: combined-score implementation and default model roster.
+https://github.com/janosh/matbench-discovery, 2026. Version of 19 October 2026, accessed 22 October 2026.
+[4] Simon Batzner, Albert Musaelian, Lixin Sun, Mario Geiger, Jonathan P. Mailoa, Mordechai Kornbluth, Nicola
+Molinari, Tess E. Smidt, and Boris Kozinsky. E(3)-equivariant graph neural networks for data-efficient and
+accurate interatomic potentials. Nature Communications, 13(1):2453, 2022. doi: 10.1038/s41467-022-29939-5.
+[5] Ilyes Batatia, Dávid Péter Kovács, Gregor N. C. Simm, Christoph Ortner, and Gábor Csányi. MACE: Higher
+order equivariant message passing neural networks for fast and accurate force fields. In Advances in Neural
+15
+
+
+Information Processing Systems, volume 35, pages 11423–11436, 2022. URL https://proceedings.neurips.cc
+/paper_files/paper/2022/hash/4a36c3c51af11ed9f34615b81edb5bbc-Abstract-Conference.html.
+[6] Albert Musaelian, Simon Batzner, Anders Johansson, Lixin Sun, Cameron J. Owen, Mordechai Kornbluth, and
+Boris Kozinsky. Learning local equivariant representations for large-scale atomistic dynamics. Nature
+Communications, 14(1):579, 2023. doi: 10.1038/s41467-023-36329-y.
+[7] Guillem Simeon and Gianni De Fabritiis. TensorNet: Cartesian tensor representations for efficient learning of
+molecular potentials. In Advances in Neural Information Processing Systems, volume 36, pages 37334–37353,
+2023. doi: 10.52202/075280-1623.
+[8] Yaolong Zhang and Hua Guo. Node-equivariant message passing for efficient and accurate machine learning
+interatomic potentials. Chemical Science, 17(7):3793–3803, 2026. doi: 10.1039/D5SC07248D.
+[9] Thiago Reschützegger, Sarp Aykent, Gabriel Jacob Perin, Bruno Henrique Nunes, Flaviu Cipcigan, Rodrigo
+Neumann Barros Ferreira, Mathias Steiner, and Fabian L. Thiemann. Equivariant interatomic potentials without
+tensor products. arXiv preprint arXiv:2601.15492, 2026. doi: 10.48550/arXiv.2601.15492.
+[10] Seung Yul Lee, Hojoon Kim, Yutack Park, Dawoon Jeong, Seungwu Han, Yeonhong Park, and Jae W. Lee.
+FlashTP: Fused, sparsity-aware tensor product for machine learning interatomic potentials. In Aarti Singh,
+Maryam Fazel, Daniel Hsu, Simon Lacoste-Julien, Felix Berkenkamp, Tegan Maharaj, Kiri Wagstaff, and Jerry
+Zhu, editors, Proceedings of the 42nd International Conference on Machine Learning, volume 267 of Proceedings
+of Machine Learning Research, pages 33143–33156. PMLR, 2025. URL
+https://proceedings.mlr.press/v267/lee25l.html.
+[11] Greg Henry, Ping Tak Peter Tang, and Alexander Heinecke. Leveraging the bfloat16 artificial intelligence datatype
+for higher-precision computations. arXiv preprint arXiv:1904.06376, 2019. doi: 10.48550/arXiv.1904.06376.
+[12] Janosh Riebesell, Rhys E. A. Goodall, Philipp Benner, Yuan Chiang, Bowen Deng, Gerbrand Ceder, Mark Asta,
+Alpha A. Lee, Anubhav Jain, and Kristin A. Persson. A framework to evaluate machine learning crystal stability
+predictions. Nature Machine Intelligence, 7(6):836–847, 2025. doi: 10.1038/s42256-025-01055-1.
+[13] Aaron D. Kaplan, Runze Liu, Ji Qi, Tsz Wai Ko, Bowen Deng, Janosh Riebesell, Gerbrand Ceder, Kristin A.
+Persson, and Shyue Ping Ong. A foundational potential energy surface dataset for materials. arXiv preprint
+arXiv:2503.04070, 2025. doi: 10.48550/arXiv.2503.04070.
+[14] Yuan Chiang, Tobias Kreiman, Christine Zhang, Matthew Kuner, Elizabeth Weaver, Ishan Amin, Hyunsoo Park,
+Yunsung Lim, Jihan Kim, Daryl Chrzan, Aron Walsh, Samuel Blau, Mark Asta, and Aditi Krishnapriyan. MLIP
+Arena: Advancing fairness and transparency in machine learning interatomic potentials via an open, accessible
+benchmark platform. In Advances in Neural Information Processing Systems, volume 38, 2025. doi:
+10.52202/085713-4410.
+[15] James F. Ziegler, Jochen P. Biersack, and Ulf Littmark. The Stopping and Range of Ions in Matter, volume 1.
+Pergamon, New York, 1985.
+[16] Tsz Wai Ko, Bowen Deng, Marcel Nassar, Luis Barroso-Luque, Runze Liu, Ji Qi, Atul C. Thakur, Adesh Rohan
+Mishra, Elliott Liu, Gerbrand Ceder, Santiago Miret, and Shyue Ping Ong. Materials graph library (MatGL), an
+open-source graph deep learning library for materials science and chemistry. npj Computational Materials, 11(1):
+253, 2025. doi: 10.1038/s41524-025-01742-y.
+[17] Mikołaj J. Gawkowski, Nongnuch Artrith, Silvia Bonfanti, Abhijeet Sadashiv Gangan, Hendrik H. Heenen,
+Joseph Kioseoglou, Ivor Lončarić, Hemanadhan Myneni, Janosh Riebesell, Mariana Rossi, Matthias Rupp,
+Jonathan Schmidt, Shubham Sharma, Benjamin X. Shi, Antoni Wadowski, Lukas Hörmann, and Venkat Kapil.
+Dyna-Mat: End-to-end benchmarking of foundation machine learning interatomic potentials in finite-temperature
+ensembles. arXiv preprint arXiv:2607.03433, 2026. doi: 10.48550/arXiv.2607.03433.
+[18] Luis Barros-Luque, Muhammed Shuaibi, Xiang Fu, Brandon M. Wood, Misko Dzamba, Meng Gao, Ammar Rizvi,
+Matt Uyttendaele, C. Lawrence Zitnick, and Zachary W. Ulissi. The open materials 2024 (OMat24) inorganic
+materials dataset and models. Nature Computational Science, 6(6):642–652, 2026. doi:
+10.1038/s43588-026-00996-w.
+[19] Jonathan Schmidt, Tiago F. T. Cerqueira, Aldo H. Romero, Antoine Loew, Fabian Jäger, Hai-Chen Wang,
+Silvana Botti, and Miguel A. L. Marques. Improving machine-learning models in materials science through large
+datasets. Materials Today Physics, 48:101560, 2024. doi: 10.1016/j.mtphys.2024.101560.
+16
+
+
+[20] Kairos Materials. ELEMENTA: Toward unbiased scaling of materials data from first principles. Technical report,
+Kairos Materials, July 2026. URL https://www.kairosmaterials.com/papers/ELEMENTA.pdf.
+[21] Kairos Materials. Prophet: Atomistic foundation models for materials simulation and discovery.
+https://github.com/kairosmaterial/prophet, 2026. Research preview, accessed 10 October 2026.
+[22] Yi-Lun Liao, Alexander J. Hoffman, Sabrina C. Shen, Alexandre Duval, Sam Walton Norwood, and Tess Smidt.
+EquiformerV3: Scaling efficient, expressive, and general SE(3)-equivariant graph attention transformers. arXiv
+preprint arXiv:2604.09130, 2026. doi: 10.48550/arXiv.2604.09130.
+[23] Yury Lysogorskiy, Anton Bochkarev, and Ralf Drautz. Graph atomic cluster expansion for foundational machine
+learning interatomic potentials. npj Computational Materials, 12(1):114, 2026. doi: 10.1038/s41524-026-01979-1.
+[24] Zemin Xu, Wenbo Xie, and P. Hu. Spectral/spatial tensor atomic cluster expansion with universal embeddings in
+Cartesian space. arXiv preprint arXiv:2509.14961, 2025. doi: 10.48550/arXiv.2509.14961.
+[25] Xiang Fu, Brandon M. Wood, Luis Barroso-Luque, Daniel S. Levine, Meng Gao, Misko Dzamba, and C. Lawrence
+Zitnick. Learning smooth and expressive interatomic potentials for physical property prediction. In Aarti Singh,
+Maryam Fazel, Daniel Hsu, Simon Lacoste-Julien, Felix Berkenkamp, Tegan Maharaj, Kiri Wagstaff, and Jerry
+Zhu, editors, Proceedings of the 42nd International Conference on Machine Learning, volume 267 of Proceedings
+of Machine Learning Research, pages 17875–17893. PMLR, 2025. URL
+https://proceedings.mlr.press/v267/fu25h.html.
+[26] Chuin Wei Tan, Marc L. Descoteaux, Mit Kotak, Gabriel de Miranda Nascimento, Seán R. Kavanagh, Laura
+Zichi, Menghang Wang, Aadit Saluja, Yizhong R. Hu, Tess Smidt, Anders Johansson, William C. Witt, Boris
+Kozinsky, and Albert Musaelian. High-performance training and inference for deep equivariant interatomic
+potentials. arXiv preprint arXiv:2504.16068, 2025. doi: 10.48550/arXiv.2504.16068.
+[27] Benjamin Rhodes, Sander Vandenhaute, Vaidotas Šimkus, James Gin, Jonathan Godwin, Tim Duignan, and
+Mark Neumann. Orb-v3: atomistic simulation at scale. arXiv preprint arXiv:2504.06231, 2025. doi:
+10.48550/arXiv.2504.06231.
+[28] Ilyes Batatia, Philipp Benner, Yuan Chiang, Alin M. Elena, Dávid P. Kovács, Janosh Riebesell, Xavier R.
+Advincula, Mark Asta, Matthew Avaylon, William J. Baldwin, Fabian Berger, Noam Bernstein, Arghya Bhowmik,
+Filippo Bigi, Samuel M. Blau, Vlad Cărare, Michele Ceriotti, Sanggyu Chong, James P. Darby, Sandip De,
+Flaviano Della Pia, Volker L. Deringer, Rokas Elijošius, Zakariya El-Machachi, Edvin Fako, Fabio Falcioni,
+Andrea C. Ferrari, John L. A. Gardner, Mikołaj J. Gawkowski, Annalena Genreith-Schriever, Janine George,
+Rhys E. A. Goodall, Jonas Grandel, Clare P. Grey, Petr Grigorev, Shuang Han, Will Handley, Hendrik H.
+Heenen, Kersti Hermansson, Cheuk Hin Ho, Stephan Hofmann, Christian Holm, Jad Jaafar, Konstantin S. Jakob,
+Hyunwook Jung, Venkat Kapil, Aaron D. Kaplan, Nima Karimitari, James R. Kermode, Panagiotis Kourtis,
+Namu Kroupa, Jolla Kullgren, Matthew C. Kuner, Domantas Kuryla, Guoda Liepuoniute, Chen Lin, Johannes T.
+Margraf, Ioan-Bogdan Magdău, Angelos Michaelides, J. Harry Moore, Aakash A. Naik, Samuel P. Niblett,
+Sam Walton Norwood, Niamh O’Neill, Christoph Ortner, Kristin A. Persson, Karsten Reuter, Andrew S. Rosen,
+Louise A. M. Rosset, Lars L. Schaaf, Christoph Schran, Benjamin X. Shi, Eric Sivonxay, Tamás K. Stenczel,
+Christopher Sutton, Viktor Svahn, Thomas D. Swinburne, Jules Tilly, Cas van der Oord, Santiago Vargas, Eszter
+Varga-Umbrich, Tejs Vegge, Martin Vondrák, Yangshuai Wang, William C. Witt, Thomas Wolf, Fabian Zills, and
+Gábor Csányi. A foundation model for atomistic materials chemistry. The Journal of Chemical Physics, 163(18):
+184110, 2025. doi: 10.1063/5.0297006.
+[29] MLIP Arena contributors. MLIP Arena: task data and ranking implementation.
+https://huggingface.co/spaces/atomind/mlip-arena, 2026. Version of 27 March 2026, accessed 9 October
+2026.
+[30] Mark Neumann, James Gin, Benjamin Rhodes, Steven Bennett, Zhiyi Li, Hitarth Choubisa, Arthur Hussey, and
+Jonathan Godwin. Orb: a fast, scalable neural network potential. arXiv preprint arXiv:2410.22570, 2024. doi:
+10.48550/arXiv.2410.22570.
+[31] Yutack Park, Jaesun Kim, Seungwoo Hwang, and Seungwu Han. Scalable parallel algorithm for graph neural
+network interatomic potentials in molecular dynamics simulations. Journal of Chemical Theory and
+Computation, 20(11):4857–4868, 2024. doi: 10.1021/acs.jctc.4c00190.
+[32] Hai-Chen Wang, Silvana Botti, and Miguel A. L. Marques. Predicting stable crystalline compounds using
+chemical similarity. npj Computational Materials, 7(1):12, 2021. doi: 10.1038/s41524-020-00481-6.
+17
+
+
+[33] Chi Chen and Shyue Ping Ong. A universal graph deep learning interatomic potential for the periodic table.
+Nature Computational Science, 2(11):718–728, 2022. doi: 10.1038/s43588-022-00349-3.
+[34] Han Yang, Chenxi Hu, Yichi Zhou, Xixian Liu, Yu Shi, Jielan Li, Guanzhi Li, Zekun Chen, Shuizhou Chen,
+Claudio Zeni, Matthew Horton, Robert Pinsler, Andrew Fowler, Daniel Zügner, Tian Xie, Jake Smith, Lixin Sun,
+Qian Wang, Lingyu Kong, Chang Liu, Hongxia Hao, and Ziheng Lu. MatterSim: A deep learning atomistic
+model across elements, temperatures and pressures. arXiv preprint arXiv:2405.04967, 2024. doi:
+10.48550/arXiv.2405.04967.
+[35] MatCalc contributors. MatCalc: benchmark classes and property calculators.
+https://github.com/materialyzeai/matcalc, 2026. Accessed 8 September 2026.
+[36] Bowen Deng, Yunyeong Choi, Peichen Zhong, Janosh Riebesell, Shashwat Anand, Zhuohan Li, KyuJung Jun,
+Kristin A. Persson, and Gerbrand Ceder. Systematic softening in universal machine learning interatomic
+potentials. npj Computational Materials, 11(1):9, 2025. doi: 10.1038/s41524-024-01500-6.
+[37] Seán R. Kavanagh, Chuin Wei Tan, Menghang Wang, Marc L. Descoteaux, Gabriel de Miranda Nascimento,
+Ulrik Unneberg, Laura Zichi, Francesco Libbi, Norma Rivano, Austin Glover, Vivek Bharadwaj, Anders
+Johansson, William C. Witt, Albert Musaelian, and Boris Kozinsky. Fast and accurate foundation models for
+equivariant machine-learned interatomic potentials. arXiv preprint arXiv:2607.28461, 2026. doi:
+10.48550/arXiv.2607.28461. Version 1; Table 3.
+[38] Jason Ansel, Edward Yang, Horace He, Natalia Gimelshein, Animesh Jain, Michael Voznesensky, Bin Bao, Peter
+Bell, David Berard, Evgeni Burovski, Geeta Chauhan, Anjali Chourdia, Will Constable, Alban Desmaison,
+Zachary DeVito, Elias Ellison, Will Feng, Jiong Gong, Michael Gschwind, Brian Hirsh, Sherlock Huang, Kshiteej
+Kalambarkar, Laurent Kirsch, Michael Lazos, Mario Lezcano, Yanbo Liang, Jason Liang, Yinghai Lu, C. K. Luk,
+Bert Maher, Yunjie Pan, Christian Puhrsch, Matthias Reso, Mark Saroufim, Marcos Yukio Siraichi, Helen Suk,
+Michael Suo, Phil Tillet, Eikan Wang, Xiaodong Wang, William Wen, Shunting Zhang, Xu Zhao, Keren Zhou,
+Richard Zou, Ajit Mathews, Gregory Chanan, Peng Wu, and Soumith Chintala. PyTorch 2: Faster machine
+learning through dynamic Python bytecode transformation and graph compilation. In Proceedings of the 29th
+ACM International Conference on Architectural Support for Programming Languages and Operating Systems,
+Volume 2, pages 929–947, 2024. doi: 10.1145/3620665.3640366.
+[39] Keller Jordan, Yuchen Jin, Vlado Boza, Jiacheng You, Franz Cesista, Laker Newhouse, and Jeremy Bernstein.
+Muon: An optimizer for hidden layers in neural networks. https://kellerjordan.github.io/posts/muon/,
+2024. Published 8 December 2024.
+[40] Ilya Loshchilov and Frank Hutter. Decoupled weight decay regularization. In International Conference on
+Learning Representations, 2019. URL https://openreview.net/forum?id=Bkg6RiCqY7.
+[41] Tiancheng Li, Wentao Li, Anyang Peng, Jianming Xue, Linfeng Zhang, Duo Zhang, and Han Wang. DPA4:
+Pushing the accuracy-cost frontier of interatomic potentials with EMFA SO(2) convolution. arXiv preprint
+arXiv:2606.02419, 2026. doi: 10.48550/arXiv.2606.02419.
+[42] Jingyuan Liu, Jianlin Su, Xingcheng Yao, Zhejun Jiang, Guokun Lai, Yulun Du, Yidao Qin, Weixin Xu, Enzhe
+Lu, Junjie Yan, Yanru Chen, Huabin Zheng, Yibo Liu, Shaowei Liu, Bohong Yin, Weiran He, Han Zhu, Yuzhi
+Wang, Jianzhou Wang, Mengnan Dong, Zheng Zhang, Yongsheng Kang, Hao Zhang, Xinran Xu, Yutao Zhang,
+Yuxin Wu, Xinyu Zhou, and Zhilin Yang. Muon is scalable for LLM training. arXiv preprint arXiv:2502.16982,
+2025. doi: 10.48550/arXiv.2502.16982.
+[43] Taejong Joo, Wenhan Xia, Cheolmin Kim, Ming Zhang, and Eugene Ie. On surprising effectiveness of masking
+updates in adaptive optimizers. arXiv preprint arXiv:2602.15322, 2026. doi: 10.48550/arXiv.2602.15322.
+[44] Shyue Ping Ong, William Davidson Richards, Anubhav Jain, Geoffroy Hautier, Michael Kocher, Shreyas Cholia,
+Dan Gunter, Vincent L. Chevrier, Kristin A. Persson, and Gerbrand Ceder. Python materials genomics
+(pymatgen): A robust, open-source Python library for materials analysis. Computational Materials Science, 68:
+314–319, 2013. doi: 10.1016/j.commatsci.2012.10.028.
+[45] Balázs Póta, Paramvir Ahlawat, Gábor Csányi, and Michele Simoncelli. Thermal conductivity predictions with
+foundation atomistic models. Nature Communications, 17(1):10566, 2026. doi: 10.1038/s41467-026-76391-w.
+[46] Maarten de Jong, Wei Chen, Thomas Angsten, Anubhav Jain, Randy Notestine, Anthony Gamst, Marcel Sluiter,
+Chaitanya Krishna Ande, Sybrand van der Zwaag, Jose J. Plata, Cormac Toher, Stefano Curtarolo, Gerbrand
+18
+
+
+Ceder, Kristin A. Persson, and Mark Asta. Charting the complete elastic properties of inorganic crystalline
+compounds. Scientific Data, 2(1):150009, 2015. doi: 10.1038/sdata.2015.9.
+[47] Antoine Loew, Dewen Sun, Hai-Chen Wang, Silvana Botti, and Miguel A. L. Marques. Universal machine
+learning interatomic potentials are ready for phonons. npj Computational Materials, 11(1):178, 2025. doi:
+10.1038/s41524-025-01650-1.
+[48] Atsushi Togo, Laurent Chaput, Terumasa Tadano, and Isao Tanaka. Implementation strategies in phonopy and
+phono3py. Journal of Physics: Condensed Matter, 35(35):353001, 2023. doi: 10.1088/1361-648X/acd831.
+[49] Materialyze.AI. MatCalc-Bench datasets. https://huggingface.co/datasets/materialyze/matcalc-bench,
+2026. Dataset version of 26 April 2026, accessed 8 September 2026.
+[50] Nils E. R. Zimmermann and Anubhav Jain. Local structure order parameters and site fingerprints for
+quantification of coordination environment and crystal structure similarity. RSC Advances, 10(10):6063–6081,
+2020. doi: 10.1039/C9RA07755C.
+[51] Ask Hjorth Larsen, Jens Jørgen Mortensen, Jakob Blomqvist, Ivano E. Castelli, Rune Christensen, Marcin Dułak,
+Jesper Friis, Michael N. Groves, Bjørk Hammer, Cory Hargus, Eric D. Hermes, Paul C. Jennings, Peter
+Bjerre Jensen, James Kermode, John R. Kitchin, Esben Leonhard Kolsbjerg, Joseph Kubal, Kristen Kaasbjerg,
+Steen Lysgaard, Jón Bergmann Maronsson, Tristan Maxson, Thomas Olsen, Lars Pastewka, Andrew Peterson,
+Carsten Rostgaard, Jakob Schiøtz, Ole Schütt, Mikkel Strange, Kristian S. Thygesen, Tejs Vegge, Lasse
+Vilhelmsen, Michael Walter, Zhenhua Zeng, and Karsten W. Jacobsen. The atomic simulation environment—a
+Python library for working with atoms. Journal of Physics: Condensed Matter, 29(27):273002, 2017. doi:
+10.1088/1361-648X/aa680e.
+[52] Aaron D. Kaplan. Total energies of neutral isolated atoms. https://github.com/esoteric-ephemera/isolated
+_atomic_energies/blob/28d3ce280d0a94d9b6926b573ea5f56dcc0635d5/atomic_energies.csv, 2024.
+Repository version of 11 December 2024, accessed 31 October 2026.
+[53] FAIR-Chem contributors. FAIRChem.
+https://github.com/facebookresearch/fairchem/tree/977a80328f2be44649b414a9907a1d6ef2f81e95, 2025.
+Repository version of 23 April 2025, accessed 31 October 2026.
+[54] Shengding Hu, Yuge Tu, Xu Han, Chaoqun He, Ganqu Cui, Xiang Long, Zhi Zheng, Yewei Fang, Yuxiang Huang,
+Weilin Zhao, Xinrong Zhang, Zheng Leng Thai, Kaihuo Zhang, Chongyi Wang, Yuan Yao, Chenyang Zhao, Jie
+Zhou, Jie Cai, Zhongwu Zhai, Ning Ding, Chao Jia, Guoyang Zeng, Dahai Li, Zhiyuan Liu, and Maosong Sun.
+MiniCPM: Unveiling the potential of small language models with scalable training strategies. arXiv preprint
+arXiv:2404.06395, 2024. doi: 10.48550/arXiv.2404.06395.
+[55] Zemin Xu, Wenbo Xie, and P. Hu. Edge cluster expansion with radial rotary attention for interatomic potentials.
+arXiv preprint arXiv:2607.10664, 2026. doi: 10.48550/arXiv.2607.10664.
+[56] Yuanchang Zhou, Siyu Hu, Xiangyu Zhang, Hongyu Wang, Guangming Tan, and Weile Jia. MatRIS: Toward
+reliable and efficient pretrained machine learning interatomic potentials. arXiv preprint arXiv:2603.02002, 2026.
+doi: 10.48550/arXiv.2603.02002.
+19
+
+
+Appendix
+Appendix Note 1: Model and training specifications
+Appendix Tables A1–A3 specify the architecture and training hyperparameters.
+Table A1 Benchmark-model hyperparameters. Cℓis the number of channels for angular order ℓ, starting at
+ℓ= 1. Tensor Transport denotes the optional transport increment; when it is disabled, the tensor stream, Geometric
+Tensor Injection and Tensor-to-scalar Feedback are retained. Only scalar features are updated in the final block.
+Setting
+XL
+L
+M
+S
+Scalar width D
+2,048
+1,024
+768
+384
+Attention groups G
+4
+4
+6
+3
+Tensor channels (C1, . . . , CL)
+(512, 256, 128, 64, 32, 16)
+(256, 128, 64, 32)
+(128, 64, 32, 16)
+(128, 64, 32, 16)
+Maximum angular order L
+6
+4
+4
+4
+Radial basis size Nr
+64
+64
+64
+32
+Tensor Transport enabled
+Yes
+Yes
+No
+No
+Interaction blocks K
+5
+Learned cutoff Rc
+6 Å
+Short-range radius Rs
+1 Å
+Repulsive cutoff Rrep
+6 Å
+Maximum neighbors per atom
+65,536
+Gaussian width sr
+2.5/(Nr −1) (fixed)
+Residual increment scale α
+40−1/2 (fixed)
+Table A2 Stage-specific training hyperparameters. The three stages are MPA training from scratch, OMat24
+pretraining and OAM finetuning. The same stage recipes apply to all four FACTO backbones (S, M, L and XL). The
+atom limits are global.
+Setting
+MPA training
+OMat24 pretraining
+OAM finetuning
+Data
+MPtrj + sAlex
+OMat24
+MPtrj + sAlex
+Initialization
+Random
+Random
+Pretrained checkpoint
+Maximum epochs
+100
+20
+40
+Maximum atoms
+32,000
+64,000
+16,000
+Muon base LR
+2 × 10−3
+2 × 10−3
+3 × 10−4
+AdamW base LR
+5 × 10−4
+5 × 10−4
+7 × 10−5
+Weight decay
+10−2
+10−2
+3 × 10−4
+Final decay fraction fd
+0.35
+0.50
+0.35
+TF32 matmul in training
+No
+Yes
+No
+20
+
+
+Table A3 Training settings shared across the three stages. Weight decay in Appendix Table A2 applies to the
+eligible Muon and AdamW groups. The learned elemental energy scale and shift are excluded from weight decay. EMA
+denotes exponential moving average.
+Setting
+Value
+Loss weights (wE, wF , wσ)
+(1, 1, 1)
+Muon momentum
+0.99; Nesterov enabled; no momentum warmup
+Newton–Schulz iterations
+5
+Update multiplier γopt
+0.18
+Alignment damping
+Enabled; smin = 0.1, τ = 2, βa = 0.9
+AdamW (β1, β2) / ϵ
+(0.9, 0.95) / 10−10
+Warmup fraction
+0.01 of total steps
+Initial / final LR multiplier
+0.2 / 0.01
+Gradient clipping value
+10
+Parameter EMA decay
+0.999
+torch.compile in training
+Yes
+Elemental descriptors and references. The fixed elemental descriptor has 31 components encoding scaled
+elemental properties and chemical-group indicators. MPtrj isolated-atom DFT energy references are used
+in MPA training and OAM finetuning, whereas OMat24 references are used in pretraining. We obtain the
+MPtrj values from Kaplan’s isolated-atom energy dataset[52] and the OMat24 values from the FAIRChem
+repository[53].
+Muon alignment damping. We apply continuous damping to Muon[39] updates using smoothed momentum–
+gradient cosine alignment, similar to the deterministic alignment damping in DPA4[41] and the alignment-based
+update modulation in Magma[43]. For a matrix parameter, let gt be its gradient and let Mt = µMt−1 + gt,
+M0 = 0, be its momentum buffer. The Nesterov input to Newton–Schulz is gt + µMt. We calculate
+ζt = βaζt−1 + (1 −βa) max
+
+0,
+⟨Mt, gt⟩F
+max(∥Mt∥F , εa) max(∥gt∥F , εa)
+
+,
+δt = smin + (1 −smin)ζτ
+t ,
+(A1)
+with ζ0 = 1 and εa = 10−12. We multiply the orthogonalized update by δtγopt
+p
+max(nrow, ncol) before
+applying the learning rate (similar to the matrix-size scaling in refs.[41,42]), where nrow and ncol are the
+numbers of rows and columns of the parameter matrix. Alignment is evaluated in FP32. Decoupled weight
+decay is applied separately and is not multiplied by δt.
+Learning-rate schedule. We use a warmup–stable–decay (WSD) schedule[54]. For T optimizer steps, the
+warmup lasts Tw = ⌈0.01T⌉steps and the final cosine decay lasts Td = ⌈fdT⌉, where fd is the stage-specific
+fraction in Appendix Table A2. Between these phases, the learning-rate multiplier is one. During warmup,
+the multiplier at optimizer step t is 0.2 + 0.8t/Tw; during decay, it is
+0.01 + 0.99
+2
+
+1 + cos
+
+π t −(T −Td)
+Td
+
+.
+(A2)
+The scheduler is updated at each optimizer step over the configured training horizon.
+Dataset partitions and validation reuse. In MPA training and OAM finetuning, we concatenate the
+configuration-level MPtrj fitting partition with sAlex without dataset reweighting. In OMat24 pretraining, we
+use the official training, validation and test splits. Atom-count batching is used across all stages.
+21
+
+
+Appendix Note 2: Acceleration and numerical fidelity
+Three-product bfloat16 FP32 emulation (BF16×3). Let B round an FP32 matrix to BF16. For
+operands X and W, we split off the leading residual terms[11]:
+Xhi = B(X),
+Xlo = B(X −Xhi),
+Whi = B(W),
+Wlo = B(W −Whi).
+(A3)
+Residual subtraction and accumulation are performed in FP32, and three tensor-core products are used to
+approximate the original multiplication:
+XW ≃XhiWhi + XhiWlo + XloWhi.
+(A4)
+The residual–residual product is omitted. We apply this FP32 emulation to matrix multiplications during
+energy evaluation and differentiation.
+Table A4 Energy conservation for all silicon trajectories. Each 64-atom diamond-Si trajectory runs for 500 ps
+with a 1 fs timestep. T0 is the instantaneous temperature after 2 ps of equilibration at a 300 K target. Drift is the
+fitted total-energy slope; RMS is calculated after subtracting that line. Both quantities are evaluated over all samples
+using FACTO-OAM-M.
+Arithmetic
+Run
+T0 (K)
+Drift (µeV atom−1 ps−1)
+RMS (µeV atom−1)
+FP32
+1
+265.8
+−0.007223
+4.250
+FP32
+2
+247.8
+−0.02029
+3.957
+FP32
+3
+303.5
+−0.007017
+4.648
+BF16×3
+1
+265.8
+0.04072
+4.079
+BF16×3
+2
+247.8
+−0.01555
+3.950
+BF16×3
+3
+303.5
+−0.02458
+4.406
+TF32
+1
+266.1
+0.1739
+28.98
+TF32
+2
+247.8
+−0.1712
+31.18
+TF32
+3
+303.3
+0.1729
+35.40
+22
+
+
+−0.2
+0.0
+0.2
+a   Run 1
+−0.2
+0.0
+0.2
+b   Run 2
+0
+100
+200
+300
+400
+500
+Time (ps)
+−0.2
+0.0
+0.2
+c   Run 3
+ΔE / N (meV atom−1)
+FP32
+BF16×3
+TF32
+Figure A1 Total-energy changes in all silicon NVE runs. Panels a–c show three independently prepared runs
+for FP32 (dashed), BF16×3 (solid) and TF32 (dash-dotted). The vertical axis is [Etotal(t) −Etotal(0)]/N, where total
+energy is potential plus kinetic energy and N = 64. Each trajectory spans 500 ps with a 1 fs timestep using
+FACTO-OAM-M. No fitted linear drift is subtracted. Traces are unsmoothed at 0.2 ps spacing; drift and detrended
+RMS in Appendix Table A4 use all samples at 0.01 ps spacing.
+Appendix Note 3: Benchmark measurements and comparison sources
+Matbench Discovery
+Table A5 CPS and its subscores for FACTO models. All quantities are dimensionless. F1 is evaluated on
+unique WBM prototypes; RMSD is evaluated at a symmetry tolerance of 10−2.
+Model
+CPS
+F1
+RMSD
+κSRME
+κSRE
+FACTO-OAM
+XL
+0.890
+0.9219
+0.05980
+0.1560
+0.06490
+L
+0.883
+0.9178
+0.06158
+0.1733
+0.07037
+M
+0.863
+0.9036
+0.06533
+0.2284
+0.1225
+S
+0.855
+0.8964
+0.06634
+0.2425
+0.1167
+FACTO-MPA
+XL
+0.867
+0.9101
+0.06550
+0.2218
+0.09135
+L
+0.859
+0.8988
+0.06355
+0.2415
+0.1003
+M
+0.847
+0.8915
+0.06574
+0.2753
+0.1271
+S
+0.832
+0.8834
+0.06543
+0.3296
+0.1902
+23
+
+
+Table A6 CMDS and its subscores for FACTO models. Errors are normalized percentage discrepancies. St is
+the runtime subscore.
+Model
+CMDS
+vDOS (%)
+ADF (%)
+Pressure (%)
+Time (103 s)
+St
+FACTO-OAM
+XL
+0.751
+22.60
+1.313
+46.29
+17.91
+0.8038
+L
+0.773
+22.78
+1.447
+48.41
+10.81
+0.9478
+M
+0.789
+23.01
+1.368
+46.56
+7.771
+1.000
+S
+0.792
+23.46
+1.377
+44.97
+7.533
+1.000
+FACTO-MPA
+XL
+0.756
+23.29
+1.407
+44.51
+17.41
+0.8118
+L
+0.775
+23.24
+1.424
+47.49
+10.78
+0.9484
+M
+0.793
+22.99
+1.458
+45.18
+7.778
+1.000
+S
+0.790
+23.65
+1.523
+45.32
+7.433
+1.000
+Table A7 Diatomic PBE-reference errors. Energy and well depth are in eV, force in eV/Å, and distances in Å.
+Model
+Energy
+Force
+Wall distance
+Bond length
+Well depth
+FACTO-OAM
+XL
+0.6657
+0.6338
+0.07888
+0.2384
+0.6193
+L
+1.065
+0.7017
+0.08888
+0.2868
+1.223
+M
+0.7499
+0.6323
+0.06709
+0.1831
+0.7709
+S
+0.7915
+0.6896
+0.06755
+0.1469
+0.7332
+FACTO-MPA
+XL
+0.8904
+0.9282
+0.09832
+0.1910
+0.6883
+L
+0.8260
+0.8752
+0.09117
+0.1484
+0.6382
+M
+0.8439
+0.8168
+0.1155
+0.1328
+0.6937
+S
+0.8966
+1.177
+0.08129
+0.1518
+0.6342
+Table A8 Diatomic physicality and runtime. Flips and tortuosity are dimensionless.
+Model
+Jump (eV)
+Flips
+Tortuosity
+Time (s)
+CDS
+FACTO-OAM
+XL
+0.4266
+3.529
+1.014
+91.43
+0.771
+L
+0.1988
+2.460
+1.027
+66.95
+0.781
+M
+0.1652
+2.678
+1.010
+53.03
+0.822
+S
+0.2249
+2.540
+1.011
+52.21
+0.825
+FACTO-MPA
+XL
+0.3900
+2.839
+1.023
+87.84
+0.770
+L
+0.2118
+2.644
+1.015
+66.66
+0.801
+M
+0.1508
+2.425
+1.017
+52.28
+0.813
+S
+0.1573
+2.310
+1.009
+51.95
+0.807
+24
+
+
+Table A9 Public Matbench Discovery comparison at 19 October 2026. The 42 scored default-cohort models
+are ordered by CPS [3].
+Public model
+CPS
+CMDS
+CDS
+Prophet-OAME-MBD
+0.912
+0.578
+0.572
+TECE-OAM-RRA-1.0 [55]
+0.908
+0.630
+0.270
+EquFlashV2
+0.907
+0.651
+0.644
+EquiformerV3+DeNS-OAM
+0.902
+0.638
+0.269
+GRACE-3L-OAM-L
+0.900
+0.739
+0.699
+PET-OAM-XL
+0.898
+0.634
+0.388
+TACE-OAM-L
+0.889
+0.728
+0.761
+eSEN-30M-OAM
+0.888
+0.625
+0.648
+EquFlash
+0.888
+0.678
+0.328
+NequIP-OAM-XL
+0.886
+0.623
+0.796
+MatRIS-10M-OAM [56]
+0.877
+0.581
+0.678
+SevenNet-Omni-i12
+0.873
+0.626
+0.696
+NequIP-OAM-L
+0.870
+0.670
+0.818
+GRACE-2L-OAM-L
+0.865
+0.759
+0.694
+ORB v3
+0.860
+0.736
+0.834
+DPA-4.0.1-Pro-MPtrj
+0.840
+0.598
+0.123
+Allegro-OAM-L
+0.840
+0.602
+0.828
+GRACE-2L-OAM
+0.837
+0.751
+0.527
+EquiformerV3+DeNS-MP
+0.830
+0.622
+0.413
+DPA-3.1-3M-FT
+0.802
+0.647
+0.533
+eSEN-30M-MP
+0.797
+0.593
+0.417
+MACE-MPA-0
+0.795
+0.659
+0.728
+MatRIS-10M-MP
+0.778
+0.593
+0.264
+AlphaNet-v1-OAM
+0.769
+0.653
+0.739
+MatterSim v1 5M
+0.767
+0.659
+0.717
+GRACE-1L-OAM
+0.761
+0.749
+0.552
+Eqnorm MPtrj
+0.756
+0.639
+0.711
+Nequix MP PFT
+0.755
+0.616
+0.565
+NequIP-MP-L
+0.730
+0.629
+0.573
+Nequix MP
+0.729
+0.603
+0.561
+Allegro-MP-L
+0.720
+0.556
+0.747
+SevenNet-l3i5
+0.714
+0.651
+0.533
+HIENet
+0.707
+0.653
+0.649
+GRACE-2L-MPtrj
+0.681
+0.698
+0.355
+BAM-MP-DeNS
+0.672
+0.564
+0.708
+MACE-MP-0
+0.637
+0.633
+0.627
+eqV2 M
+0.558
+0.595
+0.283
+ORB v2 MPA
+0.528
+0.750
+0.678
+eqV2 S DeNS
+0.522
+0.615
+0.258
+ORB v2 MPtrj
+0.470
+0.727
+0.667
+M3GNet
+0.428
+0.593
+0.747
+CHGNet
+0.400
+0.554
+0.297
+25
+
+
+S
+M
+L
+XL
+Backbone size
+0.84
+0.86
+0.88
+CPS
+a CPS
+S
+M
+L
+XL
+Backbone size
+0.75
+0.76
+0.77
+0.78
+0.79
+CMDS
+b CMDS
+S
+M
+L
+XL
+Backbone size
+0.78
+0.80
+0.82
+CDS
+c CDS
+FACTO-OAM
+FACTO-MPA
+Figure A2 Effect of training data and model size on Matbench Discovery scores. Panels a–c show CPS,
+CMDS and CDS for OAM (solid circles) and MPA (dashed squares). All scores are higher-is-better. Training data are
+defined in Appendix Note 1; component measurements are reported in the accompanying tables.
+MatCalc
+Table A10 Crystalline-property errors and force calibration. Formation energy is in meV/atom, elastic moduli
+in GPa and CV in J mol−1 K−1. Structural distance d and force slope are dimensionless; the ideal slope is one.
+Published baselines are from ref. 37.
+Model
+d
+Ef
+KVRH
+GVRH
+CV
+Force slope
+FACTO-OAM
+XL
+0.1959
+22.35
+11.05
+12.39
+4.397
+0.9861
+L
+0.2117
+25.38
+11.71
+12.04
+4.801
+0.9847
+M
+0.2102
+24.73
+12.56
+13.49
+4.978
+0.9798
+S
+0.2291
+26.06
+12.58
+13.54
+5.654
+0.9758
+Published baselines
+NequIP-OAM-XL
+0.2790
+25.40
+12.70
+14.10
+4.020
+0.9790
+NequIP-OAM-L
+0.2810
+26.60
+14.90
+14.90
+4.490
+0.9730
+Allegro-OAM-L
+0.2870
+24.70
+12.70
+14.70
+4.380
+0.9690
+MatterSim-5M
+0.3220
+40.50
+16.90
+15.80
+5.460
+0.9730
+UMA-s
+0.2670
+25.00
+14.90
+21.50
+3.600
+0.9860
+26
+
+
+MLIP Arena
+Table A11 Homonuclear-diatomic behavior on MLIP Arena. Spearman rank correlations ρ, flips and tortuosity
+are dimensionless.
+Diagnostic
+OAM-XL
+OAM-L
+OAM-M
+OAM-S
+Conservation (eV/Å)
+0.01707
+0.01360
+0.01685
+0.01426
+ρ(E, repulsion)
+−0.9823
+−0.9915
+−0.9970
+−0.9985
+ρ(F, descending)
+−0.7081
+−0.9666
+−0.9053
+−0.9052
+Tortuosity
+1.020
+1.023
+1.010
+1.011
+Energy jump (eV)
+0.01374
+0.006905
+0.006975
+0.007406
+Force flips
+4.219
+2.708
+3.062
+2.833
+ρ(E, attraction)
+0.8562
+0.5403
+0.6985
+0.7496
+ρ(F, ascending)
+0.6491
+0.5643
+0.6273
+0.7387
+Table A12 Heating and compression stability on MLIP Arena. AUC integrates finite-energy survival (discrete
+100-bin ceiling 65/66 ≈0.9848); exponents give the power-law scaling of steps per second with atom count.
+Diagnostic
+OAM-XL
+OAM-L
+OAM-M
+OAM-S
+Heating AUC
+0.9848
+0.9848
+0.9799
+0.9848
+Compression AUC
+0.9848
+0.9848
+0.9848
+0.9848
+Heating exponent
+0.5579
+0.5340
+0.4225
+0.2854
+Compression exponent
+0.6479
+0.6442
+0.5227
+0.3860
+Table A13 Reactive hydrogen combustion. The enthalpy residual is Arena’s potential-energy diagnostic; COM
+denotes center of mass.
+Diagnostic
+OAM-XL
+OAM-L
+OAM-M
+OAM-S
+Enthalpy residual (kcal/mol)
+3.814
+1.878
+3.619
+5.288
+COM drift (Å)
+0.001330
+0.001764
+0.001375
+0.001247
+Throughput (steps s−1)
+45.41
+73.89
+123.4
+157.7
+Water yield (%)
+86.98
+88.80
+90.10
+85.94
+Table A14 Relaxed equation-of-state diagnostics. Cells give the mean; ρ denotes Spearman’s rank correlation.
+All quantities are dimensionless.
+Diagnostic
+OAM-XL
+OAM-L
+OAM-M
+OAM-S
+Derivative flips
+1.039
+1.048
+1.047
+1.041
+Tortuosity
+1.006
+1.009
+1.007
+1.006
+ρ(E, compression)
+−0.9978
+−0.9986
+−0.9981
+−0.9995
+ρ(∆E, compression)
+0.9953
+0.9965
+0.9964
+0.9968
+ρ(E, tension)
+0.9847
+0.9843
+0.9811
+0.9828
+27
+
+
+Table A15 Fixed-coordinate energy–volume diagnostics. Cells give the mean; ρ denotes Spearman’s rank
+correlation. All quantities are dimensionless.
+Diagnostic
+OAM-XL
+OAM-L
+OAM-M
+OAM-S
+Derivative flips
+1.006
+1.008
+1.008
+1.011
+Tortuosity
+1.011
+1.000
+1.001
+1.001
+ρ(E, compression)
+−0.9983
+−0.9983
+−0.9983
+−0.9983
+ρ(∆E, compression)
+0.9995
+0.9999
+1.000
+0.9999
+ρ(E, tension)
+0.9960
+0.9991
+0.9987
+0.9989
+28
+
+
+Third-party inference settings
+Table A16 Third-party inference and acceleration settings. Settings are for the ten public comparators in the
+main speed comparison. All weights are stored in FP32. OEQ and cuEq denote OpenEquivariance and
+cuEquivariance, respectively; AMP and UQ denote automatic mixed precision and uncertainty estimation.
+Model
+Execution and acceleration
+Software and revision
+Prophet-OAME-MBD
+OEQ tensor-product kernels enabled; graph compilation
+disabled.
+Prophet dcfdc0b; PyTorch
+2.8.0; OEQ 0.7.0
+EquiformerV3+DeNS-OAM
+Conservative gradient checkpoint; eager inference; graph
+compilation, AMP and TF32 disabled.
+EquiformerV3 a7300c58;
+PyTorch 2.7.1+cu128; e3nn
+0.5.6
+GRACE-3L-OAM-L
+TensorFlow/XLA; dense uniform aggregation; UQ
+disabled.
+TensorPotential 0.6.1;
+TensorFlow 2.16.2; tf-keras
+2.16.0
+NequIP-OAM-XL
+AOTInductor + OEQ; compiled .nequip.pt2 model
+loaded for inference.
+NequIP 0.19.1; PyTorch
+2.8.0; OEQ 0.7.0
+NequIP-OAM-L
+AOTInductor + OEQ; compiled .nequip.pt2 model
+loaded for inference.
+NequIP 0.19.1; PyTorch
+2.8.0; OEQ 0.7.0
+TACE-OAM-L
+OEQ enabled; float32 evaluation.
+TACE 0.2.1; PyTorch 2.8.0;
+OEQ 0.5.4
+eSEN-30M-OAM
+Conservative gradient inference in eager mode; AMP
+and TF32 disabled.
+fairchem-core 1.10.0;
+PyTorch 2.4.1; e3nn 0.6.0
+ORB v3
+Conservative; internal graph network compiled with
+torch.compile (default mode, dynamic shapes); fixed
+brute-force neighbor search.
+orb-models 0.5.5; PyTorch
+2.8.0
+MACE-MPA-0
+Medium checkpoint; cuEq enabled; float32 evaluation.
+MACE 0.3.16; PyTorch 2.8.0;
+cuEq 0.11.0
+GRACE-2L-OAM-L
+FP32 export supporting dense uniform aggregation;
+TensorFlow/XLA; UQ disabled.
+TensorPotential 0.6.1;
+TensorFlow 2.16.2; tf-keras
+2.16.0
+Matbench Discovery score definitions
+We use the default Matbench Discovery scorer and the public model cohort accessed on 22 October 2026 [3].
+With [x]1
+0 = min(1, max(0, x)), the combined performance score is
+CPS = 0.5 F1 + 0.1[1 −r/0.15]1
+0 + 0.4(1 −κSRME/2).
+(A5)
+Here, F1 measures stability classification on unique WBM prototypes, r is the dimensionless StructureMatcher
+RMSD at a symmetry tolerance of 10−2, and κSRME is the thermal-conductivity symmetric relative mean
+error[12,45]. The SRME resolves mode-level errors, whereas κSRE compares total thermal conductivities; both
+are dimensionless. The public comparison includes active models that predict forces: 43 registered models, of
+which 42 have complete CPS, CMDS and CDS values.
+For molecular dynamics, let ev, ea and ep be normalized percentage discrepancies in vibrational density of
+states, angular distributions and pressure distributions across the 17 DynaMat trajectories (each 80,000 steps
+of 0.25 fs)[17]. The score is
+CMDS = 0.3(1 −ev/100) + 0.2(1 −ea/100)
++ 0.3(1 −ep/100) + 0.2St,
+St =
+
+1 −
+log(t/9000)
+log(300000/9000)
+1
+0
+,
+(A6)
+29
+
+
+where t is total rollout time in seconds and St is the runtime subscore reported in Appendix Table A6. For ev,
+the Wasserstein-1 distance between normalized spectra is divided by the reference spectral standard deviation
+after clipping the reference tail at 0.999 cumulative power. For ea, the Wasserstein-1 distance is divided
+by the reference distribution’s distance to a structureless sin θ background. These two ratios are capped at
+one and converted to percentages. The pressure error ep measures histogram non-overlap: 0% for identical
+distributions and 100% for disjoint distributions.
+The diatomic score CDS combines four pillars with weights 4/9 for energy/force accuracy, 2/9 for geometry,
+2/9 for physical curve shape and 1/9 for runtime. For a quantity x with ideal floor a and baseline b, the linear
+subscore is [(b −x)/(b −a)]1
+0; for runtime, we instead use [log(b/x)/ log(b/a)]1
+0. Appendix Table A17 gives
+the component weights and normalization endpoints. The weighted sum of the pillar scores is multiplied by
+1 −nexcluded/87; no elements are excluded for FACTO, and 79 PBE reference curves are used for reference-
+relative errors.
+Table A17 CDS component weights and normalization endpoints. Weights are normalized within each pillar.
+Pillar
+Quantity
+Weight
+Floor
+Baseline
+Accuracy
+Energy MAE
+5/9
+0
+4 eV
+Force MAE
+4/9
+0
+5 eV/Å
+Geometry
+Wall-radius MAE
+1/2
+0
+0.5 Å
+Bond-length error
+1/3
+0
+0.8 Å
+Well-depth error
+1/6
+0
+3.5 eV
+Physicality
+Energy jump
+2/5
+0
+3 eV
+Force reversals
+2/5
+1
+3.5
+Tortuosity
+1/5
+1
+2
+Speed
+Runtime (logarithmic)
+1
+50 s
+5,000 s
+MatCalc observable conventions
+The equilibrium, elasticity, phonon and force-softening collections contain 972, 3,953, 1,170 and 979 materials
+(9,308 high-energy configurations), respectively, corresponding to the WBM equilibrium, binary Materials
+Project elasticity, binary Alexandria phonon and WBM high-energy collections[49]. Equilibrium observables
+are formation-energy MAE and dimensionless CrystalNN structural-fingerprint distance; elastic moduli use
+the Voigt–Reuss–Hill average. We report harmonic heat capacity at 300 K using the benchmark’s Phonopy
+cell-molar convention[13,35,36], and force calibration as the mean proportional-fit slope between predicted and
+DFT force components across materials (ideal value one). Baseline values in Appendix Table A10 are taken
+from Table 3 of ref. 37.
+MLIP Arena diagnostic definitions
+Public MLIP Arena values are from the 27 March 2026 comparison[14,29]. On homonuclear diatomics and
+volumetric deformation scans (Appendix Tables A11, A14 and A15), conservation deviation compares predicted
+forces with numerical energy derivatives on the sampled grid, tortuosity measures excess curve variation relative
+to a single-well curve, and ρ denotes Spearman’s rank correlation coefficient. In Appendix Table A12, heating
+and compression AUCs integrate finite-energy trajectory survival using the benchmark’s 100-edge discrete bin
+scorer (which has a maximum achievable value of (97 + 1/2)/99 = 65/66 ≈0.9848 when all trajectories survive
+to the final step), and the heating and compression scaling exponents αspeed are obtained by fitting steps per
+second to a power law proportional to N −αspeed, where N is the atom count. In Appendix Table A13, the
+combustion enthalpy residual is computed from the potential-energy change divided by the stoichiometric
+yield of 128 water molecules and converted using 23.0 kcal mol−1 per eV relative to −68.3078 kcal mol−1.
+30
