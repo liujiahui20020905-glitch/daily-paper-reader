@@ -32,6 +32,15 @@ subscriptions:
       paper_sources:
         - arxiv
       keywords:
+        - keyword: active learning uncertaint
+          keyword_cn: 主动学习与不确定性
+          query: active learning uncertaint
+        - keyword: potential energy surface
+          keyword_cn: 势能面
+          query: potential energy surface
+        - keyword: equivariant neural networks
+          keyword_cn: 等变神经网络
+          query: equivariant neural networks
         - keyword: transfer learning fine-tuning
           keyword_cn: 迁移学习与微调
           query: transfer learning fine-tuning
@@ -43,27 +52,34 @@ subscriptions:
           query: machine learning interatomic potentials
       intent_queries:
         - query: >-
-            Benchmarking universal machine learning interatomic potentials beyond static energy and force errors in
-            structural relaxation
-          query_cn: 超越静态能量与力误差的通用机器学习原子间势结构弛豫基准测试
+            Active learning, uncertainty quantification, enhanced sampling, and free energy calculations driven by
+            machine learning potentials
+          query_cn: 机器学习势驱动的主动学习、不确定性量化、增强采样与自由能计算
+          enabled: true
+          source: generated
+          note: ''
+        - query: >-
+            Physical reliability and diagnostics of machine learning force fields including curvature, Hessian, phonons,
+            stability, and out of distribution generalization
+          query_cn: 机器学习力场的物理可靠性与诊断，包括曲率、声子、稳定性与分布外泛化
           enabled: true
           source: manual
           note: ''
         - query: >-
-            Physical diagnostics of machine learning potential energy surfaces including second order curvature,
-            Hessian, phonons, and mechanical stability
-          query_cn: 机器学习势能面的二阶曲率、Hessian矩阵、声子及力学稳定性等物理机制诊断
+            Novel architectures and physical constraints in atomistic machine learning for predicting thermodynamic,
+            mechanical, and electronic properties
+          query_cn: 用于预测热力学、力学与电子性质的原子尺度机器学习新架构与物理约束
           enabled: true
           source: manual
           note: ''
         - query: >-
-            Fine tuning and transfer learning of equivariant foundation machine learning interatomic potentials like
-            MACE for crystal structure prediction
-          query_cn: 等变基座机器学习原子间势（如MACE）在晶体结构预测中的微调与迁移学习
+            Pre training, fine tuning, and transfer learning of foundation machine learning interatomic potentials
+            across diverse chemical spaces
+          query_cn: 座机器学习原子间势在跨化学空间中的预训练、微调与迁移学习
           enabled: true
           source: manual
           note: ''
-      updated_at: '2026-11-28T12:29:52.828Z'
+      updated_at: '2026-11-28T12:35:25.494Z'
 source_backends:
   arxiv:
     papers_table: arxiv_papers
