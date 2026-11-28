@@ -25,3 +25,57 @@ subscriptions:
     stage: A
     diff_threshold_pct: 15
   keyword_recall_mode: or
+  intent_profiles:
+    - tag: mlip
+      description: 机器学习势微调、势能面诊断与晶体结构搜索
+      enabled: true
+      paper_sources:
+        - arxiv
+      keywords:
+        - keyword: transfer learning fine-tuning
+          keyword_cn: 迁移学习与微调
+          query: transfer learning fine-tuning
+        - keyword: foundation atomistic models
+          keyword_cn: 原子尺度基座模型
+          query: foundation atomistic models
+        - keyword: machine learning interatomic potentials
+          keyword_cn: 机器学习原子间势
+          query: machine learning interatomic potentials
+      intent_queries:
+        - query: >-
+            Benchmarking universal machine learning interatomic potentials beyond static energy and force errors in
+            structural relaxation
+          query_cn: 超越静态能量与力误差的通用机器学习原子间势结构弛豫基准测试
+          enabled: true
+          source: manual
+          note: ''
+        - query: >-
+            Physical diagnostics of machine learning potential energy surfaces including second order curvature,
+            Hessian, phonons, and mechanical stability
+          query_cn: 机器学习势能面的二阶曲率、Hessian矩阵、声子及力学稳定性等物理机制诊断
+          enabled: true
+          source: manual
+          note: ''
+        - query: >-
+            Fine tuning and transfer learning of equivariant foundation machine learning interatomic potentials like
+            MACE for crystal structure prediction
+          query_cn: 等变基座机器学习原子间势（如MACE）在晶体结构预测中的微调与迁移学习
+          enabled: true
+          source: manual
+          note: ''
+      updated_at: '2026-11-28T12:29:52.828Z'
+source_backends:
+  arxiv:
+    papers_table: arxiv_papers
+    use_vector_rpc: true
+    vector_rpc: match_arxiv_papers
+    vector_rpc_exact: match_arxiv_papers_exact
+    use_bm25_rpc: true
+    bm25_rpc: match_arxiv_papers_bm25
+    sync_table: arxiv_sync_status
+    sync_success_value: success
+    schema: public
+    kind: supabase
+    enabled: true
+    url: https://lyucdwgefyfbmaiopjbk.supabase.co
+    anon_key: sb_publishable_lX-oi64Uxyd7SIVv3_w2Uw_MTOojeKq
