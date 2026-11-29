@@ -1,0 +1,1061 @@
+Title: AmorphGen: A Python package for amorphous structure generation with machine-learning and classical interatomic potentials
+
+URL Source: https://arxiv.org/pdf/2611.29539v1
+
+Published Time: Tue, 24 Nov 2026 03:33:30 GMT
+
+Number of Pages: 55
+
+Markdown Content:
+# AmorphGen: A Python package for amorphous structure generation with machine-learning and classical interatomic potentials 
+
+Chaiyawat Kaewmeechai a, ∗, Louie Slocombe a, Alexis G. Manche a, David O. Scanlon a, ∗
+
+> aSchool of Chemistry, University of Birmingham, Edgbaston, Birmingham B15 2TT, United Kingdom
+
+Abstract 
+
+AmorphGen is an open-source Python package for generating and analyz-ing amorphous structures from a composition or a crystal. Chemically in-formed rules estimate initial densities and assign separation and coordination constraints. Three routes are available: random placement followed by re-laxation, melt-quench from a crystal, and a hybrid route that anneals and quenches random structures. ASE provides access to classical and machine-learning potentials, with GPU batching for selected backends. Analysis tools compute coordination numbers, bond angles, rings, and X-ray or neutron structure factors for comparison with measurements. An optional interface to the FEFF code computes extended X-ray absorption fine structure (EXAFS) spectra. For amorphous Ga 2O3, TiO 2 and InGaZnO 4, the cation coordina-tion numbers are close to reference models and measurements, and the X-ray structure factors reproduce the main measured peaks. The EXAFS spectra for Ga 2O3 and InGaZnO 4 also capture the dominant first-shell features ob-served experimentally. The hybrid route reduces bonding defects in SiO 2 and As and builds the first sharp diffraction peak of SiO 2. By simplifying ensem-ble generation and standardizing structural assessment, AmorphGen makes it practical to compare amorphous models across compositions, potentials, and preparation routes, and to screen new amorphous compositions. 
+
+Keywords: amorphous materials, structure generation, melt-quench, machine-learning interatomic potentials, molecular dynamics, Python    
+
+> ∗Corresponding authors
+> Email addresses: c.kaewmeechai@bham.ac.uk (Chaiyawat Kaewmeechai),
+> d.o.scanlon@bham.ac.uk (David O. Scanlon) arXiv:2611.29539v1 [cond-mat.mtrl-sci] 22 Nov 2026
+
+Metadata 
+
+Nr. Code metadata description C1 Current code version v1.0.0 C2 Permanent link to code/reposi-tory used for this code version 
+
+https://github.com/SMTG-Bha m/AmorphGen 
+
+C3 Legal code license MIT License C4 Code versioning system used git C5 Software code languages, tools, and services used Python 3.10 to 3.14; ASE, NumPy, SciPy, PyYAML, Matplotlib; optional PyTorch through MACE, CHGNet, SevenNet, and TorchSim; op-tional pyace and LAMMPS; optional external FEFF8.5L for EXAFS spectra; GitHub Actions C6 Compilation requirements, oper-ating environments, & dependen-cies Linux or macOS; CUDA GPU optional (CPU and Apple MPS supported); pip install amorphgen[mace] , [chgnet] ,or [sevennet] ; the TorchSim engine needs the [torchsim] 
+
+extra, Python 3.12 or later and a CUDA GPU or CPU (not Apple MPS) C7 Link to developer documenta-tion/manual (if available) 
+
+https://smtg-bham.github.i o/AmorphGen 
+
+C8 Support email for questions c.kaewmeechai@bham.ac.uk 
+
+1. Motivation and significance 
+
+Amorphous materials are widely used in thin-film transistors, solid-state electrolytes and phase-change memory, and simulations of their electronic and ionic properties start from atomistic models. Random structure search-ing (RSS) places atoms under distance constraints and optimizes the struc-tures [1–3], whereas melt-quench molecular dynamics (MQ-MD) cools a sim-ulated liquid into a glass [4]. For RSS, each composition needs a starting density, minimum separations, and, for ionic materials, coordination targets. Inappropriate values lead to bonding defects, such as anion–anion dimers or metal–metal bonds in a stoichiometric oxide. 2Most existing tools leave starting parameters and much of the preparation workflow to the user. The physically informed seed-coordinate method [2], Packmol [5], and AIRSS [1] take separations and density as inputs. Bond switching builds high-quality continuous random networks but requires a bonding network and force field for each system [6–8]. Reverse Monte Carlo codes [9–12] and the gradient-based TorchDisorder [13] fit atomic structures to measured structure factors and therefore require experimental data for the composition of interest. LAMMPS [14] requires each simulation stage to be scripted, while Atomsk [15] and pyiron [16] provide building blocks and workflow management without amorphous-specific defaults. Vitriflow [17] calibrates melt-quench ensembles with LAMMPS from a user-defined random cell. amorphouspy [18] builds random oxide glasses from a composition, with the density from an empirical model, and quenches them with classical force fields. More affordable interatomic potentials make larger MQ-MD simulations possible, but reliable dynamics still depend on the potential and protocol. Ab initio MD is computationally expensive, which restricts cell sizes and forces cooling rates far above experiment. Workflows such as MPmorph [19] auto-mate it, but start from random structures packed with Packmol [5]. Classical force fields enable thousands of atoms but are fitted to particular systems [20– 22]. Foundation machine-learning interatomic potentials (MLIPs), including MACE [23, 24], CHGNet [25], and SevenNet [26], provide forces across most of the periodic table without system-specific fitting, allowing thousands of atoms and nanosecond trajectories. Static accuracy does not ensure sta-ble finite-temperature dynamics [27]: under a barostat at high temperature, foundation MLIPs can expand amorphous oxides far below their real density [28]. Amorphous structures remain a weak point of foundation MLIPs [29]. Fine-tuning needs less reference data than training a new potential [29, 30]; training from scratch [31, 32], automated by tools such as autoplex [33], re-quires a new potential for each chemical system. A preparation protocol and checks against reference data remain essential, whichever potential is used. The missing step is to connect composition-derived starting parameters, ensemble preparation suited to MLIPs, and comparison with reference data in one workflow. Existing tools either analyze structures [34, 35] or automate the preparation of amorphous ensembles [17–19]. To our knowledge, however, no package takes a user from a chemical formula to amorphous structures with minimum separations and coordination targets derived automatically from the chemical bonding of the composition. Here, we present AmorphGen, an open-source Python library and command-line tool that derives a starting density, minimum separations, and coordination targets from composition across 21 material classes, then 3automates ensemble preparation and structural analysis (Figure 1). It offers three routes: random + relax, melt-quench from a crystal, and a hybrid route that anneals and quenches random structures. It accepts any interatomic potential with an Atomic Simulation Environment (ASE) calculator [36]. We compare the starting-density estimate with a 100-compound calibra-tion set and test the random + relax and hybrid routes on five materials: Ga 2O3, TiO 2, InGaZnO 4, SiO 2, and As. The ensembles are compared with reference structures, measured X-ray structure factors, and, for Ga 2O3
+
+and InGaZnO 4, extended X-ray absorption fine structure (EXAFS) spectra calculated through an interface to FEFF [37, 38]. 
+
+2. Software description 
+
+2.1. Software architecture 
+
+AmorphGen is a pure-Python package built on ASE [36], NumPy [40], SciPy [41], PyYAML [42], and Matplotlib [43]; PyTorch [44] is optional. Extras add MACE, CHGNet, SevenNet, pacemaker ACE potentials [45–47], LAMMPS pair styles through ASE’s LAMMPSlib [14], and TorchSim [48]. TorchSim batches relaxation and fixed-volume MD for MACE, SevenNet, Lennard-Jones, and Buckingham–Coulomb potentials. Four modules organize the workflow (Figure 1): • amorphgen.pipeline : random generation and MD protocols; • amorphgen.utils : composition rules and interfaces to calculators and engines; • amorphgen.analysis : structural descriptors, X-ray and neutron struc-ture factors [49, 50], EXAFS, energy ranking, and reference compar-isons; • amorphgen.configs : default protocols and the YAML schema. The amorphgen command accepts flags or schema-validated YAML; 
+
+amorphgen-slurm writes Slurm job scripts [51]. MD checkpoints and extended-XYZ trajectories with momenta allow resumption from the last complete frame. Divergence guards stop unstable MD or relaxation (Supple-mentary Section S3), and NumPy’s SeedSequence derives ensemble seeds from one global seed. 4(a)  Routes to amorphous Ga₂O₃ 
+
+> relax
+> hybrid
+> melt-quench
+
+Initial placement  Amorphous  Crystal (β-Ga₂O₃)  
+
+> Ga O
+
+(b)  Generation and analysis 
+
+Composition 
+
+AxBy*number 
+
+Crystal 
+
+atomic coordinates 
+
+Chemistry layer 
+
+separations · density · CN 
+
+Random placement 
+
+--random-gen 
+
+Relax (optional) 
+
+--relax 
+
+Potential 
+
+> MLIP
+> MACE
+> CHGNet
+> SevenNet
+> ACE
+> classical
+> LAMMPS
+> Buckingham
+> ASE · TorchSim
+
+1 Optimi ze
+
+2 Equilibrate, low T 
+
+3 Heat to melt T 
+
+> Shared with hybrid
+> --hybrid-ensemble
+
+4 Equilibrate, melt T 
+
+5 Quench 
+
+6 Equilibrate, low T 
+
+7 Optimi ze
+
+Random + relax 
+
+N structures 
+
+Hybrid 
+
+N structures 
+
+Melt-quench 
+
+N structures 
+
+Analysis and validation 
+
+--analyse 
+
+g(r) · T(r) · S(q) · density 
+
+coordination · bond angles · rings 
+
+connectivity · voids · reference ranges 
+
+EXAFS cumulants · FEFF · χ(k) · χ(R) 
+
+Ga K-edge EXAFS      
+
+> 012345
+> 0
+> 0.5
+> 1
+> R (Å)
+> |χ(R)|  Fitted model
+> Experiment
+
+Figure 1: Overview of AmorphGen. (a) An amorphous Ga 2O3 structure (center, made by the hybrid route), reached from a random initial placement (left) by relaxation or the hybrid route, or from the β-Ga 2O3 crystal (right) by melt-quench. (b) Generation and analysis: the random + relax, hybrid, and melt-quench routes, the machine-learning or classical potentials that drive them (center), and the analysis tools. The plot shows the Ga K-edge EXAFS of the 100-cell a-Ga 2O3 random + relax ensemble against the film of Reis et al. [39], fitted as in Figure 5a. 
+
+52.2. Software functionalities 
+
+A formula and a multiplier specify the composition. For example, 
+
+Ga2O3*80 gives a 400-atom cell of 80 formula units with Ga 2O3 stoichiome-try. Charge balance assigns oxidation states and selects one of 21 material classes. Minimum separations use Shannon ionic [52], Cordero covalent [53], or Goldschmidt metallic [54] radii, with bond-dependent scale factors of 0.70–0.85 and separate cation–cation rules (Supplementary Section S1). The class packing fraction fpack sets the cell: 
+
+Vcell = 1
+
+fpack 
+
+X
+
+> i
+
+Ni
+
+43πr 3 
+
+> i
+
+, ρ =
+
+P 
+
+> i
+
+NiMi
+
+NA Vcell 
+
+, L = V 1/3 
+
+> cell
+
+, (1) where Ni and Mi are the atom count and molar mass of element i. This estimate is used as the starting density when no target density is given. Against 100 target densities, 41 measured on amorphous samples and 59 assumed to be 0.80 times the crystal density, it has a mean absolute relative error of 11 .9 % (Supplementary Section S2). These derived values can be set by the user. The random generator places atoms one at a time, following the seed-coordinate scheme [2]. Each new atom goes between the minimum separation and the bonding cutoff from an existing atom that has not yet reached its coordination target. The detailed rules are in Supplementary Section S1. The seven-stage melt-quench pipeline starts from a crystal (Figure 1). The hybrid route applies stages 4–7 to random structures before or after relaxation: liquid annealing, quenching, low-temperature equilibration, and final optimization. Melt-quench ensembles and batch quenching apply stages 5–7 to liquid snapshots or files in a directory. Stage ensembles, temperatures, durations, and restart points are configurable; defaults are in Supplemen-tary Section S3. TorchSim MD holds the input cell fixed. ASE follows the stage settings, so the hybrid examples with foundation potentials need 
+
+--eq-high-ensemble NVT . Foundation MLIPs can expand the cell under a barostat at high temperature [28], so our melt-quench example also fixes the volume during heating and quenching. The analysis module computes geometric first-shell cumulants and single-Gaussian fit bias. Its FEFF interface [37, 38] builds absorber-centered clusters, runs an external executable in parallel, checks outputs, and av-erages χ(k) first over sites, then structures, before Fourier transformation. Reference-spectrum validation and path-truncation checks are detailed in Supplementary Sections S6.2 and S6.4. 62.3. Sample code snippets and analysis 
+
+These commands generate and relax 100 400-atom a-Ga 2O3 cells, anneal 20, and analyze their structures and Ga K-edge EXAFS. Steps 1–2 require the [mace] and [torchsim] extras, Python 3.12 or later, and a CUDA GPU; step 3 reads a reference file from the examples/ directory of the repository, which is not installed by pip ; step 4 requires external FEFF. Placement stays at 4.84 g cm −3 with --retry-mode none ; MACE-MPA-0 then relaxes the atoms and cubic cell to 0.05 eV Å−1, ten cells at a time. The hybrid MD uses single precision and fixed volume; its thermal schedule and the reference-file checks are specified in Supplementary Section S3. 
+
+# 1. Random placement and relaxation of 100 Ga160O240 cells amorphgen --random-gen --composition "Ga2O3*80" -n 100 \ --seed 2026 --target-density 4.84 --retry-mode none \ --relax -m mace-mpa-0 --engine torchsim --batch-size 10 \ -f 0.05 -o random_ga2o3/ # 2. Hybrid route on 20 of them (50 ps anneal at 3000 K) mkdir -p seeds_ga2o3 cp $(ls random_ga2o3/random_opt/*.xyz | head -n 20) seeds_ga2o3/ amorphgen --hybrid-ensemble --input-dir seeds_ga2o3/ \ --seed 2026 -m mace-mpa-0 --dtype float32 \ --engine torchsim --batch-size 10 --eq-high-ensemble NVT \ --eq-high-steps 100000 -f 0.05 -o hybrid_ga2o3/ # 3. Structural analysis, checked against the reference ranges amorphgen --analyse --input-dir hybrid_ga2o3/final/ \ --reference examples/reference_a_Ga2O3.yaml --sq \ --connectivity --rings --ring-criterion primitive \ --save-plot plots/ # 4. Ga-O cumulants and Ga K-edge EXAFS over all Ga sites amorphgen --analyse --input-dir hybrid_ga2o3/final/ \ --exafs Ga-O --harmonic-fit Ga-O --feff-write feff \ --feff-absorber Ga --feff-radius 10 \ --feff-stoichiometry structure --feff-card RPATH=8 \ --feff-card "CRITERIA=1.0 0.5" --feff-run --feff-workers 8 \ --feff-kmax 12 --save-plot exafs/ 
+
+For a crystal, this command heats and holds the melt at fixed volume before generating up to 20 quenches, with NPT equilibration at 300 K .
+
+amorphgen Ga2O3_supercell.xyz --mq-ensemble -n 20 \ -m mace-mpa-0 --melt-ensemble NVT --eq-high-ensemble NVT \ --eq-high-steps 100000 --eq-low-ensemble NPT -o mq_ga2o3/ 
+
+The Python API also supports placement and analysis without relaxation: 7from amorphgen import generate_random from amorphgen.analysis import StructureAnalyser cells = [generate_random({"Ga": 160, "O": 240}, seed=s, target_density=4.84, retry_mode="none") for s in range(3)] sa = StructureAnalyser(cells) print(sa.coordination("Ga-O")["Ga-O"]["mean"]) # mean Ga-O CN  
+
+> print(sa.dimer_report()["total"]) # close contacts
+
+3. Illustrative examples 
+
+We tested AmorphGen on five systems: three metal oxides (a-Ga 2O3, a-InGaZnO 4, and a-TiO 2), silica glass (a-SiO 2), and amorphous As. For a-As, a MACE potential trained on r 2SCAN data and a model structure were recently published [55], together with the measured structure factor of Ref. [56] in digitized form, which allows a direct comparison. Every system was run with the foundation MLIP MACE-MPA-0 [24], trained on the MPtrj [25] and sAlex [57–59] datasets. For a-SiO 2, we also used the classical potential of van Beest, Kramer, and van Santen (BKS) [20] and, for a-As, the potential of Liu et al. , loaded through --model-path .For each oxide, 100 structures were made by random placement and relax-ation and 20 by the hybrid route, following the workflow in Section 2.3 with that oxide’s composition and density. The engines, precision, and per-task seeds are given in Supplementary Section S3 and Table S4. The cubic cells hold 400 atoms for a-Ga 2O3, 350 for a-InGaZnO 4, 270 for a-TiO 2, and 648 for a-SiO 2. For a-As, five structures were made by each route in 2000-atom cells, the size of the model of Liu et al. Every cell was built at a supplied reference density (for a-Ga 2O3, the PBE0-TC-LRC value [60]), so these tests check the placement rules and the protocol, not the density estimate. Below, the anneal is the 50 ps fixed-volume stage of the hybrid route (1500 K for a-As and 3000 K for the oxides). Each GPU calculation ran on one NVIDIA A100-SXM4 GPU with four cores of an Intel Xeon Ice Lake CPU, and the BKS runs used four CPU cores. Figure 2 shows one structure per system. For the three metal oxides, random + relax gives cation coordination within 0.5 of the references (Table 1, Figure 3a–i). Both a-Ga 2O3 ensembles have Ga–O bonds 0.03 Å longer than the reference structures [60] and densi-ties close to those of films sputtered at room temperature, 4.78 –4.84 g cm −3
+
+8(a)       
+
+> Ga O
+> (b)
+> Ga In Zn O
+> (c)
+> Ti O
+> (d)
+> Si O
+> (e)
+> As
+
+Figure 2: One relaxed structure from the random + relax ensembles of (a) a-Ga 2O3 (400 atoms), (b) a-InGaZnO 4 (350), (c) a-TiO 2 (270), (d) a-SiO 2 (648), and (e) a-As, projected on the x–y plane, with cation–O and As–As bonds. For clarity, (e) shows a 216-atom a-As cell made with the same settings as the 2000-atom cells analyzed in Section 3. 
+
+[61, 62]. For a-TiO 2, the Ti–O distance and coordination agree with diffrac-tion [63], and for a-InGaZnO 4, the metal–O distances lie within 0.08 Å of EXAFS [64]. Both a-TiO 2 and a-InGaZnO 4 relax into the measured film density ranges, which vary with deposition conditions [65–67], but below their densest films, 3.4–3.6 and 5.9–6.1 g cm −3 (Figure 4c, f, i). The X-ray S(q) broadly follows the reference peak positions, but the first peak is weaker for a-Ga 2O3 and a-InGaZnO 4, and the weak, broad first peak of a-TiO 2 lies at slightly lower q. Relaxation also leaves O–O dimers, pairs of O atoms closer than 1.9 Å (Supplementary Section S4), in 58 , 17 , and 46 % 
+
+of the a-Ga 2O3, a-TiO 2, and a-InGaZnO 4 structures, and the hybrid route removes all of them. Detailed peak comparisons and reference uncertainties are given in Supplementary Section S4.1.                                                     
+
+> System Descriptor Random Hybrid Reference a-Ga 2O3Ga–O (Å) 1.933 1.929 1.901 [60] CN(Ga); four-, five-fold ( %)4.5; 55, 41 4.5; 55, 42 4.5; 55, 42 [60] O–Ga–O, Ga–O–Ga ( ◦)107, 115 107, 116 107, 117 [60] density ( g cm −3)4.77 ±0.05 4.85 ±0.06 4.5–5.6 [68, 69] a-TiO 2Ti–O (Å) 1.957 1.953 1.94–1.96 [63] CN(Ti) 5.2 5.2 5.3 [63] O–Ti–O, Ti–O–Ti ( ◦)105, 120 105, 121 –density ( g cm −3)3.29 ±0.09 3.26 ±0.06 3.0–3.6 [65] a-InGaZnO 4In–O, Ga–O, Zn–O (Å) 2.21, 1.93, 2.05 2.21, 1.92, 2.05 2.13, 1.87, 1.97 [64] CN(In), CN(Ga), CN(Zn) 5.3, 4.4, 4.2 5.4, 4.3, 4.2 5.1, 3.9, 3.7 [64] density ( g cm −3)5.53 ±0.07 5.59 ±0.06 5.3–6.1 [64, 66, 67]
+
+Table 1: a-Ga 2O3, a-TiO 2, and a-InGaZnO 4 ensembles with MACE-MPA-0: random + relax (100 structures) and hybrid (20). Densities (mean ± SD) are after cubic-cell relaxation from 4.84 , 3.80 , and 6.10 g cm −3. CN, mean coordination number. 92 4 6
+
+r (Å) 
+
+02468
+
+> g(r), total
+> a-Ga 2O3
+
+(a) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC (n=20) 
+
+2 4 6
+
+Coordination number 
+
+100 0100 
+
+> Fraction (%)
+
+(b) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC 
+
+0 5 10 
+
+q (Å 1)
+
+01234
+
+> S(q), X-ray
+
+(c) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC Expt. 
+
+2 4 6
+
+r (Å) 
+
+01234
+
+> g(r), total
+> a-TiO 2
+
+(d) 
+
+Random (n=100) Hybrid (n=20) 
+
+2 4 6
+
+Coordination number 
+
+50 050 100 
+
+> Fraction (%)
+
+(e) 
+
+Random (n=100) Hybrid (n=20) 
+
+0 5 10 
+
+q (Å 1)
+
+012
+
+> S(q), X-ray
+
+(f) 
+
+Random (n=100) Hybrid (n=20) Expt. 
+
+2 4 6
+
+r (Å) 
+
+0123
+
+> g(r), total
+> a-InGaZnO 4
+
+(g) 
+
+Random (n=100) Hybrid (n=20) 
+
+2 4 6
+
+Coordination number 
+
+50 050 100 
+
+> Fraction (%)
+
+(h) 
+
+Random (n=100) Hybrid (n=20) In Ga 
+
+0 5 10 
+
+q (Å 1)
+
+024
+
+> S(q), X-ray
+
+(i) 
+
+Random (n=100) Hybrid (n=20) Expt. 
+
+2 4 6
+
+r (Å) 
+
+0510 15 
+
+> g(r), total
+> a-SiO 2
+
+(j) 
+
+Random, MPA-0 (n=100) Hybrid, MPA-0 (n=20) Random, BKS (n=100) Hybrid, BKS (n=20) 
+
+0 2 4
+
+Coordination number 
+
+100 0100 200 
+
+> Fraction (%)
+
+(k) 
+
+Random, MPA-0 (n=100) Hybrid, MPA-0 (n=20) Random, BKS (n=100) Hybrid, BKS (n=20) 
+
+0 5 10 
+
+q (Å 1)
+
+0123
+
+> S(q), X-ray
+
+(l) 
+
+Random, MPA-0 (n=100) Hybrid, MPA-0 (n=20) Random, BKS (n=100) Hybrid, BKS (n=20) Expt. 
+
+2 4 6
+
+r (Å) 
+
+0510 
+
+> g(r), total
+> a-As
+
+(m) 
+
+Random, Liu MACE (n=5) Hybrid, Liu MACE (n=5) Random, MPA-0 (n=5) Hybrid, MPA-0 (n=5) Liu et al. (n=1) 
+
+2 3 4
+
+Coordination number 
+
+050 100 150 200 
+
+> Fraction (%)
+
+(n) 
+
+Random, Liu MACE (n=5) Hybrid, Liu MACE (n=5) Random, MPA-0 (n=5) Hybrid, MPA-0 (n=5) Liu et al. 
+
+0 5 10 
+
+q (Å 1)
+
+0123
+
+> S(q), X-ray
+
+(o) 
+
+Random, Liu MACE (n=5) Hybrid, Liu MACE (n=5) Random, MPA-0 (n=5) Hybrid, MPA-0 (n=5) Liu et al. Expt. 
+
+O-centered Ga-centered O-centered Ti-centered O-centered cation-centered O-centered Si-centered Figure 3: Total g(r) (left), coordination distributions (middle), and X-ray S(q) (right) of the random + relax (solid) and hybrid (dashed) ensembles: (a–c) a-Ga 2O3 with the PBE0-TC-LRC structures of Ref. [60]; (d–f) a-TiO 2; (g–i) a-InGaZnO 4; (j–l) a-SiO 2 with MACE-MPA-0 and BKS; (m–o) a-As with MACE-MPA-0, the potential of Liu et al. 
+
+[55], and their structure. Reference structures are dash-dotted. Cation- and O-centered coordination fractions point up and down. S(q) is averaged over 20 structures (five for a-As). Dotted: measured S(q), from X-ray data for a-Ga 2O3 [62] and a-InGaZnO 4 [64] films and for a-TiO 2 [63] and silica glass [70] as replotted in Refs. [71, 72], and from combined X-ray and neutron data for a-As [56] as replotted in Ref. [55]; for one element, both give the same S(q).
+
+10 60 80 100 120 140 160 180 
+
+Angle (°) 
+
+0.00 0.01 0.02 0.03 0.04 
+
+> Probability density
+> a-Ga 2O3
+
+(a) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC (n=20) 
+
+3 4 5 6 7 8 9 10 
+
+Ring size (cations) 
+
+01234
+
+> Primitive rings per cation
+
+(b) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC (n=20) 
+
+Random (n=100) Hybrid (n=20) PBE0-TC-LRC (n=20) 
+
+4.5 5.0 5.5 
+
+> Density (g cm  3)
+
+4.77 4.85 
+
+(c) 
+
+60 80 100 120 140 160 180 
+
+Angle (°) 
+
+0.00 0.01 0.02 0.03 0.04 
+
+> Probability density
+> a-TiO 2
+
+(d) 
+
+Random (n=100) Hybrid (n=20) 
+
+3 4 5 6 7 8 9 10 
+
+Ring size (cations) 
+
+0123
+
+> Primitive rings per cation
+
+(e) 
+
+Random (n=100) Hybrid (n=20) 
+
+Random (n=100) Hybrid (n=20) 
+
+2.8 3.0 3.2 3.4 3.6 3.8 
+
+> Density (g cm  3)
+
+3.29 3.26 
+
+(f) 
+
+60 80 100 120 140 160 180 
+
+Angle (°) 
+
+0.00 0.01 0.02 0.03 
+
+> Probability density
+> a-InGaZnO 4
+
+(g) 
+
+Random (n=100) Hybrid (n=20) 
+
+3 4 5 6 7 8 9 10 
+
+Ring size (cations) 
+
+02468
+
+> Primitive rings per cation
+
+(h) 
+
+Random (n=100) Hybrid (n=20) 
+
+Random (n=100) Hybrid (n=20) 
+
+5.2 5.4 5.6 5.8 6.0 
+
+> Density (g cm  3)
+
+5.53 5.59 
+
+(i) 
+
+60 80 100 120 140 160 180 
+
+Angle (°) 
+
+0.00 0.05 0.10 0.15 
+
+> Probability density
+> a-SiO 2
+
+(j) 
+
+Random, MPA-0 (n=100) Hybrid, MPA-0 (n=20) Random, BKS (n=100) Hybrid, BKS (n=20) 
+
+3 4 5 6 7 8 9 10 
+
+Ring size (cations) 
+
+0.0 0.2 0.4 0.6 0.8 
+
+> Primitive rings per cation
+
+(k) 
+
+Random, MPA-0 (n=100) Hybrid, MPA-0 (n=20) Random, BKS (n=100) Hybrid, BKS (n=20) 
+
+> Random MPA-0 (n=100) Hybrid MPA-0 (n=20) Random BKS (n=100) Hybrid BKS (n=20)
+
+2.0 2.2 2.4 2.6 
+
+> Density (g cm  3)
+
+2.12 2.12 2.52 2.32 
+
+(l) 
+
+60 80 100 120 140 160 180 
+
+Angle (°) 
+
+0.00 0.02 0.04 0.06 0.08 
+
+> Probability density
+> a-As
+
+(m) 
+
+Random, Liu MACE (n=5) Hybrid, Liu MACE (n=5) Random, MPA-0 (n=5) Hybrid, MPA-0 (n=5) Liu et al. (n=1) 
+
+3 4 5 6 7 8 9 10 
+
+Ring size (atoms) 
+
+0.0 0.1 0.2 0.3 0.4 0.5 
+
+> Primitive rings per atom
+
+(n) 
+
+Random, Liu MACE (n=5) Hybrid, Liu MACE (n=5) Random, MPA-0 (n=5) Hybrid, MPA-0 (n=5) Liu et al. (n=1) 
+
+> Random Liu (n=5) Hybrid Liu (n=5) Random MPA-0 (n=5) Hybrid MPA-0 (n=5) Liu et al. (n=1)
+
+4.4 4.6 4.8 
+
+> Density (g cm  3)
+
+4.45 4.58 4.40 4.44 4.54 
+
+(o) 
+
+4.84 Figure 4: Bond angles (left), primitive rings (middle), and density (right) of the ensembles of Figure 3. Angles: O–M–O (solid) and M–O–M (dashed; As–As–As for a-As). Rings per cation (per atom for a-As) [73, 74]. In the metal oxides, they mainly reflect the O coordination. Densities after cubic-cell relaxation, with the generation density (dotted), 
+
+ρest (dashed), and the measured value or range (band). 
+
+11 a-SiO 2 MACE-MPA-0 BKS Reference Random Hybrid Random Hybrid Expt. [70, 75, 76] Si–O (Å) 1.657 1.636 1.635 1.615 1.608–1.62 CN(Si); fourfold ( %) 3.9; 83 4.0; 99.3 4.1; 89 4.0; 99 4; ∼100 Si–O–Si ( ◦) 130 140 138 149 144–152 density ( g cm −3) 2.12 ± 0.03 2.12 ± 0.03 2.52 ± 0.07 2.32 ± 0.03 2.20 FSDP position (Å −1) / height none 1.50 / 1.26 1.70 / 1.06 1.74 / 1.48 1.55 / 1.9 a-As MACE of Liu et al. MACE-MPA-0 Reference Random Hybrid Random Hybrid Model [55] As–As (Å) 2.496 2.493 2.538 2.533 2.498 CN(As); threefold ( %) 3.1; 89.3 3.0; 93.1 3.2; 82.6 3.1; 85.5 3.0; 96.4 As–As–As ( ◦) 98.1 98.3 99.5 99.4 98.6 density ( g cm −3) 4.45 ± 0.02 4.58 ± 0.02 4.40 ± 0.03 4.44 ± 0.01 4.54 FSDP position (Å −1) / height 1.18 / 0.37 1.18 / 0.40 1.10 / 0.33 1.10 / 0.37 1.10 / 0.51 
+
+Table 2: Bond lengths, angles, coordination numbers, and FSDP values of a-SiO 2 and a-As. Densities (mean ± SD) are after a separate cubic-cell relaxation. FSDP: position and height of the first sharp diffraction peak (Figure 3l, o). The a-As reference values are computed from the deposited model structure. Neighbor cutoffs, ring definitions, and structure-factor processing are given in Supplementary Section S4. With MACE-MPA-0, the relaxed and annealed a-SiO 2 ensembles have similar radial distribution functions, but re-laxation alone leaves coordination defects and no first sharp diffraction peak (FSDP) (Table 2, Figure 3j–l). Annealing raises the four-fold Si fraction to 
+
+99 .3 % , leaves 16 of the 20 structures free of O–O dimers, which every re-laxed structure contains, and removes the low-q rise of S(q). It also changes the rings (Figure 4k): relaxation alone leaves a flat distribution with many three-membered rings, whereas after the anneal the distribution peaks at six- to seven-membered rings, most clearly with BKS, close to simulations of silica glass, in which six-membered rings are the most frequent [77]. With MACE-MPA-0, bond lengths and angles remain outside the diffraction ranges [75, 76], and the FSDP is weaker than measured [70]. Starting from the same placements, BKS gives local descriptors within those ranges after annealing, but its FSDP remains weak and shifted. The comparison involves both po-tential and density: BKS was annealed at 2.20 g cm −3, MACE-MPA-0 at 
+
+2.12 g cm −3 (Supplementary Section S3). For a-As, the system-specific MACE potential of Liu et al. [55] reproduces their model’s bond length and angle after relaxation alone (Table 2, Fig-ure 3m–o). Annealing reduces excess four-fold sites, increases five-membered rings (Figure 4n), and removes the low-q rise of S(q), whereas MACE-MPA-0 retains more coordination defects. All four ensembles remain less dense 12 than experiment, and even the system-specific potential gives an annealed FSDP weaker than both the published model and experiment [56]. Our val-ues average five 2000-atom cells; Liu et al. deposited one 2000-atom model and estimated uncertainties from ten independent runs of that size [55]. In-cluding the quench and low-temperature equilibration, our hybrid protocol lasts 72 ps , about 20 times shorter than theirs, and still recovers the local structure. Preparation settings and further ring and peak comparisons are given in Supplementary Section S3 and Section S4.1. EXAFS spectra calculated with FEFF8.5L (Feff8L) [78] and averaged over all metal atoms allow direct comparison with X-ray absorption measurements (Figure 5). The spectra are calculated from random + relax structures, so thermal vibrations are not included. The Fourier transforms are converged to within 2 % up to 4 Å, while longer scattering paths still change the raw 
+
+χ(k) slightly (Supplementary Section S6.4). For a-Ga 2O3, the spectrum is averaged over 100 random + relax cells made as in Table 1 (Supplementary Section S6.3). After fitting a scale, an offset, an energy shift, and an extra damping term ∆σ2, it matches the measured spectrum [39] with a normalized squared residual of 0.043 over 
+
+k = 2 .5–12 Å−1 and reproduces the dominant Ga–O shell. For a-InGaZnO 4, the spectra are averaged over 504 cells made as in Ta-ble 1 but relaxed at fixed volume, at the measured density of 6.10 g cm −3. The Zn and Ga spectra are fitted in the same way to a film of different composition [79], and no measured In spectrum is available. Against the phase-corrected transforms of Kumara et al. [64], the first-shell maxima agree within 0.04 Å(the longer mean distances of Table 1 are expected for asymmetric shells), but the In feature near 3.3 Å is too weak, even after annealing (Supplementary Sections S6.5–S6.7). These tests suggest how to choose a route. Random + relax is the quick-est (Supplementary Table S5). For the metal oxides, it already gives the cation coordination. It does, however, leave O–O dimers in 17 –58 % of these structures. The hybrid route removes them and is the better choice when high-quality structures are needed, for example, as training data. For a-SiO 2
+
+and a-As, the anneal is required because relaxation alone leaves 17 % of Si and 
+
+11 –17 % of As wrongly coordinated. Even after the anneal, their medium-range order stays below experimental values with this protocol. For EXAFS, the number of cells needed for a converged mean differs between systems, from tens for a-Ga 2O3 to hundreds for a-InGaZnO 4, at about 0.1 core-hour of FEFF per cell, so the cell-sampling check of Supplementary Section S6.4 should be run for each new system. Foundation potentials need no training and cover most of the periodic table, so a new composition can be modeled at once. In our tests, however, 13 4 6 8 10 12                      
+
+> k(Å −1 )
+> k2χ(k) (a.u.)
+> a-Ga 2O3, Ga K
+> (a)
+> Expt. Calculated, fitted
+> 012345
+> R(Å), not phase-corrected
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> |χ(R)| / first shell
+> (b)
+> Expt. Calculated, fitted
+> 46810 12
+> k(Å −1 )
+> k2χ(k) (a.u.)
+> Zn K Ga K In K
+> a-InGaZnO 4
+> (c)
+> Calculated Expt.
+> 0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0
+> R(Å), phase-corrected
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> |χ(R)| / first shell
+> a-InGaZnO 4
+> (d)
+> Ga Zn In
+> Zn K Ga K In K Calculated Expt.
+
+Figure 5: K-edge EXAFS calculated with FEFF8.5L from static MACE-MPA-0 structures (solid) against measured spectra (dotted). (a) Ga K-edge k2χ(k) of 100 a-Ga 2O3 random + relax cells, with a scale, an offset, an energy shift, and an extra damping ∆σ2 fitted to the as-deposited film of Reis et al. [39]. (b) Fourier transforms of (a), not phase-corrected. (c, d) Zn, Ga, and In K edges of 504 a-InGaZnO 4 cells relaxed at 6.10 g cm −3. (c) k2χ(k),offset for clarity. Zn and Ga are fitted as in (a) to a film of different composition (In:Ga:Zn = 3:0.4:2) [79], so (c) tests only the first-shell phase and frequency. In is shown unfitted, as no measured spectrum is published. (d) Phase-corrected |χ(R)| of the k3-weighted spectra against Kumara et al. [64], whose k range is not stated, scaled to the first-shell maximum. Windows are given in Supplementary Section S6.1. 
+
+MACE-MPA-0 gave slightly longer metal–O bonds than the references and oxide densities below those of the densest films. After relaxation, it also left fewer four-fold Si than BKS in a-SiO 2 and fewer three-fold As than the potential of Liu et al. in a-As. We therefore recommend checking a few structures with DFT or using a fine-tuned or system-specific potential, which AmorphGen accepts without any change to the workflow [29, 30]. The melt-quench route was not benchmarked separately. Its stages 4–7 run the same code as the hybrid route, which was tested above at fixed volume; stages 1–3, which optimize, equilibrate, and heat the starting crystal, were not tested. Its example settings are in Supplementary Section S3. With foundation potentials, it should be run at fixed volume, with the barostat applied only at low temperature [28]. 14 4. Impact 
+
+AmorphGen makes ensemble studies of amorphous materials practical by combining structure generation, relaxation, and analysis in one workflow. In Section 3, generating and relaxing 100 structures of 270 to 648 atoms with MACE-MPA-0 took between 48 min and 3 h per oxide on one NVIDIA A100 GPU, including placement (Supplementary Table S5). Many compositions can therefore be screened before more expensive annealing or DFT calcula-tions. Potentials trained for a specific material can also be used within the same workflow. With the MACE potential of Liu et al. [55], trained on a-As, five 2000-atom structures were annealed and quenched in about 10 h on one GPU and compared directly with their model (Table 2). The FEFF interface compares these ensembles directly with X-ray ab-sorption measurements, element by element. For a-Ga 2O3 and a-InGaZnO 4,the calculated spectra reproduce the measured first shells of each metal, and they also show where a model differs beyond the first shell (Figure 5). 
+
+5. Conclusions 
+
+We developed AmorphGen, a Python package that automates amorphous structure generation. Given a chemical composition, it places atoms ran-domly under constraints derived from that composition, then relaxes the structures or anneals them further with the hybrid route. It also supports the full melt-quench pipeline starting from a crystal. All routes run with machine-learning or classical interatomic potentials. AmorphGen also includes an analysis module, which computes radial dis-tribution functions, coordination, bond angles, rings, polyhedral connectivity, X-ray or neutron structure factors, and, with an external FEFF executable, ensemble-averaged EXAFS spectra. It also compares each set of structures with reference data. We validated the generated structures on three metal oxides, on silica glass (SiO 2), and on As. For these three oxides, random + relax alone gives cation coordination close to the references. SiO 2 and As need the anneal, which reduces their coordination defects, but the medium-range order stays below experiment with this protocol. The EXAFS spectra of a-Ga 2O3 and a-InGaZnO 4 capture the dominant measured first-shell features. 
+
+Acknowledgements 
+
+C.K. and D.O.S. acknowledge the PRAETORIAN project, funded by UK Research and Innovation (UKRI) under the UK government’s Horizon 15 Europe funding guarantee (EP/Y019504/1). The computations described in this research were performed using the Baskerville Tier 2 HPC service (https://www.baskerville.ac.uk/ ). Baskerville was funded by the EP-SRC and UKRI through the World Class Labs scheme (EP/T022221/1) and the Digital Research Infrastructure programme (EP/W032244/1) and is op-erated by Advanced Research Computing at the University of Birmingham. The computations described in this paper were also performed using the University of Birmingham’s BlueBEAR HPC service, which provides a high-performance computing service to the University’s research community (see 
+
+http://www.birmingham.ac.uk/bear for more details), and the Sulis Tier 2 HPC platform hosted by the Scientific Computing Research Tech-nology Platform at the University of Warwick (funded by EPSRC Grant EP/T022108/1 and the HPC Midlands+ consortium). Through our mem-bership of the UK’s HEC Materials Chemistry Consortium, which is funded by the UK Engineering and Physical Sciences Research Council (EPSRC; EP/L000202, EP/R029431, EP/T022213, EP/X035859), this work also used the ARCHER2 UK National Supercomputing Service. We are also grateful to the UK Materials and Molecular Modelling Hub for computational resources, which is partially funded by EPSRC (EP/T022213/1, EP/W032260/1 and EP/P020194/1). The structures in Figure 1 were rendered with hofmann [80]. 
+
+Data availability 
+
+The software is archived on Zenodo as AmorphGen v1.0.0 ( https://do i.org/10.5281/zenodo.24207927 ). The data behind Section 3 are archived at https://doi.org/10.5281/zenodo.24284240 .
+
+Supplementary material 
+
+The supplementary material details the composition rules and material classes (Section S1, Table S1); the density calibration and its reference data (Section S2, Tables S2–S3 and Figure S1); the structural ensembles, preci-sion, seeds, and task splits (Section S3, Table S4); the structural analysis settings (Section S4); the computational cost of structure generation (Sec-tion S5, Table S5); and the EXAFS protocol, validation, convergence tests, and comparisons with experiment (Section S6, Tables S6–S8). 
+
+CRediT authorship contribution statement Chaiyawat Kaewmeechai: Conceptualization, Data curation, Formal analysis, Investigation, Methodology, Software, Validation, Visualization, 16 Writing – original draft, Writing – review & editing. Louie Slocombe: 
+
+Software, Validation, Project administration, Writing – review & editing. 
+
+Alexis G. Manche: Formal analysis, Investigation, Methodology, Software, Validation, Writing – review & editing. David O. Scanlon: Conceptual-ization, Funding acquisition, Project administration, Resources, Supervision, Writing – review & editing. 
+
+Declaration of competing interest 
+
+The authors declare that they have no known competing financial inter-ests or personal relationships that could have appeared to influence the work reported in this paper. 
+
+Declaration of generative AI and AI-assisted technologies in the writing process 
+
+During the preparation of this work, the authors used Claude Code with Claude (Anthropic) to draft and revise text and to check the software de-scriptions against the AmorphGen source code, and Grammarly to check spelling, grammar, and style. After using these tools, the authors reviewed and edited the content as needed and take full responsibility for the content of the published article. 
+
+References 
+
+[1] C. J. Pickard, R. J. Needs, Ab initio random structure searching, Journal of Physics: Condensed Matter 23 (2011) 053201. doi:10.1088/0953-8 984/23/5/053201 .[2] Y. Youn, Y. Kang, S. Han, An efficient method to generate amorphous structures based on local geometry, Computational Materials Science 95 (2014) 256–262. doi:10.1016/j.commatsci.2014.07.053 .[3] E. B. Jones, V. Stevanović, The glassy solid as a statistical ensemble of crystalline microstates, npj Computational Materials 6 (2020) 56. 
+
+doi:10.1038/s41524-020-0329-2 .[4] I. Štich, R. Car, M. Parrinello, Amorphous silicon studied by ab initio molecular dynamics: Preparation, structure, and properties, Physical Review B 44 (1991) 11092–11104. doi:10.1103/PhysRevB.44.11092 .17 [5] L. Martínez, R. Andrade, E. G. Birgin, J. M. Martínez, PACKMOL: a package for building initial configurations for molecular dynamics sim-ulations, Journal of Computational Chemistry 30 (2009) 2157–2164. 
+
+doi:10.1002/jcc.21224 .[6] F. Wooten, K. Winer, D. Weaire, Computer generation of structural models of amorphous Si and Ge, Physical Review Letters 54 (1985) 1392–1395. doi:10.1103/PhysRevLett.54.1392 .[7] G. T. Barkema, N. Mousseau, High-quality continuous random net-works, Physical Review B 62 (2000) 4985–4990. doi:10.1103/Phys RevB.62.4985 .[8] Z. Zheng, F. Zheng, Y.-N. Wu, S. Chen, L.-W. Wang, A generalized bond switching Monte Carlo method for amorphous structure genera-tion, Computational Materials Today 6 (2025) 100031. doi:10.1016/ j.commt.2025.100031 .[9] R. L. McGreevy, L. Pusztai, Reverse Monte Carlo simulation: a new technique for the determination of disordered structures, Molecular Sim-ulation 1 (1988) 359–367. doi:10.1080/08927028808080958 .[10] M. G. Tucker, D. A. Keen, M. T. Dove, A. L. Goodwin, Q. Hui, RM-CProfile: reverse Monte Carlo for polycrystalline materials, Journal of Physics: Condensed Matter 19 (2007) 335218. doi:10.1088/0953-898 4/19/33/335218 .[11] B. Aoun, Fullrmc, a rigid body reverse Monte Carlo modeling pack-age enabled with machine learning and artificial intelligence, Journal of Computational Chemistry 37 (2016) 1102–1111. doi:10.1002/jcc.24 304 .[12] G. Opletal, T. C. Petersen, B. O’Malley, I. K. Snook, D. G. McCulloch, I. Yarovsky, HRMC: hybrid reverse Monte Carlo method with silicon and carbon potentials, Computer Physics Communications 178 (2008) 777–787. doi:10.1016/j.cpc.2007.12.007 .[13] A. Gore, X. Gouws, C. G. Tetsassi Feugmo, TorchDisorder: a differen-tiable framework for generating physically realistic disorder structures from experimental diffraction data, Journal of Chemical Theory and Computation 22 (2026) 6859–6873. doi:10.1021/acs.jctc.6c00490 .[14] A. P. Thompson, H. M. Aktulga, R. Berger, D. S. Bolintineanu, W. M. Brown, P. S. Crozier, P. J. in ’t Veld, A. Kohlmeyer, S. G. Moore, 18 T. D. Nguyen, et al., LAMMPS – a flexible simulation tool for particle-based materials modeling at the atomic, meso, and continuum scales, Computer Physics Communications 271 (2022) 108171. doi:10.1016/ j.cpc.2021.108171 .[15] P. Hirel, Atomsk: a tool for manipulating and converting atomic data files, Computer Physics Communications 197 (2015) 212–219. doi: 10.1016/j.cpc.2015.07.012 .[16] J. Janssen, S. Surendralal, Y. Lysogorskiy, M. Todorova, T. Hickel, R. Drautz, J. Neugebauer, pyiron: An integrated development envi-ronment for computational materials science, Computational Materials Science 163 (2019) 24–36. doi:10.1016/j.commatsci.2018.07.043 .[17] J. Cottom, R. Delhomme, E. Olsson, Vitriflow: Calibrated amorphous structure ensembles from melt–quench simulations, Computational Ma-terials Science 275 (2026) 115098. doi:10.1016/j.commatsci.2026.1 15098 .[18] L. Talirz, A. Atila, M. Sadowski, J. Janssen, amorphouspy: workflows for computing glass properties at the atomic level, version 0.8.1 (2026). 
+
+doi:10.5281/zenodo.21365089 .URL https://github.com/glasagent/amorphouspy 
+
+[19] M. Aykol, S. S. Dwaraknath, W. Sun, K. A. Persson, Thermodynamic limit for synthesis of metastable inorganic materials, Science Advances 4 (2018) eaaq0148. doi:10.1126/sciadv.aaq0148 .[20] B. W. H. van Beest, G. J. Kramer, R. A. van Santen, Force fields for silicas and aluminophosphates based on ab initio calculations, Physical Review Letters 64 (1990) 1955–1958. doi:10.1103/PhysRevLett.64.1 955 .[21] A. Carré, J. Horbach, S. Ispas, W. Kob, New fitting scheme to obtain effective potential from Car-Parrinello molecular-dynamics simulations: application to silica, EPL (Europhysics Letters) 82 (2008) 17001. doi: 10.1209/0295-5075/82/17001 .[22] R. D. Oeffner, S. R. Elliott, Interatomic potential for germanium dioxide empirically fitted to an ab initio energy surface, Physical Review B 58 (1998) 14791–14803. doi:10.1103/PhysRevB.58.14791 .[23] I. Batatia, D. P. Kovács, G. N. C. Simm, C. Ortner, G. Csányi, MACE: Higher order equivariant message passing neural networks for fast and 19 accurate force fields, in: Advances in Neural Information Processing Systems, Vol. 35, 2022, pp. 11423–11436. doi:10.52202/068431-0830 .[24] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kovács, J. Riebesell, X. R. Advincula, M. Asta, M. Avaylon, W. J. Baldwin, et al., A founda-tion model for atomistic materials chemistry, The Journal of Chemical Physics 163 (2025) 184110. doi:10.1063/5.0297006 .[25] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J. Bartel, G. Ceder, CHGNet as a pretrained universal neural network potential for charge-informed atomistic modelling, Nature Machine Intelligence 5 (2023) 1031–1041. doi:10.1038/s42256-023-00716-3 .[26] Y. Park, J. Kim, S. Hwang, S. Han, Scalable parallel algorithm for graph neural network interatomic potentials in molecular dynamics simula-tions, Journal of Chemical Theory and Computation 20 (2024) 4857– 4868. doi:10.1021/acs.jctc.4c00190 .[27] D. Li, J. Yang, X. Chen, L. Yu, S. Liu, Are foundational atomistic models reliable for finite-temperature molecular dynamics?, The Journal of Physical Chemistry C 129 (2025) 21538–21544. doi:10.1021/acs. jpcc.5c07541 .[28] S. Li, Y. An, X. Guo, W. Yang, Z. Wang, Melt-quench failures and practical solutions for universal machine-learning interatomic potentials in amorphous structure generation, preprint (2026). arXiv:2606.16385 ,
+
+doi:10.48550/arXiv.2606.16385 .[29] N. L. Fragapane, V. L. Deringer, Amorphous materials as a frontier challenge for universal interatomic potentials, preprint (2026). arXiv: 2607.11384 , doi:10.48550/arXiv.2607.11384 .[30] T. L. Tompa, E. Varga-Umbrich, I. Batatia, A. M. Elena, N. Bernstein, G. Csányi, Fine-tuning MLIP foundation models: strategies for accuracy and transferability, preprint (2026). arXiv:2606.12704 , doi:10.48550 /arXiv.2606.12704 .[31] V. L. Deringer, G. Csányi, Machine learning based interatomic potential for amorphous carbon, Physical Review B 95 (2017) 094203. doi:10.1 103/PhysRevB.95.094203 .[32] V. L. Deringer, M. A. Caro, G. Csányi, Machine learning interatomic potentials as emerging tools for materials science, Advanced Materials 31 (2019) 1902765. doi:10.1002/adma.201902765 .20 [33] Y. Liu, J. D. Morrow, C. Ertural, N. L. Fragapane, J. L. A. Gard-ner, A. A. Naik, Y. Zhou, J. George, V. L. Deringer, An automated framework for exploring and learning potential-energy surfaces, Nature Communications 16 (2025) 7666. doi:10.1038/s41467-025-62510-6 .[34] S. Le Roux, P. Jund, Ring statistics analysis of topological networks: New approach and application to amorphous GeS 2 and SiO 2 systems, Computational Materials Science 49 (2010) 70–83. doi:10.1016/j.co mmatsci.2010.04.023 .[35] A. Stukowski, Visualization and analysis of atomistic simulation data with OVITO–the open visualization tool, Modelling and Simulation in Materials Science and Engineering 18 (2010) 015012. doi:10.1088/09 65-0393/18/1/015012 .[36] A. Hjorth Larsen, J. J. Mortensen, J. Blomqvist, I. E. Castelli, R. Chris-tensen, M. Dułak, J. Friis, M. N. Groves, B. Hammer, C. Hargus, et al., The atomic simulation environment — a Python library for working with atoms, Journal of Physics: Condensed Matter 29 (2017) 273002. 
+
+doi:10.1088/1361-648X/aa680e .[37] A. L. Ankudinov, B. Ravel, J. J. Rehr, S. D. Conradson, Real-space multiple-scattering calculation and interpretation of X-ray-absorption near-edge structure, Physical Review B 58 (1998) 7565–7576. doi: 10.1103/PhysRevB.58.7565 .[38] J. J. Rehr, R. C. Albers, Theoretical approaches to X-ray absorption fine structure, Reviews of Modern Physics 72 (2000) 621–654. doi: 10.1103/RevModPhys.72.621 .[39] A. Reis, M. Hanke, O. Bierwagen, A. Trampert, P. Mazzolini, E. Welter, Disorder–order transition in Ga 2O3 and its solid solution with In 2O3
+
+upon thermal annealing, physica status solidi (b) 260 (2023) 2200535. 
+
+doi:10.1002/pssb.202200535 .[40] C. R. Harris, K. J. Millman, S. J. van der Walt, R. Gommers, P. Vir-tanen, D. Cournapeau, E. Wieser, J. Taylor, S. Berg, N. J. Smith, et al., Array programming with NumPy, Nature 585 (2020) 357–362. 
+
+doi:10.1038/s41586-020-2649-2 .[41] P. Virtanen, R. Gommers, T. E. Oliphant, M. Haberland, T. Reddy, D. Cournapeau, E. Burovski, P. Peterson, W. Weckesser, J. Bright, et al., SciPy 1.0: fundamental algorithms for scientific computing in 21 Python, Nature Methods 17 (2020) 261–272. doi:10.1038/s41592-0 19-0686-2 .[42] PyYAML developers, PyYAML: a YAML parser and emitter for Python, accessed 13 November 2026 (2026). URL https://github.com/yaml/pyyaml 
+
+[43] J. D. Hunter, Matplotlib: A 2D graphics environment, Computing in Science & Engineering 9 (2007) 90–95. doi:10.1109/MCSE.2007.55 .[44] A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury, G. Chanan, T. Killeen, Z. Lin, N. Gimelshein, L. Antiga, et al., PyTorch: An im-perative style, high-performance deep learning library, in: Advances in Neural Information Processing Systems, Vol. 32, 2019, pp. 8024–8035. URL https://proceedings.neurips.cc/paper/2019/hash/bdbca28 8fee7f92f2bfa9f7012727740-Abstract.html 
+
+[45] R. Drautz, Atomic cluster expansion for accurate and transferable in-teratomic potentials, Physical Review B 99 (2019) 014104. doi: 10.1103/PhysRevB.99.014104 .[46] Y. Lysogorskiy, C. van der Oord, A. Bochkarev, S. Menon, M. Rinaldi, T. Hammerschmidt, M. Mrovec, A. Thompson, G. Csányi, C. Ort-ner, et al., Performant implementation of the atomic cluster expansion (PACE) and application to copper and silicon, npj Computational Ma-terials 7 (2021) 97. doi:10.1038/s41524-021-00559-9 .[47] A. Bochkarev, Y. Lysogorskiy, S. Menon, M. Qamar, M. Mrovec, R. Drautz, Efficient parametrization of the atomic cluster expansion, Physical Review Materials 6 (2022) 013804. doi:10.1103/PhysRevMat erials.6.013804 .[48] O. Cohen, J. Riebesell, R. Goodall, A. Kolluru, S. Falletta, J. Krause, J. Colindres, G. Ceder, A. S. Gangan, TorchSim: An efficient atomistic simulation engine in PyTorch, AI for Science 1 (2025) 025003. doi: 10.1088/3050-287X/ae1799 .[49] D. Waasmaier, A. Kirfel, New analytical scattering-factor functions for free atoms and ions, Acta Crystallographica Section A 51 (1995) 416– 431. doi:10.1107/S0108767394013292 .[50] V. F. Sears, Neutron scattering lengths and cross sections, Neutron News 3 (1992) 26–37. doi:10.1080/10448639208218770 .22 [51] A. B. Yoo, M. A. Jette, M. Grondona, SLURM: Simple Linux util-ity for resource management, in: Job Scheduling Strategies for Parallel Processing, Vol. 2862 of Lecture Notes in Computer Science, Springer, 2003, pp. 44–60. doi:10.1007/10968987_3 .[52] R. D. Shannon, Revised effective ionic radii and systematic studies of in-teratomic distances in halides and chalcogenides, Acta Crystallographica Section A 32 (1976) 751–767. doi:10.1107/S0567739476001551 .[53] B. Cordero, V. Gómez, A. E. Platero-Prats, M. Revés, J. Echeverría, E. Cremades, F. Barragán, S. Alvarez, Covalent radii revisited, Dalton Transactions (2008) 2832–2838 doi:10.1039/b801115j .[54] N. N. Greenwood, A. Earnshaw, Chemistry of the Elements, 2nd Edi-tion, Butterworth-Heinemann, 1997. [55] Y. Liu, Y. Zhou, R. Ademuwagun, L. Walterbos, J. George, S. R. Elliott, V. L. Deringer, Medium-range structural order in amorphous arsenic, Journal of the American Chemical Society 148 (2026) 9400–9412. doi: 10.1021/jacs.5c18688 .[56] P. M. Smith, A. J. Leadbetter, A. J. Apling, The structures of or-thorhombic and vitreous arsenic, Philosophical Magazine 31 (1975) 57– 64. doi:10.1080/14786437508229285 .[57] J. Schmidt, N. Hoffmann, H.-C. Wang, P. Borlido, P. J. M. A. Car-riço, T. F. T. Cerqueira, S. Botti, M. A. L. Marques, Machine-learning-assisted determination of the global zero-temperature phase diagram of materials, Advanced Materials 35 (22) (2023) 2210788. doi:10.1002/ adma.202210788 .[58] J. Schmidt, T. F. T. Cerqueira, A. H. Romero, A. Loew, F. Jäger, H.-C. Wang, S. Botti, M. A. L. Marques, Improving machine-learning models in materials science through large datasets, Materials Today Physics 48 (2024) 101560. doi:10.1016/j.mtphys.2024.101560 .[59] L. Barroso-Luque, M. Shuaibi, X. Fu, B. M. Wood, M. Dzamba, M. Gao, A. Rizvi, M. Uyttendaele, C. L. Zitnick, Z. W. Ulissi, The Open Ma-terials 2024 (OMat24) inorganic materials dataset and models, Nature Computational Science 6 (2026) 642–652. doi:10.1038/s43588-026-0 0996-w .23 [60] C. Kaewmeechai, J. Strand, A. L. Shluger, Electronic structure and properties of trapped holes in crystalline and amorphous Ga 2O3, Physi-cal Review B 111 (2025) 035203. doi:10.1103/PhysRevB.111.035203 .[61] Z. Han, H. Liang, W. Huo, X. Zhu, X. Du, Z. Mei, Boosted UV photodetection performance in chemically etched amorphous Ga 2O3
+
+thin-film transistors, Advanced Optical Materials 8 (2020) 1901833. 
+
+doi:10.1002/adom.201901833 .[62] Y. Liu, H. Liang, L. Yang, G. Yang, H. Yang, S. Song, Z. Mei, G. Csányi, B. Cao, Unraveling thermal transport correlated with atom-istic structures in amorphous gallium oxide via machine learning com-bined with experiments, Advanced Materials 35 (2023) 2210873. doi: 10.1002/adma.202210873 .[63] V. Petkov, G. Holzhüter, U. Tröge, T. Gerber, B. Himmel, Atomic-scale structure of amorphous TiO 2 by electron, X-ray diffraction and reverse Monte Carlo simulations, Journal of Non-Crystalline Solids 231 (1998) 17–30. doi:10.1016/S0022-3093(98)00418-9 .[64] L. S. R. Kumara, K. Ishikawa, K. Ide, H. Hosono, T. Kamiya, O. Sakata, Local structure properties of hydrogenated and nonhydrogenated amor-phous In-Ga-Zn-O thin films using XAFS and high-energy XRD, The Journal of Physical Chemistry C 125 (2021) 13619–13628. doi:10.102 1/acs.jpcc.1c02437 .[65] D. Mergel, D. Buschendorf, S. Eggert, R. Grammes, B. Samset, Density and refractive index of TiO 2 films prepared by reactive evaporation, Thin Solid Films 371 (2000) 218–224. doi:10.1016/S0040-6090(00)0 1015-4 .[66] K. Ide, M. Kikuchi, M. Ota, M. Sasase, H. Hiramatsu, H. Kumomi, H. Hosono, T. Kamiya, Effects of working pressure and annealing on bulk density and nanopore structures in amorphous In-Ga-Zn-O thin-film transistors, Japanese Journal of Applied Physics 56 (2017) 03BB03. 
+
+doi:10.7567/JJAP.56.03BB03 .[67] S. Hu, K. Lu, H. Ning, R. Yao, Y. Gong, Z. Pan, C. Guo, J. Wang, C. Pang, Z. Gong, et al., Study of the correlation between the amorphous indium-gallium-zinc oxide film quality and the thin-film transistor per-formance, Nanomaterials 11 (2021) 522. doi:10.3390/nano11020522 .[68] M. Passlack, E. F. Schubert, W. S. Hobson, M. Hong, N. Moriya, S. N. G. Chu, K. Konstadinidis, J. P. Mannaerts, M. L. Schnoes, G. J. 24 Zydzik, Ga 2O3 films for electronic and optoelectronic applications, Jour-nal of Applied Physics 77 (1995) 686–693. doi:10.1063/1.359055 .[69] M. Nieminen, L. Niinistö, E. Rauhala, Growth of gallium oxide thin films from gallium acetylacetonate by atomic layer epitaxy, Journal of Materials Chemistry 6 (1996) 27–31. doi:10.1039/JM9960600027 .[70] S. Kohara, M. Itou, K. Suzuya, Y. Inamura, Y. Sakurai, Y. Ohishi, M. Takata, Structural studies of disordered materials using high-energy X-ray diffraction from ambient to extreme conditions, Journal of Physics: Condensed Matter 19 (2007) 506101. doi:10.1088/0953-8 984/19/50/506101 .[71] K. Yang, A. Kachmar, B. Wang, N. M. A. Krishnan, M. Balonis, G. Sant, M. Bauchy, New insights into the atomic structure of amor-phous TiO 2 using tight-binding molecular dynamics, The Journal of Chemical Physics 149 (2018) 094501. doi:10.1063/1.5042783 .[72] A. Zeidler, K. Wezka, R. F. Rowlands, D. A. J. Whittaker, P. S. Salmon, A. Polidori, J. W. E. Drewitt, S. Klotz, H. E. Fischer, M. C. Wilding, et al., High-pressure transformation of SiO 2 glass from a tetrahedral to an octahedral network: a joint approach using neutron diffraction and molecular dynamics, Physical Review Letters 113 (2014) 135501. 
+
+doi:10.1103/PhysRevLett.113.135501 .[73] K. Goetzke, H.-J. Klein, Properties and efficient algorithmic determi-nation of different classes of rings in finite and infinite polyhedral net-works, Journal of Non-Crystalline Solids 127 (1991) 215–220. doi: 10.1016/0022-3093(91)90145-V .[74] X. Yuan, A. N. Cormack, Efficient algorithm for primitive ring statistics in topological networks, Computational Materials Science 24 (2002) 343– 360. doi:10.1016/S0927-0256(01)00256-7 .[75] R. L. Mozzi, B. E. Warren, The structure of vitreous silica, Journal of Applied Crystallography 2 (1969) 164–172. doi:10.1107/S002188986 9006868 .[76] A. C. Wright, Neutron scattering from vitreous silica. V. The structure of vitreous silica: What have we learned from 60 years of diffraction studies?, Journal of Non-Crystalline Solids 179 (1994) 84–115. doi: 10.1016/0022-3093(94)90687-4 .25 [77] K. Vollmayr, W. Kob, K. Binder, Cooling-rate effects in amorphous silica: a computer-simulation study, Physical Review B 54 (1996) 15808– 15827. doi:10.1103/PhysRevB.54.15808 .[78] FEFF Project and xraypy developers, Feff8L (feff85exafs): open-source theoretical EXAFS calculations, based on FEFF8.5L; revision ec8dcb07ca8ee034d0fa7431782074f0f65357a5 (2026). URL https://github.com/xraypy/feff85exafs 
+
+[79] C. Revenant, M. Benwadih, O. Proux, Local structure around Zn and Ga in solution-processed In-Ga-Zn-O and implications for electronic prop-erties, physica status solidi (RRL) – Rapid Research Letters 9 (2015) 652–655. doi:10.1002/pssr.201510322 .[80] B. J. Morgan, hofmann, version 0.21.1, revision 87627da; accessed 13 November 2026 (2026). URL https://github.com/bjmorgan/hofmann 
+
+26 Supplementary material to: AmorphGen: A Python package for amorphous structure generation with machine-learning and classical interatomic potentials 
+
+Chaiyawat Kaewmeechai a, ∗, Louie Slocombe a, Alexis G. Manche a,David O. Scanlon a, ∗
+
+> aSchool of Chemistry, University of Birmingham, Edgbaston, Birmingham B15 2TT, United Kingdom
+
+This supplement documents the methods and checks supporting the main paper. Sections S1–S2 describe the composition rules and density calibra-tion, including the reference data and fitted packing factors. Sections S3–S5 record the structural ensembles, simulation settings, analysis methods, addi-tional structural comparisons, and computational cost. Section S6 presents the EXAFS protocol, validation against FEFF reference calculations, con-vergence tests, and comparisons with experiment. 
+
+Contents S1 Composition rules 3S2 Density estimation and calibration 4
+
+S2.1 Reference densities . . . . . . . . . . . . . . . . . . . . . . . . 6S2.2 Fitted packing factors by class . . . . . . . . . . . . . . . . . . 8
+
+S3 Structural ensembles and simulation settings 9S4 Structural analysis and additional comparisons 11 
+
+S4.1 Additional structural comparisons . . . . . . . . . . . . . . . . 12 
+
+S5 Computational cost of structure generation 13      
+
+> ∗Corresponding authors
+> Email addresses: c.kaewmeechai@bham.ac.uk (Chaiyawat Kaewmeechai ),
+> d.o.scanlon@bham.ac.uk (David O. Scanlon )
+
+S6 EXAFS calculations 14 
+
+S6.1 FEFF and Fourier-transform settings (protocol P) . . . . . . . 14 S6.2 Validation against FEFF reference calculations . . . . . . . . . 15 S6.3 a-Ga 2O3: ensemble, spectral fit, and energy reference . . . . . 15 S6.4 Convergence and fit sensitivity . . . . . . . . . . . . . . . . . . 16 S6.5 a-InGaZnO 4: ensemble and density controls . . . . . . . . . . 18 S6.6 a-InGaZnO 4: comparison with experiment . . . . . . . . . . . 18 S6.7 a-InGaZnO 4: annealed cells . . . . . . . . . . . . . . . . . . . 20 S6.8 Computational cost of EXAFS . . . . . . . . . . . . . . . . . . 21 2S1. Composition rules 
+
+AmorphGen classifies each element pair A–B as ionic, covalent, or metal-lic by an element-type rule, and pairs that the rule calls ionic but whose Pauling electronegativity difference is below 1.0 are treated as covalent [1–3]. The minimum separation of the pair is dmin (A, B ) = ( rA + rB ) sbond , where 
+
+rA and rB are Shannon ionic [4], Cordero covalent [5], or Goldschmidt metal-lic [6] radii; covalent pairs that include a metalloid use its metallic radius where one is tabulated. The bond-type scale factor sbond is 0.80 for ionic, covalent, and anion–anion pairs, 0.70 for large anions such as Cl and S, and 0.85 for metal–metal pairs, and dmin is capped at 2.8–3.0 Å. In a compound with an anion X, pairs of metal cations and pairs of the same metalloid use the edge-sharing distance instead, √2 ( rA + rX ) s, the separation of two cations whose polyhedra share an edge. Here rX is the largest anion radius, the cation–anion contact is averaged over the two cations of an unlike pair, and s = 0 .85 for metal cations and 0.80 for metalloids. Unlike cation pairs that include a metalloid, such as Si–Zn in Zn 2SiO 4, are treated as covalent. The separation is never smaller than the pair’s metallic or covalent contact. Compounds with many cations per anion use shorter contacts: the factor √2
+
+becomes 1.155 (cations 70 .5◦ apart about the anion) for seven or eight cation neighbors per anion and 1 for nine to twelve (Li 2O, Li 3N), and the metallic contact is used above twelve (Fe 3C). The class also sets coordination targets. In oxides, the tetrahedral formers (Si, Ge, Zn, B, Be, and the other metal-loids) are four-fold, and other cations are five-fold, or six-fold in rutile-type dioxides and high-valent oxides, and eight-fold in fluorite-type dioxides. The oxide targets have a tolerance of one when a metal or high-valent cation is present and none otherwise (SiO 2, GeO 2, ZnO). Cations in halides are six-fold, or four-fold for the tetrahedral formers (BeF 2, ZnCl 2), and cations in nitrides are four-fold, all with no tolerance. Most other classes also use exact targets; alloys and pure metals are eight-fold with a tolerance of two. The random generator then uses the seed-coordinate scheme [7]. Each new atom is tried at a distance dmin ≤ d ≤ dmax from a seed atom that can still accept a bond, where dmax is the bonding cutoff. The position is rejected if any pair is closer than its dmin or a neighbor would become over-coordinated. A repair pass moves atoms below a coordination floor (two for anions, three for cations) next to an atom that can still accept a bond. If placement stalls, the atoms are repacked in the same cell, and the cell is enlarged only if repacking fails. 3Table S1: Material classes, radius tables, and packing factors of the density estimate. Class Radius fpack Examples Network-forming oxide Shannon 0.50 SiO 2, GeO 2, B 2O3
+
+Metal oxide Shannon 0.52 Ga 2O3, In 2O3, InGaZnO 4,Al 2O3
+
+Rutile-type dioxide Shannon 0.66 TiO 2, SnO 2, IrO 2
+
+Fluorite-type dioxide Shannon 0.63 HfO 2, ZrO 2
+
+High-valent oxide Shannon 0.60 Sb 2O5, Ta 2O5, WO 3
+
+Small-cation oxide Cordero 0.35 BeO Oxyhalide Shannon interpolated a BiOCl, NaTaOCl 4
+
+Halide Shannon 0.58 Li 2ZrCl 6, CaF 2, AlF 3
+
+Large-cation nitride Shannon 0.52 InN, ZrN, HfN, ScN Small-cation nitride Shannon 0.62 AlN, GaN, TiN, BN, Si 3N4
+
+Hydride Shannon 0.55 LiH, MgH 2
+
+Chalcogenide Cordero 0.30 ZnS, CdTe, GeTe, Sb 2Te 3
+
+Chalcogenide glass Cordero 0.23 GeS 2, GeSe 2, As 2S3, As 2Se 3
+
+Pnictide Cordero 0.32 GaAs, InP, GaSb Tetrahedral element Cordero 0.30 Si, Ge Low-coordinated element Cordero 0.28 C, P, As, Se Hydrogenated network Cordero 0.28–0.32 b a-Si:H, a-C:H Covalent carbide Cordero 0.32 SiC, B 4CTransition-metal carbide Goldschmidt; Cordero C 0.60 TiC, WC Boride Goldschmidt; Cordero B 0.60 TiB 2, MgB 2
+
+Alloy Goldschmidt 0.60 NiTi, CuZr Default Shannon 0.52 compositions outside the classes above  
+
+> a
+
+Interpolated between the factor of the halogen-free composition and 0.58 by the halogen fraction of the anions.  
+
+> b
+
+The factor of the H-free host (0.30 a-Si:H, 0.28 a-C:H, 0.32 a-SiC:H), with H at 0.90 Å. 
+
+S2. Density estimation and calibration 
+
+The density estimate uses Eq. (1) of the main text, with the radii and packing factor fpack of the material class (Table S1). We compared the shipped factors with the 100 target densities of Table S2: 41 measured on amorphous samples and 59 assumed to be 0.80 times the crystal den-sity. The error therefore measures agreement with this mixed set, not with 4100 amorphous measurements. Each compound gives a back-solved factor 
+
+fi = fcode ρtarget ,i /ρ est ,i , and the fitted class factor is the median of fi over the class (Table S3). The shipped factors give a mean absolute relative error, the mean of |ρest /ρ target − 1|, of 11 .9 % (Figure S1). For the fitted factors, leave-one-out cross-validation, which predicts each compound from the me-dian of the other members of its class, gives 9.8 % over 99 compounds. BeO is excluded as the only small-cation oxide. The script examples/calibration/fit_packing_factors.py and its input examples/calibration/packing_reference_densities.csv in the software repository reproduce these results with AmorphGen v1.0.0. The fitted factors are reported for comparison and do not replace the shipped ones. Where the two differ most, the estimate is systematically off: metallic glasses start about 18 % below their measured densities (0.60 against a fitted 0.73), and fluorite-type dioxides about 24 % above (0.63 against 0.51). For such systems, a measured density should be supplied, or the fitted factor used. 1 2 5 10 20 Reference density (g cm 3)
+
+> 12510 20 Estimated density (g cm  3)
+> n = 100 compounds, 21 classes leave-one-out error 10% within 10%: 62%, within 20%: 87%
+> Metal oxides Nitrides, carbides, borides Alloys Halides, oxyhalides, hydrides Covalent semiconductors, chalcogenides Other amorphous reference crystal × 0.80
+
+Figure S1: Sphere-packing density estimate against the target densities of the 100 calibra-tion compounds (circles: amorphous references; squares: crystal density × 0.80), colored by class group; dashed lines, ±10 % . Data and per-class fit in Tables S2 and S3. 
+
+5S2.1. Reference densities 
+
+The rows follow the material-class order of Table S1. All density columns use g cm −3.
+
+Table S2: The 100 sourced reference densities of the calibration set. Kind: amorphous (A) or crystalline (C) reference; target = reference for A, reference × 0.80 for C; estimate = AmorphGen’s class estimate for the composition ( g cm −3). Handbook values are taken from the CRC Handbook, 97th edition [8]. Compound Class Kind Reference Target Estimate Source As 2O3 network-forming oxide A 3.74 3.74 4.65 [9] B2O3 network-forming oxide A 1.83 1.83 1.67 [10] GeO 2 network-forming oxide A 3.66 3.66 3.68 [11] SiO 2 network-forming oxide A 2.20 2.20 2.15 [12] TeO 2 network-forming oxide A 5.65 5.65 5.59 [13] Al 2O3 metal oxide A 3.20 3.20 2.46 [14] Fe 2O3 metal oxide C 5.25 4.20 3.75 [8] Ga 2O3 metal oxide A 4.78 4.78 4.44 [15] InGaZnO 4 metal oxide A 5.89 5.89 5.33 [16] MgO metal oxide C 3.60 2.88 2.67 [8] NiO metal oxide C 6.72 5.38 5.01 [8] Sm 2O3 metal oxide C 7.09 5.67 7.20 [17] Y2O3 metal oxide C 5.03 4.02 4.80 [8] ZnO metal oxide C 5.60 4.48 5.33 [8] IrO 2 rutile-type dioxide C 11.70 9.36 10.23 [8] MnO 2 rutile-type dioxide C 5.08 4.06 4.04 [8] RuO 2 rutile-type dioxide C 7.05 5.64 6.08 [8] SnO 2 rutile-type dioxide C 6.85 5.48 6.78 [8] TiO 2 rutile-type dioxide A 3.50 3.50 3.66 [18] CeO 2 fluorite-type dioxide C 7.22 5.77 6.99 [8] HfO 2 fluorite-type dioxide A 8.10 8.10 8.99 [19] ThO 2 fluorite-type dioxide C 10.00 8.00 10.44 [8] UO 2 fluorite-type dioxide C 10.97 8.78 10.89 [8] MoO 3 high-valent oxide C 4.70 3.76 4.06 [8] Nb 2O5 high-valent oxide A 4.10 4.10 4.44 [20] Ta 2O5 high-valent oxide A 7.68 7.68 7.38 [21] V2O5 high-valent oxide C 3.35 2.68 3.08 [8] WO 3 high-valent oxide C 7.20 5.76 6.53 [8] BeO small-cation oxide C 3.01 2.41 2.96 [8] BiOBr oxyhalide C 8.12 6.50 5.85 [22] BiOCl oxyhalide C 7.78 6.22 5.81 [23] FeOCl oxyhalide C 3.61 2.89 2.62 [24] LaOCl oxyhalide C 5.41 4.33 4.25 [25] AlF 3 halide C 3.10 2.48 2.68 [8] BeF 2 halide A 1.99 1.99 2.25 [26] CaF 2 halide C 3.18 2.54 3.15 [8] 
+
+6Compound Class Kind Reference Target Estimate Source LiCl halide C 2.07 1.66 1.53 [8] MgF 2 halide C 3.15 2.52 2.82 [8] NaCl halide C 2.17 1.74 1.92 [8] ZnCl 2 halide A 2.71 2.71 2.55 [27] HfN large-cation nitride C 13.81 11.05 11.44 [28] ScN large-cation nitride C 4.30 3.44 3.45 [29] YN large-cation nitride C 5.88 4.70 5.52 [30] ZrN large-cation nitride C 7.09 5.67 6.22 [8] AlN small-cation nitride C 3.25 2.60 3.09 [8] BN small-cation nitride A 2.10 2.10 1.95 [31] Be 3N2 small-cation nitride C 2.71 2.17 2.08 [8] GaN small-cation nitride C 6.10 4.88 6.14 [8] Ge 3N4 small-cation nitride C 5.26 4.21 5.22 [32] Si 3N4 small-cation nitride A 3.20 3.20 2.73 [33] TiN small-cation nitride C 5.21 4.17 4.46 [8] LiH hydride C 0.78 0.62 0.54 [8] MgH 2 hydride C 1.45 1.16 0.98 [8] NaAlH 4 hydride C 1.24 0.99 0.97 [8] TiH 2 hydride C 3.75 3.00 1.88 [8] As 40 Te 60 chalcogenide A 5.60 5.60 5.63 [34] CdS chalcogenide C 4.83 3.86 4.15 [8] CdTe chalcogenide C 5.85 4.68 5.08 [35] Ge 2Sb 2Te 5 chalcogenide A 5.87 5.87 5.56 [36] GeTe chalcogenide A 5.53 5.53 5.47 [37] PbS chalcogenide C 7.60 6.08 6.66 [8] ZnS chalcogenide C 4.09 3.27 3.90 [8] ZnSe chalcogenide C 5.27 4.22 4.84 [38] As 2S3 chalcogenide glass A 3.19 3.19 3.28 [39] As 2Se 3 chalcogenide glass A 4.56 4.56 4.12 [39] GeS 2 chalcogenide glass A 2.73 2.73 3.08 [40] GeSe 2 chalcogenide glass A 4.23 4.23 4.06 [40] Ga 9Sb 91 pnictide A 6.34 6.34 5.70 [41] GaP pnictide C 4.14 3.31 4.20 [8] GaSb pnictide C 5.61 4.49 5.40 [8] InAs pnictide C 5.67 4.54 5.29 [8] InP pnictide A 4.77 4.77 4.52 [42] InSb pnictide C 5.77 4.62 5.41 [8] Ge tetrahedral element A 4.60 4.60 5.00 [43] Si tetrahedral element A 2.29 2.29 2.44 [44] As low-coordinated element A 4.74 4.74 4.93 [45] C low-coordinated element A 3.26 3.26 3.04 [46] P low-coordinated element A 2.16 2.16 2.81 [8] Se low-coordinated element A 4.28 4.28 5.07 [8] C60 H40 hydrogenated network A 1.63 1.63 1.52 [46] C70 H30 hydrogenated network A 2.13 2.13 1.84 [46] Si 91 H9 hydrogenated network A 2.22 2.22 2.33 [47] B4C covalent carbide C 2.50 2.00 2.49 [8] 
+
+7Compound Class Kind Reference Target Estimate Source Be 2C covalent carbide C 2.47 1.98 1.73 [48] SiC covalent carbide A 2.99 2.99 2.82 [49] TaC transition-metal carbide C 14.30 11.44 12.92 [8] TiC transition-metal carbide C 4.93 3.94 3.94 [8] WC transition-metal carbide C 15.60 12.48 14.91 [8] ZrC transition-metal carbide C 6.73 5.38 5.41 [8] LaB 6 boride C 4.76 3.81 4.80 [8] MgB 2 boride C 2.57 2.06 2.07 [8] TiB 2 boride C 4.38 3.50 3.79 [8] ZrB 2 boride C 6.17 4.94 5.08 [8] Cu 64 Zr 36 alloy A 7.74 7.74 6.21 [50] CuZr alloy A 7.33 7.33 5.94 [50] CuZr 2 alloy A 7.00 7.00 5.69 [50] Fe 80 B20 alloy A 7.40 7.40 6.48 [51] Ni 60 Nb 40 alloy A 8.72 8.72 7.21 [52] NiTi alloy C 6.46 5.17 4.99 [53] Pd 4Si alloy A 10.25 10.25 9.08 [54] 
+
+S2.2. Fitted packing factors by class 
+
+The fitted factors and errors are grouped in the same class order as Ta-ble S1. MAE below denotes the mean absolute relative error defined above, expressed as a percentage. No leave-one-out error is reported for the class containing only BeO. 
+
+Table S3: Per-class fit results: the number of compounds ( n, in-cluding nA amorphous references), the packing factor in the code, the median back-solved factor, its range over the class, and the mean absolute error (MAE) of the class median in leave-one-out cross-validation. For the oxyhalides, fcode is interpolated by the halogen fraction of the anions (Table S1) and is 0.55 for all four compounds; for the hydrogenated networks, it is the factor of the H-free host (0.28 for a-C:H, 0.30 for a-Si:H). Class n nA fcode ffit (median) range MAE network-forming oxide 5 5 0.50 0.51 0.40–0.55 8.0 % 
+
+metal oxide 9 3 0.52 0.56 0.41–0.68 13 .2 % 
+
+rutile-type dioxide 5 1 0.66 0.61 0.53–0.66 6.5 % 
+
+fluorite-type dioxide 4 1 0.63 0.51 0.48–0.57 5.8 % 
+
+high-valent oxide 5 2 0.60 0.55 0.52–0.62 5.8 % 
+
+small-cation oxide 1 0 0.35 0.28 0.28–0.28 –oxyhalide 4 0 0.55 0.60 0.56–0.61 4.5 % 
+
+halide 7 2 0.58 0.52 0.47–0.63 7.9 % 
+
+large-cation nitride 4 0 0.52 0.49 0.44–0.52 8.4 % 
+
+small-cation nitride 7 2 0.62 0.58 0.49–0.73 17 .3 % 
+
+8Class n nA fcode ffit (median) range MAE hydride 4 0 0.55 0.64 0.56–0.88 12 .6 %                                                             
+
+> chalcogenide 830.30 0.28 0.25–0.32 6.4 %
+> chalcogenide glass 440.23 0.23 0.20–0.25 10 .9 %
+> pnictide 620.32 0.27 0.25–0.36 9.1 %
+> tetrahedral element 220.30 0.28 0.28–0.28 1.7 %
+> low-coordinated element 440.28 0.25 0.22–0.30 18 .0 %
+> hydrogenated network 330.28, 0.30 0.30 0.29–0.32 6.9 %
+> covalent carbide 310.32 0.34 0.26–0.37 21 .5 %
+> transition-metal carbide 400.60 0.56 0.50–0.60 13 .4 %
+> boride 400.60 0.57 0.48–0.60 9.8 %
+> alloy 760.60 0.73 0.62–0.75 7.1 %
+
+S3. Structural ensembles and simulation settings 
+
+This section records the settings of the ensembles used for the structural comparisons in Section 3 of the main text. Table S4 gives the engines and task splits; the regenerated a-Ga 2O3 and separate a-InGaZnO 4 ensembles used for EXAFS are described in Sections S6.3 and S6.5. 
+
+Default protocol and example overrides.. The seven stages of the melt-quench pipeline are optimization, low-temperature equilibration, heating, liquid equilibration, quenching, low-temperature equilibration, and final optimization. The default low and melt temperatures are 300 and 3000 K ,with heating and cooling at 100 K ps −1, a 0.5 fs timestep, and a 10 ps liquid hold. Heating and liquid equilibration use a barostat by default. The hybrid example in Section 2.3 of the main text uses fixed-volume, single-precision MD: 50 ps at 3000 K , cooling to 300 K at 100 K ps −1, and 
+
+10 ps at 300 K , followed by final relaxation. The melt-quench example heats to 3000 K and holds the liquid for 50 ps , both at fixed volume, then quenches up to 20 decorrelated snapshots and equilibrates them under NPT at 300 K 
+
+before relaxation. The analysis command checks every descriptor with a range in the reference file: for a-Ga 2O3, density, Ga–O bond length, coordi-nation numbers, and bond angles. 
+
+Divergence guards.. Any MD stage or relaxation stops with a message if a position, energy, or force becomes non-finite, two atoms come within 0.5 Å, the energy changes by more than 10 eV per atom between checks, the tem-perature exceeds 10 5 K, or the volume falls below one fifth or rises above five times its starting value. 9Integration and numerical precision.. The MD used a Langevin thermostat with a friction of 0.01 fs −1 and a timestep of 0.5 fs (1 fs for a-As). For the MACE calculations, random-ensemble relaxations used double precision; hy-brid MD, final hybrid relaxations, and subsequent cubic-cell relaxations used single precision. The BKS calculations used double precision: placement, fixed-cell relaxation, and MD ran through ASE [55] on the CPU, and sub-sequent cubic-cell relaxation used TorchSim [56] on the CPU. The BKS pair parameters, Ewald settings, and short-range repulsive core are specified in 
+
+examples/softwarex_bks_sio2.yaml of the software repository; the cell-relaxation command is in examples/softwarex_run_sio2_bks_cubic.sl urm .
+
+Silica and arsenic preparation.. The silica comparison used the same initial placements for BKS and MACE-MPA-0. BKS used Ewald summation [57] with a 10 Å cutoff; its fixed-cell relaxation and anneal ran at the generation density of 2.20 g cm −3. The MACE-MPA-0 anneal used the relaxed density of 2.12 g cm −3. The densities in Table 2 of the main text are after separate cubic-cell relaxations. Potential and annealing density therefore both differ in this comparison. The five 2000-atom a-As cells were placed at the measured density of 
+
+4.74 g cm −3 [45], with a coordination target of three ( --target-cn As=3 , also the automatic target in v1.0.0). The hybrid route annealed them for 50 ps 
+
+at 1500 K with a 1 fs timestep and quenched them at 100 K ps −1, followed by 10 ps at 300 K . The whole 72 ps protocol is about 20 times shorter than that of Liu et al. [58], whose 2000-atom cells were placed with buildcell at 
+
+4.74 g cm −3 and then run for about 1.4 ns of melt-quench dynamics with their r2SCAN-trained MACE potential. They analyzed one such model, deposited with their paper, and estimated uncertainties from ten independent runs. Our reference values are computed from the deposited structure. 
+
+Seeds and task allocation.. The random ensembles were generated from global seed 2026. The oxide hybrids used the first 20 relaxed structures (indices 0– 19). Each task T used seed 2026 + T : tasks 1 and 2 took ten structures each for a-Ga 2O3, a-TiO 2, and a-InGaZnO 4; tasks 1–4 took five each for a-SiO 2 with MACE-MPA-0; and tasks 4–23 took one each for BKS. These assignments are implemented in examples/softwarex_run_oxide.slu rm and examples/softwarex_run_sio2_bks.slurm . The a-As hybrids used seed 2026. The a-As MACE-MPA-0 hybrids started from the same placements as the system-specific MACE calculations, relaxed again with MACE-MPA-0. For the BKS random ensemble, tasks 0–3 generated indices 0–24, 25– 10 49, 50–74, and 75–99, respectively, using the same global seed. The task-dependent seeds above apply to the subsequent hybrid runs.                                                                                     
+
+> Table S4: Engine and task split of the structural ensembles. Each entry gives tasks ×
+> structures per task; 4 + 1 denotes two jobs, one with four structures and one with a single structure. The BKS GPU timing comparisons in Table S5 are separate from the structural ensembles listed here. System Potential Ensemble Engine; tasks ×structures a-Ga 2O3MACE-MPA-0 random + relax TorchSim GPU; 1×100
+> hybrid TorchSim GPU; 2×10
+> a-TiO 2MACE-MPA-0 random + relax TorchSim GPU; 1×100
+> hybrid TorchSim GPU; 2×10
+> a-InGaZnO 4MACE-MPA-0 random + relax TorchSim GPU; 1×100
+> hybrid TorchSim GPU; 2×10
+> a-SiO 2MACE-MPA-0 random + relax TorchSim GPU; 1×100
+> hybrid TorchSim GPU; 4×5
+> a-SiO 2BKS random + relax ASE CPU; 4×25
+> hybrid ASE CPU; 20 ×1
+> a-As MACE (Liu et al. )random + relax, hybrid TorchSim GPU; 1×5
+> a-As MACE-MPA-0 random + relax TorchSim GPU; 1×5
+> hybrid TorchSim GPU; 4 + 1
+> a-As (all four) both cubic-cell relaxation TorchSim GPU; 4×5
+> a-SiO 2BKS cubic-cell relaxation TorchSim CPU
+
+S4. Structural analysis and additional comparisons 
+
+Neighbor cutoffs and dimers.. Neighbor cutoffs are placed at the first min-imum of each partial g(r) of the ensemble: Ga–O 2.47 Å in a-Ga 2O3, Ti–O 
+
+2.61 Å, In–O, Ga–O, and Zn–O 2.73 , 2.49 , and 2.55 Å in a-InGaZnO 4, and Si–O 2.24 Å. These oxide values are for the MACE-MPA-0 hybrid ensem-bles. Cutoffs vary between ensembles: In–O spans 2.73 –2.81 Å and Si–O spans 2.13 –2.24 Å, including BKS. For a-As, the 2.9 Å cutoff of Liu et al. [58] is used. Coordination numbers, angles, and rings use these cutoffs. An O–O pair closer than 0.85 times its minimum placement separation is counted as a dimer. For the oxides here, the O–O minimum separation is 2.24 Å, so the threshold is 1.9 Å. 
+
+Ring statistics.. Each primitive ring (a ring with no shortcut through the network) is counted once, with cations as nodes bridged by O (As atoms bonded to As for a-As). Ring sizes are limited to 8 members for a-Ga 2O3, a-TiO 2, and a-InGaZnO 4, 12 for a-SiO 2, and 10 for a-As. Counts are reported per node. These are the settings of the figure scripts; by default, --rings 
+
+assigns each network edge its shortest ring, up to 12 members. In the oxides 11 other than a-SiO 2, an O bonded to three cations closes a three-membered ring, so their ring counts mainly reflect the O coordination. 
+
+Structure factors.. S(q) is computed directly on the reciprocal-lattice vec-tors of each cell with Faber–Ziman [59] X-ray weighting and q-dependent Waasmaier–Kirfel form factors [60], in 0.04 Å−1 bins smoothed with a Gaus-sian of 0.08 Å−1 and averaged over 20 structures per ensemble (all five for a-As). Bins below 1.3 × 2π/L are dropped, which for the 648-atom a-SiO 2
+
+cells ( L = 21 .4 Å) leaves q ≥ 0.38 Å−1. These are the settings of the figure scripts; the defaults of amorphgen --analyse (0.05 Å−1 bins and smoothing, no low-q cut) give slightly different curves. With the 0.10 Å−1 smoothing of the cluster analyzes, the a-SiO 2 FSDP heights change by at most 0.02 and the positions by at most 0.08 Å−1.
+
+Statistical uncertainty.. Each independent structure contributes one mean value for a descriptor, and these structure means receive equal weight. The standard error is SE = s/ √n, where s is the sample standard deviation of the structure means and n is the number of contributing structures. The 
+
+95 % Student-t confidence interval is ¯x ± t0.975 ,n −1 SE , with full width W95 =2t0.975 ,n −1 SE . The reported full interval widths are below 0.004 Å for mean bond lengths, 1◦ for mean angles, and 0.05 for mean coordination numbers, for both the five-cell a-As ensembles and the oxide ensembles. These intervals quantify uncertainty in the ensemble mean; the spread of individual bond lengths, angles, or site coordinations is a separate quantity. The bootstrap intervals used for EXAFS are specified in Section S6. 
+
+Displacements during annealing.. Over the 50 ps anneal, the mean un-wrapped displacement of the atoms is 12 –13 Å in a-Ga 2O3, a-TiO 2, and a-InGaZnO 4, 10 –11 Å in a-As at 1500 K , and only 2.4–3.5 Å in a-SiO 2 with either potential. 
+
+S4.1. Additional structural comparisons 
+
+The numerical descriptors are collected in Tables 1 and 2 of the main text. The comparisons below provide reference provenance and further details of Figures 3 and 4. 
+
+Metal oxides.. The 20 a-Ga 2O3 reference structures of Ref. [61] were made by melt-quench with the classical potential of Blanco et al. [62] and optimized with PBE0-TC-LRC. Both AmorphGen ensembles reproduce their Ga coor-dination and split between four- and five-fold sites, but have Ga–O bonds about 0.03 Å longer. The X-ray S(q) of both ensembles matches the peak positions of the reference set and the measured film [15] from 2.5 Å−1 upward, 12 with a first peak 15 –20 % lower. For a-TiO 2, the first peak is at 1.95 against 
+
+2.28 Å−1 measured [63]. The a-InGaZnO 4 EXAFS reference coordination numbers are 5.1 ± 0.7
+
+(In), 3.9±0.6 (Ga), and 3.7±0.5 (Zn) [16]. The calculated metal–O distances are 0.06 –0.08 Å longer than measured, in the direction expected from the PBE data on which MACE-MPA-0 is trained [64]; annealing does not remove this difference. The sphere-packing estimates would start a-Ga 2O3 and a-InGaZnO 4 at 4.44 and 5.33 g cm −3, 7–13 % below the measured densities, and a-TiO 2 slightly above its film density range (Table S2). 
+
+Silica.. With MACE-MPA-0, every random + relax structure contains O– O dimers; annealing removes them from 16 of the 20 cells. The low-q rise before annealing indicates density fluctuations. BKS silica simulations in the literature cool over nanoseconds [65]; we did not test whether the shorter protocol used here limits the FSDP, whose origin remains debated [66]. 
+
+Arsenic.. With the potential of Liu et al. [58], relaxation alone reproduces their model’s S(q) above 2 Å−1. MACE-MPA-0 gives an As–As bond 0.04 Ålonger and twice as many four-fold sites (16 against 8 % ). With the system-specific potential, annealing removes half the four-fold sites in excess of the reference and raises the number of five-membered rings from 0.14 to 0.17 per atom, against 0.22 in the reference. With MACE-MPA-0, 14 % of As remains four-fold after annealing. After cubic-cell relaxation, all four ensembles have densities 3–7 % below experiment and within 0.14 g cm −3 of the reference model. Across the five cells annealed with the system-specific potential, FSDP heights range from 0.38 to 0.44, below both the deposited reference model (0.51 as computed here; 0.56 ± 0.01 over ten runs in Ref. [58]) and the measured value (0.55) of Ref. [45], from combined X-ray and neutron data as digitized in Ref. [58]. 
+
+S5. Computational cost of structure generation 
+
+Table S5 lists the wall times of the calculations in Section 3 of the main text, taken from the job logs. The ensemble definitions and task splits are given in Section S3. GPU jobs ran on one NVIDIA A100-SXM4 GPU with four Intel Xeon Ice Lake cores. BKS jobs on the CPU ran on four Intel Xeon Platinum cores; the BKS structures analyzed in the main text come from these runs. The BKS rows marked GPU repeat the same protocols with the batched engine (Ewald summation) for comparison and are not used in the main text. 13 Table S5: Wall time by system, potential, and route. Brackets in the Structures column give the number of jobs × structures per job; two wall times or a range are those of the separate jobs. Per-structure times are the summed job wall times divided by the number of structures, rather than the elapsed time of concurrently running jobs. For random + relax, the wall time includes the placement on the CPU, and the time in parentheses is the relaxation on the GPU. System Atoms Potential Route Structures Hardware Wall time Per structure a-Ga 2O3 400 MACE-MPA-0 random + relax 100 GPU 0.8 h (0.6 h ) 28 s                                                                                                                 
+
+> hybrid 20 ( 2×10 )GPU 20.1, 21 .4 h 2.1 h
+> a-TiO 2270 MACE-MPA-0 random + relax 100 GPU 1.9 h (0.5 h )69 s
+> hybrid 20 ( 2×10 )GPU 17.5, 17 .7 h 1.8 h
+> a-InGaZnO 4350 MACE-MPA-0 random + relax 100 GPU 1.4 h (0.5 h )50 s
+> hybrid 20 ( 2×10 )GPU 17.4, 22 .7 h 2.0 h
+> a-SiO 2648 MACE-MPA-0 random + relax 100 GPU 3.1 h (2.0 h )1.9 min
+> hybrid 20 ( 4×5)GPU 17 .6–18 .7 h 3.7 h
+> a-SiO 2648 BKS random + relax 100 ( 4×25 )CPU 2.1–2.9 h 6 min
+> hybrid 20 ( 20 ×1)CPU 30 –41 h 30 –41 h
+> a-SiO 2648 BKS random + relax 100 GPU 1.2 h (13 min )42 s
+> hybrid 20 ( 1×20 )GPU 16 .6 h 50 min
+> a-As 2000 MACE (Liu et al. )random + relax 5GPU 20 min (5 min )4 min
+> hybrid 5GPU 10 .3 h 2.1 h
+> a-As 2000 MACE-MPA-0 random + relax 5GPU 23 min (8 min )5 min
+> hybrid 5 ( 4 + 1 )GPU 18 .2 h 3.6 h
+> a-As 2000 both cubic-cell relax 5 per set GPU 2.5–9 min <2 min
+
+S6. EXAFS calculations 
+
+This section describes the calculations behind Figure 5 of the main text. The a-Ga 2O3 ensemble was regenerated with the structural-benchmark set-tings; the a-InGaZnO 4 spectra use a separate, larger ensemble at fixed vol-ume. These distinctions are detailed in Sections S6.3 and S6.5. 
+
+S6.1. FEFF and Fourier-transform settings (protocol P) 
+
+All spectra in Figure 5 of the main text were calculated with FEFF8.5L, in its open-source Feff8L distribution [67], through the AmorphGen FEFF interface. The runs used the interface as frozen before the v1.0.0 release; the released module writes byte-identical FEFF inputs and gives the same averaged spectra (data archive). Each absorber is the center of a 10 Å cluster cut from the periodic cell, with periodic images. Potentials are non-self-consistent (Hedin–Lundqvist exchange, EXCHANGE 0 ), one per element, with the populations of the cell ( --feff-stoichiometry structure ); paths are limited to an effective half-path length of 8 Å ( RPATH 8 ) and four legs ( NLEG 4), with CRITERIA 1.0 0.5 ; S20 = 1 and no Debye–Waller factor is added, so the spectra contain only the static disorder of the structures. χ(k) is averaged over the sampled sites of each cell, then with equal weight over cells, and transformed on a 0.05 Å−1 grid with a Hanning window from 3 to 
+
+12 Å−1 (dk = 1 Å−1, 2048 points), with k2 weighting for a-Ga 2O3 and k3 for a-InGaZnO 4, as in the experiments compared. 14 S6.2. Validation against FEFF reference calculations 
+
+Three crystal references distributed with FEFF8.5L [67] were rebuilt from their lattices by AmorphGen and recalculated: NiO (Ni K, rocksalt, 
+
+a = 4 .1684 Å), UO 2 (U L 3, fluorite, a = 5 .4682 Å), and Cu (Cu K, fcc, 
+
+a = 3 .61 Å, self-consistent potentials). Over k = 2 –18 Å−1, the relative RMS differences between χ(k) and the corresponding references are 0.0012 , 0.0014 ,and 0.0012 % , respectively. Without the cell populations, FEFF infers them from the finite cluster, and the NiO and UO 2 spectra differ from the ref-erences by 2.8 and 4.6 % ; for this reason, the amorphous calculations use 
+
+--feff-stoichiometry structure . The EXAFS tests in the AmorphGen test suite include these references when run with pytest --run-feff and an FEFF executable. 
+
+S6.3. a-Ga 2O3: ensemble, spectral fit, and energy reference 
+
+The 100 random + relax cells of Table 1 of the main text were regenerated with AmorphGen v1.0.0, seed 2026, and the settings of Section 2.3 of the main text ( --retry-mode none , TorchSim with batches of 10, double precision, cubic cell, 0.05 eV Å−1). The regenerated ensemble has a density of 4.773 ±
+
+0.051 g cm −3, a Ga–O distance of 1.9331 Å ( 2.47 Å cutoff), and a CN(Ga) of 4.47, as in that table. The cells are similar to, but not identical to, the original ones: of the ten original cells distributed with the AmorphGen tutorials, nine are reproduced to a median atomic displacement below 0.05 Å, and the tenth relaxed into a nearby minimum. The mean k2χ(k) was fitted to the as-deposited film of Reis et al. [68] over 
+
+k = 2 .5–12 Å−1, with a scale, an offset, an energy shift ∆E0, and an extra disorder term ∆σ2. The normalized squared residual is 0.043, compared with 0.68 when only the scale and offset are fitted (Figure 5a of the main text). Section S6.4 tests the sensitivity of this fit to the FEFF settings. The calculated and measured spectra are referenced to different energies. The calculated χ(k) is referenced to the threshold of the non-self-consistent FEFF potentials, whereas the measured spectrum is referenced to the edge energy chosen during background removal, which Reis et al. do not state. 
+
+∆E0 absorbs this offset and, since the two are correlated, any phase difference from bond lengths. To separate them, the β-Ga 2O3 crystal [69], calculated with protocol P (all eight Ga sites of the conventional cell, so the tetrahedral and octahedral sites carry equal weight), was fitted in the same way to the annealed film of the same figure, which contains β-Ga 2O3 crystallites, over 
+
+k = 2 .5–10 .5 Å−1. This range stops below the two narrow spikes near 10 .9
+
+and 11 .45 Å−1, which match the Bragg-diffraction artifacts Reis et al. report on this spectrum. The crystal needs ∆E0 = 8 .0 eV and ∆σ2 = 0 .0043 Å2,with a normalized squared residual of 0.15 (0.43 if the spikes are included, up 15 to 12 Å−1). The structure of the crystal is known, so most of the shift in the amorphous fit comes from the energy references. Over the same range, the 100 cells need 8.7 eV against the annealed film (residual 0.36), and over the full range 11 .6 eV against the as-deposited one; the remaining 3 eV therefore lies between the two measured spectra, in their E0 or their first-shell distance, which this check cannot separate. The extra σ2 of the crystal, 0.0043 Å2, is about the thermal Ga–O disor-der expected at room temperature, since the crystal calculation contains no disorder beyond its two Ga sites. The static amorphous model needs only 
+
+0.0012 Å2 against the as-deposited film. If the thermal disorder is similar in both films, the static first-shell disorder of the model is therefore broader than that of the film by about 0.003 Å2, consistent with its mix of four- and five-fold Ga ( 55 and 41 % ). This rests on that assumption, on the imperfect crystal fit, and on ∆σ2 being correlated with ∆E0 and absorbing any other difference in shape. 
+
+S6.4. Convergence and fit sensitivity 
+
+Two transforms A and B are compared by DR(A, B ) = ∥FT A −
+
+FT B ∥/∥FT B ∥, with the norms of the complex transforms taken over 
+
+0 ≤ R ≤ 4 Å (not phase-corrected). The target was a change below 2 % 
+
+under the numerical refinements and sampling checks of Table S6. The criterion and threshold were fixed before these runs, but after an earlier screen of 60 Ga sites had shown that the first target, a 2 % change in the raw k2χ(k) over 3–12 Å−1, is not reached as the path length grows, because the change lies beyond 4 Å in R. The window was chosen for that reason. The reduced-site tests that exceed this threshold motivate the use of every absorber site in the reported spectra. Relative to protocol P, the refinements are tighter path filters ( CRITERIA 0.25 0.125 , F), RPATH 10 Å (R), NLEG 6 (L), and a 12 Å cluster (C). Site sampling compares a nested subset of sites with all sites of each cell (S1) and gives the 95th percentile over 1000 random subsets (S2). Cell sampling (N1) is half the median DR between two random halves of the cells, over 1000 splits; for independent cells, it estimates the sampling error of the mean over all cells. 16 Table S6: Convergence of the EXAFS transforms, DR (%) over R ≤ 4 Å. a-Ga 2O3: all rows on the 100 cells of Table 1 of the main text ( 16 000 Ga absorbers; S1 and S2 at 120 of 160 sites per cell), except C. a-InGaZnO 4: F, R, L, and C on 20 cells × 10 sites per element; S1 and S2 at 40 of 50 sites per cell on 56 cells; N1 on 504 cells. a-Ga 2O3 a-InGaZnO 4
+
+Row Test Ga Zn Ga In F path filters 0.50 0.40 0.48 0.80 R path length 0.11 0.10 0.07 0.01 L scattering order 0.51 0.11 0.24 0.04 C cluster radius 0.00 c 0.00 0.00 0.00 S1 nested sites 0.42 1.94 1.60 1.87 S2 site subsets, 95th pct. 0.72 3.81 a 2.68 a 3.08 a
+
+N1 cells 0.99 b 1.81 1.25 1.45  
+
+> a
+
+Above 2 % , so all 50 sites of each element are used in every cell, removing the error from subsampling absorber sites within a cell. b 100 cells, all 160 Ga sites each (50/50 halves). An earlier 20-cell ensemble gave 2.11 % . c On that 20-cell ensemble, where the 
+
+12 Å cluster gives the same spectra as P, since RPATH already limits the paths. 
+
+The criterion covers the transform up to 4 Å. The full k-space spectrum is not converged: for a-Ga 2O3, tighter filters and longer paths change k2χ(k)
+
+over 3–12 Å−1 by 4.9 and 7.5 % (relative RMS), through features beyond 4 Åin R. Because the comparison with experiment is a k-space fit, the fit was repeated with each refinement on the 100 cells (all 16 000 sites, Table S7). The residual changes by less than 0.002 and ∆E0 by less than 0.07 eV , but 
+
+∆σ2 falls by up to 0.000 19 Å2 (R), about three times its cell-sampling in-terval. The fitted ∆σ2 is therefore uncertain to about ±0.0002 Å2 from the FEFF settings alone. 
+
+Table S7: Fit to the a-Ga 2O3 spectrum of Ref. [68] with each FEFF setting (100 cells of Table 1 of the main text, all 160 Ga sites per cell). The brackets give the 95 % interval of the difference from P over 300 paired bootstrap resamples of the cells. C is not repeated (see Table S6). Setting Residual ∆E0 (eV ) ∆σ2 (10 −4 Å2)P 0.0431 11.56 12.2 F 0.0433 11.55 [ −0.013 , −0.005 ] 11.6 [ −0.59 , −0.46 ]R 0.0416 11.51 [ −0.052 , −0.041 ] 10.2 [ −2.00 , −1.84 ]L 0.0421 11.61 [ +0 .051 , +0 .064 ] 12.0 [ −0.23 , −0.16 ]
+
+FEFF8.5L keeps at most 15 000 paths in its final sum and drops the rest without a warning; AmorphGen rejects such runs, and none of the runs here came close (at most 10 319 paths). The a-Ga 2O3 rows F, R, and L were first evaluated on the earlier 20-cell ensemble ( 0.49 , 0.11 , and 0.54 % ), 17 whose density is lower ( 4.63 g cm −3). The 100-cell results lead to the same convergence conclusion. 
+
+S6.5. a-InGaZnO 4: ensemble and density controls 
+
+The 504 a-InGaZnO 4 cells (In 50 Ga 50 Zn 50 O200 , 350 atoms) were placed at 6.10 g cm −3 with AmorphGen v1.0.0, using seeds 2027–2035. They were relaxed with MACE-MPA-0 in double precision to 0.05 eV Å−1, with the cell held fixed. Structures whose placement required a larger cell or whose relaxation did not converge were discarded (list in the data archive). This ensemble is separate from the 100 cells of Table 1 of the main text, which were relaxed with a variable cubic cell. At 6.10 g cm −3, the cells are under about 5 GPa with MACE-MPA-0. Relaxing 56 of them at zero pressure (to 
+
+5.32 g cm −3) changes the complex transform by 13 –23 % , mostly in phase, but moves the first-shell maxima by at most 0.003 Å and leaves the height of the In feature at 3.36 Å at 0.093, against 0.092 for the same 56 cells at fixed volume. Cells at the relaxed density of Table 1 of the main text were also tested. After cubic-cell relaxation, a second random + relax ensemble of 100 cells (5.39 ± 0.15 g cm −3) contains 36 cells within the density range of 5.53 ±
+
+0.07 g cm −3 in that table (mean 5.530 ± 0.037 g cm −3). Their In, Ga, and Zn coordination numbers are 5.31, 4.42, and 4.16, and their M–O distances are 2.209 , 1.930 , and 2.047 Å. Both sets of values match those in that table. Protocol P on all their Zn, Ga, and In sites gives phase-corrected first-shell maxima of 1.977 (Zn), 1.874 (Ga), and 2.128 Å (In), within 0.008 Å of those of the 504 cells. The In feature, the mean over 3.20 –3.50 Å, is 0.099 [0.077– 0.132] against 0.093 [0.085–0.103], and the Ga side lobes are unchanged (0.220 and 0.210 at 1.35 and 2.39 Å). As in the zero-pressure control, the whole transforms differ more: DR between the two means is 6.1, 15 .1, and 9.0 % 
+
+(In, Ga, Zn), against a 36-cell sampling N1 of 4.8, 3.9, and 6.7 % . With N1 above 2 % , the 504 cells remain the reported ensemble. 
+
+S6.6. a-InGaZnO 4: comparison with experiment Phase-corrected transforms.. The main comparison is with the transforms of the UHV-sputtered film with 1 % O2 in Fig. 4 of Kumara et al. [16], with k3
+
+weighting and a Hanning window; the k range is not stated. The transforms are phase-corrected: Fig. 4 is plotted against R, and their text places the first-shell peaks at 1.97, 1.87, and 2.12 Å and identifies them with the fitted Zn–O, Ga–O, and In–O distances. The maxima read from that figure are 1.934 (Zn), 1.867 (Ga), and 2.142 Å (In). To match, the windowed k3χ(k)
+
+was multiplied by exp( −iφ (k)) before the transform, with φ the phase of the shortest metal–O single-scattering path from FEFF8.5L, averaged over 18 20 sites per element. This shifts the first shells by +0 .43 (Zn), +0 .43 (Ga), and +0 .50 Å (In). The phase-corrected maxima of asymmetric shells lie below their mean distances: for the 36 cells at the density of Table 1 (Section S6.5), the maxima of 1.977 (Zn), 1.874 (Ga), and 2.128 Å (In) are 0.06 –0.08 Å below the mean M–O distances of 2.047, 1.930, and 2.209 Å. The maxima can therefore agree with experiment while the mean distances of that table are longer than the fitted ones. Because the measured k range is unknown, weak features and side lobes, which depend on the window, are compared only approximately (Table S8), and the Zn feature near 1.4 Å, which depends on the background removal of the experiment, is listed but not interpreted. The intervals cover cell sampling only. The Ga side lobes at 1.35 and 2.39 Å flank the first shell, and their heights depend strongly on the window, so they are not discussed in the main text. The measured spectra include thermal disorder, which the calculations lack. Metal–metal paths near 3.3 Å usually have a larger thermal σ2 than the first metal–O shell, so thermal disorder would most likely lower the calculated In feature relative to the first shell and widen the gap to experiment; this was not calculated.                                                          
+
+> Table S8: Phase-corrected a-InGaZnO 4features (504 cells), against those read from Fig. 4 of Ref. [16]. Heights are relative to the first-shell maximum; brackets give the 95 % interval from 1000 bootstrap resamples of the cells. Edge Feature Calculated Measured Zn first-shell maximum (Å) 1.969 1.934 Ga first-shell maximum (Å) 1.871 1.867 In first-shell maximum (Å) 2.128 2.142 Ga side lobe at 1.35 Å0.224 [0.223–0.225] 0.303 Ga side lobe at 2.39 Å0.210 [0.207–0.213] 0.282 Zn feature near 1.35 Å0.223 [0.221–0.224] at 1.47 Å0.446 Zn feature near 3.0Å0.127 [0.114–0.141] 0.12 Ga feature at 3.10 Å0.134 [0.124–0.146] 0.024 (none) In shoulder near 2.6Å0.186 [0.182–0.191] 0.269 In local maximum near 3.3Å0.112 [0.099–0.126] 0.236 In mean over 3.20 –3.50 Å0.093 [0.085–0.103] 0.208
+
+Uncorrected transforms.. The transforms of a second film, by Jia et al. [70], give an independent check of the phase correction and test the In feature. They show In, Ga, and Zn K-edge transforms of a film sputtered from a 1:1:1 target, amorphous as grown and after 1 h in air at 300 and 600 ◦C,without phase correction ( k3, Hanning window, k = 2 –10 Å−1 for In and Zn, 
+
+3–11 Å−1 for Ga) and without χ(k). We read values from their Fig. 1, to about 0.03 of the first-shell height and with the lowest point of each curve as zero, and transformed the mean χ(k) of the 504 cells with the same weight 19 and windows ( dk = 1 Å−1 assumed), also without phase correction. Their first-shell maxima, 1.64 (In), 1.40–1.42 (Ga), and 1.42 –1.53 Å (Zn), compare with 1.56 , 1.41 , and 1.47 Å calculated. They lie 0.40 –0.51 Å below those of Ref. [16], close to the FEFF shifts above, and the maxima of Ref. [16] lie within 0.04 Å of the distances fitted by Jia et al. (2.13–2.16, 1.87, and 
+
+1.97 Å), as expected for phase-corrected transforms. The In feature peaks at 2.95 –3.06 Å in these films. Over 2.7–3.0 Å, the uncorrected equivalent of the 3.20 –3.50 Å window, its mean is 0.17, 0.10, and 0.17 (as grown, 300 
+
+and 600 ◦C), against 0.08 calculated. An energy shift of ±12 eV moves the calculated value by at most 0.01 and the calculated In first shell by up to 
+
+0.1 Å. The calculated feature is therefore too weak with no phase correction, although the measured height varies between films. The calculated Ga K-edge lobes near 2.0 and 2.4 Å match those of the as-grown film (0.16 and 0.12 against 0.17 and 0.13), but the first-shell-only fit in Fig. 1(d) of Ref. [70] has the same lobes, so they are ripples of the transform window, not further shells. At the Zn K edge, the noise beyond 2 Å, about 0.15 of the first shell, rules out a comparison, and the feature near 1 Å, the uncorrected counterpart of the one near 1.4 Å, ranges from 0.27 to 0.55 between the films, as expected if it depends on the background removal. Only values read from the figure are used. 
+
+Fits in reciprocal space.. Among the experimental datasets compared here, Revenant et al. [71] provide measured a-InGaZnO 4 χ(k) at the Zn and Ga K edges, for a different film: sol–gel, porous, with In:Ga:Zn = 3:0.4:2 and Ga- and Zn-rich nanoclusters after annealing. We used the data of the film annealed at 450 ◦C from their Figs. 1b and 2b and fitted the mean k2χ(k)
+
+of the 504 cells as for a-Ga 2O3, with a scale, an offset, an energy shift, and an extra σ2 over k = 2 .5–12 Å−1 (Figure 5c of the main text). The fits give energy shifts of 9.9 (Zn) and 13 .0 eV (Ga), similar to the 11 .6 eV of a-Ga 2O3,extra σ2 of 0.0013 and 0.0008 Å2, scales of 0.67 and 0.78, and normalized squared residuals of 0.19 and 0.15, against 0.73 and 0.91 with the scale and offset only. Because the composition and structure of this film differ from those of the model, the comparison tests only the phase and frequency of the first-shell oscillation. No measured In K-edge χ(k) is available, so Figure 5c shows the calculated In spectrum without any shift. 
+
+S6.7. a-InGaZnO 4: annealed cells 
+
+We tested whether annealing raises the In feature by applying the hybrid route of the main text to the 56 cells used for the zero-pressure control, start-ing from their fixed-volume structures. The calculations used AmorphGen v1.0.0, MACE-MPA-0, and single-precision MD with a 0.5 fs timestep. The 20 protocol comprised 50 ps at 3000 K , a quench at 100 K ps −1, and 10 ps at 
+
+300 K , followed by relaxation to 0.05 eV Å−1. The cell was held fixed, so the density remained at 6.10 g cm −3. All 56 relaxations converged, every cell was liquid at 3000 K , and none has O–O contacts below 2.0 Å. The statistic and decision criteria were specified before the anneal. The statistic H is the mean of the normalized, phase-corrected |χ(R)| over 3.20 –3.50 Å, and ∆H is its change between each annealed cell and the same cell before the anneal, with a 95 % interval from 1000 paired bootstrap resamples of the cells. The anneal strengthens the feature if the lower bound of the interval for ∆H is above zero, and causes no change of interest if the whole interval lies within 
+
+±0.06 , half the gap to experiment. With protocol P on all 2800 In sites, H
+
+rises from 0.086 to 0.108 [0.084–0.140], and ∆H = +0 .023 [−0.018 , +0 .057 ]. By the declared margin, this is no change of interest, although the interval does not exclude a rise of up to 0.06; H stays well below the measured 0.208. The anneal does change the spectra as a whole: between the annealed and the original cells, DR is 16 , 7, and 18 % for Zn, Ga, and In, mostly from 
+
+2.0–3.2 Å, outside the window of H. For the In transform of the annealed cells, the refinements F, R, L, and C change DR by at most 0.79 % (20 cells 
+
+× 10 sites), as for the random cells. With k windows of 2–10 and 3–14 Å−1,or without the phase correction (window 2.70 –3.00 Å), H also rises, by 0.02– 0.03. These checks are not decisive. Between 3.0 and 3.6 Å, each In has slightly more Ga and Zn neighbors after the anneal (2.53 against 2.35 Ga and 2.44 against 2.31 Zn). 
+
+S6.8. Computational cost of EXAFS 
+
+The median time per FEFF8.5L run ( 10 Å cluster, about 300–350 atoms) on one core of the BlueBEAR cluster was 2.5 s per Ga site in a-Ga 2O3 and 
+
+3.5, 3.4, and 1.9 s per Zn, Ga, and In site in a-InGaZnO 4. The 16 000 a-Ga 2O3 runs took 11.4 core-hours. For a timing subset of 448 of the 504 a-InGaZnO 4 cells, the 67 200 runs took 55 core-hours, about 0.12 core-hours per cell for all three edges. The independent absorber calculations can be distributed across CPU cores. The number of cells needed differs between systems (Table S6): the earlier 20 cells of a-Ga 2O3 reach N1 = 2.1 % , while 56 cells of a-InGaZnO 4 give 3.9–5.4 % and several hundred are needed for 
+
+2 % . N1 should therefore be checked for each system. 
+
+References 
+
+[1] L. Pauling, The nature of the chemical bond. IV. The energy of single bonds and the relative electronegativity of atoms, Journal of the Ameri-can Chemical Society 54 (1932) 3570–3582. doi:10.1021/ja01348a011 .21 [2] L. Pauling, The Nature of the Chemical Bond and the Structure of Molecules and Crystals: An Introduction to Modern Structural Chem-istry, 3rd Edition, Cornell University Press, Ithaca, NY, 1960. [3] A. L. Allred, Electronegativity values from thermochemical data, Jour-nal of Inorganic and Nuclear Chemistry 17 (1961) 215–221. doi: 10.1016/0022-1902(61)80142-5 .[4] R. D. Shannon, Revised effective ionic radii and systematic studies of in-teratomic distances in halides and chalcogenides, Acta Crystallographica Section A 32 (1976) 751–767. doi:10.1107/S0567739476001551 .[5] B. Cordero, V. Gómez, A. E. Platero-Prats, M. Revés, J. Echeverría, E. Cremades, F. Barragán, S. Alvarez, Covalent radii revisited, Dalton Transactions (2008) 2832–2838 doi:10.1039/b801115j .[6] N. N. Greenwood, A. Earnshaw, Chemistry of the Elements, 2nd Edi-tion, Butterworth-Heinemann, 1997. [7] Y. Youn, Y. Kang, S. Han, An efficient method to generate amorphous structures based on local geometry, Computational Materials Science 95 (2014) 256–262. doi:10.1016/j.commatsci.2014.07.053 .[8] W. M. Haynes, D. R. Lide, T. J. Bruno (Eds.), CRC Handbook of Chemistry and Physics, 97th Edition, CRC Press, Boca Raton, FL, 2016. doi:10.1201/9781315380476 .[9] National Center for Biotechnology Information, PubChem compound summary for CID 14888, arsenic trioxide, accessed October 2025 (2025). URL https://pubchem.ncbi.nlm.nih.gov/compound/14888 
+
+[10] A. Napolitano, P. B. Macedo, E. G. Hawkins, Viscosity and density of boron trioxide, Journal of the American Ceramic Society 48 (1965) 613–616. doi:10.1111/j.1151-2916.1965.tb14690.x .[11] M. Micoulaut, L. Cormier, G. S. Henderson, The structure of amor-phous, crystalline and liquid GeO 2, Journal of Physics: Condensed Mat-ter 18 (2006) R753–R784. doi:10.1088/0953-8984/18/45/R01 .[12] R. Brückner, Properties and structure of vitreous silica. I, Journal of Non-Crystalline Solids 5 (1970) 123–175. doi:10.1016/0022-3093(70 )90190-0 .22 [13] O. L. G. Alderman, C. J. Benmore, S. Feller, E. I. Kamitsos, E. D. Simandiras, D. G. Liakos, M. Jesuit, M. Boyd, M. Packard, R. Weber, Short-range disorder in TeO 2 melt and glass, The Journal of Physical Chemistry Letters 11 (2020) 427–431. doi:10.1021/acs.jpclett.9b 03231 .[14] A. Pugliese, B. Shyam, G. M. Repa, A. H. Nguyen, A. Mehta, E. B. Webb, III, L. A. Fredin, N. C. Strandwitz, Atomic-layer-deposited alu-minum oxide thin films probed with X-ray scattering and compared to molecular dynamics and density functional theory models, ACS Omega 7 (2022) 41033–41043. doi:10.1021/acsomega.2c04402 .[15] Y. Liu, H. Liang, L. Yang, G. Yang, H. Yang, S. Song, Z. Mei, G. Csányi, B. Cao, Unraveling thermal transport correlated with atom-istic structures in amorphous gallium oxide via machine learning com-bined with experiments, Advanced Materials 35 (2023) 2210873. doi: 10.1002/adma.202210873 .[16] L. S. R. Kumara, K. Ishikawa, K. Ide, H. Hosono, T. Kamiya, O. Sakata, Local structure properties of hydrogenated and nonhydrogenated amor-phous In-Ga-Zn-O thin films using XAFS and high-energy XRD, The Journal of Physical Chemistry C 125 (2021) 13619–13628. doi:10.102 1/acs.jpcc.1c02437 .[17] A. A. Zav’yalova, R. M. Imamov, N. A. Ragimli, S. A. Semiletov, Electron-diffraction study of the structure of cubic C-Sm 2O3, Kristal-lografiya 21 (1976) 727–729. [18] D. Mergel, D. Buschendorf, S. Eggert, R. Grammes, B. Samset, Density and refractive index of TiO 2 films prepared by reactive evaporation, Thin Solid Films 371 (2000) 218–224. doi:10.1016/S0040-6090(00)0 1015-4 .[19] K.-M. Kim, J. S. Jang, S.-G. Yoon, J.-Y. Yun, N.-K. Chung, Structural, optical and electrical properties of HfO 2 thin films deposited at low-temperature using plasma-enhanced atomic layer deposition, Materials 13 (2020) 2008. doi:10.3390/ma13092008 .[20] J. C. Shank, M. B. Tellekamp, M. J. Wahila, S. Howard, A. S. Weiden-bach, B. Zivasatienraj, L. F. J. Piper, W. A. Doolittle, Scalable mem-diodes exhibiting rectification and hysteresis for neuromorphic comput-ing, Scientific Reports 8 (2018) 12935. doi:10.1038/s41598-018-307 27-9 .23 [21] O. L. G. Alderman, C. J. Benmore, J. Neuefeind, E. Coillet, A. Mer-met, V. Martinez, A. Tamalonis, R. Weber, Amorphous tantala and its relationship with the molten state, Physical Review Materials 2 (2018) 043602. doi:10.1103/PhysRevMaterials.2.043602 .[22] J. Ketterer, V. Krämer, Structure refinement of bismuth oxide bromide, BiOBr, Acta Crystallographica Section C 42 (1986) 1098–1099. doi: 10.1107/S0108270186093307 .[23] J. W. Anthony, R. A. Bideaux, K. W. Bladh, M. C. Nichols, Handbook of Mineralogy: Bismoclite, BiOCl, accessed 13 November 2026 (2005). URL https://www.handbookofmineralogy.org/pdfs/bismoclite.p df 
+
+[24] M. D. Lind, Refinement of the crystal structure of iron oxychloride, Acta Crystallographica Section B 26 (1970) 1058–1062. doi:10.1107/S056 7740870003618 .[25] E. N. Maslen, V. A. Streltsov, N. R. Streltsova, N. Ishizawa, Synchrotron X-ray electron density in the layered LaOCl structure, Acta Crystallo-graphica Section B 52 (1996) 576–579. doi:10.1107/S0108768196003 084 .[26] A. C. Wright, A. G. Clare, G. Etherington, R. N. Sinclair, S. A. Brawer, M. J. Weber, A neutron diffraction and molecular dynamics investi-gation of the structure of vitreous beryllium fluoride, Journal of Non-Crystalline Solids 111 (1989) 139–152. doi:10.1016/0022-3093(89)9 0275-5 .[27] J. A. Erwin Desa, A. C. Wright, J. Wong, R. N. Sinclair, A neutron diffraction investigation of the structure of vitreous zinc chloride, Jour-nal of Non-Crystalline Solids 51 (1982) 57–86. doi:10.1016/0022-309 3(82)90189-2 .[28] H.-S. Seo, T.-Y. Lee, J. G. Wen, I. Petrov, J. E. Greene, D. Gall, Growth and physical properties of epitaxial HfN layers on MgO(001), Journal of Applied Physics 96 (2004) 878–884. doi:10.1063/1.1759783 .[29] D. Gall, M. Städele, K. Järrendahl, I. Petrov, P. Desjardins, R. T. Haasch, T.-Y. Lee, J. E. Greene, Electronic structure of ScN deter-mined using optical spectroscopy, photoemission, and ab initio calcula-tions, Physical Review B 63 (2001) 125119. doi:10.1103/PhysRevB.6 3.125119 .24 [30] L. Du, J. H. Edgar, R. A. Peascoe-Meisner, Y. Gong, S. Bakalova, M. Kuball, Sublimation crystal growth of yttrium nitride, Journal of Crystal Growth 312 (2010) 2896–2903. doi:10.1016/j.jcrysgro.201 0.06.011 .[31] S. M. Sattari-Esfahlan, S. Mirzaei, M. J. Josline, J.-Y. Moon, S.-H. Hyun, H. Jang, J.-H. Lee, Amorphous boron nitride: synthesis, properties and device application, Nano Convergence 12 (2025) 22. 
+
+doi:10.1186/s40580-025-00486-1 .[32] S. N. Ruddlesden, P. Popper, On the crystal structure of the nitrides of silicon and germanium, Acta Crystallographica 11 (1958) 465–468. 
+
+doi:10.1107/S0365110X58001304 .[33] B. K. Yen, R. L. White, R. J. Waltman, Q. Dai, D. C. Miller, A. J. Kellock, B. Marchon, P. H. Kasai, M. F. Toney, B. R. York, et al., Mi-crostructure and properties of ultrathin amorphous silicon nitride pro-tective coating, Journal of Vacuum Science & Technology A 21 (2003) 1895–1904. doi:10.1116/1.1615974 .[34] J. Cornet, D. Rossier, Properties and structure of As–Te glasses: (I). Glass-forming ability and related properties, Journal of Non-Crystalline Solids 12 (1973) 61–84. doi:10.1016/0022-3093(73)90055-0 .[35] N. A. Shah, W. Mahmood, M. Abbas, N. Nazar, A. H. Khosa, A. Zeb, A. Malik, The synthesis of CdZnTe semiconductor thin films for tandem solar cells, RSC Advances 11 (2021) 39940–39949. doi:10.1039/D1RA 07755D .[36] W. K. Njoroge, H.-W. Wöltgens, M. Wuttig, Density changes upon crys-tallization of Ge 2Sb 2.04 Te 4.74 films, Journal of Vacuum Science & Tech-nology A 20 (2002) 230–233. doi:10.1116/1.1430249 .[37] G. E. Ghezzi, J. Y. Raty, S. Maitrejean, A. Roule, E. Elkaim, F. Hip-pert, Effect of carbon doping on the structure of amorphous GeTe phase change material, Applied Physics Letters 99 (2011) 151906. doi: 10.1063/1.3651321 .[38] O. Madelung, Semiconductors: Data Handbook, 3rd Edition, Springer, Berlin, 2004. doi:10.1007/978-3-642-18865-7 .[39] P. Knotek, P. Kutálek, E. Černošková, M. Vlček, L. Tichý, The density, nanohardness and some optical properties of As–S and As–Se chalco-genide bulk glasses and thin films, RSC Advances 10 (2020) 42744– 42753. doi:10.1039/D0RA08939G .25 [40] A. Tverjanovich, M. Khomenko, C. J. Benmore, M. Bokova, A. Sokolov, D. Fontanari, M. Kassem, T. Usuki, E. Bychkov, Bulk glassy GeTe 2: a missing member of the tetrahedral GeX 2 family and a precursor for the next generation of phase-change materials, Chemistry of Materials 33 (2021) 1031–1045. doi:10.1021/acs.chemmater.0c04409 .[41] M. Putero, M.-V. Coulet, C. Muller, G. Cohen, M. Hopstaken, C. Bae-htz, S. Raoux, Density change upon crystallization of Ga–Sb films, Ap-plied Physics Letters 105 (2014) 181910. doi:10.1063/1.4901321 .[42] L. Cliche, S. Roorda, R. A. Masut, Persistent room-temperature relax-ation of InP amorphized and compacted by MeV ion beams, Applied Physics Letters 65 (1994) 1754–1756. doi:10.1063/1.112907 .[43] T. M. Donovan, W. E. Spicer, J. M. Bennett, E. J. Ashley, Optical properties of amorphous germanium films, Physical Review B 2 (1970) 397–413. doi:10.1103/PhysRevB.2.397 .[44] J. S. Custer, M. O. Thompson, D. C. Jacobson, J. M. Poate, S. Roorda, W. C. Sinke, F. Spaepen, Density of amorphous Si, Applied Physics Letters 64 (1994) 437–439. doi:10.1063/1.111121 .[45] P. M. Smith, A. J. Leadbetter, A. J. Apling, The structures of or-thorhombic and vitreous arsenic, Philosophical Magazine 31 (1975) 57– 64. doi:10.1080/14786437508229285 .[46] A. LiBassi, A. C. Ferrari, V. Stolojan, B. K. Tanner, J. Robertson, L. M. Brown, Density, sp 3 content and internal layering of DLC films by X-ray reflectivity and electron energy loss spectroscopy, Diamond and Related Materials 9 (2000) 771–776. doi:10.1016/S0925-9635(99)00233-2 .[47] Z. Remeš, M. Vaněček, P. Torres, U. Kroll, A. H. Mahan, R. S. Cran-dall, Optical determination of the mass density of amorphous and mi-crocrystalline silicon layers with different hydrogen contents, Journal of Non-Crystalline Solids 227–230 (1998) 876–879. doi:10.1016/S0022-3 093(98)00207-5 .[48] A. Campbell, E. Cakmak, B. Henry, K. Johnson, D. Muzquiz, Y. Os-etskiy, E. Paxton, S. Raiman, D. Sulejmanovic, E. Zarkadoula, et al., Be 2C synthesis, properties, and ion-beam irradiation damage character-ization, Tech. Rep. ORNL/TM-2023/3011, Oak Ridge National Labo-ratory (2023). doi:10.2172/1997705 .26 [49] V. Heera, F. Prokert, N. Schell, H. Seifarth, W. Fukarek, M. Voelskow, W. Skorupa, Density and structural changes in SiC after amorphization and annealing, Applied Physics Letters 70 (1997) 3531–3533. doi:10.1 063/1.119223 .[50] K. Wong, R. P. Krishnan, E. M. Dufresne, K. Ohara, A. R. Sandy, S. M. Chathoth, Universal aging characteristics of macroscopically and microscopically dissimilar metallic glasses, Acta Materialia 155 (2018) 35–42. doi:10.1016/j.actamat.2018.05.059 .[51] R. Hasegawa, R. Ray, Iron-boron metallic glasses, Journal of Applied Physics 49 (1978) 4174–4179. doi:10.1063/1.325328 .[52] S. Basak, R. Clarke, S. R. Nagel, Pair distribution function and its relation to the glass transition in an amorphous alloy, Physical Review B 20 (1979) 3388–3390. doi:10.1103/PhysRevB.20.3388 .[53] K. Otsuka, X. Ren, Physical metallurgy of Ti–Ni-based shape memory alloys, Progress in Materials Science 50 (2005) 511–678. doi:10.1016/ j.pmatsci.2004.10.001 .[54] D. E. Polk, The structure of glassy metallic alloys, Acta Metallurgica 20 (1972) 485–491. doi:10.1016/0001-6160(72)90003-X .[55] A. Hjorth Larsen, J. J. Mortensen, J. Blomqvist, I. E. Castelli, R. Chris-tensen, M. Dułak, J. Friis, M. N. Groves, B. Hammer, C. Hargus, et al., The atomic simulation environment — a Python library for working with atoms, Journal of Physics: Condensed Matter 29 (2017) 273002. 
+
+doi:10.1088/1361-648X/aa680e .[56] O. Cohen, J. Riebesell, R. Goodall, A. Kolluru, S. Falletta, J. Krause, J. Colindres, G. Ceder, A. S. Gangan, TorchSim: An efficient atomistic simulation engine in PyTorch, AI for Science 1 (2025) 025003. doi: 10.1088/3050-287X/ae1799 .[57] P. P. Ewald, Die Berechnung optischer und elektrostatischer Gitterpo-tentiale, Annalen der Physik 369 (1921) 253–287. doi:10.1002/andp .19213690304 .[58] Y. Liu, Y. Zhou, R. Ademuwagun, L. Walterbos, J. George, S. R. Elliott, V. L. Deringer, Medium-range structural order in amorphous arsenic, Journal of the American Chemical Society 148 (2026) 9400–9412. doi: 10.1021/jacs.5c18688 .27 [59] T. E. Faber, J. M. Ziman, A theory of the electrical properties of liquid metals. III. The resistivity of binary alloys, Philosophical Magazine 11 (1965) 153–173. doi:10.1080/14786436508211931 .[60] D. Waasmaier, A. Kirfel, New analytical scattering-factor functions for free atoms and ions, Acta Crystallographica Section A 51 (1995) 416– 431. doi:10.1107/S0108767394013292 .[61] C. Kaewmeechai, J. Strand, A. L. Shluger, Electronic structure and properties of trapped holes in crystalline and amorphous Ga 2O3, Physi-cal Review B 111 (2025) 035203. doi:10.1103/PhysRevB.111.035203 .[62] M. A. Blanco, M. B. Sahariah, H. Jiang, A. Costales, R. Pandey, Ener-getics and migration of point defects in Ga 2O3, Physical Review B 72 (2005) 184103. doi:10.1103/PhysRevB.72.184103 .[63] V. Petkov, G. Holzhüter, U. Tröge, T. Gerber, B. Himmel, Atomic-scale structure of amorphous TiO 2 by electron, X-ray diffraction and reverse Monte Carlo simulations, Journal of Non-Crystalline Solids 231 (1998) 17–30. doi:10.1016/S0022-3093(98)00418-9 .[64] P. Haas, F. Tran, P. Blaha, Calculation of the lattice constant of solids with semilocal functionals, Physical Review B 79 (2009) 085104. doi: 10.1103/PhysRevB.79.085104 .[65] K. Vollmayr, W. Kob, K. Binder, Cooling-rate effects in amorphous silica: a computer-simulation study, Physical Review B 54 (1996) 15808– 15827. doi:10.1103/PhysRevB.54.15808 .[66] S. R. Elliott, Medium-range structural order in covalent amorphous solids, Nature 354 (1991) 445–452. doi:10.1038/354445a0 .[67] FEFF Project and xraypy developers, Feff8L (feff85exafs): open-source theoretical EXAFS calculations, based on FEFF8.5L; revision ec8dcb07ca8ee034d0fa7431782074f0f65357a5 (2026). URL https://github.com/xraypy/feff85exafs 
+
+[68] A. Reis, M. Hanke, O. Bierwagen, A. Trampert, P. Mazzolini, E. Welter, Disorder–order transition in Ga 2O3 and its solid solution with In 2O3
+
+upon thermal annealing, physica status solidi (b) 260 (2023) 2200535. 
+
+doi:10.1002/pssb.202200535 .[69] J. Åhman, G. Svensson, J. Albertsson, A reinvestigation of β-gallium oxide, Acta Crystallographica Section C 52 (1996) 1336–1338. doi: 10.1107/S0108270195016404 .28 [70] J. Jia, A. Suko, Y. Shigesato, T. Okajima, K. Inoue, H. Hosomi, Evo-lution of defect structures and deep subgap states during annealing of amorphous In-Ga-Zn oxide for thin-film transistors, Physical Review Applied 9 (2018) 014018. doi:10.1103/PhysRevApplied.9.014018 .[71] C. Revenant, M. Benwadih, O. Proux, Local structure around Zn and Ga in solution-processed In-Ga-Zn-O and implications for electronic prop-erties, physica status solidi (RRL) – Rapid Research Letters 9 (2015) 652–655. doi:10.1002/pssr.201510322 .29

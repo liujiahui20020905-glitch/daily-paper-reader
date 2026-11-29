@@ -1,0 +1,275 @@
+Title: Efficient spin-lattice dynamics and spin thermometry with machine-learned magnetic potentials
+
+URL Source: https://arxiv.org/pdf/2611.32129v1
+
+Published Time: Wed, 25 Nov 2026 02:27:36 GMT
+
+Number of Pages: 7
+
+Markdown Content:
+# Efficient spin–lattice dynamics and spin thermometry with machine-learned magnetic potentials 
+
+Yuanmai Zheng, 1 Liangliang Hong, 1 Xingao Gong, 1 Hongjun Xiang, 1, ∗ and Hongyu Yu 1, †
+
+> 1
+
+Key Laboratory of Computational Physical Sciences (Ministry of Education), Institute of Computational Physical Sciences, State Key Laboratory of Surface Physics, and Department of Physics, Fudan University, Shanghai 200433, China 
+
+(Dated: November 25, 2026) In finite-temperature spin–lattice dynamics, conventional force-only spin thermometers fail for energies nonlinear in each spin, while the standard semi-implicit SIB integrator requires two model evaluations per step. Here we introduce a geometric-probe spin temperature that is exact for arbi-trary high-order smooth Hamiltonians using first-order spin forces alone without Hessians, making it naturally suited for nonlinear many-body machine-learning (ML) magnetic potentials. Complemen-tarily, our cached-field integrator (CFI) stays second-order accurate with a single model evaluation per step, about halving the time per step with ML potentials. Extensive benchmarks against Monte Carlo across analytic and ML systems confirm both exact thermometry and accurate thermody-namics. 
+
+Magnetic materials couple spin and lattice degrees of freedom, and this coupling controls ultrafast demagne-tization [1, 2], magnon–phonon hybridization [3], ther-mal transport [4], the temperature dependence of mag-netic anisotropy and magnetoelasticity [5, 6], and the Einstein–de Haas effect [7]. Accurate finite-temperature simulation of magnetic systems therefore requires spin– lattice dynamics (SLD), which evolves atomic coordi-nates and classical spins together [8–12] by coupling molecular dynamics (MD) with the stochastic Landau– Lifshitz–Gilbert (LLG) equation and Langevin baths [13– 15]. Magnetic machine-learned (ML) potentials now pro-vide near-first-principles energies and forces for such sim-ulations [16–26], for example for bcc Fe [18, 25–27], Fe– Al alloys [24], Fe 3GeTe 2 [19], monolayer CrI 3 and CrTe 2
+
+[21], BiFeO 3 [28, 29], and UO 2 [30]. Two problems limit quantitative SLD with these po-tentials. First, when the spin and lattice baths are con-trolled separately, the spin temperature must be mea-sured to check that the spins reach their bath temper-ature, because finite time steps can shift it; LLG dy-namics, however, has no spin momenta from which to read it. The dynamical spin temperature of Nurdin and Schotte [31, 32], in the simplified form reported by the LAMMPS SPIN package [10], uses only spin orientations and spin forces but is exact only when the Hamiltonian H
+
+is linear in each spin; single-ion anisotropy, biquadratic exchange, and ML many-body terms violate this condi-tion. Generalized configurational temperatures [33–38] hold for any smooth H, but the estimators used in prac-tice, of Nurdin–Schotte or Rickayzen type [31, 38, 39], need second derivatives of H; for a magnetic ML po-tential these require second-order automatic differentia-tion through the network, which multiplies the memory use and the evaluation time. Second, model evaluations dominate the cost of an SLD step with an ML potential: the semi-implicit SIB integrator [40], used in SLD codes [11, 41], calls the model twice per step, once for the spin update and once for the atomic forces. Earlier work improved norm preservation with Cayley and geometric maps [42–44], energy balance [45], and symmetric splittings [10, 46, 47]. To our knowledge, no method keeps LLG dynamics at one model evaluation per step and measures the spin temperature exactly for any Hamiltonian at no extra model cost. Here we keep LLG dynamics and address both prob-lems (Fig. 1). For the first, we obtain the spin temper-ature from the spin forces alone: the only Hamiltonian-dependent input is the spin force fi = −∂H/∂ si, which the integrator already computes, and the estimator is exact for any smooth Hamiltonian, whereas the simpli-fied Nurdin reading, built from the same inputs, is exact only for energies linear in each spin. We call this es-timator the geometric-probe spin temperature (GPST), 
+
+TGP , because it is built from geometric probe fields that we prescribe and that do not contain H. For the sec-ond, the cached-field integrator (CFI) calls the model once per step instead of twice and remains second-order accurate. We validate TGP against independent Monte Carlo (MC) sampling on analytic bcc Fe models and on a SpinGNN potential, and compare CFI with SIB on Fe and on a SpinGNN potential for the layered antiferro-magnet CrSBr [20, 48]. 
+
+Spin temperature from spin forces. —We obtain the spin temperature from the spin forces alone, and the re-sult is exact for any smooth Hamiltonian H(x, s). Let 
+
+ρ ∝ e−βH dx Q 
+
+> i
+
+dΩ( si) with |si| = 1 and β = 1 /k B T , and let Xi be any smooth field tangent to the unit sphere of spin i. The argument holds at fixed positions x, so it applies to frozen and moving lattices and to NPT, using the geometry of each frame. Because the sphere has no boundary, H ∇Si · (Xie−βH ) dΩi = 0, so 
+
+⟨∇ Si · Xi⟩ = β⟨Xi ·∇ Si H⟩ = −β⟨Xi ·f ⊥ 
+
+> i
+
+⟩, (1) where f ⊥ 
+
+> i
+
+= ( I − sisT 
+
+> i
+
+)fi = −∇ Si H is the tangential part arXiv:2611.32129v1 [physics.comp-ph] 24 Nov 2026 2(a) (b) Spin–lattice system 
+
+## Monte Carlo 
+
+# TMC 
+
+Measure spin temperature 
+
+# TGP (this work) 
+
+Heisenberg ✔
+
+Nonlinear ✔
+
+# TNurdin 
+
+Heisenberg ✔
+
+Nonlinear ✘
+
+# tn tn + 1 
+
+# CFI SIB 
+
+1 model call per step instead of 2: ≈ 2× faster  
+
+> reuses cached field predict correct
+
+# MD + LLG 
+
+FIG. 1. Spin thermometry and single-call SLD integration. (a) Monte Carlo fixes TMC . The simplified Nurdin reading TNurdin 
+
+is exact for Heisenberg models, whose energy is linear in each spin, and fails for nonlinear Hamiltonians; the geometric-probe spin temperature (GPST) TGP (this work) is computed from the spin forces alone and is exact for any smooth Hamiltonian. (b) One coupled MD + LLG step tn → tn+1 : SIB calls the model twice per step, to predict and to correct, whereas CFI reuses the cached field for its predictor and calls the model once. “ ≈ 2× faster” refers to the measured CFI/SIB per-step time ratio of 0 .51–0 .54 on the SpinGNN potential. 
+
+of the spin force. Summing over spins gives 
+
+⟨NX ⟩ = kB T ⟨DX ⟩,NX = X
+
+> i
+
+f ⊥ 
+
+> i
+
+· Xi, DX = − X
+
+> i
+
+∇Si · Xi. (2) Equation (2) is known [33, 35, 36]; for spins it is the H-independent special case of Eq. (20) in Ref. [38], which holds for an arbitrary field. That work built Rickayzen-type estimators [39], whose divergence involves second derivatives of H in general, gave explicit formulas only for the Heisenberg model, and reported no numerical tests. The choice of Xi decides which derivatives of H are needed: H enters NX only through f ⊥ 
+
+> i
+
+but enters DX
+
+through ∇Si · Xi. The Nurdin choice Xi = f ⊥ 
+
+> i
+
+gives 
+
+N = P 
+
+> i
+
+|si × fi|2 and D = P 
+
+> i
+
+∆Si H, a second deriva-tive of H. Only if H is linear in si does ∆ Si H re-duce to 2 si · fi, which yields the simplified reading TN =
+
+⟨P 
+
+> i
+
+|si × fi|2⟩/(2 kB ⟨P 
+
+> i
+
+si · fi⟩) [31, 32]. For the GPST we instead take Xi = ∇Si Φ with a probe Φ( s; x): ascalar function of the spin directions and the atomic ge-ometry that we prescribe and that does not contain H.Then DX = − P 
+
+> i
+
+∆Si Φ is an explicit function of the configuration and H enters only through f ⊥ 
+
+> i
+
+: for any smooth Hamiltonian, TGP follows from the spin forces alone. Because only the tangential force enters, TGP does not depend on how H is continued off the unit spheres, whereas the denominator si · fi of TN is a radial deriva-tive and depends on that continuation. Our main probes are Legendre pair probes Φ ℓ = P 
+
+> i<j
+
+wij Pℓ(cij ), where 
+
+cij = si · sj , the geometric weights wij select neighbor shells, and ℓ ∈ { 1, 2, 4, 8}. Since Pℓ is a degree-ℓ spheri-cal harmonic of each spin, ∆ Si Pℓ = −ℓ(ℓ + 1) Pℓ and 
+
+Nℓ = X
+
+> i<j
+
+wij P ′ 
+
+> ℓ
+
+(cij ) ( sj · f ⊥ 
+
+> i
+
++ si · f ⊥ 
+
+> j
+
+),Dℓ = 2 ℓ(ℓ + 1) X
+
+> i<j
+
+wij Pℓ(cij ).
+
+(3) Single-site quadratic, bond-direction, and chirality probes complete the set [49]. We estimate TGP =¯N / (kB ¯D) from ratios of ensemble means and combine the probes by a cross-fitted generalized method of moments, with whole-chain jackknife uncertainties and Fieller con-fidence sets [49, 50]. This requires ⟨DX ⟩̸ = 0 for at least one probe. Forces stored with each configuration give 
+
+TGP without any extra model evaluation. By compari-son, a finite-difference configurational temperature with 8 probes needs 17 model calls per frame, one unperturbed and two perturbed evaluations per probe. A stochastic trace estimate of P 
+
+> i
+
+∆Si H [51] still needs at least one extra force evaluation per random vector, or a Hessian– vector product, and it adds sampling noise. The probe sums cost 66 .5–510 .9 μs per frame for 128–1024 atoms in a CPU benchmark without output. 
+
+Cached-field integrator. —SIB [40] advances each spin with a norm-preserving Cayley map in two stages [49]. A predictor uses the spin field at the current spins sn to estimate the midpoint m = ( sn + p)/|sn + p|, and a cor-rector advances sn with the field at m; each field needs a 3−75 −50 −25 0 25 50 75                
+
+> T/TMC − 1 (%)
+> F0 / 300 F1 / 800 F2 / 1500 F3 / 300 F4 / 800 F5 / 1500 F6 / 300 F7 / 800 F8 / 1500 F9 / 300 F10 / 800 F11 / 1500 M1 / 800 M2 / 1500 M4 / 800 M5 / 1500 P0 / 800 ML2 / 150
+> Experiment / MC temperature (K) (a) full range −2 −1 012
+> T/TMC − 1 (%) (b) zoom: ±2% (white: within ±1% )
+> H1 H2 H3 H3 ′
+> Fe moving Fe NPT Spin-GNN Fe, frozen
+> TGP (this work) Nurdin, second order Nurdin, simplified
+
+FIG. 2. Spin thermometers compared with Monte Carlo. For each of the 18 benchmarks, labeled by experiment and MC temperature, the relative deviation T /T MC − 1 from the temperature TMC set in MC is shown for the GPST TGP (this work, blue circles), for the second-order Nurdin reading, which uses second derivatives of H (open diamonds), and for the simplified Nurdin reading (filled diamonds). (a) Full range on a linear axis. (b) Enlarged view of ±2% (white: within ±1%); the simplified Nurdin reading appears only where it falls in this range. F0–F11, frozen Fe (F0–F2 H1, F3–F5 H2, F6–F8 H3, F9–F11 H′
+
+> 3
+
+, i.e., 
+
+H3 on a perturbed geometry); M1, M2 ( K = 0) and M4, M5 ( K = 0 .02 eV), moving Fe; P0, Fe NPT; ML2, second SpinGNN potential. Bars: ordinary 95% Fieller intervals over 8 chains; agreement is judged with pre-registered family-wise intervals. Simplified Nurdin points for M1–M5 and ML2 are point values without intervals; the second-order Nurdin reading for ML2 uses every fifth frame. 
+
+model evaluation. In the moving-lattice SIB used here as the baseline, the second evaluation is the velocity-Verlet force call at the new positions, so a step calls the model twice, once for the spin update and once for the atomic forces, and the spins are advanced at the old positions 
+
+xn.CFI rests on one observation: the predictor only has to locate the midpoint. Its field enters the spin update multiplied by the time step h, so an error of order h in that field moves m by order h2, and the corrector, eval-uated with the freshly computed field at m, still yields a second-order step. CFI therefore reuses the field from the previous step’s midpoint evaluation, which differs from the field at sn by order h, instead of calling the model at 
+
+sn. To let this single evaluation serve both the spins and the lattice, CFI orders each step symmetrically: (1) half a lattice Ornstein–Uhlenbeck (OU) bath step and a half drift bring the atoms to xn+1 /2; (2) the cached field gives the predictor and the midpoint m; (3) one model evalu-ation at ( xn+1 /2, m) returns the atomic forces, the spin field, and, in NPT, the virial; (4) the velocities receive a full kick, the spins are corrected with the new field, and the field is cached; (5) a half drift and half an OU step complete the step. Each step thus calls the model once [Fig. 1(b)]. When a configuration is written out, one ad-ditional evaluation at the end-of-step state supplies forces that match the stored configuration; it does not enter the dynamics, and its cost scales with the number of written frames, not with the number of steps [49]. The symmet-ric order gives second-order accuracy on a moving lattice, and the cached-field predictor halves the evaluations; an ablation with the same order and a fresh predictor sepa-rates the two [49]. With baths off and α = 0, CFI con-verges with x/v/s orders 1 .9991–2 .0002 and energy order 1.9994–2 .0008 on a 4-atom system and 1 .9955–1 .9998 in bulk Fe, whereas the SIB baseline has spin order 1 .0022– 1.0118 on the 4-atom system and a short-window spin slope of 1 .91–1 .94 in bulk Fe. 
+
+Validation against Monte Carlo. —Figure 2 compares 
+
+TGP with the MC temperature TMC for 18 bench-marks [49]: frozen-lattice bcc Fe (128 atoms) with isotropic exchange H1, linear in each spin, with H2,adding uniaxial single-ion anisotropy, and with H3,adding a Dzyaloshinskii–Moriya interaction (DMI) and biquadratic exchange; moving-lattice Fe NVT with single-ion anisotropy K = 0 or 0 .02 eV; Fe NPT; and, 45 10 20 40 80 Total model calls ( 10 6)−30 −20 −10 0                     
+
+> TGP  − TMC  (K)
+> 0.2 0.1 0.05 0.025 0.4 0.2 0.1 0.05 0.025
+> labels: h(fs); band: ±1% of 800 K
+> CFI SIB
+> FIG. 3. Accuracy versus cost of SIB and CFI. GPST bias
+> TGP −TMC versus total model evaluations (logarithmic axis) for moving-lattice Fe NVT at 800 K (128 atoms, K= 0 .02 eV,
+> μ= 2 .2μB,α= 1). Numbers give the step h(fs): 0 .2–0 .025 for CFI (blue circles) and 0 .4–0 .025 for SIB (orange squares). Bars: ordinary 95% confidence intervals over 8 chains. Shaded band: ±1% of 800 K.
+
+at 150 K, a second SpinGNN potential for CrSBr (108 atoms, 36 Cr spins), trained independently of the one used for the dynamics below and evaluated in a deter-ministic precision mode so that MC acceptance is re-producible. Every MC reference passed its sampling-qualification gates [52, 53]. 
+
+TGP agrees with TMC within 0 .62% in all 18 bench-marks, for linear, nonlinear, and ML Hamiltonians and for frozen, moving, and constant-pressure lattices. The simplified Nurdin reading, shown for all 18 benchmarks including H3 on a perturbed geometry ( H′
+
+> 3
+
+), is accurate only for the linear Hamiltonians ( H1 and moving Fe with 
+
+K = 0); it deviates by up to −71% for the nonlinear an-alytic models and by +67% for the SpinGNN potential. Its bias therefore comes from nonlinearity, as the deriva-tion of Eq. (2) shows. The second-order Nurdin reading, which uses D = P 
+
+> i
+
+∆Si H instead of 2 P 
+
+> i
+
+si · fi, agrees with TMC within 0 .52% in all 18 benchmarks, but it needs 2–32 extra force evaluations per frame for the analytic Fe models and 72 Hessian–vector products per frame for the SpinGNN potential [49]; TGP needs none. 
+
+Comparison of SIB and CFI. —Figure 3 shows the GPST bias of moving-lattice Fe NVT at 800 K against MC as a function of the total number of model eval-uations. At the same h the two integrators have the same finite-step bias, and both are within 1% of TMC 
+
+at h = 0 .05 fs; because CFI needs half the evaluations per step, its curve is shifted to half the number of eval-uations, and its bias is smaller wherever the finite-step bias dominates. Against an ablation with the same sym-metric order and two evaluations per step, two one-sided equivalence tests [54] show equivalence at the same h
+
+in all tested observables on Fe and on CrSBr [49]. In deterministic NVE at equal model-call budget, CFI has smaller trajectory errors than SIB and, for h ≤ 0.5 fs, smaller long-run energy errors [49]. Per step, CFI takes 0 .598–0 .613 of the SIB wall-clock time for the analytic Fe potential and 0 .509–0 .541 for the CrSBr SpinGNN potential, close to the evaluation ratio 1/2 because model evaluation dominates the cost with an ML potential [49]. On the CrSBr SpinGNN poten-tial (108 atoms, h = 0 .5 fs), TGP from both integrators stays within 1 .6% of the bath temperature at 80–120 K [49]. At a single NPT state point, Fe with an analytic potential at 800 K, CFI agrees with independent NPT MC in volume, energy, magnetization, and TGP within pre-registered equivalence margins [49]. 
+
+Thermodynamics. —Figure 4 tests the integrators across the magnetic transition of frozen-lattice Fe H3 for 
+
+N = 128 and 432 spins, with CFI at h = 1 fs and SIB at h = 2 fs, which use the same number of model eval-uations. Both dynamical results overlap the MC band at most temperatures, and the largest deviations occur at 800 K, above the crossing [Fig. 4(a,b)]. The two-size Binder-cumulant crossing [55] from CFI at h = 0 .5 fs agrees with MC within its 95% interval; at equal model-call budget, CFI at h = 1 fs and SIB at h = 2 fs give the same crossing, both about 7 K above MC [Fig. 4(c)], so removing one evaluation per step adds no resolvable bias. In NVE without baths ( α = 0, N = 432, 750 K), started from the same states at the same h, the median energy drift ∆ E/N after 20 ps is −2.01 meV/atom for CFI and 
+
+−3.72 meV/atom for SIB at h = 0 .5 fs, and −16 .65 and 
+
+−43 .48 meV/atom at h = 1 fs [Fig. 4(d)]. 
+
+Discussion. —We obtain the spin temperature from the spin forces alone; the GPST is exact for any smooth Hamiltonian, needs no extra model evaluation, and agrees with MC within 0 .62% for linear, nonlinear, and ML Hamiltonians, where the simplified Nurdin reading errs by −71% to +67%. CFI keeps LLG dynamics at one model evaluation per step, has the same finite-step bias as SIB at the same step, and takes about half of its time per step with an ML potential. The MC validation covers analytic Fe and one SpinGNN potential, because the energy evaluation of the CrSBr model used for the dynamics is not reproducible at the MC acceptance scale. We acknowledge financial support from the National Key Research and Development Program of China (grant no. 2022YFA1402901, H.X.), NSFC (grant no. 12504262, Y.Z.), NSFC (grant no. 12188101, H.X.), Shanghai Sci-ence and Technology Program (grant no. 23JC1400900, H.X.), the Guangdong Major Project of the Basic and Applied Basic Research (Future functional materials under extreme conditions—grant no. 2021B0301030005, H.X.), Shanghai Pilot Research—Fudan University 21TQ1400100 (grant no. 23TQ017, H.X.), the robotic AI-Scientist platform of Chinese Academy of Sciences (H.X.) and New Cornerstone Science Foundation (H.X.). 51.5 2.0 2.5 3.0 3.5                                               
+
+> CV/kB per spin
+> (a) N= 128
+> MC CFI, h= 1 fs SIB, h= 2 fs
+> 400 500 600 700 800 Temperature (K) 1.5 2.0 2.5 3.0 3.5
+> CV/kB per spin
+> (b) N= 432
+> 760 765 770 775 Binder crossing T×(K)
+> MC CFI, h= 0.5 fs CFI, h= 1 fs SIB, h= 2 fs
+> (c) 0510 15 20 Time (ps) −50 −40 −30 −20 −10 0
+> ΔE/N (meV/atom) (d) NVE
+> N= 432 , 750 K
+> CFI, h= 0.5 fs SIB, h= 0.5 fs CFI, h= 1 fs SIB, h= 1 fs
+
+FIG. 4. Thermodynamics and energy conservation of SIB and CFI on frozen-lattice bcc Fe ( H3). Specific heat CV /k B per spin for (a) N = 128 and (b) N = 432: MC (red line and 95% band; lines connect grid points), CFI at h = 1 fs (blue circles), and SIB at h = 2 fs (orange squares), which use the same number of model evaluations. CFI and SIB points are offset by −5 and +5 K. (c) Two-size Binder crossing temperature T×, a finite-size crossing rather than a bulk ordering temperature; the shaded band is the MC 95% interval. (d) Energy drift ∆ E/N in NVE (no baths, α = 0) for N = 432 at 750 K: CFI (solid) and SIB (dashed) at equal step h (0 .5 and 1 fs) from the same initial states; lines are medians and bands the ranges over 8 initial states. All bars are ordinary 95% confidence intervals over 8 chains. 
+
+Code availability. —The codes are made public at 
+
+https://github.com/Hyyu-Lab/spingnn-lammps . 
+
+> ∗
+
+hxiang@fudan.edu.cn  
+
+> †
+
+hongyuyu20@fudan.edu.cn [1] E. Beaurepaire, J.-C. Merle, A. Daunois, and J.-Y. Bigot, Ultrafast spin dynamics in ferromagnetic nickel, Phys. Rev. Lett. 76 , 4250 (1996). [2] X. Chen et al. , Ultrafast demagnetization in ferromag-netic materials: Origins and progress, Phys. Rep. 1102 ,1 (2025). [3] H. Man et al. , Direct observation of magnon-phonon cou-pling in yttrium iron garnet, Phys. Rev. B 96 , 100406 (2017). [4] Y. Zhou, J. Tranchida, Y. Ge, J. Murthy, and T. S. Fisher, Atomistic simulation of phonon and magnon thermal transport across the ferromagnetic-paramagnetic transition, Phys. Rev. B 101 , 224303 (2020). [5] S. Nikolov, P. Nieves, A. P. Thompson, M. A. Wood, and J. Tranchida, Temperature dependence of magnetic anisotropy and magnetoelasticity from classical spin-lattice calculations, Phys. Rev. B 107 , 094426 (2023). [6] S. Nikolov, M. A. Wood, A. Cangi, J.-B. Maillet, M.-C. Marinica, A. P. Thompson, M. P. Desjarlais, and J. Tranchida, Data-driven magneto-elastic predictions with scalable classical spin-lattice dynamics, npj Com-put. Mater. 7, 153 (2021). [7] W. Dednam, C. Sabater, A. E. Botha, E. B. Lombardi, J. Fern´ andez-Rossier, and M. J. Caturla, Spin-lattice dy-namics simulation of the Einstein–de Haas effect, Com-put. Mater. Sci. 209 , 111359 (2022). [8] P.-W. Ma, C. H. Woo, and S. L. Dudarev, Large-scale simulation of the spin-lattice dynamics in ferromagnetic iron, Phys. Rev. B 78 , 024434 (2008). [9] P.-W. Ma, S. L. Dudarev, and C. H. Woo, Spin-lattice-electron dynamics simulations of magnetic materials, Phys. Rev. B 85 , 184301 (2012). [10] J. Tranchida, S. J. Plimpton, P. Thibaudeau, and A. P. Thompson, Massively parallel symplectic algorithm for coupled magnetic spin dynamics and molecular dynam-ics, J. Comput. Phys. 372 , 406 (2018). [11] J. Hellsvik, D. Thonig, K. Modin, D. Iu¸ san, A. Bergman, O. Eriksson, L. Bergqvist, and A. Delin, General method for atomistic spin-lattice dynamics with first-principles accuracy, Phys. Rev. B 99 , 104302 (2019). [12] M. Strungaru, M. O. A. Ellis, S. Ruta, O. Chubykalo-Fesenko, R. F. L. Evans, and R. W. Chantrell, Spin-lattice dynamics model with angular momentum transfer for canonical and microcanonical ensembles, Phys. Rev. B 103 , 024429 (2021). [13] W. F. Brown, Thermal fluctuations of a single-domain 6
+
+particle, Phys. Rev. 130 , 1677 (1963). [14] J. L. Garc´ ıa-Palacios and F. J. L´ azaro, Langevin-dynamics study of the dynamical properties of small mag-netic particles, Phys. Rev. B 58 , 14937 (1998). [15] P.-W. Ma and S. L. Dudarev, Langevin spin dynamics, Phys. Rev. B 83 , 134418 (2011). [16] M. Eckhoff and J. Behler, High-dimensional neural network potentials for magnetic systems using spin-dependent atom-centered symmetry functions, npj Com-put. Mater. 7, 170 (2021). [17] M. Domina, M. Cobelli, and S. Sanvito, Spectral neigh-bor representation for vector fields: Machine learning po-tentials including spin, Phys. Rev. B 105 , 214439 (2022). [18] I. Novikov, B. Grabowski, F. K¨ ormann, and A. Shapeev, Magnetic moment tensor potentials for collinear spin-polarized materials reproduce different magnetic states of bcc Fe, npj Comput. Mater. 8, 13 (2022). [19] H. Yu, C. Xu, X. Li, F. Lou, L. Bellaiche, Z. Hu, X. Gong, and H. Xiang, Complex spin Hamiltonian represented by an artificial neural network, Phys. Rev. B 105 , 174422 (2022). [20] H. Yu, Y. Zhong, L. Hong, C. Xu, W. Ren, X. Gong, and H. Xiang, Spin-dependent graph neural network potential for magnetic materials, Phys. Rev. B 109 , 144426 (2024). [21] H. Yu, B. Liu, Y. Zhong, L. Hong, J. Ji, C. Xu, X. Gong, and H. Xiang, Physics-informed time-reversal equivariant neural network potential for magnetic materials, Phys. Rev. B 110 , 104427 (2024). [22] T. Yang, Z. Cai, Z. Huang, W. Tang, R. Shi, A. Godfrey, 
+
+et al. , Deep learning illuminates spin and lattice inter-action in magnetic materials, Phys. Rev. B 110 , 064427 (2024). [23] Z. Yuan, Z. Xu, H. Li, X. Cheng, H. Tao, Z. Tang, et al. ,Equivariant neural network force fields for magnetic ma-terials, Quantum Front. 3, 8 (2024). [24] A. S. Kotykhov, K. Gubaev, M. Hodapp, C. Tantardini, A. V. Shapeev, and I. S. Novikov, Constrained DFT-based magnetic machine-learning potentials for magnetic alloys: a case study of Fe–Al, Sci. Rep. 13 , 19728 (2023). [25] J. B. J. Chapman and P.-W. Ma, A machine-learned spin-lattice potential for dynamic simulations of defec-tive magnetic iron, Sci. Rep. 12 , 22451 (2022). [26] M. Rinaldi, M. Mrovec, A. Bochkarev, Y. Lysogorskiy, and R. Drautz, Non-collinear magnetic atomic cluster ex-pansion for iron, npj Comput. Mater. 10 , 12 (2024). [27] M. A. Br¨ annvall, D. Gambino, R. Armiento, and B. Alling, Machine learning approach for longitudinal spin fluctuation effects in bcc Fe at Tc and under Earth-core conditions, Phys. Rev. B 105 , 144417 (2022). [28] Y. Cheng, H. Yu, and H. Xiang, Tangent-plane evidential uncertainty in active learning for magnetic interatomic potentials, Phys. Rev. Mater. 10 , 103807 (2026). [29] X. Zhang, H. Yu, L. Hong, and H. Xiang, A fully ab-initio spin-lattice dynamics framework for magnetic materials, arXiv:2605.01781 (2026). [30] K. Kobayashi, H. Nakamura, and M. Itakura, Spin neu-ral network potential for magnetic phase transitions in uranium dioxide, arXiv:2603.07260 (2026). [31] W. B. Nurdin and K.-D. Schotte, Dynamical temperature for spin systems, Phys. Rev. E 61 , 3579 (2000). [32] P.-W. Ma, S. L. Dudarev, A. A. Semenov, and C. H. Woo, Temperature for a dynamic spin ensemble, Phys. Rev. E 82 , 031111 (2010). [33] H. H. Rugh, Dynamical approach to temperature, Phys. Rev. Lett. 78 , 772 (1997). [34] B. D. Butler, G. Ayton, O. G. Jepps, and D. J. Evans, Configurational temperature: Verification of Monte Carlo simulations, J. Chem. Phys. 109 , 6519 (1998). [35] O. G. Jepps, G. Ayton, and D. J. Evans, Microscopic expressions for the thermodynamic temperature, Phys. Rev. E 62 , 4757 (2000). [36] S. Davis and G. Guti´ errez, Conjugate variables in con-tinuous maximum-entropy inference, Phys. Rev. E 86 ,051136 (2012). [37] G. Palma, G. Guti´ errez, and S. Davis, Ensemble-free con-figurational temperature for spin systems, Phys. Rev. E 
+
+94 , 062113 (2016). [38] G. Guti´ errez, S. Davis, and G. Palma, Configurational temperature in constrained systems: the case of spin dy-namics, J. Phys. A: Math. Theor. 51 , 455003 (2018). [39] G. Rickayzen and J. G. Powles, Temperature in the clas-sical microcanonical ensemble, J. Chem. Phys. 114 , 4333 (2001). [40] J. H. Mentink, M. V. Tretyakov, A. Fasolino, M. I. Kat-snelson, and T. Rasing, Stable and fast semi-implicit in-tegration of the stochastic Landau–Lifshitz equation, J. Phys.: Condens. Matter 22 , 176001 (2010). [41] G. P. M¨ uller et al. , Spirit: Multifunctional framework for atomistic spin simulations, Phys. Rev. B 99 , 224414 (2019). [42] P. S. Krishnaprasad and X. Tan, Cayley transforms in micromagnetics, Physica B 306 , 195 (2001). [43] J. Frank, Geometric space–time integration of ferromag-netic materials, Appl. Numer. Math. 48 , 307 (2004). [44] D. Dahlbom, H. Zhang, C. Miles, X. Bai, C. D. Batista, and K. Barros, Geometric integration of classical spin dynamics via a mean-field Schr¨ odinger equation, Phys. Rev. B 106 , 054423 (2022). [45] D. A. Garanin, Energy balance and energy correction in dynamics of classical spin systems, Phys. Rev. E 104 ,055306 (2021). [46] P.-W. Ma, S. L. Dudarev, and C. H. Woo, SPILADY: A parallel CPU and GPU code for spin–lattice magnetic molecular dynamics simulations, Comput. Phys. Com-mun. 207 , 350 (2016). [47] M. Ableidinger and E. Buckwar, Splitting integrators for the stochastic Landau–Lifshitz equation, SIAM J. Sci. Comput. 38 , A1788 (2016). [48] E. J. Telford et al. , Layered antiferromagnetism induces large negative magnetoresistance in the van der Waals semiconductor CrSBr, Adv. Mater. 32 , 2003240 (2020). [49] See Supplemental Material at [URL will be inserted by publisher] for benchmark parameters, the SIB update, the probe family, estimator, and compatibility check, the second-order Nurdin reading, model-evaluation account-ing, the ablation with a two-call integrator, NVE and NPT comparisons, and tabulated data for Figs. 2–4. [50] E. C. Fieller, Some problems in interval estimation, J. R. Stat. Soc. B 16 , 175 (1954). [51] M. F. Hutchinson, A stochastic estimator of the trace of the influence matrix for Laplacian smoothing splines, Commun. Stat. Simul. Comput. 19 , 433 (1990). [52] H. Flyvbjerg and H. G. Petersen, Error estimates on av-erages of correlated data, J. Chem. Phys. 91 , 461 (1989). [53] A. Gelman and D. B. Rubin, Inference from iterative sim-ulation using multiple sequences, Stat. Sci. 7, 457 (1992). [54] D. J. Schuirmann, A comparison of the two one-sided tests procedure and the power approach for assessing the 7
+
+equivalence of average bioavailability, J. Pharmacokinet. Biopharm. 15 , 657 (1987). [55] K. Binder, Finite size scaling analysis of Ising model block distribution functions, Z. Phys. B 43 , 119 (1981).

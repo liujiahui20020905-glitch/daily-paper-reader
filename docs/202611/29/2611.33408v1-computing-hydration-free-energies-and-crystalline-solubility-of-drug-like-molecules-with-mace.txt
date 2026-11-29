@@ -1,0 +1,382 @@
+Title: Computing hydration free energies and crystalline solubility of drug-like molecules with MACE
+
+URL Source: https://arxiv.org/pdf/2611.33408v1
+
+Published Time: Thu, 26 Nov 2026 01:19:45 GMT
+
+Number of Pages: 14
+
+Markdown Content:
+## Computing hydration free energies and crystalline solubility of drug-like molecules with MACE 
+
+J. Harry Moore, 1, 2 Paul Mortenson, 3 Davide Branduardi, 3 Pavel Buslaev, 3 Javier Antoran, 1, 2 Laurence Midgley, 1, 2 Nicholas J. Browning, 1 and G´ abor Cs´ anyi 1, 2 
+
+> 1
+
+˚Angstr¨ om AI, San Francisco, California, USA 
+
+> 2
+
+Engineering Laboratory, University of Cambridge, Cambridge, CB2 1PZ, UK 
+
+> 3
+
+Astex Pharmaceuticals, Cambridge, CB4 0QA, UK 
+
+(Dated: November 26, 2026) Accurate prediction of thermodynamic solubility is critical in drug discovery, where it influences oral bioavailability and drives decisions in formulation chemistry. First-principles calculations of intrinsic solubility offer the potential to achieve superior generalization to existing direct, data-driven predictors, which often suffer significant performance degradation outside of their training distribution. Whilst free energy perturbation calculations provide a rigorous framework to estimate these quantities, their accuracy is typically limited by the quality of the empirical force field used. In this work, we present a computational workflow driven by the MACE family of machine learn-ing interatomic potentials to compute the solubility of neutral drug-like molecules. We introduce 
+
+λ-MACE , a potential optimised for condensed-phase free energy calculations, which enables hydra-tion free energy calculations at experimental accuracy on an evaluation set of 70 compounds from the FreeSolv database selected for their relevance to medicinal chemistry. We further combine these hydration free energy calculations with sublimation free energy calculations to predict crystalline solubility given a known experimental crystal structure, on an additional set of 10 compounds. We achieve state-of-the-art performance for each leg of the calculation, with experimental accuracy for the hydration leg, and accuracy competitive with industry-standard DFT for the sublimation leg. However, the overall errors after combining both legs lead to accuracy of 1.53 log units. This is significantly above the experimental accuracy (0.17-0.6 log units). Closing this gap will require substantially tighter accuracy in each leg, on the order of half of chemical accuracy (0.5 kcal/mol), with crystalline thermodynamics the hardest remaining challenge. 
+
+I. Introduction 
+
+In drug discovery, solubility is a fundamental physic-ochemical property. For oral dosing, the solubility of a drug determines the maximum concentration that will be available for absorption through the gastrointestinal tract, in turn limiting the maximum systemic exposure that is achievable [1, 2]. Poorly soluble compounds may also show increased variability in exposure between pa-tients if dosed close to the limit of their solubility. Its importance to oral bioavailability is reflected in solubil-ity being one of the two parameters (along with gas-trointestinal permeability) that form the widely used Biopharmaceutics Classification System [3]. While poor drug solubility (for both oral and IV dosing) can some-times be mitigated via alternative formulations, this can be costly and time-consuming to investigate. Poor solubility also presents problems at early stages of drug discovery, where compounds are typically less efficacious and need to be tested at higher concentra-tions [4]. For example, in the case of fragment-based drug discovery (FBDD) it is not unusual to test early compounds in biophysical or biochemical assays at mil-limolar concentrations. Inadequate solubility in these experiments can lead to incomplete or even misleading concentration response curves, which makes interpreta- 
+
+> ∗Correspondence to laurence@angstrom-ai.com
+
+tion of the results (and hence optimisation of molecules) significantly more challenging. The most common computational method of solu-bility estimation is via direct prediction, whereby a model is fit via regression to predict solubility given a molecular structure and/or descriptors [5]. However, these models suffer from poor generalisation outside of the training distribution and systematic improvement is hampered by the limited availability of high quality data [6]. Free energy perturbation (FEP) calculations provide a rigorous approach to computationally estimating ther-modynamic properties, like solubility or binding free en-ergy. Its use has become commonplace in pharmaceuti-cal R&D, where they see broad application in structure-based drug discovery programs, augmenting rational de-sign approaches [7, 8]. Among free energy methods, alchemical transforma-tions are perhaps the most popular approach for con-structing sample-efficient estimators of free energies. These methods integrate the free energy difference along a non-physical path that connects the physical end-states of interest. For thermodynamic solubility, the end states correspond to the molecule of interest in solid phase, and the same molecule in aqueous solution. The alchemical pathway connecting these end-states com-bines calculation of both hydration and sublimation free energy. FEP relies on Molecular Dynamics (MD) simulations to sample the conformational phase space of the molec-arXiv:2611.33408v1 [physics.chem-ph] 24 Nov 2026 2ular systems under consideration. Thus, the accuracy of free energy calculations depends crucially on the force field being used. Empirical force fields, e.g. the General Amber force field (GAFF) [9] or OpenFF [10], typically have their nonbonded parameters fitted to experimen-tal condensed phase data. This often includes measure-ments of density, hydration and transfer free energies, and heats of vaporisation, covering commonly occurring functional groups. Directly fitting to experimental data raises the concern that the force field may reproduce the fitted observables without adequately capturing the underlying interactions in a transferable manner. Con-sequently, applying the resulting nonbonded parame-ters to functional group interactions, or combinations thereof, not represented in the fitting data may lead to large errors in free energy calculations. Considerable work has gone into using machine learn-ing interatomic potentials (MLIP) to ameliorate the deficiencies of empirical force fields [11]. MLIPs are typically trained to predict energies and forces us-ing datasets of quantum mechanical calculations, most commonly Density Functional Theory (DFT). This avoids the risk of relying on cancellation of errors to ac-curately estimate observables. As a result, it is hypoth-esized that MLIPs may more accurately capture non-bonded interactions. Of particular relevance to this pa-per is the MACE organic force field (MACE-OFF)[12]. This MLIP is trained on a subset of the SPICE dataset, consisting of energies and forces for 1.1 million neu-tral organic molecules and peptides, computed at the 
+
+ωB97M-D3 level of theory [13]. Although MLIPs are fast compared to DFT, they are significantly slower than classical mechanical force fields. Thus, MLIPs are often applied to model only intramolecular ligand energetics, while remaining inter-actions are treated with an empirical force field. Whilst there is limited evidence that such a corrective scheme improves performance [14], a growing consensus sug-gests that embedding MLIPs within classical force fields can introduce inconsistencies between the modified and retained interaction terms, making it difficult to achieve accuracy gains across a broad range of molecular sys-tems [15]. The alternative setting, and the one con-sidered in this work, is to use an MLIP to model the full molecular systems under consideration. Examples of this include Moore et al. [16], where the authors use MACE to compute hydration free energies on a lim-ited set of organic molecules, and Nam and G´ omez-Bombarelli [17] who use the same force field to com-pute the free energy of vacancy formation and element changes in crystals. Hydration free energy calculations are commonly used to benchmark small molecule force field accuracy. This is due to their relatively smaller sampling require-ment compared to other free energy calculations, e.g. protein-ligand binding free energies. To this end, the FreeSolv database [18] provides a collection of around 600 experimental hydration free energy measurements against which to compare computational predictions. These values have been manually curated from the ex-isting literature, and compounds are typically closer to fragment-like, rather than drug-like chemical space, but it nonetheless provides a more exhaustive benchmark of what has been offered in Moore et al. [16] and an essen-tial step towards general applicability of this technology Given that classical force fields are parametrised directly against experimental data such as FreeSolv, one would expect that a well parametrised empirical FF would be highly accurate. However, it has previously been shown that empirical force fields’ error tends to in-crease with the size and complexity of the molecule [19]. Given the improved accuracy promised by MLIPs, an intriguing application is the accurate calculation of free energies. However, without modification, standard machine learned force fields cannot rigorously compute free energies by alchemical paths in the liquid phase, since the DFT they are fit to contains a singularity as atoms overlap. Recently, Moore et al. [16] demonstrated that one can train a ‘softcore’ MACE potential that avoids the singularity at r=0 without modifying the equilibrium behaviour of the potential [16], enabling rigorous al-chemical free energy calculations. The authors intro-duced an alchemical free energy pathway that modifies the MACE MLIP by smoothly and selectively scaling two-body interactions, as well as introducing ‘softcore‘ repulsion by fitting on synthetic training data. This re-sulted in highly accurate free energies predictions ( ∼0.5 kcal/mol) across the set of 36 molecules. In addition to alchemical approaches to liquid phase free energy calculations, force fields, and more re-cently MLIPs have been applied to the calculation of the thermodynamic properties of crystalline organic molecules [20]. Accurate modelling of crystal structures, including sublimation free energies, requires extremely precise prediction of nonbonded interactions. These cal-culations have traditionally been performed using dispersion-corrected DFT, incurring large computa-tional costs. Indeed, the best performing method on the most recent blind crystal structure prediction (CSP) challenge required more than 9 million CPU hours [21] for ranking putative crystal structures. One of the most successful approaches for ameliorating the costs of accurately modelling organic crystals is training compound-specific molecular mechanics force fields on dispersion-corrected DFT [22, 23]. However, the need for bespoke DFT calculation makes the cost of this approach high. Very recently, it has also been shown that MACE-MP0, a variant of the MLIP trained on a large dataset of inorganic crystals [24], can be fine tuned by transfer learning to pre-dict highly accurate crystal sublimation enthalpies [25]. Previous state-of-the-art work on physics based cal-culation of solubility combined FEP using a classical force field (GAFF) for hydration, and DFT for the sub-3limation leg to achieve a promising accuracy of 0.72 log units, albeit on a limited set of three molecules [26]. Motivated by the initial success of MACE variants in computing hydration free energies and crystal sublima-tion enthalpies, this paper pursues the design of an MLIP-driven workflow capable of accurately estimat-ing the thermodynamic solubility of neutral drug-like molecules. To this end, we build upon the alchemi-cal MACE model of Moore et al. [16]. We augment its training data with additional DFT calculations, at the ωB97M-D3/def2-TZVPPD level of theory, target-ting molecular systems relevant to medicinal chem-istry. The resulting MLIP, which we call λ-MACE , predicts hydration free energies with accuracy compa-rable to experiment on a set of 70 molecules curated from the FreeSolv database based on their relevance to medicinal chemistry. We further use λ-MACE to com-pute sublimation free energies from experimental crys-tal structures, achieving performance competitive with dispersion-corrected DFT [22]. Combining the two legs yields crystalline solubility predictions with an RMSE of 1.53 log units on a set of 10 compounds. Although each leg individually reaches state-of-the-art accuracy, we find that their errors compound, leaving the over-all prediction short of experimental accuracy. The size of this gap tells us how far each leg must improve: to better than half of chemical accuracy (0.5 kcal/mol), with crystalline thermodynamics the hardest remaining challenge.   
+
+> II. Results & Discussion A. Drug-like hydration benchmark dataset
+
+We curate a subset of the FreeSolv dataset focusing on both functional group diversity and pharmacological relevance. Freesolv contains experimental hydration free energy values for 643 compounds. Of these, we only consider compounds that are expected to exist in only the neu-tral form under physiological conditions, as predicted by Schr¨ odinger’s epik tool [27]. This ensures compat-ibility with MACE, which is trained only on neutral compounds. We then identify a subset of 70 unique compounds considering a number of features that sug-gest relevance to medicinal chemistry. The complete list of compounds is provided in Appendix A. In particular, we prioritise molecules containing only the elements H, B, C, N, O, F, S, Cl and Br. We include a small proportion of molecules with I and P for com-pleteness. We exclude aliphatic nitro groups, nitrates, and sulfonates. We prioritise molecules that have at least one aromatic ring and another species other than carbon. We de-prioritise molecules that have more than two rings (fused and non-fused) or that appear exces-sively lipophilic, large or flexible. Although severely reduced with respect to original Freesolv set, we believe the tight selection provides a balanced view in a chem-ical space of pharmaceutical interest.  
+
+> B. Improving the MACE organic potential for intermolecular interactions
+
+Building on recent applications of the MACE archi-tecture to accurate modelling of condensed phase sys-tems, we adopted the hyperparameters of the most re-cent MACE-OFF-24 model [12, 16]. Notably this re-sulted in a predicted water density within 2% of exper-iment, which is indicative of more accurate modelling of the intermolecular interactions which are crucial for application to solution-phase free energy calculations.  
+
+> 1. Generating additional DFT data
+
+The chemical space covered by the training data is the primary determinant of hydration free energy accu-racy: predictions degrade for compounds whose solute– water interactions are not represented in the training set. Early versions of the λ-MACE potentials, fitted purely on SPICE 1, illustrate this clearly: with sol-vated amino acid fragments as the only strongly rel-evant configurations, predictions were accurate within that chemical neighbourhood but deteriorated for out-of-distribution functional groups, particularly halogen-containing moieties. We therefore broadened the cov-erage of solute–water interactions using two additional sources. 
+
+SPICE 2. Relative to SPICE 1, this adds 14,000 solvated PubChem configurations spanning 1,400 unique molecules, 1,000 further water clusters, and ∼200,000 amino acid–ligand configurations cover-ing 80,000 unique amino acid–ligand pairs [28]. 
+
+Solvated Enamine fragments. Because thio-containing and phenolic compounds interactions re-mained under-represented even with SPICE 2, we gen-erated a further 73,000 configurations in house at the SPICE level of theory. These derive from 2,240 fragment-like compounds drawn from the Enamine ‘es-sential’ (320 compounds) and ‘high fidelity’ (1,920 com-pounds) libraries, the latter contributing finer-grained pharmacophores [29]. Both libraries were filtered to neutral compounds bearing at most two functional groups, so that individual functional group–water in-teractions could be sampled in isolation; the resulting set spans 825 unique Bemis–Murcko extended scaffolds. Configurations were subsampled from OpenFF2/TIP3P molecular dynamics, retaining the solute and its pri-mary hydration shell [10, 30].  
+
+> C. Performance on FreeSolv
+
+Compared to the empirical force field OPLS4, 
+
+λ-MACE performs favourably across our test set of 70 415.0 12.5 10.0 7.5 5.0 2.5 0.0 Experimental G (kcal/mol)    
+
+> 14
+> 12
+> 10
+> 8
+> 6
+> 4
+> 2
+> 0
+> RMSE
+> λ-MACE 0.59 OPLS4 0.75
+> λ-MACE OPLS4
+> Predicted ΔG (kcal/mol)
+> Figure 1. Performance of λ-MACE vs OPLS4 on hydration free energy of 70 medicinal chemistry relevant molecules se-lected from FreeSolv. Error within 1 kcal/mol of experiment indicated in grey.
+
+FreeSolv compounds, with a modest RMSE decrease from 0.75 to 0.59 (Figure 1). The outliers in the 
+
+λ-MACE predictions are accounted for by the large uncertainty of the corresponding experimental values. Given that the accuracy of λ-MACE matches the ex-perimental uncertainty of the dataset, one would not expect to be able to improve significantly on this per-formance without benchmarking on a more accurate ex-perimental dataset. However, as mentioned previously, it is encouraging that λ-MACE is capable of achieving superior performance on these benchmarks compared to an empirical force field, given that the model has learnt the required interactions from the ground up, without requiring explicit parametrisation to predict these val-ues.  
+
+> D. Generalisation to larger compounds
+
+Whilst hydration free energies are routinely used to parametrise empirical force fields, performance on this task is not expected to correlate directly with accuracy on more complex free energy calculations, since, as pre-viously discussed, this depends on the accuracy of the atom-type assignment. Hydration free energies are not routinely collected for drug-like molecules, and those values that do ex-ist are obtained from disparate experimental literature, where the experimental uncertainty can be large or en-tirely unknown. This makes any direct parametrisation against such values a challenging prospect, given the inherent amount of noise in the signal. However, there are limited examples of some larger or more highly func-tionalised compounds in FreeSolv, which correlate with the largest prediction errors. It is therefore natural to ask how the performance of empirical force fields scales with larger and more heav-ily functionalised compounds. Analysing the trends in GAFF errors in the original FreeSolv database com-pared to experiment reveals that the highest predic-tion errors indeed correspond to large, polyfunction-alised compounds. This indicates that, even within the relatively small FreeSolv dataset, the limitations of atom-typing and the functional form of the force field become apparent, since, presumably, these compounds have been included in the parametrisation process. We therefore selected a set of large compounds on which to confirm the ability of λ-MACE to generalise in chemical space. We identified compounds where the GAFF hydration free energy error is largest, but where the compounds are still of interest as defined by the selection approach outlined in section II A and directly compare these predictions with λ-MACE . Appendix A provides further details on the selected molecules for the high error set. Although the λ-MACE free energy errors on this test set are indeed higher than for the set of smaller frag-ments (Figure 2), it is also worth noting that the exper-imental uncertainty for several of these measurements is significantly higher than those typically found for smaller molecules. The RMSE is significantly reduced by a factor of 3.5 compared to GAFF, indicating that 
+
+λ-MACE is better able to generalise to larger or poly-functionalised compounds.  
+
+> E. Crystalline Solubility Calculations
+
+Having confirmed the ability of λ-MACE to accu-rately predict hydration free energies, we turned next to consider the question of crystalline solubilities. For this, we leverage the existing benchmark dataset from [22, 31]. As noted in the original benchmark, subli-mation free energies for organic crystals are not usually reported in the experimental literature, hence bench-marking data is sparse. Thermodynamic crystalline solubility computes the free energy difference of taking a molecule from the crys-tal to the aqueous phase. That is ∆Gsolubility = Gsolvated − Gcrystal (1) for Gsolvated the Gibbs free energy of the solute in aque-ous state and Gcrystal that of the solid crystal state. This is directly relevant to late state drug discovery, in which the solubility of the active pharmaceutical ingre-dient is key to bioavailability. Practically, we compute the free energy of dissolu-tion, ∆ Gsolubility , via an alchemical path that combines hydration and crystal sublimation free energies as ∆Gsolubility = ∆ Ghydration + ∆ Gsublimation , (2) where ∆Ghydration = Gsolvated − Gvacuum (3) and ∆Gsublimation = Gvacuum − Fcrystal /Z. (4) 5mobley_2518989 mobley_9571888 mobley_7378987 mobley_3201701 mobley_1770205 mobley_9201263 mobley_242480 mobley_5760563 mobley_3259411 mobley_4463913 mobley_8916409 mobley_8789465 mobley_3047364 mobley_8052240 17.5   
+
+> 15.0
+> 12.5
+> 10.0
+> 7.5
+> 5.0
+> 2.5
+> 0.0
+> Ghydr  (kcal/mol)
+> MAE λ-MACE: 1.19 MAE GAFF: 4.18 RMSE λ-MACE: 1.37 RMSE GAFF: 4.64
+> Experiment
+> λ-MACE GAFF
+
+Figure 2. High error test set. Comparison of λ-MACE hydration free energies with GAFF and experimental values for the high error test set. 
+
+where we use the Helmhotz free energy of the crystal 
+
+Fcrystal and Z is the number of formula units in the unit cell. The intrinsic solubility is then 
+
+S0 = P0
+
+RT exp 
+
+
+
+− ∆Gsub + ∆ Ghyd 
+
+RT 
+
+
+
+,
+
+where P0 is the standard pressure. 
+
+1. Hydration free energy results 
+
+Figure 3 shows the correlation of our predicted hy-dration free energies for the set of molecular crystals compared to experiment. We find that, in agreement with earlier results on the FreeSolv dataset, our pre-dicted hydration free energies are within the typically experimental error across the set of compounds. The RMSE of λ-MACE predictions is in line with those of the FreeSolv set, further indicating that the model suc-cessfully generalises to larger, more complex chemistries than those in the training set. 
+
+Figure 3. Hydration free energies of the molecules from the organic crystal sublimation dataset. Error within 1 kcal/mol of experiment indicated in grey. 
+
+2. Sublimation free energy 
+
+For the sublimation free energy, we include compari-son to PBE DFT with the Grimme dispersion correction scheme D2 [32] and norm-conserving (NC) core poten-tials [33], taken from [22], which we refer to as PBE-G NC. Figure 4 shows that λ-MACE achieves superior per-formance to PBE-G NC DFT. The most likely source of the higher accuracy of λ-MACE is the higher level of theory ( ωB97M-D3/def2-TZVPPD) of the DFT dataset that λ-MACE was trained on. 6                            
+
+> Figure 4. Sublimation free energies predicted by
+> λ-MACE vs disperson corrected DFT. Error within 1kcal/mol of experiment indicated in grey.
+> Figure 5. Predicted crystalline solubility with subli-mation free energies and hydration free energies calcu-lated with λ-MACE . Additionally, calculating the crys-talline solubility using the experimental sublimation with
+> λ-MACE hydration is shown. Error within 1 kcal/mol=0.73 log units of experiment indicated in grey.
+> 3. Crystalline Solubility
+
+Finally, we combine the predictions from the com-ponent free energy calculations to predict the overall crystalline solubility for this set of 10 compounds. Figure 5 shows reasonable accuracy in the intrinsic solubility prediction (RMSE=1.53 log units), although the compounding of errors between the hydration and sublimation leg provide worse than experimental accuracy (0.17 to 0.6 log units [5]) and chemical accuracy (1 kcal/mol=0.73 log units). Figure 5 also shows that replacing the predicted sublimation free energies, which is the larger source of error, with the experimental sublimation free energies significantly improves the overall accuracy. This is consistent with the individual errors for each leg shown in Figure 3 and Figure 4. Although Broo and Nilsson Lill [22] provide values for each compound’s sublimation free energy, the hydration and log S values reported use large bias corrections and therefore do not permit direct comparison. Palmer et al. [31] report an RMSE of 1.45 on a 25 molecule dataset (a superset of the 10 molecules here), combining molecular integral-equation theory of liquids (3D-RSIM) for the hydration leg, and a classical force field for the sublimation leg. Although their performance provides similar accuracy to the 
+
+λ-MACE based method, the first-principles grounding of λ-MACE would most likely ensure more reliable generalisation as shown in subsection II D. Although each leg of our calculations has state-of-the-art accuracy, the compounding errors across each leg mean that the challenge in achieving experimental accuracy is greater, and further improvements to each are needed. For both hydration and sublimation legs, coupled cluster fine tuning is a promising avenue for further accuracy [34]. Additionally, architectural im-provements may be beneficial, specifically a promising avenue is using the recently released MACE-POLAR architecture [35] which includes principled treatment of long-range electrostatics. The current MACE-POLAR-1 family of models is trained on the OMol25 dataset, and is documented to overestimate the water density by 8 % due to overbinding of the VV-10 dispersion [35]. MACE-POLAR-1 is therefore unsuitable for hydration free energies and this is an outstanding issue. For the sublimation leg, using more accurate approximations to the free energy than the harmonic approximation may provide greater accuracy, specifically to capture finite temperature effects and anharmonicity. We leave ex-ploration of these improvements to future work.  
+
+> III. Conclusion
+
+We have introduced a computational workflow, built on the MACE family of MLIPs, that delivers highly accurate free energy calculations, and we have used it to probe how far a single machine-learned potential can be transferred across distinct thermodynamic problems. Building on the methodology of Moore et al. [16], we im-prove the performance of the existing MACE-OFF mod-els for solvation free energies by expanding their training set, with sampling targeted at the key organic–water interactions that govern this property. The resulting potential outperforms classical force fields on industry-standard hydration free energy benchmarks, and, cru-cially, does so without sacrificing the generality needed to describe the condensed phase. We therefore extend its use beyond solvation, combining accurate hydra-tion and sublimation free energies within a thermody-namic cycle for the crystalline solubility of compounds with known experimental crystal structures, and bench-7mark this combined cycle against experimental values for drug-like molecules. Within that cycle, the hydra-tion leg retains the accuracy established in the origi-nal benchmark, demonstrating that performance trans-fers intact from the isolated solvation problem to the composite one, while the sublimation leg is competitive with dispersion-corrected DFT at a cost that is orders of magnitude lower. Taken together, these results map out a domain of applicability in which a single MLIP can be relied upon for both solvation and crystalline thermodynamics — and, equally, they show where that domain ends: despite the promising accuracy reported here, a significant gap to experiment remains, partic-ularly for crystalline thermodynamics, where errors in the lattice contribution dominate the solubility predic-tion. Closing this gap, and replacing the experimental crystal structures used here with structures obtained from crystal structure prediction, are the two develop-ments required to make de novo solubility prediction viable in drug discovery.   
+
+> IV. Methods A. Solvated cluster generation
+
+Clusters containing the organic molecule and sur-rounding solvent were extracted from classical MD simulations. Small molecules were parametrised with OpenFF-2.0 and the water was described by TIP3P. For each system, 2 ns of MD simulation was performed, and 50 equally spaced snapshots were extracted from the trajectory. The central cluster was extracted with a maximum cluster size of 150 atoms in order to make the DFT calculations tractable. Energies and forces were computed with DFT according to the settings used in SPICE directly from the MD configurations.  
+
+> B. Hydration Free Energy Calculation
+
+Hydration free energies were computed using the al-chemical pathway introduced by Moore et al. [16]. This procedure exploits the graph neural network architec-ture of MACE to define a smooth sequence of alchemical potentials indexed by λ ∈ [0 , 1]. In particular, MACE’s first layer messages along edges communicating the sol-vent and solute are scaled by λ. This results in the solute-solvent interactions disappearing as λ goes to 0. For each compound, we simulated a single molecule of solute in a box of solvent. Boxes were seeded with 1.3 nm padding between the solvent and the box edge. Systems were equilibrated for 50 ps under the NPT en-semble. Production simulations were performed in NPT ensemble, with the temperature set to 297 Kelvin and pressure of 1 atmosphere. Temperature was maintained with Langevin thermostat using BAOAB integration scheme with a step size of 1 fs. Replica exchange calculations employed 16 equidis-tantly spaced λ windows. A single replica was equili-brated with λ fixed to 1 for 50 ps. The resulting state was used to initialise the replicas for all other λ val-ues. At least 2 ns of MD was performed per replica, recording states every picosecond. The Multi Bennet Acceptance Ratio (MBAR) was used to estimate free energy differences [36].  
+
+> C. Crystal Sublimation Free Energy Calculation
+
+For the estimation of sublimation free energy, we use experimental crystal structures from the CCDC database. For de novo sublimation free energy predic-tion, one would need to replace the use of experimental structures with structures output from crystal structure prediction [37–39]. The Helmholtz free energy of the periodic crystal was computed via the harmonic approximation as 
+
+Fcrystal (T ) = Epot +
+
+> 3N
+
+X
+
+> i=1
+
+ℏωi
+
+2 + kB T ln 
+
+
+
+1 − exp( −ℏωi
+
+kB T )
+
+
+
+(5) for N the number of atoms in a periodic cell and ωi
+
+the frequencies. Epot is the zero K lattice potential contribution to the free energy and the remaining terms are due to the vibrational energy and system entropy. We assumed room temperature of 298 K. These calculations were performed using the Atomic Simulation Environment (ASE) [40] and Phononpy [41]. For this, the λ-MACE potential was used to find the atom positions and box vectors that minimize the en-ergy. λ-MACE was used to evaluate the zero tempera-ture energy and also to compute the density of states, via finite difference approximation. The gas state free energy was obtained under the ideal gas rigid-rotator/harmonic-oscillator approxima-tion. The Hessian was computed using λ-MACE , via finite difference approximation. This was done using the Vibrations and IdealGasThermo ASE modules. For each compound, CREST [42] was used to gener-ate candidate gas-phase conformers and tautomers, and the lowest computed gas-phase free energy across this set was used in the sublimation cycle.  
+
+> D. Computational performance
+
+Calculation of sublimation free energies required ap-proximately 1 GPU hour per compound, using an atoms budget of 512 to create the supercell. Hydration free energy calculations were run on 8 NVIDIA A100s and required around 12 hours of wall time (˜ 100 GPU hours) per compound. 8
+
+V. Acknowledgments 
+
+The authors gratefully acknowledge financial support from Astex Pharmaceuticals. We also thank Graeme Day for the helpful comments. 
+
+[1] L. Di and E. H. Kerns, Profiling drug-like properties in discovery research, Current Opinion in Chemical Biol-ogy 7, 402 (2003). [2] C. A. Lipinski, F. Lombardo, B. W. Dominy, and P. J. Feeney, Experimental and computational approaches to estimate solubility and permeability in drug discovery and development settings, Advanced Drug Delivery Re-views In Vitro Models for Selection of Development Candidates, 23 , 3 (1997). [3] G. L. Amidon, H. Lennern¨ as, V. P. Shah, and J. R. Crison, A theoretical basis for a biopharmaceutic drug classification: the correlation of in vitro drug product dissolution and in vivo bioavailability, Pharm Res 12 ,413 (1995). [4] M. J. Harner, A. O. Frank, and S. W. Fesik, Fragment-based drug discovery using NMR spectroscopy, Journal of Biomolecular NMR 56 , 65 (2013). [5] A. Llinas, I. Oprisiu, and A. Avdeef, Findings of the second challenge to predict aqueous solubility, Journal of chemical information and modeling 60 , 4791 (2020). [6] J. G. M. Conn, J. W. Carter, J. J. A. Conn, V. Sub-ramanian, A. Baxter, O. Engkvist, A. Llinas, E. L. Ratkova, S. D. Pickett, J. L. McDonagh, and D. S. Palmer, Blinded predictions and post hoc analysis of the second solubility challenge data: Exploring train-ing data and feature set selection for machine and deep learning models, Journal of Chemical Information and Modeling 63 , 1099 (2023), pMID: 36758178. [7] C. E. M. Schindler, H. Baumann, A. Blum, D. B¨ ose, H.-P. Buchstaller, L. Burgdorf, D. Cappel, E. Chekler, P. Czodrowski, D. Dorsch, M. K. I. Eguida, B. Fol-lows, T. Fuchß, U. Gr¨ adler, J. Gunera, T. Johnson, C. Jorand Lebrun, S. Karra, M. Klein, T. Knehans, L. Koetzner, M. Krier, M. Leiendecker, B. Leuthner, L. Li, I. Mochalkin, D. Musil, C. Neagu, F. Ripp-mann, K. Schiemann, R. Schulz, T. Steinbrecher, E.-M. Tanzer, A. Unzue Lopez, A. Viacava Follis, A. Wegener, and D. Kuhn, Large-scale assessment of binding free energy calculations in active drug discovery projects, Journal of Chemical Information and Modeling 60 , 5457 (2020). [8] J. H. Moore, C. Margreitter, J. P. Janet, O. Engkvist, B. L. de Groot, and V. Gapsys, Automated relative binding free energy calculations from smiles to δδ g, Communications Chemistry 6, 82 (2023). [9] J. Wang, R. M. Wolf, J. W. Caldwell, P. A. Kollman, and D. A. Case, Development and testing of a general amber force field, J Comput Chem 25 , 1157 (2004). [10] S. Boothroyd, P. K. Behara, O. C. Madin, D. F. Hahn, H. Jang, V. Gapsys, J. R. Wagner, J. T. Horton, D. L. Dotson, M. W. Thompson, J. Maat, T. Gokey, L.-P. Wang, D. J. Cole, M. K. Gilson, J. D. Chodera, C. I. Bayly, M. R. Shirts, and D. L. Mobley, Development and benchmarking of open force field 2.0.0: The sage small molecule force field, J Chem Theory Comput 19 ,3251 (2023). [11] O. T. Unke, S. Chmiela, H. E. Sauceda, M. Gastegger, I. Poltavsky, K. T. Sch¨ utt, A. Tkatchenko, and K.-R. M¨ uller, Machine Learning Force Fields, Chemical Re-views 121 , 10142 (2021). [12] D. P. Kov´ acs, J. H. Moore, N. J. Browning, I. Bata-tia, J. T. Horton, Y. Pu, V. Kapil, W. C. Witt, I.-B. Magd˘ au, D. J. Cole, and G. Cs´ anyi, Mace-off: Short-range transferable machine learning force fields for or-ganic molecules, Journal of the American Chemical So-ciety 147 , 17598 (2025), pMID: 40387214. [13] P. Eastman, P. K. Behara, D. L. Dotson, R. Galvelis, J. E. Herr, J. T. Horton, Y. Mao, J. D. Chodera, B. P. Pritchard, Y. Wang, G. De Fabritiis, and T. E. Mark-land, SPICE, a dataset of drug-like molecules and pep-tides for training machine learning potentials, Sci Data 
+
+10 , 11 (2023). [14] D. A. Rufa, H. E. Bruce Macdonald, J. Fass, M. Wieder, P. B. Grinaway, A. E. Roitberg, O. Isayev, and J. D. Chodera, Towards Chemical Accuracy for Alchemical Free Energy Calculations with Hybrid Physics-Based Machine Learning / Molecular Mechanics Potentials ,Preprint (Biophysics, 2020). [15] J. Karwounopoulos, Z. Wu, S. Tkaczyk, S. Wang, A. Baskerville, K. Ranasinghe, T. Langer, G. Wood, M. Wieder, and S. Boresch, Insights and Challenges in Correcting Force Field Based Solvation Free Energies Using A Neural Network Potential (2024). [16] J. H. Moore, D. J. Cole, and G. Cs´ anyi, Computing solvation free energies of small molecules with experi-mental accuracy (2026), pMID: 41591329. [17] J. Nam and R. G´ omez-Bombarelli, Interpolation and differentiation of alchemical degrees of freedom in machine learning interatomic potentials (2024), arXiv:2404.10746 [cond-mat, physics:physics]. [18] D. L. Mobley and J. P. Guthrie, FreeSolv: A database of experimental and calculated hydration free energies, with input files, Journal of Computer-Aided Molecular Design 28 , 711 (2014). [19] D. L. Mobley, K. L. Wymer, N. M. Lim, and J. P. Guthrie, Blind prediction of solvation free energies from the SAMPL4 challenge, Journal of Computer-Aided Molecular Design 28 , 135 (2014). [20] C. R. Taylor, P. W. V. Butler, and G. M. Day, Predic-tive crystallography at scale: Mapping, validating, and learning from 1000 crystal energy landscapes, Faraday Discussions (2024). [21] L. M. Hunnisett, J. Nyman, N. Francia, N. S. Abraham, C. S. Adjiman, S. Aitipamula, T. Alkhidir, M. Alme-hairbi, A. Anelli, D. M. Anstine, J. E. Anthony, J. E. Arnold, F. Bahrami, M. A. Bellucci, R. M. Bhard-waj, I. Bier, J. A. Bis, A. D. Boese, D. H. Bowskill, J. Bramley, J. G. Brandenburg, D. E. Braun, P. W. V. 9
+
+Butler, J. Cadden, S. Carino, E. J. Chan, C. Chang, B. Cheng, S. M. Clarke, S. J. Coles, R. I. Cooper, R. Couch, R. Cuadrado, T. Darden, G. M. Day, H. Di-etrich, Y. Ding, A. DiPasquale, B. Dhokale, B. P. van Eijck, M. R. J. Elsegood, D. Firaha, W. Fu, K. Fukuzawa, J. Glover, H. Goto, C. Greenwell, R. Guo, J. Harter, J. Helfferich, D. W. M. Hofmann, J. Hoja, J. Hone, R. Hong, G. Hutchison, Y. Ikabata, O. Isayev, O. Ishaque, V. Jain, Y. Jin, A. Jing, E. R. Johnson, I. Jones, K. V. J. Jose, E. A. Kabova, A. Keates, P. F. Kelly, D. Khakimov, S. Konstantinopoulos, L. N. Kuleshova, H. Li, X. Lin, A. List, C. Liu, Y. M. Liu, Z. Liu, Z.-P. Liu, J. W. Lubach, N. Marom, A. A. Maryewski, H. Matsui, A. Mattei, R. A. Mayo, J. W. Melkumov, S. Mohamed, Z. Momenzadeh Abardeh, H. S. Muddana, N. Nakayama, K. S. Nayal, M. A. Neumann, R. Nikhar, S. Obata, D. O’Connor, A. R. Oganov, K. Okuwaki, A. Otero-de-la-Roza, C. C. Pan-telides, S. Parkin, C. J. Pickard, L. Pilia, T. Piv-ina, R. Podeszwa, A. J. A. Price, L. S. Price, S. L. Price, M. R. Probert, A. Pulido, G. R. Ramteke, A. U. Rehman, S. M. Reutzel-Edens, J. Rogal, M. J. Ross, A. F. Rumson, G. Sadiq, Z. M. Saeed, A. Sal-imi, M. Salvalaglio, L. Sanders de Almada, K. Sasiku-mar, S. Sekharan, C. Shang, K. Shankland, K. Shi-nohara, B. Shi, X. Shi, A. G. Skillman, H. Song, N. Strasser, J. van de Streek, I. J. Sugden, G. Sun, K. Szalewicz, B. I. Tan, L. Tan, F. Tarczynski, C. R. Taylor, A. Tkatchenko, R. Tom, M. E. Tuckerman, Y. Utsumi, L. Vogt-Maranto, J. Weatherston, L. J. Wilkinson, R. D. Willacy, L. Wojtas, G. R. Woollam, Z. Yang, E. Yonemochi, X. Yue, Q. Zeng, Y. Zhang, T. Zhou, Y. Zhou, R. Zubatyuk, and J. C. Cole, The seventh blind test of crystal structure prediction: Struc-ture generation methods, Acta Crystallographica Sec-tion B: Structural Science, Crystal Engineering and Ma-terials 80 (2024). [22] A. Broo and S. O. Nilsson Lill, Transferable force field for crystal structure predictions, investigation of perfor-mance and exploration of different rescoring strategies using DFT-D methods, Acta Crystallographica Section B Structural Science, Crystal Engineering and Materi-als 72 , 460 (2016). [23] D. Firaha, Y. M. Liu, J. van de Streek, K. Sasiku-mar, H. Dietrich, J. Helfferich, L. Aerts, D. E. Braun, A. Broo, A. G. DiPasquale, A. Y. Lee, S. Le Meur, S. O. Nilsson Lill, W. J. Lunsmann, A. Mattei, P. Muglia, O. D. Putra, M. Raoui, S. M. Reutzel-Edens, S. Rome, A. Y. Sheikh, A. Tkatchenko, G. R. Woollam, and M. A. Neumann, Predicting crystal form stability under real-world conditions, Nature 623 , 324 (2023). [24] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kov´ acs, J. Riebesell, X. R. Advincula, M. Asta, M. Avaylon, W. J. Baldwin, F. Berger, N. Bern-stein, A. Bhowmik, S. M. Blau, V. C˘ arare, J. P. Darby, S. De, F. D. Pia, V. L. Deringer, R. Elijoˇ sius, Z. El-Machachi, F. Falcioni, E. Fako, A. C. Ferrari, A. Genreith-Schriever, J. George, R. E. A. Goodall, C. P. Grey, P. Grigorev, S. Han, W. Handley, H. H. Heenen, K. Hermansson, C. Holm, J. Jaafar, S. Hof-mann, K. S. Jakob, H. Jung, V. Kapil, A. D. Kaplan, N. Karimitari, J. R. Kermode, N. Kroupa, J. Kull-gren, M. C. Kuner, D. Kuryla, G. Liepuoniute, J. T. Margraf, I.-B. Magd˘ au, A. Michaelides, J. H. Moore, A. A. Naik, S. P. Niblett, S. W. Norwood, N. O’Neill, C. Ortner, K. A. Persson, K. Reuter, A. S. Rosen, L. L. Schaaf, C. Schran, B. X. Shi, E. Sivonxay, T. K. Stenczel, V. Svahn, C. Sutton, T. D. Swin-burne, J. Tilly, C. van der Oord, E. Varga-Umbrich, T. Vegge, M. Vondr´ ak, Y. Wang, W. C. Witt, F. Zills, and G. Cs´ anyi, A foundation model for atomistic mate-rials chemistry (2024), arXiv:2401.00096 [physics.chem-ph]. [25] H. Kaur, F. Della Pia, I. Batatia, X. R. Advincula, B. X. Shi, J. Lan, G. Cs´ anyi, A. Michaelides, and V. Kapil, Data-efficient fine-tuning of foundational models for first-principles quality sublimation enthalpies, Faraday Discussions , 10.1039.D4FD00107A (2024). [26] D. J. Fowles, D. S. Palmer, R. Guo, S. L. Price, and J. B. O. Mitchell, Toward physics-based solubility com-putation for pharmaceuticals to rival informatics, Jour-nal of Chemical Theory and Computation 17 , 3700 (2021), pMID: 33988381. [27] R. C. Johnston, K. Yao, Z. Kaplan, M. Chel-liah, K. Leswing, S. Seekins, S. Watts, D. Calkins, J. Chief Elk, S. V. Jerome, M. P. Repasky, and J. C. Shelley, Epik: pka and protonation state prediction through machine learning, Journal of Chemical Theory and Computation 19 , 2380 (2023). [28] P. Eastman, B. P. Pritchard, J. D. Chodera, and T. E. Markland, Nutmeg and spice: Models and data for biomolecular machine learning, Journal of Chemi-cal Theory and Computation 20 , 8583 (2024), pMID: 39318326. [29] Enamine, Fragment libraries, accessed: 2026-11-02. [30] W. L. Jorgensen, J. Chandrasekhar, J. D. Madura, R. W. Impey, and M. L. Klein, Comparison of simple potential functions for simulating liq-uid water, The Journal of Chemical Physics 79 ,926 (1983), https://pubs.aip.org/aip/jcp/article-pdf/79/2/926/18942849/926 1 online.pdf. [31] D. S. Palmer, J. L. McDonagh, J. B. O. Mitchell, T. van Mourik, and M. V. Fedorov, First-principles calculation of the intrinsic aqueous solubility of crystalline druglike molecules, Journal of Chemical Theory and Computa-tion 8, 3322 (2012), pMID: 26605739. [32] S. Grimme, Semiempirical gga-type density functional constructed with a long-range dispersion correction, Journal of computational chemistry 27 , 1787 (2006). [33] D. Hamann, g. M. Schl¨ uter, and C. Chiang, Norm-conserving pseudopotentials, Physical review letters 43 ,1494 (1979). [34] N. O’Neill, B. X. Shi, W. J. Baldwin, W. C. Witt, G. Cs´ anyi, J. D. Gale, A. Michaelides, and C. Schran, Towards routine condensed phase simulations with delta-learned coupled cluster accuracy: Application to liquid water, Journal of Chemical Theory and Compu-tation 21 , 11710 (2025), pMID: 41202309. [35] I. Batatia, W. J. Baldwin, D. Kuryla, J. Hart, E. Ka-soar, A. M. Elena, H. Moore, M. J. Gawkowski, B. X. Shi, V. Kapil, P. Kourtis, I.-B. Magd˘ au, and G. Cs´ anyi, Mace-polar-1: A polarisable electrostatic foundation model for molecular chemistry (2026), arXiv:2602.19411 [physics.chem-ph]. [36] M. R. Shirts and J. D. Chodera, Statistically optimal analysis of samples from multiple equilibrium states, The Journal of Chemical Physics 129 , 124105 (2008). 10 
+
+[37] L. M. Hunnisett, J. Nyman, N. Francia, N. S. Abraham, C. S. Adjiman, S. Aitipamula, T. Alkhidir, M. Alme-hairbi, A. Anelli, D. M. Anstine, et al. , The seventh blind test of crystal structure prediction: structure gen-eration methods, Structural Science 80 , 517 (2024). [38] L. M. Hunnisett, N. Francia, J. Nyman, N. S. Abraham, S. Aitipamula, T. Alkhidir, M. Almehairbi, A. Anelli, D. M. Anstine, J. E. Anthony, et al. , The seventh blind test of crystal structure prediction: structure ranking methods, Structural Science 80 (2024). [39] V. Gharakhanyan, Y. Yang, L. Barroso-Luque, M. Shuaibi, D. S. Levine, K. Michel, V. Bernat, M. Dzamba, X. Fu, M. Gao, et al. , Fastcsp: Acceler-ated molecular crystal structure prediction with univer-sal model for atoms, arXiv preprint arXiv:2508.02641 (2025). [40] A. Hjorth Larsen, J. Jørgen Mortensen, J. Blomqvist, I. E. Castelli, R. Christensen, M. Dulak, J. Friis, M. N. Groves, B. Hammer, C. Hargus, et al. , The atomic simulation environment—a python library for working with atoms, Journal of Physics: Condensed Matter 29 ,273002 (2017). [41] A. Togo and I. Tanaka, First principles phonon calcu-lations in materials science, Scripta Materialia 108 , 1 (2015). [42] P. Pracht, S. Grimme, C. Bannwarth, F. Bohle, S. Ehlert, G. Feldmann, J. Gorges, M. M¨ uller, T. Neudecker, C. Plett, et al. , Crest—a program for the exploration of low-energy molecular chemical space, The Journal of Chemical Physics 160 (2024). 
+
+A. Molecular structures 
+
+Table I. Molecular structures for the selected 70 pharma-ceutically relevant FreeSolv compounds               
+
+> SMILES freesolv id Molecule
+> c1ccc2c(c1)C(=O)c3cccc(c3C2=O)NCCO mobley 2316618
+> C=C(Cl)Cl mobley 2493732
+> CC(C)(C)O mobley 1650157
+> c1cc(cnc1)Cl mobley 2789243
+> CC(=O)N mobley 8048190
+> CC(=O)C mobley 3867265
+> CC#N mobley 7532833
+> CCc1cccc(c1N(COC)C(=O)CCl)CC mobley 8124669
+> c1ccc(cc1)N mobley 4883284
+> COc1ccccc1 mobley 7295828
+> c1ccc(cc1)Br mobley 7599023
+> CBr mobley 8983100
+
+11 
+
+Table I – continued SMILES freesolv id Molecule 
+
+CCl mobley 4434915 
+
+c1ccc(cc1)Oc2ccccc2 mobley 6102880 
+
+C=C mobley 6091882 
+
+C(CO)O mobley 4639255 
+
+CN(C)C(=O)Nc1ccccc1 mobley 6861308 
+
+c1ccc(cc1)F mobley 4483973 
+
+CF mobley 9029594 
+
+C=O mobley 2146331 
+
+CS mobley 525934 
+
+CO mobley 1636752 
+
+COC mobley 7015518 
+
+COC=O mobley 1717215 
+
+Table I – continued SMILES freesolv id Molecule 
+
+CSC mobley 9073553 
+
+CS(=O)C mobley 8578590 
+
+CS(=O)(=O)C mobley 1708457 
+
+CC(=O)NC mobley 1963873 
+
+CNc1ccccc1 mobley 7774695 
+
+CN(C)c1ccccc1 mobley 5326154 
+
+CN(C)C=O mobley 8011706 
+
+CNC(=O)Oc1cccc2c1cccc2 mobley 9007496 
+
+CCCCN(CC)C(=O)SCCC mobley 1352110 
+
+c1ccc(cc1)O mobley 20524 
+
+c1ccc2c(c1)C(=O)NC2=O mobley 2782339 
+
+CC#C mobley 8260524 12 
+
+Table I – continued SMILES freesolv id Molecule 
+
+CC(C)O mobley 7326982 
+
+c1ccsc1 mobley 2972906 
+
+CC(=O)c1cccnc1 mobley 6353617 
+
+CC(=O)c1ccncc1 mobley 6794076 
+
+CC(=O)C1CCCCC1 mobley 2043882 
+
+Cn1cccc1 mobley 3775790 
+
+CC(=O)c1ccccc1 mobley 7497999 
+
+C1COCCO1 mobley 6739648 
+
+c1ccnc(c1)Cl mobley 4291494 
+
+CCc1cnccn1 mobley 5220185 
+
+CCc1ccccn1 mobley 6988468 
+
+Cc1cnccn1 mobley 8966374 
+
+Table I – continued SMILES freesolv id Molecule 
+
+Cc1ccccn1 mobley 4287564 
+
+c1cc(cc(c1)Cl)N mobley 6257907 
+
+c1cc(cc(c1)Cl)O mobley 8057732 
+
+CCc1cccnc1 mobley 4884177 
+
+c1cc(ccc1N)Cl mobley 8723116 
+
+c1cc(ccc1O)Cl mobley 7066554 
+
+CCc1ccncc1 mobley 6303022 
+
+COc1ccc(cc1)N mobley 4218209 
+
+Cc1ccc(cc1)N mobley 5518547 
+
+CC[C@H](C)O mobley 1903702 
+
+c1ccc(cc1)Cl mobley 7608462 13 
+
+Table I – continued SMILES freesolv id Molecule 
+
+C1CCCC(CC1)O mobley 1244778 
+
+C1CCC(CC1)O mobley 7010316 
+
+C1CCC(=O)CC1 mobley 3682850 
+
+C1CCC(C1)O mobley 8899867 
+
+CCSC mobley 2049967 
+
+CN(C)C(=O)c1ccccc1 mobley 4188615 
+
+c1ccc2c(c1)cccc2O mobley 7039935 
+
+Cc1ccccc1O mobley 4035953 
+
+CCCC(=O)C mobley 1881249 
+
+c1cc(cnc1)C#N mobley 8764620 
+
+C1CCOC1 mobley 8882696 14 
+
+Table II. Molecular structures for the compounds in the high-error test set. 
+
+SMILES freesolv id Molecule  
+
+> CCOP(=S)(OCC)S[C@@H](CCl)N1C(=O)c2ccccc2C1 =O
+
+mobley 2518989  
+
+> C1[C@@H]2[C@H](COS(=O)O1)[C@@]3(C(=C([C@]2 (C3(Cl)Cl)Cl)Cl)Cl)Cl
+
+mobley 9571888 
+
+Cn1cnc2c1c(=O)n(c(=O)n2C)C mobley 7378987 
+
+Cc1c(nc(nc1OC(=O)N(C)C)N(C)C)C mobley 3201701 
+
+COP(=S)(OC)SCn1c(=O)c2ccccc2nn 1 mobley 1770205 
+
+COS(=O)(=O)C mobley 9201263 
+
+c1ccc2c(c1)C(=O)c3c(ccc(c3C2=O )N)N mobley 242480 
+
+Table II – continued SMILES freesolv id Molecule 
+
+COS(=O)(=O)OC mobley 5760563 
+
+C(C(CO)O)O mobley 3259411 
+
+CC(OC(=O)C)OC(=O)C mobley 4463913 
+
+CCOC(=O)C[C@H](C(=O)OCC)SP(=S) (OC)OC mobley 8916409 
+
+c1ccc(c(c1)O)I mobley 8789465 
+
+CCNc1nc(nc(n1)SC)NC(C)C mobley 3047364 
+
+c1ccc2c(c1)C(=O)c3cccc(c3C2=O) N mobley 8052240

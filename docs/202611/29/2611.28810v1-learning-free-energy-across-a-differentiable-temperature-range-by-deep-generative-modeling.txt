@@ -1,0 +1,203 @@
+Title: Learning free energy across a differentiable temperature range by deep generative modeling
+
+URL Source: https://arxiv.org/pdf/2611.28810v1
+
+Published Time: Tue, 24 Nov 2026 02:16:40 GMT
+
+Number of Pages: 19
+
+Markdown Content:
+# Learning free energy across a differentiable temperature range by deep generative modeling 
+
+Yaowen Zhang, 1 Chen Chen, 1 Wanyu Lin, 2 Shuo-Hui Li, 1, ∗ and Ding Pan 1, 3, 4, †
+
+> 1
+
+Department of Physics, Hong Kong University of Science and Technology, Hong Kong, China 
+
+> 2
+
+Department of Computing, The Hong Kong Polytechnic University, Hong Kong, China 
+
+> 3
+
+Department of Chemistry, Hong Kong University of Science and Technology, Hong Kong, China 
+
+> 4
+
+IAS Center for AI for Scientific Discoveries, Hong Kong University of Science and Technology, Hong Kong, China 
+
+(Dated: November 24, 2026) 
+
+# Abstract 
+
+Free energy governs the directionality, stability, and temperature sensitivity of physical, chemical, and biological transformations. Conventional free energy calculations, such as thermodynamic integration and free energy perturbation, often have to be performed at individual temperatures and are limited by the high cost of sampling an extensive set of thermodynamic states. Here, we introduce learned temperature-differentiable free energy perturbation (TD-FEP), a deep generative framework that learns a temperature-conditioned, invertible mapping between reference and target systems through data-free, energy-based optimization. TD-FEP thereby unifies one-shot state generation and free energy calculation across a continuous temperature range. We validated TD-FEP across a broad range of applications, including isolated molecules, periodic materials, and chemical reactions. 
+
+1arXiv:2611.28810v1 [cond-mat.stat-mech] 21 Nov 2026 INTRODUCTION 
+
+Free energy governs the direction, stability, and temperature dependence of physical, chemical, and biological processes. It determines reaction spontaneity, phase behavior, con-formational equilibria, and molecular recognition, and therefore lies at the center of problems ranging from chemical reactions study [1] to biomolecular function [2] and drug design [3]. Despite its central importance, free energy remains notoriously difficult to compute because it depends on the partition function, an integral over a high-dimensional configuration space that is rarely tractable in realistic systems. In practice, free energy is often inferred through free energy differences between thermo-dynamic states rather than computed absolutely. Classical approaches such as free energy perturbation (FEP) and thermodynamic integration (TI) have long provided the foundation for such calculations [4]. Both methods require samples from molecular dynamics (MD) or Markov chain Monte Carlo (MCMC). However, both MD and MCMC are limited by the sampling efficiency [5, 6]. MD requires appropriate time steps and is therefore expensive for long timescales, while MCMC often mixes slowly and struggles with rare transitions in high-dimensional or rugged landscapes. Deep generative modeling has recently emerged as a transformative paradigm for directly sampling complex Boltzmann distributions [7–9]. By replacing the long sequential trajec-tories and inherently correlated sampling of conventional MD and MCMC methods with one-shot independent generation, these approaches bypass severe autocorrelation bottle-necks and accelerate the exploration of rare conformations[10–12]. Beyond direct sampling, deep generative architectures are increasingly used for free energy calculations [13]. Key developments span discrete normalizing flows built upon invertible target mappings [7, 13– 18], continuous normalizing flows integrated with flow matching objectives [19, 20], and stochastic differential equation (SDE) driven diffusion models [21, 22]. While much progress has been made, scaling these methods to multiple thermal states 2remains computationally expensive. Traditional approaches rely on training discrete mod-els or running independent simulations for each target temperature, incurring prohibitive computational costs when thermodynamic properties are required over broad temperature intervals. To overcome this limitation, recent work has begun to integrate temperature as an explicit conditioning variable into network architectures [23] or training frameworks [18, 24]. In particular, explicit temperature conditioning helps mitigate sampling bias and model collapse and significantly improves the accuracy of Boltzmann sampling. For instance, in-corporating temperature as a conditioning factor enables the model to capture subtle phase transitions [18]. Here, we propose the learned temperature-differentiable free energy perturbation (TD-FEP) method. TD-FEP parameterizes the transformation between a reference and a target system as a temperature-continuous mapping and trains it in a data-free, energy-based manner. This allows a single model to represent thermodynamic transformations over a range of temperatures, avoiding separate estimators at each condition. Except for one-shot generation of samples, TD-FEP yields a continuous representation of free energy with respect to temperature and enables differentiable estimation of related thermodynamic quantities. We validate the method on ethylene oxide, graphene, and the water–gas shift reaction, showing that it supports accurate free energy estimation while providing thermodynamic information across a continuous temperature range. 
+
+> RESULTS AND DISCUSSION Learned temperature-differentiable free energy perturbation (TD-FEP)
+
+In this section, we describe the details of the learned temperature-differentiable free energy estimation (TD-FEP) method. As illustrated in Fig. 1, our framework involves the reference system A and the target system B, respectively. System A is designed as a 3Configurations Energy 
+
+Free Energy 
+
+Reference System A Configurations 
+
+> Molecules
+> Materials
+
+Target System B Energy 
+
+Free Energy 
+
+Temperature-dependent Transformation 
+
+> Jacobian matrix
+> Uncoupled
+
+# + =FIG. 1. Schematic illustration of the learned temperature-differentiable free energy perturbation (TD-FEP) method. A temperature-dependent transformation Mβ is employed to transform the configurations from an uncoupled reference system A into target system B of interest with the Boltzmann distribution. The free energy difference ∆ Fβ between system B and A is computed with their energy functions and the Jacobian matrix by Mβ . As the free energy FA of system A is tractable, the free energy FB of system B is calculated via FB = FA + ∆ Fβ
+
+tractable uncoupled system ensuring that the configurations are easy to sample and the free energy can be analytically computed (e.g., a uniform distribution). Let UA and pA denote the energy function and the probability distribution of system A, respectively. The target system B represents the physical system of interest, such as molecules (e.g., ethylene oxide) or crystalline materials (e.g., graphene). Let UB and pB denote the energy function and the probability distribution of system B, respectively. At given inverse temperature β, the 4samples from system A ( xA) and system B ( xB ) follow the Boltzmann distribution: 
+
+pi(xi) = exp[ −βU i(xi)] 
+
+Zi
+
+, i = A, B. (1) where ZA and ZB are the partition functions. The corresponding free energies are given by 
+
+Fi = − 1
+
+β ln Zi, i = A, B (2) While FA is tractable by construction, computing FB directly is generally difficult as the integration over all configuration space is required to compute ZB . Instead, we target the free energy difference ∆ Fβ between the two systems at an inverse temperature β, defined as ∆Fβ = FB − FA = − 1
+
+β ln ZB
+
+ZA
+
+. (3) To achieve this, we employ a normalizing flow model as an invertible temperature-dependent transformation Mθβ to bridge two systems, following our previous variational temperature-differentiable (VaTD) method [18]. Using change-of-variable formula, the parameterized probability distribution, qθ, denotes the variational density of system A. Using Kullback-Leibler divergence (KLD) [25], we can quantify the difference between parameterized qθ and pB of target system B, as 
+
+DKL (qθ|| pB ) = E
+
+> x∼qθ
+
+[log qθ(x) + βU B (x)] + log ZB
+
+=β  Ex∼pA
+
+UB (Mθβ (x)) − UA(x) − β−1 log | det J| − ∆Fβ
+
+ ≥ 0(4) We note the former estimation as the generalized work from reference system A to target system B (forward direction) [14, 26], WF (xA; β) = UB
+
+ Mθβ (x) − UA(x) − β−1 ln |det J|,which includes the mean energy difference UB − UA and entropy difference ln |det J|.At given temperature, 1 
+
+> β
+
+DKL (qθ(·, β )|| pB ) measures this estimated free energy gap be-tween ExA∼pA [WF (xA; β)] and ∆ Fβ . We minimize this gap over a continuous temperature range as the loss function: 
+
+L = E
+
+> β∼U
+> xA∼pA
+
+[βW F (xA; β)] (5) 5As shown by [27], ∆ Fβ and WF satisfy the identity: ∆Fβ = − 1
+
+β log ExA∼pA [exp( −βW F )] (6) When the mapping is sufficiently accurate and qθ aligns well with pB , Ex∼pA [WF ] yields consistent free energy estimates with Eq. 6. In practice, however, if the mapping is not accurate enough, Ex∼pA [WF ] provides only an upper bound that can become loose. Since our transformation is continuous with respect to temperature, thermodynamic quantities can be obtained by differentiating the estimated free energy. For example, the average energy under the target Boltzmann distribution can be expressed as: 
+
+⟨U ⟩B = ∂(βF B )
+
+∂β = ∂∂β β [FA + ∆ Fβ ] (7) 
+
+> 2D Gaussian-mixture system
+
+To validate the proposed temperature-differentiable framework, we first evaluated the free energy difference estimation between two triple-well potential systems, A and B, as illustrated by the probability density contours in Fig. 2 a. Both systems were constructed using truncated Gaussian mixtures to represent complex, multi-modal energy landscapes. By adjusting the reference energy zero point, the free energy difference between systems is set as -4.0 exactly. The inverse temperature β is equivalent to 1.0 in this case. The invertible mapping Mθβ was parameterized by a piecewise linear normalizing flow [28]. Fig. 2 b and c show the convergence curves of free energy difference computed with ⟨WF ⟩
+
+and forward free energy estimator by Eq. (6). As shown in Fig. 2 b, when the model is not sufficiently trained and the mapping is not perfect, the ⟨WF ⟩A gives the upper bound of the free energy difference, ∆ FBA , from a distance above, while TD-FEP maintains a closer alignment. With a model of sufficient capacity and well-trained mapping, as shown in Fig. 2 c, both estimates converge to the theoretical value −4.0. This is consistent with our expectation. When the mapping is accurate, the parameterized distribution qθ aligns well 6AB
+
+(a)
+
+# (c) (b) FIG. 2. Calculation of ∆ FBA on a 2D energy landscape. (a) Probability density contours for system A (top) and system B (bottom). (b) Convergence of estimated free energy difference versus training epochs. The ground truth ∆ FBA is −4.0. Estimations are shown for ⟨WF ⟩A (blue) and our proposed TD-FEP method at β = 1 .0 (red). (c) Convergence profile with a better mapping demonstrating improved estimation of ⟨WF ⟩A.
+
+with pB , and the standard deviation of WF becomes small. In this regime, the exponential expectation in Eq. 6 can be approximated as EpA [e−βW F ] ≈ e−β⟨WF ⟩A , so that Eq. 6 reduces to ∆ Fβ ≈ ⟨ WF ⟩A. More generally, by Jensen’s inequality, ⟨WF ⟩A always provides an upper bound to ∆ Fβ in Eq. 6, with equality only in the limit of vanishing fluctuations in WF . The training details and parameter settings can be found in our SI. 7Ethylene oxide molecular system (a) (b) 
+
+# xyz        
+
+> FIG. 3. Temperature dependence of the configurational free energy and mean energy for ethylene oxide. (a) Configurational free energy Fcalculated via the expectation of work ⟨WF⟩(blue), and learned temperature-differentiable free energy perturbation (TD-FEP) method. An inset illustrates the ethylene oxide molecule within the Cartesian coordinate system. (b) Mean energy as a function of temperature, comparing the derivative computation of ⟨WF⟩(blue) and the TD-FEP results (red).
+
+We further apply the proposed TD-FEP method to a realistic molecular system: ethy-lene oxide (C 2H4O), which consists of 7 atoms and 15 vibrational degrees of freedom. This molecule has been extensively studied in previous computational works [29, 30] and is fre-quently utilized as a benchmark for methodological illustrations [31–33]. In this study, we employ the GROMOS 54A7 force field [34] to model the molecule, with parameters generated via the Automated Topology Builder (ATB) [35, 36]. As shown in the inset of Fig. 3 a, a local coordinate system is defined to eliminate global translational and rotational degrees of freedom: carbon atom C0 is fixed at the origin, the second carbon atom C1 is constrained to the x-axis, and the oxygen atom is restricted to the 
+
+xz -plane. This construction reduces the system to a 15-dimensional configurational space. 8The configurational free energy F of the system is computed using the expectation of work ⟨WF ⟩, and the proposed TD-FEP method. As shown in Fig. 3 a, the two methods agree well with each other, indicating a well-trained transformation. The mean energy E
+
+is derived from the derivative of the free energy with respect to β, with results presented in Fig. 3 b. These results align with each other. Furthermore, these profiles of the mean energy coincide with the theoretical equipartition theorem of statistical physics. 
+
+> Graphene crystal system
+
+# (a) (b)          
+
+> FIG. 4. Temperature dependence of the configurational free energy and mean energy for graphene with 64 atoms. (a) Configurational free energy Fcalculated via Frenkel-Ladd method (green), the expectation of work ⟨WF⟩(blue), and the learned temperature-differentiable free energy per-turbation (TD-FEP) method (red). An inset illustrates the configuration of graphene. (b) Mean energy as a function of temperature, comparing the derivative computation of ⟨WF⟩(blue) and the TD-FEP results (red).
+
+The proposed method can be further extended to crystals with periodic boundary con-ditions (PBCs). As a case study, we employ a 64-atom graphene system in a rectangular cell under PBCs. To eliminate translational invariance, one carbon atom is fixed while the 9remaining atoms are confined within a cubic region (1 .0˚ A3) relative to the fixed atom. These cubic regions are centered at the equilibrium position of the corresponding graphene atoms. The well-known Tersoff [37–39] potential is employed as the force field to model the graphene system. For reference, we use LAMMPS [40] with the Frenkel–Ladd method [41] to compute the configurational free energy of the graphene system. In the Frenkel–Ladd method, the Einstein crystal is chosen as the reference system owing to its analytically known partition function. For a fair comparison, we applied the same translational constraint as in TD-FEP (see the SI for details). The estimated free energy as a function of temperature is shown in Fig. 4a. Our proposed TD-FEP method performs well in a continuous temperature range. Both ⟨WF ⟩ and TD-FEP give good estimates in the low-temperature region. As the temperature increases, the estimates from ⟨WF ⟩ deviate slightly, whereas our TD-FEP method still agrees well with the Frenkel–Ladd method. The mean energy is then calculated via the derivative of the estimated free energy as shown in Fig. 4b. The profile of the mean energy again coincides with the equipartition theorem of statistical physics. We thus estimate, in future developments, the proposed TD-FEP method could be integrated with cutting-edge neural-network models to implement the continuous-temperature-range free-energy calculation for large-scale materials under PBC, such as [42]. 
+
+> Water-gas shift reaction
+
+To further demonstrate the applicability of our method to chemical reactions, we consider the well-known water-gas shift reaction in the dilute limit, CO + H 2O ⇌ CO 2 + H 2, (8) 10 (a) (b) FIG. 5. Free energy calculation of the water-gas shift reaction (CO + H 2O ⇌ CO 2 + H 2) in the dilute limit. (a) Configurational free energy ( Fconfig ) by TD-FEP method as a function of temperature for different species: CO 2 (red open circles), H 2O (blue open circles), CO (yellow dashed line), and H 2 (brown dashed line). (b) Temperature dependence of the total Helmholtz free energy difference (∆ F ). 
+
+where the Gibbs free energy change is the key thermodynamic quantity characterizing this process. Formally, the Gibbs free energy change, ∆ G, can be defined as ∆G = ∆ F + P ∆V (9) where ∆ F is the Helmholtz free energy change, P is the pressure and ∆ V is the volume change. In ideal-gas situation, as the water-gas shift reaction preserves the total number of molecules, the ∆ V approaches zero thus vanishing the P ∆V contribution which allows us to focus on the Helmholtz free energy change, ∆ F . This term can be decomposed into several contributions: ∆F = ∆ Ee + ∆ Ftrans + ∆ Frot + ∆ Fconfig (10) where ∆ Ee represents the electronic energy difference, ∆ Ftrans , ∆ Frot , and ∆ Fconfig denote the translational, rotational, and configurational contributions, respectively. 11 The ∆ Fconfig , can be computed using our TD-FEP method. In principle, the partition function should formally include the kinetic energy contribution, along with the constant factor, h3N , where h is Planck’s constant and N is the number of atoms. This accounts for the quantization of phase space and ensures the free energy remains independent of the choice of coordinate units. However, in the context of free energy differences between reactants and products, these two terms can be safely omitted as they have the equal contribution to the reactants and products. The details of the computing ∆ Ftrans , ∆ Frot are provided in the SI. ∆ Ee is then computed from the density functional theory (DFT) using PySCF [43–45], which obtains ∆ Ee as −55 .72 KJ/mol. The details about the DFT computation are also provided in the SI. Fig. 5 a shows the computed configurational free energy ( Fconfig ) for each chemical species involved in the water-gas shift reaction. The Fconfig for CO 2 and H 2O were determined using the proposed TD-FEP method with the mass center fixed to eliminate translational invari-ance. As illustrated, Fconfig contribution from CO 2 is above that from H 2O with widening gaps at elevated temperatures. This trend is physically consistent with the fact that CO 2, as a triatomic linear molecule, possesses more vibrational degrees of freedom (four) compared to the nonlinear H 2O (three). Since each vibrational mode contributes an entropic term, the additional mode in CO 2 gives it a larger vibrational entropy. As temperature increases, this entropic term becomes more pronounced, leading to a widening free energy gap. For the diatomic molecules CO and H 2, Fconfig was calculated via numerical integration, providing an exact treatment for these simpler systems. As above, we implement the GROMOS 54A7 force field [34] to model the potential energy surface of molecules. Fig. 5 b shows the total Helmholtz free energy change, ∆ F , from all above contributions with respect to temperature. At the low temperature region, ∆ F is negative and the reaction is exothermic. As the temperature increases, molecules have more kinetic energy and are more likely to overcome the free-energy barrier, resulting in accelerating reaction rates. However, ∆ F gradually approaches zero with rising temperature. When the temperature 12 exceeds about 900 K, ∆ F turns from negative into positive, indicating that the reaction becomes thermodynamically unfavorable in the forward direction and tends to proceed in the reverse direction. 
+
+> CONCLUSION
+
+In conclusion, we have developed the learned temperature-differentiable free energy per-turbation (TD-FEP) method that enables the continuous estimation of free energy across a wide temperature range within a single model. By parameterizing the transformation between thermodynamic states as a temperature-continuous mapping, we avoid the redun-dant sampling at multiple thermal states. Our results on the ethylene oxide, graphene and water-gas shift reaction demonstrate the accuracy of proposed method. Our temperature-continuous generative framework offers a path toward fully automated and differentiable thermodynamic modeling of complex chemical processes. 
+
+> METHOD
+
+A normalizing flow [46, 47] parameterizes a target probability distribution by composing a series of invertible transformations (i.e., bijections) atop a simple prior distribution q(·). By applying the change-of-variables rule, the log-probability of an observation x under the resulting flow-based model qθ can be expressed as ln qθ(x) = ln q  M−1 
+
+> θ
+
+(x) + ln det ∂M−1 
+
+> θ
+
+(x)
+
+∂x ,
+
+where Mθ(·) denotes the parameterized bijective mapping and M−1 
+
+> θ
+
+(·) represents its inverse transformation. In practice, Mθ is realized via a sequence of coupling layers. Specifically, each coupling layer partitions the input variables into two disjoint groups: one group is kept unchanged and is used to condition a neural network, whose outputs parameterize element-wise, invertible transformations applied to the other group. 13 In spline flows [28, 48], each coupling layer employs an element-wise monotonic piecewise spline. For K bins on [0 , 1], the neural network outputs K bin widths, K bin heights, and two boundary derivatives for each transformed variable. These parameters collectively define a continuously differentiable monotone piecewise spline function. 
+
+> DATA AVAILABILITY
+
+The data that support this study are available upon request from the authors. 
+
+> CODE AVAILABILITY
+
+The code is available at https://github.com/phyzyw/TD-FEP1 
+
+> ACKNOWLEDGEMENTS
+
+S.-H.L. and D.P. acknowledge support from Hong Kong Research Grants Council (RGC) (GRF-16302423). D.P. acknowledges support from Hong Kong RGC (GRF-16301723, GRF-16310225), National Natural Science Foundation of China/RGC Joint Research Scheme (N HKUST664/24). Part of this work was carried out using computational resources from the National Supercomputer Center in Guangzhou, China, the X-GPU cluster supported by the RGC Collaborative Research Fund C6021-19EF, and the High Performance Computing facilities, HKUST SuperPOD, provided by ITSO, The Hong Kong University of Science and Technology (HKUST). 
+
+> COMPETING INTERESTS
+
+The authors declare no competing interests. 14 ∗ shuohuili@ust.hk  
+
+> †
+
+dingpan@ust.hk [1] Peters, B. Reaction rate theory and rare events (Elsevier, 2017). [2] Karplus, M. & McCammon, J. A. Molecular dynamics simulations of biomolecules. Nature structural biology 9, 646–652 (2002). [3] Reddy, M. R. & Erion, M. D. Free energy calculations in rational drug design (Springer Science & Business Media, 2001). [4] Chipot, C. & Pohorille, A. Free energy calculations , vol. 86 (Springer, 2007). [5] Li, C., Yao, Y. & Pan, D. Unveiling hidden reaction kinetics of carbon dioxide in supercritical aqueous solutions. Proceedings of the National Academy of Sciences 122 , e2406356121 (2025). [6] Yu, J., Li, S.-H. & Pan, D. Predicting solvation free energies of molecules and ions via first-principles and machine-learning molecular dynamics. Journal of Chemical Theory and Computation 22 , 6377 (2026). [7] Li, S.-H. & Wang, L. Neural network renormalization group. Physical review letters 121 ,260601 (2018). [8] Wu, D., Wang, L. & Zhang, P. Solving statistical mechanics using variational autoregressive networks. Physical review letters 122 , 080602 (2019). [9] No´ e, F., Olsson, S., K¨ ohler, J. & Wu, H. Boltzmann generators: Sampling equilibrium states of many-body systems with deep learning. Science 365 , eaaw1147 (2019). [10] Schopmans, H. & Friederich, P. Conditional normalizing flows for active learning of coarse-grained molecular representations. arXiv preprint arXiv:2402.01195 (2024). [11] Asghar, S., Pei, Q.-X., Volpe, G. & Ni, R. Efficient rare event sampling with unsupervised normalizing flows. Nature Machine Intelligence 6, 1370–1381 (2024). 
+
+15 [12] Negedly, M., Falkner, S., Coretti, A. & Dellago, C. Correlation-free transition path sam-pling through shooting point generation guided by committor learning. arXiv preprint arXiv:2609.20461 (2026). [13] Schebek, M. et al. Assessing generative modeling approaches for free energy estimates in condensed matter. The Journal of Chemical Physics 164 (2026). [14] Wirnsberger, P. et al. Targeted free energy estimation via learned mappings. The Journal of Chemical Physics 153 (2020). [15] Rizzi, A., Carloni, P. & Parrinello, M. Targeted free energy perturbation revisited: Accurate free energies from mapped reference potentials. The journal of physical chemistry letters 12 ,9449–9454 (2021). [16] Willow, S. Y., Kang, L. & Minh, D. D. Learned mappings for targeted free energy perturbation between peptide conformations. The Journal of Chemical Physics 159 (2023). [17] Schebek, M., Invernizzi, M., No´ e, F. & Rogal, J. Efficient mapping of phase diagrams with conditional boltzmann generators. Machine Learning: Science and Technology 5, 045045 (2024). [18] Li, S.-H., Zhang, Y.-W. & Pan, D. Deep generative modeling of the canonical ensemble with differentiable thermal properties. Physical Review Letters 135 , 027301 (2025). [19] Zhao, L. & Wang, L. Bounding free energy difference with flow matching. Chinese Physics Letters 40 , 120201 (2023). [20] Hoffmann, E., Schebek, M., Klein, L., No´ e, F. & Rogal, J. Boltzmann generators for condensed matter via riemannian flow matching. arXiv preprint arXiv:2602.18482 (2026). [21] Mate, B., Fleuret, F. & Bereau, T. Neural thermodynamic integration: Free energies from energy-based diffusion models. The Journal of Physical Chemistry Letters 15 , 11395–11404 (2024). [22] Du, Y. et al. Feat: Free energy estimators with adaptive transport. Advances in Neural Information Processing Systems 38 , 142130–142167 (2026). 
+
+16 [23] Dibak, M., Klein, L., Kr¨ amer, A. & No´ e, F. Temperature steerable flows and boltzmann generators. Physical Review Research 4, L042005 (2022). [24] Li, S.-H., Chen, C., Zhang, Y.-W. & Pan, D. Differentiable free energy surface: a varia-tional approach to directly observing rare events using generative deep-learning models. arXiv preprint arXiv:2604.09769 (2026). [25] Kullback, S. & Leibler, R. A. On information and sufficiency. The annals of mathematical statistics 22 , 79–86 (1951). [26] Hahn, A. M. & Then, H. Using bijective maps to improve free-energy estimates. Physical Review E—Statistical, Nonlinear, and Soft Matter Physics 79 , 011113 (2009). [27] Jarzynski, C. Targeted free energy perturbation. Physical Review E 65 , 046122 (2002). [28] Durkan, C., Bekasov, A., Murray, I. & Papamakarios, G. Neural spline flows. Advances in neural information processing systems 32 (2019). [29] Komornicki, A., Pauzat, F. & Ellinger, Y. Ab initio prediction of structures, force constants and vibrational frequencies. saturated three-membered rings cyclopropane, ethylene oxide, and ethyleneimine. The Journal of Physical Chemistry 87 , 3847–3857 (1983). [30] Lowe, M. A., Alper, J. S., Kawiecki, R. & Stephens, P. Scaled ab initio force fields for ethylene oxide and propylene oxide. The Journal of Physical Chemistry 90 , 41–50 (1986). [31] Begue, D., Gohaud, N., Brown, R. & Pouchan, C. An single program multiple data strategy for calculation of anharmonic vibrations. Journal of mathematical chemistry 40 , 197–211 (2006). [32] Thomas, P. S. & Carrington Jr, T. Using nested contractions and a hierarchical tensor format to compute vibrational spectra of molecules with seven atoms. The Journal of Physical Chemistry A 119 , 13074–13091 (2015). [33] Zhang, Q., Wang, R.-S. & Wang, L. Neural canonical transformations for vibrational spectra of molecules. The Journal of Chemical Physics 161 (2024). 
+
+17 [34] Schmid, N. et al. Definition and testing of the gromos force-field versions 54a7 and 54b7. 
+
+European biophysics journal 40 , 843–856 (2011). [35] Malde, A. K. et al. An automated force field topology builder (atb) and repository: version 1.0. Journal of chemical theory and computation 7, 4026–4037 (2011). [36] Stroet, M. et al. Automated topology builder version 3.0: Prediction of solvation free en-thalpies in water and hexane. Journal of chemical theory and computation 14 , 5834–5845 (2018). [37] Tersoff, J. Modeling solid-state chemistry: Interatomic potentials for multicomponent systems. 
+
+Physical review B 39 , 5566 (1989). [38] Ouyang, W., Mandelli, D., Urbakh, M. & Hod, O. Nanoserpents: Graphene nanoribbon motion on two-dimensional hexagonal materials. Nano letters 18 , 6009–6016 (2018). [39] Ouyang, W. et al. Mechanical and tribological properties of layered materials under high pressure: Assessing the importance of many-body dispersion effects. Journal of Chemical Theory and Computation 16 , 666–676 (2019). [40] Thompson, A. P. et al. Lammps-a flexible simulation tool for particle-based materials modeling at the atomic, meso, and continuum scales. Computer physics communications 271 , 108171 (2022). [41] Freitas, R., Asta, M. & De Koning, M. Nonequilibrium free-energy calculation of solids using lammps. Computational Materials Science 112 , 333–341 (2016). [42] Schebek, M., No´ e, F. & Rogal, J. Scalable boltzmann generators for equilibrium sampling of large-scale materials. Nature Communications (2026). [43] Sun, Q. Libcint: An efficient general integral library for g aussian basis functions. Journal of computational chemistry 36 , 1664–1671 (2015). [44] Sun, Q. et al. Pyscf: the python-based simulations of chemistry framework. Wiley Interdisci-plinary Reviews: Computational Molecular Science 8, e1340 (2018). 
+
+18 [45] Sun, Q. et al. Recent developments in the pyscf program package. The Journal of chemical physics 153 (2020). [46] Papamakarios, G., Nalisnick, E., Rezende, D. J., Mohamed, S. & Lakshminarayanan, B. Normalizing flows for probabilistic modeling and inference. Journal of Machine Learning Research 22 , 1–64 (2021). [47] Rezende, D. & Mohamed, S. Variational inference with normalizing flows. In International conference on machine learning , 1530–1538 (PMLR, 2015). [48] Durkan, C., Bekasov, A., Murray, I. & Papamakarios, G. Cubic-spline flows. arXiv preprint arXiv:1906.02145 (2019). 
+
+19

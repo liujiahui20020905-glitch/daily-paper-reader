@@ -1,0 +1,843 @@
+Title: EGQCA Code: automated high-throughput thermodynamic modeling of solid solutions
+
+URL Source: https://arxiv.org/pdf/2611.34551v1
+
+Published Time: Thu, 26 Nov 2026 03:23:47 GMT
+
+Number of Pages: 20
+
+Markdown Content:
+## EGQCA Code: automated high-throughput thermodynamic modeling of solid solutions 
+
+Dominik Spath, 1, ∗ Luka Wibmer, 1 Kieran Bozier, 2 Ralf Meyer, 1 Eva Kogler, 1 Efisio Madeddu, 3 Chris Pickard, 2, 4 
+
+Markus Aichhorn, 1 Simone Di Cataldo, 3 Luiz T. F. Eleno, 5 Christoph Heil, 1 and Pedro N. Ferreira 1, †
+
+> 1
+
+Institute of Theoretical and Computational Physics, Graz University of Technology, NAWI Graz, 8010, Graz, Austria 
+
+> 2
+
+Department of Materials Science and Metallurgy, University of Cambridge, 27 Charles Babbage Road, Cambridge CB3 0FS, United Kingdom 
+
+> 3
+
+Dipartimento di Fisica, Sapienza Universit` a di Roma, Roma, Italy 
+
+> 4
+
+Advanced Institute for Materials Research, Tohoku University, Sendai 980-8577, Japan 
+
+> 5
+
+Computational Materials Science Group (ComputEEL /MatSci), Universidade de S˜ ao Paulo, Escola de Engenharia de Lorena, DEMAR, Lorena, Brazil 
+
+(Dated: November 26, 2026) Modeling disordered systems from first principles across the full composition range is a long-standing com-putational challenge. We present a code package implementing the extended generalized quasichemical approx-imation (EGQCA), which describes solid solutions through the statistics of a finite set of clusters and enables their thermodynamic modeling at arbitrary compositions and temperatures. The package automates the complete workflow and interfaces with both DFT codes and universal machine-learned interatomic potentials (uMLIPs). We show that replacing DFT with uMLIPs reduces the cost of the cluster calculations by up to five orders of magnitude while preserving the thermodynamic predictions. To make computationally demanding properties tractable, we additionally introduce a cluster-selection algorithm that identifies the most relevant configura-tions. Together, these developments establish EGQCA as a fast and accurate framework for the thermodynamic modeling of solid solutions and a practical route toward high-throughput screening of disordered materials. 
+
+I. INTRODUCTION 
+
+Alloys are indispensable to a wide range of modern tech-nologies, from the automotive [1–3] and aerospace indus-tries [4, 5] to biomedical implants [6–8], the energy sec-tor [9, 10], and fusion reactors [11–14]. By combining di ff er-ent elements, their properties can be systematically tailored for specific applications, motivating extensive e ff orts to de-sign new alloys with technological impact [15, 16]. Tradition-ally, alloy design has focused on a few base elements, with small amounts of solutes introduced to modify their proper-ties. More recently, the focus has shifted to alloys contain-ing several principal elements, commonly referred to as high-entropy alloys (HEAs) [17–20], greatly expanding the space of accessible compositions and material properties. Navigating the vast compositional space of alloys remains tractable as long as the atomic arrangement is ordered. In such cases, standard density functional theory (DFT) calcu-lations based on small unit cells enable e ffi cient in-silico ma-terials design. In disordered alloys, however, the constituents randomly occupy the lattice sites, and a faithful description requires large supercells, increasing the computational cost of first-principles predictions significantly. Developing e ffi -cient methods that treat disorder more realistically therefore remains an active field of research, with multiple existing ap-proaches. Eff ective-medium theories, such as the coherent potential approximation (CPA) [21–24] and the virtual crystal approxi-mation (VCA) [25, 26], replace the random alloy by a single eff ective medium and thus treat the system within a mean-  
+
+> ∗Corresponding author: dominik.spath@tugraz.at
+> †Corresponding author: nunesferreira@tugraz.at
+
+field picture, neglecting any ordering arising from local corre-lations. Capturing these microscopic e ff ects requires struc-tural approaches that retain the actual atomic interactions. Among these, cluster-expansion techniques combined with Monte Carlo sampling [27–29] rely on fitting an e ff ective Hamiltonian to describe the configurational energetics, while the special quasirandom structures (SQS) method [30, 31] im-proves upon random supercell generation by constructing a single cell whose correlation functions reproduce those of the true random alloy at one composition as closely as possible. The generalized quasichemical approximation (GQCA) [32] off ers an alternative route to describing alloy thermodynamics across the full solubility range. The GQCA is based on representing the crystal as a set of symmetry-inequivalent clusters of fixed size, whose occur-rence probabilities are determined by minimizing the free energy of the system, accounting for both mixing enthalpy and configurational entropy. The framework was later extended to incorporate vibrational contributions, leading to the extended GQCA (EGQCA) [33]. To evaluate the cluster probabilities, only the ground-state energy of each cluster and, optionally, its volume and phonon density of states are required. Once these probabilities are determined, thermo-dynamic and physical properties can be readily obtained as cluster-weighted averages at any composition, temperature and pressure, with negligible additional computational cost. This provides an e ffi cient framework for capturing the thermodynamic behavior and phase stability [34–37] of disordered alloys and predicting their properties, such as bandgaps [37–40], optical absorption [37, 41, 42], su-perconducting Tc [33], transport properties [41], or bulk moduli [34, 36], across the full composition range. The method has already been successfully applied to a wide range of materials, including semiconductors [35, 41, 43], topological insulators [38], superconductors [33, 44–46], and arXiv:2611.34551v1 [cond-mat.mtrl-sci] 25 Nov 2026 2strongly correlated materials [47]. With this work, we aim to make the EGQCA method widely available by introducing an open-source, easy-to-use code package that automates the thermodynamic assessment of solid solutions and predicts how their properties evolve with composition. Beyond these core functionalities, we ex-tend the method to interface with state-of-the-art machine-learned interatomic potentials (MLIPs) [48–57] to reduce the computational cost of ground-state energy and phonon calcu-lations. We also introduce a cluster-selection algorithm that ranks clusters according to their thermodynamic occurrence probabilities and identifies a small subset of the most rele-vant configurations. This substantially reduces the number of clusters required to describe computationally costly physical properties, such as electronic spectral functions or electron-phonon coupling. The method can be applied to investigate phase stability and to identify optimal composition ranges for target mate-rial properties. The integration with MLIPs also extends the range of systems accessible to EGQCA. Together, these de-velopments provide a complete workflow for thermodynamic calculations and composition-dependent property evaluation, with direct applications in high-throughput materials screen-ing. The paper is organized as follows. Section II introduces the EGQCA formalism for quasi-binary systems. We state the assumptions underlying the approach, derive the govern-ing expressions, and detail the procedure by which the equi-librium cluster probabilities are determined. Section III gives a brief overview of the implementation. In Sec. IV the im-plementation is benchmarked against a chemically diverse set of materials and we show how MLIPs can be used to accel-erate the workflow. We then describe how thermodynamic functions and the composition dependence of physical prop-erties are obtained within the framework, apply the method to calculate the miscibility gap, and conclude by discussing the role of phonons in the EGQCA description. We summarize our findings in Sec. V and discuss the computational details in Sec. VI.  
+
+> II. EGQCA MODEL
+
+The GQCA [32] describes a disordered system by partition-ing it into a set of non-equivalent clusters of size n. A solid containing N substitutional sites is thereby represented as an assembly of M clusters, each comprising n atoms. The current implementation is limited to quasi-binary systems A 1−xBxC. For a binary system the number of A and B atoms is fixed by the composition, NA = N(1 − x) and NB = N x . The set of non-equivalent clusters, indexed by j = 1, . . . , J, is generated by permuting the A and B atoms over all sites and assigning a degeneracy g j to combine symmetry-equivalent clusters. Each cluster is characterized by its composition x j = n j/n, where n j
+
+is the number of B atoms, as well as its energy E j and volume 
+
+V j. Since lattice vibrations can significantly a ff ect the ther-modynamics of the alloy at higher temperatures, each cluster may additionally be characterized by its vibrational free en-ergy A j(T ) [33]. A cluster of type j occurs M j times in the solid solution, allowing its occurrence probability to be de-fined as 
+
+p j = M j
+
+M . (1) The equilibrium occurrence probabilities are obtained by minimizing the mixing Gibbs free energy, 
+
+∆G = ∆ H − T ∆S + ∆ A, (2) composed of the mixing enthalpy ∆H, mixing entropy ∆S ,and the vibrational free energy of mixing ∆A. To evaluate 
+
+∆H, ∆S and ∆A, we make two fundamental assumptions: (i) the clusters are energetically decoupled, and (ii) their occur-rence is statistically independent except for the fact that they overlap at lattice sites. According to assumption (i), the to-tal energy of a given configuration {M j} reduces to a sum of cluster energies, 
+
+E({M j}) =
+
+X
+
+> j
+
+M j E j . (3) For large clusters, such as supercells built by stacking of unit cells, a correction is needed to take into account the overlap-ping of clusters. In this case, because of assumption (ii) above, each one of the N lattice sites is shared by n clusters, and therefore E j has to be given per permutable site. From the statistical independence, an approximate formula for the number of ways to configure the solid solution from a given set {M j} with NA/NB atoms follows: 
+
+W({M j}) ≈ N!
+
+NA! NB!
+
+M!
+
+Q j M j!
+
+Y
+
+> j
+
+p0
+
+> j
+
+M j
+
+. (4) Here, p0 
+
+> j
+
+= g j xn j (1 − x)n−n j is the probability of randomly placing n j atoms of type B and n − n j atoms of type A in a cluster of size n and degeneracy g j. Applying Stirling’s ap-proximation, the configurational entropy follows as 
+
+∆S (x, P, T ) = kB ln W ≈ − Nk B
+
+x ln x + (1 − x) ln(1 − x)
+
+− Mk B
+
+> J
+
+X
+
+> j=1
+
+p j ln 
+
+
+
+p j
+
+p0
+
+> j
+
+ . (5) The first term represents the ideal configurational entropy of a fully random alloy, while the second, expressed as the neg-ative Kullback–Leibler (KL) divergence, accounts for the re-duction in entropy arising from deviations of the cluster dis-tribution from the random reference p0 
+
+> j
+
+. Eq. (5) is a gener-alization of the Bethe-Peierls entropy [59] and, as such, falls within the Cluster Variation Method (CVM) hierarchy [60]. A derivation of Eq. (5) is included in the Appendix. Historically, the entropy has mostly been approximated using M = N/n [33, 36, 43], which corresponds to non-overlapping clusters. Setting M = N improves the entropy estimate for overlapping clusters, as it corrects for the dou-ble counting of single lattice sites. This is the case when the clusters are supercells, for which DFT calculations can 3Required Optional 
+
+1. Cluster Generation 
+
+Generate DFT input files 
+
+FHI-aims QE VASP scf.in 
+
+> Cluster 1
+
+· · ·  
+
+> scf.in
+> Cluster J
+
+2. Relaxation 
+
+DFT uMLIPs EDDPs Sj Ej
+
+Vj
+
+Phonon calculations 
+
+D(ω)
+
+α2F (ω)
+
+λ(ω)
+
+3. EGQCA 
+
+∆G(x, T, P )
+
+pj (x, T, P )
+
+a(x, T )0.00 0.25 0.50 0.75 1.00 x in Ga 1−xIn xN         
+
+> −10 0
+> ∆G [meV/atom] 0.00 0.25 0.50 0.75 1.00 x in Ga 1−xIn xN0.00.51.0
+> p j0.00 0.25 0.50 0.75 1.00
+> xin In xGa 1−xN4.55.0
+> a [ ˚ A]
+
+Most important clusters 0.0 0.2 0.4 0.6 0.8 1.0 
+
+> xin Nb 1−xTi x
+> 678910
+> NεF [states/eV]
+> 322/331 clusters 17 clusters 43 clusters
+
+Figure 1. Flowchart of the egqca code. In step (1), all non-equivalent clusters for a given supercell size are generated using the supercell 
+
+program [58]. The egqca code then organizes each generated CIF file into a dedicated subfolder and automatically produces the corresponding input files for a subsequent DFT calculation, currently supporting FHI-aims, Quantum ESPRESSO, and VASP. In step (2), the ground-state energy of each cluster is computed, either via DFT, uMLIPs or dedicated machine-learning force fields. If the vibrational contribution to the free energy is to be included, the phonon density of states is also calculated at this stage. In step (3), with all required inputs in place, the thermodynamics of the system together with the occurrence probabilities are obtained via the EGQCA method, from which the averaged physical properties can be derived. For computationally demanding quantities, such as the superconducting transition temperature Tc, which may be intractable to evaluate for a large number of clusters, the most relevant clusters can be identified in advance to provide e ffi cient estimates. 
+
+be performed directly. When clusters smaller than a unit cell are considered, cluster expansion (CE) interaction ener-gies [61, 62] or equivalent methods [63] are necessary, and the correct geometric relationship between M and N must be employed. Throughout this work, we use supercells as the basic clusters. The enthalpic contribution is determined from the excess enthalpies of the individual clusters, 
+
+∆ j = H j − n − n j
+
+n HA − n j
+
+n HB, (6) which quantify the deviation of the cluster enthalpy H j =
+
+E j + PV j from the composition-weighted linear interpolation of the pure end-members. Here, E j and V j are the ground-state energy and volume per permutable site of cluster j at pressure P, respectively. From the excess enthalpies the mix-ing enthalpy can be obtained: 
+
+∆H = M
+
+JX
+
+j=1
+
+p j∆ j. (7) To evaluate the contribution from the vibrational free en-ergy, we define excess vibrational free energy for each cluster as 
+
+ε j(T ) = A j(T ) − n − n j
+
+n AA(T ) − n j
+
+n AB(T ) , (8) where AA and AB denote the vibrational free energies per per-mutable site of the pure A and B end-members, respectively. Within the harmonic approximation, each A j(T ) is obtained from the corresponding phonon density of states D j(ω) as 
+
+A j(T ) = kBT
+
+Z ∞
+
+0
+
+D j(ω) ln 
+
+"
+
+2 sinh  ℏω
+
+2kBT
+
+#
+
+dω , (9) and the associated contributions to the internal energy and en-tropy follow from the standard harmonic expressions [64]. Finally, the mixing Gibbs free energy is: 
+
+∆G(x, T, P) = M
+
+JX
+
+j=1
+
+p j∆ j
+
++ Nk BT (x ln x + (1 − x) ln(1 − x)) 
+
++ Mk BT
+
+JX
+
+j=1
+
+p j ln 
+
+
+
+p j
+
+p0
+
+j
+
+
+
++ M
+
+JX
+
+j=1
+
+p jε j(T ).
+
+(10) Minimizing this Gibbs free energy subject to the normaliza-tion of the occurrence probabilities, PJj p j = 1, and to the constraint that the clusters reproduce the target composition, PJj p jn j = nx , results in a polynomial equation: 
+
+JX
+
+j=1
+
+(nx − n j)g je−(ε j+∆ j)βηn j = 0 . (11) 4Here, β = 1/kBT is the inverse temperature and η = x e λLβ/(1 −
+
+x), with λL being the Lagrange multiplier enforcing the com-position constraint. Solving this equation yields the Lagrange multiplier, from which the equilibrium probabilities follow: 
+
+p j = g j ηn j e−(ε j+∆ j)β
+
+PJi=1 gi ηni e−(εi+∆ i)β . (12) The vibrational contribution thus enters the cluster statistics on the same footing as the configurational energetics, through the combined exponent ε j + ∆ j. Note that setting M = N
+
+in the entropy formula requires the excess free energies to be expressed per permutable site. From the equilibrium cluster probabilities, the thermodynamic properties of the solid so-lution can be obtained at the corresponding composition and temperature. Beyond the mixing thermodynamics, EGQCA allows the evaluation of physical properties for which cluster-resolved quantities are available. Any cluster-resolved property P j is averaged over the equilibrium cluster distribution, 
+
+P(x, T, P) =
+
+> J
+
+X
+
+> j=1
+
+p j(x, T, P) P j , (13) and the spread of that property across the cluster ensemble is quantified by its standard deviation: 
+
+∆P(x, T, P) =
+
+vut JX
+
+> j=1
+
+p j(x, T, P) P2 
+
+> j
+
+− P (x, T, P)2 . (14) As the weights p j carry the full composition, temperature, and pressure dependence, a single set of precomputed clus-ter quantities {P j} su ffi ces to map out any such property over the entire phase diagram. 
+
+III. CODE WORKFLOW 
+
+The equations discussed above are implemented in the 
+
+egqca code package [65], together with a full workflow for generating and setting up the underlying cluster data. To ob-tain all symmetrically inequivalent clusters, the package in-terfaces with the supercell program [58], organizes the CIF file for each cluster into a dedicated subfolder, and generates the corresponding input files for FHI-aims [66, 67], Quantum ESPRESSO [68, 69], and VASP [70–72]. Once the cluster energies have been obtained, the EGQCA minimization itself can be executed, as depicted in Fig. 1. Within the EGQCA approximation, the thermodynamic properties of solid solutions can be evaluated across the en-tire composition range x ∈ [0 , 1] at specified temperatures and pressures. The method requires only the cluster ener-gies as input, with cluster lattice parameters and phonon den-sities of states optionally included to account for additional contributions to the thermodynamics. These quantities can be readily obtained from standard density functional (perturba-tion) theory calculations or, at a fraction of the computational cost, from universal machine-learned interatomic potentials (uMLIPs) and system-specific potentials such as Ephemeral Data-Derived Potentials (EDDPs) [73, 74]. From these clus-ter properties, the thermodynamic behavior across the full sol-ubility range can be reconstructed using the cluster statistics derived above. In the egqca package, the calculation reduces to initializing the model with the cluster data and evaluating it over a grid of compositions at the desired temperatures:                      
+
+> 1from egqca import EGQCA
+> 2import numpy as np
+> 34m = EGQCA(
+> 5datafile="clusters.dat",
+> 6volume_file="volume.dat", # optional
+> 7pressure_GPa=10.0, # optional
+> 8phonon_file_name="phonons.dos", # optional
+> 9)
+> 10 11 m.thermodynamic_assessment(
+> 12 np.arange(1e-6, 1.0, 1e-3),
+> 13 Tlist=[600, 800, 1000, 1400]
+> 14 )
+
+The EGQCA constructor method requires only the cluster list ( clusters.dat ), while optional arguments enable ad-ditional contributions to the free energy. Setting a fi-nite pressure GPa includes the PV term, evaluated from the cluster lattice parameters provided in volume.dat ,whereas phonon file name incorporates vibrational con-tributions obtained from the phonon density of states of each cluster. Once initialized, the model retains all clus-ter data, allowing subsequent analyses to be performed through methods of the same object. The main method, 
+
+thermodynamic assessment , determines the equilibrium cluster probabilities across the specified composition grid for each temperature in Tlist , evaluates the mixing free en-ergy, identifies miscibility gaps, and saves the resulting fig-ures and data files in a dedicated output folder. Similarly, 
+
+average properties reads properties.dat and averages each column separately at each temperature:      
+
+> 1m.average_properties(
+> 2"properties.dat",
+> 3x=np.arange(1e-6, 1.0, 1e-3),
+> 4Tlist=[600, 800, 1000, 1400],
+> 5)
+
+Further details on the input formats and the complete work-flow are provided in the Supplemental Material (SM) [75] and the package documentation [76]. The computational e ffi ciency of EGQCA stems from the fact that the properties of each cluster need to be calculated only once, after which the thermodynamics of the solid solu-tion can be obtained through inexpensive statistical averaging over the cluster ensemble. The computational cost is therefore dominated by the initial evaluation of the cluster ground-state energies and the physical properties P j of interest. Both limi-tations in the preceding calculations can be substantially alle-viated: the former by replacing DFT calculations with MLIPs, and the latter by reducing the number of clusters for which computationally expensive physical properties must be calcu-lated. In the following section, we explore both strategies. 5  
+
+> IV. BENCHMARK A. Machine-Learning-Assisted EGQCA
+
+When interest is limited to thermodynamic properties, only the ground-state energies of the relaxed clusters are required. Yet even these calculations become infeasible with DFT once the number of clusters reaches into the hundreds. MLIPs pro-vide an alternative to DFT, reducing the time required for an individual energy evaluation from hours to seconds. In high-throughput settings, universal MLIPs are particularly attrac-tive, as they require no system-specific training, while reach-ing accuracies comparable to DFT [51, 52, 55, 77–80]. The field of uMLIPs is rapidly evolving, with foundational models improving continuously in both accuracy and transfer-ability. To reflect this diversity, we benchmark three represen-tative models — MatterSim-v1.0.0-5M [55], MACE-MPA-0-medium [56], and PET-OMATPES-L [57] — chosen to span di ff erent architectural designs, training set compositions, and underlying DFT exchange-correlation functionals. Additional models were tested and produced broadly similar results for the systems considered, although a comprehensive compari-son of available uMLIPs is beyond the scope of this work. To benchmark the uMLIP-accelerated workflow, we draw on known solid solutions and systems to which EGQCA has recently been applied across a broad range of material classes. To ensure that the conclusions are not limited to a particular material class or cluster complexity, the selected set is delib-erately diverse, encompassing intermetallics, semiconductors, and insulators, described by both small and larger cluster sizes as well as systems for which phonon calculations are available as an additional benchmark. As a first test case, we computed in a high-throughput manner the lattice parameters of several known intermetallic solid solutions using the foundational models MACE-MPA-0-medium, MatterSim-v1.0.0-5M and PET-OMATPES-L, and compared the results to experiment (Fig. 2). All three models are in close agreement with the experimental data, achieving a total mean relative error (MRE) below 1%, averaged over all systems. PET-OMATPES-L performs best on average, al-though it deviates noticeably for Cu 1−xNi x and develops an unphysical kink in V 1−xCr x near x = 0.7. MACE-MPA-0-medium and MatterSim-5M agree closely for most systems despite their di ff erent architectures and training sets. This comparison also shows that running several models side by side is a useful first check on the reliability of the predic-tions. A more detailed breakdown of the MRE of each model is given in the SM [75]. Having established that the models reproduce the lattice pa-rameters of intermetallic compounds, we now turn to a more demanding case and consider the quasi-binary nitride alloys In xGa 1−xN and Al xGa 1−xN [36]. These systems are partic-ularly challenging due to the lattice mismatch between their constituent compounds, especially InN and GaN, which in-troduces substantial local strain and bond-length distortions. In In xGa 1−xN, these e ff ects also lead to pronounced composi-tional fluctuations and a strong tendency toward phase sep-aration, making the accurate description of their structural properties particularly demanding. Figure 3 shows the lat-tice parameters obtained with DFT at the PBE level using FHI-aims [66, 67] alongside PET-OMATPES-L, with exper-imental data taken from Refs. [92, 93] for comparison. Both methods reproduce the observed compositional trends, with PET-OMATPES-L showing even closer agreement with the experimental lattice parameters. This di ff erence may be re-lated to the r2SCAN reference data in the training set, as uM-LIPs trained on PBE-level data perform comparably to direct DFT-PBE calculations, as shown in the SM [75]. To further assess the performance of uMLIPs in struc-turally more complex systems, we consider the layered alloy (Bi 1−xSb x)2Se 3. Unlike the nitride alloys discussed above, this system presents an additional challenge, as the preferred crys-tal structure changes with composition, from the rhombohe-dral structure of Bi 2Se 3 to the orthorhombic structure of bulk Sb 2Se 3 [95]. Experimentally, the rhombohedral phase is ac-cessible only over a limited composition range. In bulk sam-ples, Sb solubility is restricted to x ≃ 0.32 [94, 96], whereas thin films can be grown up to x ≃ 0.5 [97], with the precise solubility limit depending on the substrate [98, 99]. We employ a 2 × 2 × 2 rhombohedral supercell, which preserves the symmetry of the underlying crystal structure while remaining computationally a ff ordable through the use of MLIPs. In Fig. 4, we compare the volumes predicted by uMLIPs, and DFT from Mota et al. [38] against experi-mental data [94]. For this layered system, the uMLIP pre-dictions deviate substantially from both experiment and the DFT reference, with considerable di ff erences also observed among the individual models. While MatterSim-5M and PET-OMATPES-L reproduce the qualitative compositional depen-dence, MACE-MPA-0-medium exhibits a pronounced kink in the Sb-rich region, suggesting that its predictions become un-reliable at these compositions. These discrepancies with experiment can be related to the underlying physics of the system. In particular, the largest de-viations occur in the compositional region where the rhombo-hedral phase competes with the orthorhombic structure. Fur-thermore, the volume of layered materials is strongly influ-enced by weak van der Waals interactions between the layers, which are not adequately described by models trained on DFT data without non-local corrections. The di ff erence between the results of Mota et al. and the uMLIPs can be attributed to their use of the DFT-1 /2 method [100, 101] together with the smaller cluster set derived from the 2 × 2 × 1 supercell. The limitations observed for (Bi 1−xSb x)2Se 3 reflect abroader challenge associated with the transferability of uM-LIPs. Most existing models are trained predominantly on bulk materials near equilibrium, and their predictive accuracy can deteriorate when applied to configurations that are poorly represented in their training sets [102, 103]. Similar caution is therefore warranted for systems outside this domain, in-cluding two-dimensional materials, surfaces, structures under pressure, and configurations far from the thermodynamic con-vex hull. Since such limitations are not always apparent a pri-ori, comparing several independent uMLIPs provides a simple first check. Deviating predictions among models are a clear warning sign that the results cannot be trusted without further 64.04.14.24.3
+
+> a [ ˚ A]
+
+Ag 1−xAu x
+
+3.53.6Cu 1−xNi x
+
+3.10 3.15 3.20 3.25 3.30 Mo 1−xWx
+
+3.25 3.30 3.35 3.40 
+
+> a [ ˚ A]
+
+Nb 1−xTa x
+
+3.23.43.6Nb 1−xZr x
+
+3.23.43.6Ta 1−xHf x
+
+0.0 0.2 0.4 0.6 0.8 1.0
+
+x
+
+3.23.43.6
+
+> a [ ˚ A]
+
+Ta 1−xZr x
+
+0.0 0.2 0.4 0.6 0.8 1.0
+
+x
+
+3.03.23.4 Ti 1−xVx
+
+0.0 0.2 0.4 0.6 0.8 1.0
+
+x
+
+2.82.93.03.1 V1−xCr x   
+
+> MACE-MPA-0-medium MatterSim-5M PET-OMATPES-L experiment
+
+Figure 2. High-throughput screening of the lattice parameters of several solid solutions. Computed with MACE-MPA-0-medium, MatterSim-5M and PET-OMATPES-L with comparison to experiment. Ag 1−xAu x and Cu 1−xNi x are in the FCC phase, all other materials are in the BCC phase. For each material, the EGQCA average (solid line) and standard deviation (shaded area) were taken at 1300 K. Experimental data taken from Ag 1−xAu x [81], Cu 1−xNi x [82], Mo 1−xWx [83], Nb 1−xTa x [84, 85], Nb 1−xZr x [85, 86], Ta 1−xHf x [84, 87, 88], Ta 1−xZr x [84, 86, 87], Ti 1−xVx [89, 90], V 1−xCr x [91] and were digitized when necessary using PlotDigitizer (https: // plotdigitizer.com). 
+
+verification, for example by performing DFT calculations for a representative subset of clusters. Possible routes to improve the description are to fine-tune a uMLIP or to train an interatomic potential specifically for the system. However, for disordered systems, this remains challenging due to the limited availability of suitable training data and the large number of possible atomic configurations. Nonetheless, here we trained a dedicated EDDP [73, 74] on PBE +D4 [104, 105] data to describe the R¯ 3m structure of (Bi 1−xSb x)2Se 3 over the entire composition range, with the results shown in Fig. 4. The EDDP reproduces the experi-mental volumes across the measured range and significantly improves upon the DFT reference of Mota et al. [38]. This improved agreement can be attributed both to the larger clus-ter set derived from the 2 × 2 × 2 supercell, which the EDDP makes computationally accessible, and to training data that explicitly account for van der Waals interactions, which are essential for accurately describing the interlayer separation. 
+
+B. Cluster reduction 
+
+One of the main advantages of the EGQCA method is that it allows any physical property to be investigated across the en-tire composition range. In practice, however, its applicability is limited by the cost of evaluating that property for each clus-ter. To overcome this, we exploit the fact that clusters with the same number of substituted atoms often exhibit similar physical properties, allowing the full cluster ensemble to be represented by a much smaller subset of configurations. We developed a dedicated cluster-selection algorithm that ranks clusters according to their occurrence probabilities integrated over the composition range and selects the most relevant con-figurations at each cluster composition x j. To preserve cover-age of the full composition range, at least one cluster per x j is retained. We applied this approach to Nb-Ti in the BCC β-phase at 300 GPa, where high pressure is necessary to dynamically sta-bilize the pure Ti reference cluster. Ground-state energies and densities of states were obtained from DFT calculations for each cluster, with the DOS at the Fermi level NεF serving as a key observable to test the validity of the cluster reduction 74.50 4.75 5.00 
+
+> a [ ˚ A]
+
+(a) In xGa 1−xN
+
+0.0 0.2 0.4 0.6 0.8 1.0
+
+x
+
+4.44.5
+
+> a [ ˚ A]
+
+(b) Al xGa 1−xN  
+
+> PET-OMATPES-L DFT - PBE Experiment
+
+Figure 3. Lattice parameters of Al xGa 1−xN and In xGa 1−xN. EGQCA average (solid line) and standard deviation (shaded area) for the lattice parameter of Al xGa 1−xN and In xGa 1−xN at T = 950 K as computed with DFT and the PET-OMATPES-L model. The ex-perimental data for In xGa 1−xN is taken from Ref. [92], that for Al xGa 1−xN from Ref. [93] and was extracted using PlotDigitizer (https: // plotdigitizer.com). 0.0 0.2 0.4 0.6 0.8 1.0
+
+x in (Bi 1−xSb x)2Se 3
+
+400 450 
+
+> V [ ˚ A3]
+> MACE-MPA-0 EDDP MatterSim-5M Mota, 2024 PET-OMATPES-L Devidas, 2016
+
+Figure 4. Volume of (Bi 1−xSb x)2Se 3. EGQCA average (solid line) and standard deviation (shaded area) for the volume of (Bi 1−xSb x)2Se 3 at T = 300 K as predicted by the MatterSim-5M, MACE-MPA-0-medium, PET-OMATPES-L models, and a system-specific EDDP. The predictions are compared to experimental data (Devidas) [94] and to DFT results (Mota) [38], for which we recom-puted the EGQCA average with our code from the published cluster data. 
+
+algorithm. Importantly, clusters sharing the same number of substituted atoms exhibit similar NεF values, confirming that the electronic structure of the Nb-Ti system is governed pri-marily by composition rather than the exact arrangement of atoms within a cluster. As shown in Fig. 5, a reduced set of just 17 clusters, out of the original 331, is su ffi cient to re-produce the compositional dependence of NεF . Increasing the set to 44 clusters yields only marginal improvement. These results demonstrate the e ff ectiveness of the cluster reduction 0.0 0.2 0.4 0.6 0.8 1.0
+
+x in Nb 1−xTi x
+
+678910 
+
+> NεF [states/eV]
+> All 331 clusters 17 clusters 44 clusters
+
+Figure 5. DOS at the Fermi level of Nb 1−xTi x. EGQCA average of the DOS at the Fermi level for Nb 1−xTi x under 300 GPa pressure at 800 K for all clusters of the 2 × 2 × 2 supercell compared to the reduced subsets of 17 and 44 clusters, respectively. 
+
+algorithm for Nb 1−xTi x. Notably, this reduced set can be iden-tified already with uMLIPs. We use MatterSim-5M, whose training data cover pressures up to 1000 GPa [55]. Applying the algorithm to its energies selects largely the same clusters, with 15 of the 17 shared for the smaller subset and 37 of 44 for the larger one, showing that uMLIPs reliably pick out the configurations that dominate the thermodynamics of the sys-tem. 
+
+C. Miscibility gap 
+
+A key strength of EGQCA is that it provides direct access to the phase stability of solid solutions, allowing us to deter-mine whether an alloy remains homogeneous or separates into phases of di ff erent composition. The central quantity in this context is the miscibility gap, which defines the composition range where a homogeneous solid solution is thermodynami-cally unfavorable with respect to phase separation. Determin-ing the miscibility gap is essential for materials design, as it identifies the compositions that can be experimentally realized as a single homogeneous phase. However, phase separation can even be beneficial, as it can be exploited to engineer mi-crostructures with improved mechanical properties, including hardness, strength, and ductility [106]. Predicting miscibility gaps is therefore essential for both identifying suitable synthe-sis conditions and for designing materials in which controlled phase separation is desirable. The formation of a miscibility gap is governed by the com-petition between the enthalpy and entropy of mixing. When mixing is energetically unfavorable, a homogeneous solid so-lution may lower its free energy by separating into two phases of di ff erent compositions. At su ffi ciently high temperatures, the entropy of mixing favors the homogeneous phase, whereas at lower temperatures the enthalpic contribution can dominate, giving rise to a miscibility gap. The stability of the solid solu-8−20246                      
+
+> ∆G [meV/atom]  T=900 K 0.00.20.40.60.81.0
+> xin In xGa 1−xN250 500 750 1000 1250 1500
+> T [K]
+> Binodal Spinodal MatterSim-5M DFT - PBE
+> Figure 6. Miscibility gap and free energy at T=900 K of In xGa 1−xN. Calculated from DFT and MatterSim-5M data. The predicted critical temperatures are TDFT cm =1531 .9 K and TMS cm =1440 .0 K for DFT and MatterSim-5M, respectively. The vertical lines indicate the location of the spinodal and binodal points at T=900 K.
+
+tion is therefore determined by the shape of the mixing Gibbs free energy ∆G(x, T ), from which two important boundaries can be identified: the binodal and spinodal lines. The binodal line defines the equilibrium compositions of the two coexisting phases and is obtained through the common-tangent construction applied to ∆G(x, T ). The spin-odal line, in contrast, marks the limit of stability against infinitesimal compositional fluctuations and is determined by the inflection points of the free-energy curve, where 
+
+∂2∆G/∂ x2 = 0. Together, these boundaries divide the compo-sition range into three distinct regimes. Outside the binodal, the homogeneous solid solution is thermodynamically stable. Between the binodal and spinodal, the system is metastable: small compositional fluctuations are unfavorable, but su ffi -ciently large fluctuations can drive phase separation through nucleation and growth. For regions inside of the spinodal line, the free-energy curvature becomes negative, and even infinitesimal fluctuations lower the free energy (ignoring gra-dient terms), leading to spontaneous phase separation with-out a nucleation barrier, a process known as spinodal decom-position. As the temperature increases, the binodal line and spinodal line approach each other and eventually meet at the critical temperature Tcm , above which the miscibility gap dis-appears and the solid solution becomes stable across the entire composition range. Both boundaries can be determined directly from ∆G(x, T ), which is already obtained as part of the standard thermody-namic assessment in EGQCA. Within the approximation that neglects vibrational contributions, only the ground-state en-ergies of the clusters are required, making the evaluation of miscibility gaps essentially free once these energies are avail-able. Combining EGQCA with uMLIPs therefore provides an effi cient route to predicting phase stability, substantially re-ducing the computational cost associated with generating the cluster data. To demonstrate this capability, we return to the In xGa 1−xNsystem discussed above. As shown in Fig. 6, MatterSim-5M reproduces the miscibility gap predicted by DFT at the PBE level remarkably well. It gives the same critical composi-tion, xc = 0.39, and the critical temperatures di ff er by only about 6 %. The agreement extends even further, as both ap-proaches predict nearly identical shapes for the mixing Gibbs free energy, with MatterSim-5M yielding slightly lower val-ues at intermediate compositions. The other two uMLIPs, PET-OMATPES-L and MACE-MPA-0-medium, yield qual-itatively similar miscibility gaps as shown in Fig. 5 in the SM. Importantly, this agreement is obtained at substantially reduced computational cost. MatterSim-5M completes the calculation in just 74.0 s on a single CPU core of a standard workstation, compared to 1863.6 core-hours for the full DFT workflow, including convergence tests and structural relax-ation. This represents a reduction of nearly five orders of mag-nitude in computational e ff ort, demonstrating the potential of uMLIPs for high-throughput investigations of alloy thermo-dynamics. While the results for In xGa 1−xN show that ground-state en-ergies alone can already yield an accurate description of al-loy thermodynamics, lattice vibrations can play an equally important role in determining phase stability at finite tem-peratures [107–109]. In particular, di ff erences in the vibra-tional free energies of the alloy configurations and their end-members can significantly modify the mixing Gibbs free en-ergy, shifting the miscibility gap and its critical tempera-ture [110, 111]. Accounting for these contributions is there-fore essential for a reliable description of many alloy systems. To address this, the egqca package supports the inclu-sion of vibrational contributions through Eq. 9. The phonon DOS can be calculated either with DFT or with MLIPs. For DFT, the egqca package can provide the necessary input files for each cluster, whereas the MLIP approach is entirely in-cluded within the package. The implementation builds on the ase.Phonons [112] class, which calculates the harmonic force constants through finite di ff erences, using the chosen interatomic potential to evaluate the atomic forces. The re-sulting phonon density of states is then used to calculate the vibrational free energy of each cluster, which enters the mix-ing Gibbs free energy within the EGQCA framework. This allows the e ff ects of lattice vibrations on phase stability to be incorporated without the computational expense of conven-tional first-principles phonon calculations. The importance of vibrational contributions has already been demonstrated within the EGQCA framework for Nb 1−xVx using DFT [33]. In this system, calculations based on ground-state energies alone overestimate the experimen-tally reported critical temperature of the miscibility gap, 1077 K [113], by about 15 %. Including vibrational contri-90.00 0.25 0.50 0.75 1.00 
+
+x in Nb 1−xVx
+
+200 400 600 800 1000 1200 1400 
+
+> T [K]
+
+# a
+
+> PET-OMATPES-L Binodal PET-OMATPES-L Spinodal DFT Binodal DFT Spinodal
+
+0.00 0.25 0.50 0.75 1.00 
+
+x in Nb 1−xVx
+
+# b  
+
+> Figure 7. Miscibility gap of Nb 1−xVx. Calculated with PET-OMATPES-L and compared to DFT [33], recomputed with the present entropy expression ( M=N). The left panel (a) shows the miscibility gaps without phonon contribution, while in the right panel (b) phonon contribu-tions are included.
+
+butions substantially lowers the critical temperature, bringing the DFT predictions into agreement with experiment. We use this system to assess whether uMLIPs can also capture the in-fluence of lattice vibrations on alloy thermodynamics. Figures 7a and 7b compare the miscibility gaps calculated with PET-OMATPES-L against the DFT results, without and with vibrational contributions, respectively. In both cases, the uMLIP reproduces the overall shape of the DFT miscibility gap and, importantly, captures the reduction in critical tem-perature upon including phonons. The resulting prediction of Tcm = 1290 K di ff ers from experiment by approximately 20 %. MatterSim-5M and MACE-MPA-0-medium likewise capture the phonon-induced reduction of Tcm (Supplemen-tary Fig. 6). Together with the In xGa 1−xN results, this sug-gests that selected uMLIPs can reproduce qualitative thermo-dynamic trends in solid solutions, including changes in phase stability associated with configurational and vibrational con-tributions. The combination of EGQCA and uMLIPs opens up pos-sibilities beyond modeling individual solid solutions. The miscibility gaps considered here describe phase separation within a given phase, but the same framework can, in princi-ple, be applied to di ff erent competing structures. By evaluat-ing and comparing their Gibbs free energies, it becomes pos-sible to construct complete phase diagrams across composi-tion, temperature, and pressure, including transitions between di ff erent crystal structures. The computational e ffi ciency of uMLIPs makes such investigations particularly attractive for high-throughput applications.  
+
+> V. SUMMARY
+
+We have introduced the egqca code package, an easy-to-use framework for describing the thermodynamics of solid solutions across the full range of solubility. It treats the con-tributions in disordered systems on an equal footing through the mixing enthalpy, the configurational entropy, and the vi-brational free energy. The entire workflow is integrated into a single package, covering everything from cluster generation and ground-state energy evaluation - either directly through universal machine-learned interatomic potentials or by gen-erating the corresponding DFT input files - to the statistical modeling of physical properties as a function of composition. Coupling egqca to universal MLIPs addresses the bottle-neck of evaluating ground-state energies when the cluster space grows into the thousands or when the individual clus-ters themselves become large. Beyond the energy evaluation itself, uMLIPs can be useful for pre-relaxing structures or per-forming convergence tests with respect to cluster size. The In xGa 1−xN miscibility gap illustrates what this means in prac-tice, with a workflow of well over a thousand core-hours col-lapsing to under two minutes while the physics remains essen-tially unchanged. Our benchmarks show that uMLIPs accurately reproduce composition-dependent properties such as lattice parameters, miscibility gaps, and their vibrational corrections for a broad range of systems. For certain chemically and structurally complex cases, however, the model predictions can deviate from the experimental data. In such cases, the reliability of the results can be assessed by comparing several independent potentials with one another and with DFT calculations for a 10 few representative clusters. Where uMLIPs fail and DFT is too expensive, MLIPs trained specifically for the system o ff er a route to retain high accuracy at a manageable computational cost. Furthermore, the egqca package provides an algorithm that ranks clusters by their integrated probability weight and se-lects the most relevant ones at each composition. Retaining only these dominant clusters preserves the essential physics while reducing the expansion enough to make demanding ob-servables accessible across the full composition range. For Nb 1−xTi x under pressure this reduces the set from 331 to 17 clusters while still capturing the compositional dependence of 
+
+NεF .Taken together, these features make egqca a fast and reli-able tool for the thermodynamics of solid solutions over the full solubility range. It applies across chemically diverse sys-tems and gives access to quantities ranging from electronic properties to the thermodynamics of phase stability. Future developments will extend the formalism to multi-component systems and to the explicit modeling of multiple phases, open-ing a route towards e ffi ciently computed phase diagrams.  
+
+> VI. METHODS
+
+Nb 1−xTi x DFT calculations: The electronic properties of Nb 1−xTi x at 300 GPa were investigated from first prin-ciples in a 2 ×2×2 supercell. Electronic-structure calcula-tions were performed within DFT [114, 115] using the Quan-tum ESPRESSO package [68, 69]. The electron–ion interac-tion was described using scalar-relativistic optimized norm-conserving Vanderbilt (ONCV) pseudopotentials [116, 117] from the PseudoDojo library [118], with exchange and cor-relation e ff ects treated using the PBE functional [119]. The plane-wave kinetic-energy cuto ff was set to 75 Ry, with a corresponding charge-density cuto ff of 300 Ry. Brillouin-zone integrations were performed using unshifted 8 ×8×8Monkhorst–Pack k-point meshes [120], with metallic oc-cupations described by Methfessel–Paxton smearing [121] of 0.01 Ry. A self-consistency threshold of 10 −10 Ry was adopted for the electronic calculations. Structural optimizations were carried out at a fixed exter-nal pressure of 300 GPa using the BFGS algorithm [122– 125]. Both the lattice parameter and internal atomic coor-dinates were relaxed, while preserving the cubic symmetry of the underlying BCC supercell. To ensure consistent struc-tural parameters, the relaxation workflow employed succes-sive variable-cell optimizations, using the converged lattice parameter and atomic positions from each step as input for the next. These were followed by a fixed-cell relaxation of the internal coordinates and a final self-consistent electronic calculation using the optimized structure. 
+
+In xGa 1−xN and Al xGa 1−xN DFT calculations: Density functional theory calculations were performed with the all-electron, atom-centered orbital code FHI-aims [66, 67] (ver-sion 250822.1), using the PBE-GGA exchange and correla-tion functional [119] and the atomic ZORA scalar-relativistic treatment. The 2020 intermediate species defaults were used for the basis sets and integration grids of Al, In, Ga and N. Calculations were spin-unpolarized. The clusters were de-rived from the 8-atom conventional cell of zinc-blende GaN (space group F¯ 43m), giving five symmetry-inequivalent con-figurations. The Brillouin zone was sampled with a k-point density of 4 Å along each reciprocal lattice vector. A Gaus-sian occupation smearing of 0.1 eV was applied. Both the k-point density and the smearing were checked for convergence on the GaN and InN end members. Self-consistency thresh-olds were 10 −9 eV for the total energy, 10 −3 eV for the sum of eigenvalues and 10 −8 for the charge density. Core states be-low −200 eV were kept frozen during the SCF cycle. Lattice parameters (with fixed cell angles) and atomic positions were relaxed with the trust-radius method using analytical forces and stress, until all residual forces were below 5 × 10 −3 eV /Å. 
+
+EDDPs: Ephemeral data-derived potentials (EDDPs) combine a generalized Lennard-Jones descriptor with alightweight neural network [73, 74]. Here, the potential was trained on DFT energies computed with C astep [126] using PBE +D4, a plane-wave cuto ff of 340 eV, QC5 pseudopoten-tials, and a k-point spacing of 2 π × 0.05 Å −1. The initial train-ing data consisted of 3160 randomly perturbed supercells of up to 20 atoms, based on the R¯ 3m Bi 2Se 3 structure and with substitution of Sb for Bi along the (Bi 1−xSb x)2Se 3 tie line. The potential was then refined with five cycles of active learning, in which EDDP minima were evaluated with DFT and added to the training set, resulting in a total of 3500 structures. This final potential was then used to model the 40-atom supercells used within the EGQCA. 
+
+uMLIPs: All structural relaxations with universal machine-learned interatomic potentials (uMLIPs) were per-formed with the egqca Python package [65], which inter-faces the uMLIPs through the Atomic Simulation Environ-ment (ASE, version 3.28.0) [112] and automates the relax-ation of all clusters. We used MACE-MPA-0-medium [56] via mace-torch 0.3.15, MatterSim-v1.0.0-5M [55] via matter-sim 1.2.3, and PET-OMATPES-L [57] via upet 0.2.2. Atomic positions and the cell were relaxed together using the Frechet-CellFilter at zero external pressure, except for Nb-Ti where 300 GPa was used. The FIRE optimizer was used with a con-vergence criterion of fmax = 10 −4 eV /Å on the atomic and cell degrees of freedom. During relaxation, the cell metric was constrained to the Bravais lattice of the parent structure, while the atoms relaxed freely. 
+
+EGQCA: All EGQCA calculations were performed with the egqca Python package [65]. It generates the clusters, interfaces the DFT codes (FHI-aims, Quantum ESPRESSO and VASP) and the uMLIPs for the cluster relaxations, col-lects the cluster energies and lattice parameters, and carries out the thermodynamic assessment. Symmetry-inequivalent configurations of the substitutional sublattice, together with their degeneracies g j, were generated with the Supercell pro-gram [58]. 11 
+
+> APPENDIX: THE GQCA ENTROPY EXPRESSION
+
+As usual, we will use Boltzmann equation for the entropy 
+
+S of a microcanonical ensemble, 
+
+S = kB ln W (15) in which kB is Boltzmann constant and W is the number of microstates, or microscopic configurations, in which the com-ponents (i.e., atomic species, for instance) of the system can be arranged. As described in the main paper, N is the number of (per-mutable) sites in the lattice, each occupied by one of two pos-sible species, A and B. The total number of each species will be indicated by NA, and NB, respectively, with NA + NB = N.The atomic fractions will be denoted as x for B and 1 − x for 
+
+A, such that NB = N x and NA = N(1 − x). Now, if all sites are occupied independently by the N atomic nuclei, they can be arranged in a total of 
+
+Wpoint = N!
+
+NA!NB! (16) ways. Points, however, cannot be occupied independently un-less we have an ideal solution. The GQCA accounts for cor-relations between atoms by treating the lattice as an ensemble of M = qN clusters of atoms and correcting for the overcount-ing of lattice points shared between clusters. We will consider that each cluster is a geometric figure (a pair, a triangle, a cube, etc.) consisting of n lattice sites. All clusters have the same geometry, di ff ering only by their site occupations. A key factor is that the clusters overlap with each other. The factor 
+
+q is the cluster coordination number , or the number of clus-ters per lattice point. For instance, for a 2D square lattice, and considering the nearest-neighbor (NN) pair as cluster, q = 2, and for an fcc lattice, still using the NN pair as cluster, q = 6. Now, considering for a moment that all M clusters are inde-pendent, the number of ways of arranging them throughout the lattice is 
+
+Wcluster = M!
+
+Q j M j! , (17) in which M j is the number of clusters of type j. By cluster type we mean clusters with the same composition but di ff er-ent site occupations. For instance, if the cluster is a NN pair in a binary A–B alloy, there will by four types of clusters: AA ,
+
+AB , BA and BB . In this way, we are considering that the pairs 
+
+AB and BA are di ff erent (i.e., non-degenerate). If we con-sider that some pairs are energetically degenerate and sym-metrically equivalent, we can in principle separate the pairs by classes and rewrite Wcluster as 
+
+Wcluster = M!
+
+Q j M j!
+
+Y
+
+> j
+
+(g j)M j , (18) because, once a cluster is assigned to a class, there are g j ways to distribute the atomic species between its n points, and there are M j clusters in class j. It should be noted that, in Eq. (17), the index j runs through all types of (non-degenerate) clus-ters, while, in Eq. (18), the index j runs through all classes of degenerate clusters. In the binary example used previously, using the NN pair as cluster, we would have three classes: AA ,
+
+AB and BB , with degeneracies 1, 2, and 1, respectively. Since we are dealing with a binomial distribution, the degeneracies follow the relationship 
+
+X
+
+> j
+
+g j = 2n . (19) The M clusters are not independent, though, because they overlap at lattice sites. Eq. (18) must be duly corrected to take that into account. Because the clusters overlap, each lattice site is shared among nq clusters, and, therefore, from Eq. (18) we must discount the configurations of nq − 1 points from 
+
+Wcluster , leaving the configurations for only one point in the final expression. This means that the total number of configu-rations of a distribution of M overlapping clusters in the lattice will be given by 
+
+W = Wcluster 
+
+Wnq −1point 
+
+. (20) Other corrections, such as triplets, quadruplets, and other sub-clusters should also be included to take multi-site correlations into account. When corrections for all subclusters belonging to the maximal cluster are taken into account, we arrive at the Cluster Variation Method (CVM) entropy expression. The GQCA includes only point corrections. From Eq. (20), and using Eqs. (17) and (18), this leads to 
+
+W = M!
+
+Q j M j!
+
+Y
+
+> j
+
+(g j)M j N!
+
+NA!NB!
+
+!1−nq 
+
+(21) Introducing now the cluster class probabilities p j, given by 
+
+p j = M j
+
+M , (22) with 
+
+X
+
+> j
+
+p j = 1 , (23) and using Stirling’s approximation ln u! = u ln u − u + O(ln u) (24) in Boltzmann equation for the entropy, we arrive at 
+
+S = − kB M
+
+X
+
+> j
+
+p j ln p j
+
+g j
+
+− kBN(1 − nq )[ x ln x + (1 − x) ln(1 − x)] , (25) where j runs through all cluster classes. Eq. (25), can be mod-ified by introducing the random class cluster probabilities p0 
+
+> j
+
+,given by 
+
+p0 
+
+> j
+
+= g j1 − xn−n j xn j , (26) 12 in which n j is the number of B nuclei in a cluster of class j,with 0 ≤ n j ≤ n. Eq. (26) gives the probability of randomly placing n j nuclei of type B and n − n j of type A in a cluster of class j with degeneracy g j. These are also called “a priori” cluster probabilities. One constraint comes from the balance on the total number of each species: 
+
+X
+
+> j
+
+p jn j = nx (27) (with a similar equation for A), which simply states that the total number of nuclei of any type in the lattice must remain constant. Isolating g j from Eq. (26) and substituting it into Eq. (25), together with Eq. (27), leads, after simplification us-ing M = Nq , to 
+
+S = −kB M
+
+X
+
+> j
+
+p j ln p j
+
+p0
+
+> j
+
+− kBN[x ln x + (1 − x) ln(1 − x)] (28) Eq. (28) is the usual form for the entropy in GQCA, being equivalent to Eq. (5). It can be readily seen that Eq. (4) will result in the same expression for the entropy. In general, because the clusters overlap throughout the lat-tice, each point takes part in nq clusters (remember that q is the cluster coordination number, i.e., the number of clusters per lattice point in the lattice, and n is the number of points in a cluster). On the other hand, as stated in the main text, if a stacking of unit cells (that is, a supercell) is used as cluster, and the clusters overlap with each other at lattice sites, each point will be part of n clusters. In this case, therefore, we have 
+
+nq = n, or q = 1, which means that M = N. For other kinds of cluster, in particular for smaller clusters, such as pairs or tetra-hedra, q will not be, in general, equal to unity, but, as always, it will come from the geometry of the lattice. 
+
+> AUTHOR CONTRIBUTIONS
+
+PNF conceived the work. DS, LW, LTFE, and PNF devel-oped the code. LTFE revised the thermodynamic fundamen-tals and derivations. DS and LW ran the EGQCA benchmark. DS and PNF performed the DFT calculations. KB trained the EDDPs. RM assisted with the ML models. DS, LW, and PNF wrote the first draft. SDC, EM, EK, CP, MA, CH participated in the discussions. PNF supervised this project. All authors revised the manuscript. 
+
+> DECLARATION OF COMPETING INTEREST
+
+All authors declare no financial or non-financial competing interests. 
+
+> ACKNOWLEDGMENTS
+
+We thank Lara K¨ uhl Teles and Marcelo Marques for insightful discussions. PNF acknowledges support from the Austrian Science Fund (FWF) under project DOI 10.55776 /ESP8588124. DS, LW, and CH acknowledge sup-port from the Austrian Science Fund (FWF) under project DOI 10.55776 /PAT1157425. KB acknowledges support from the UK Engineering and Physical Sciences Research Coun-cil [EP /W524633 /1]. The computational results have been achieved using local workstations at TU Graz, Austrian Sci-entific Computing (ASC) infrastructure, and LUMI. KB ac-knowledges the EuroHPC Joint Undertaking for awarding this project access to the EuroHPC supercomputer LUMI, hosted by CSC (Finland) and the LUMI consortium through a Eu-roHPC Regular Access call. 
+
+> DATA AVAILABILITY
+
+All data used to prepare this manuscript are freely avail-able on Zenodo (https://doi.org/10.5281/zenodo. 24534160 ). 
+
+> CODE AVAILABILITY
+
+The underlying code for this study is available on github (https://github.com/egqca/egqca ) and as python pack-age egqca (https://pypi.org/project/egqca/ ). 
+
+> DECLARATION OF GENERATIVE AI AND AI-ASSISTED TECHNOLOGIES IN THE WRITING PROCESS
+
+In preparing this paper, the authors used large language models to help improve readability and language. After us-ing these tools, the authors reviewed and edited the content as needed and take full responsibility for the content of the published article.      
+
+> [1] L. Zhan, C. Kong, C. Zhao, X. Cui, L. Zhang, Y. Song, Y. Lu, L. Xia, K. Ma, H. Yang, S. Shu, B. Dong, F. Qiu, and Q. Jiang, Journal of Materials Research and Technology 36 , 9924–9961 (2025). [2] O. Bouaziz, S. Allain, C. Scott, P. Cugy, and D. Barbier, Cur-rent Opinion in Solid State and Materials Science 15 , 141–168 (2011). [3] B. C. De Cooman, Y. Estrin, and S. K. Kim, Acta Materialia
+> 142 , 283–362 (2018). [4] T. M. Pollock and S. Tin, Journal of Propulsion and Power 22 ,361–374 (2006). [5] G. Costanza and M. E. Tata, Materials 13 , 1856 (2020). [6] L. Zhang and L. Chen, Advanced Engineering Materials 21 ,10.1002 /adem.201801215 (2019).
+
+13 
+
+[7] M. Nematollahi, K. S. Baghbaderani, A. Amerinatanzi, H. Za-manian, and M. Elahinia, Bioengineering 6, 37 (2019). [8] D. Rabbitt, V. M. Villap´ un, L. N. Carter, K. Man, M. Lowther, P. O’Kelly, A. J. Knowles, A. Mottura, Y. T. Tang, L. Luerti, R. C. Reed, and S. C. Cox, Advanced Healthcare Materials 14 ,10.1002 /adhm.202403129 (2024). [9] Q. Ran, H. Shi, H. Meng, S.-P. Zeng, W.-B. Wan, W. Zhang, Z. Wen, X.-Y. Lang, and Q. Jiang, Nature Communications 
+
+13 , 10.1038 /s41467-022-28238-3 (2022). [10] M. Victoria, N. Baluc, and P. Sp¨ atig, Nuclear Fusion 41 ,1047–1053 (2001). [11] J. Haack, Arabian Journal for Science and Engineering 50 ,3233–3237 (2024). [12] I. Goulatis, A. Daskalopulu, A. L. Solovjov, R. V. Vovk, and A. Chroneos, Low Temperature Physics 50 , 1023–1029 (2024). [13] M. N. Wilson, Cryogenics 48 , 381–395 (2008). [14] X. Xu, Superconductor Science and Technology 30 , 093001 (2017). [15] A. D. Akinwekomi and F. Akhtar, Entropy 24 , 329 (2022). [16] M. Kolev, Alloys 5, 10 (2026). [17] E. P. George, D. Raabe, and R. O. Ritchie, Nature Reviews Materials 4, 515–534 (2019). [18] S. Schweidler, M. Botros, F. Strauss, Q. Wang, Y. Ma, L. Ve-lasco, G. Cadilha Marques, A. Sarkar, C. K¨ ubel, H. Hahn, J. Aghassi-Hagmann, T. Brezesinski, and B. Breitung, Nature Reviews Materials 9, 266–281 (2024). [19] J. Yeh, S. Chen, S. Lin, J. Gan, T. Chin, T. Shun, C. Tsau, and S. Chang, Advanced Engineering Materials 6, 299–303 (2004). [20] B. Cantor, I. Chang, P. Knight, and A. Vincent, Materials Sci-ence and Engineering: A 375-377 , 213–218 (2004). [21] F. Yonezawa and K. Morigaki, Progress of Theoretical Physics Supplement 53 , 1(1973), https: // academic.oup.com /ptps /article-pdf /doi /10.1143 /PTPS.53.1 /5425626 /53-1.pdf. [22] B. Velick´ y, S. Kirkpatrick, and H. Ehrenreich, Phys. Rev. 175 ,747 (1968). [23] D. W. Taylor, Phys. Rev. 156 , 1017 (1967). [24] P. Soven, Phys. Rev. 156 , 809 (1967). [25] T. Dargam, R. Capaz, and B. Koiller, Brazilian J. Phys 27 , 299 (1997). [26] L. Bellaiche and D. Vanderbilt, Physical Review B 61 , 7877 (2000). [27] J. Sanchez, F. Ducastelle, and D. Gratias, Physica A: Statisti-cal Mechanics and its Applications 128 , 334–350 (1984). [28] G. Ceder, A. V. d. Ven, C. Marianetti, and D. Morgan, Mod-elling and Simulation in Materials Science and Engineering 8,311–321 (2000). [29] P. Ekborg-Tanner, P. Rosander, E. Fransson, and P. Erhart, PRX Energy 3, 042001 (2024). [30] A. Zunger, S.-H. Wei, L. G. Ferreira, and J. E. Bernard, Phys. Rev. Lett. 65 , 353 (1990). [31] S.-H. Wei, L. G. Ferreira, J. E. Bernard, and A. Zunger, Phys-ical Review B 42 , 9622–9649 (1990). [32] A. Sher, M. van Schilfgaarde, A.-B. Chen, and W. Chen, Phys. Rev. B 36 , 4279 (1987). [33] P. Ferreira, R. Lucrezi, I. Guilhon, M. Marques, L. Teles, C. Heil, and L. Eleno, Materials Today Physics 48 , 101547 (2024). [34] A. Schleife, M. Eisenacher, C. R¨ odl, F. Fuchs, J. Furthm¨ uller, and F. Bechstedt, Phys. Rev. B 81 , 245210 (2010). [35] D. Guedes-Sobrinho, I. Guilhon, M. Marques, and L. K. Teles, Scientific Reports 9, 11061 (2019). [36] L. K. Teles, J. Furthm¨ uller, L. M. R. Scolfaro, J. R. Leite, and F. Bechstedt, Phys. Rev. B 62 , 2475 (2000). [37] I. Guilhon, M. Marques, L. K. Teles, and F. Bechstedt, Phys. Rev. B 95 , 035407 (2017). [38] T. Mota, L. K. Teles, F. Matusalem, and I. Guilhon, Phys. Rev. B 109 , 235150 (2024). [39] M. Marques, L. K. Teles, L. G. Ferreira, L. M. R. Scolfaro, J. Furthm¨ uller, and F. Bechstedt, Phys. Rev. B 73 , 235205 (2006). [40] C. M. d. O. Bastos, A. C. Dias, A. C. Ferreira de Brito, I. D. Barcelos, A. L. da Rosa, D. N. Sil-veira, M. J. Piotrowski, W. Wenzel, C. R. C. Rˆ ego, and D. Guedes-Sobrinho, Journal of Materials Chem-istry A 13 , 39053 (2025), https: // pubs.rsc.org /ta /article-pdf /13 /45 /39053 /10723052 /d5ta02721g.pdf. [41] P. Borlido, F. Bechstedt, S. Botti, and C. R¨ odl, Physical Re-view Materials 7, 10.1103 /physrevmaterials.7.014602 (2023). [42] E. I. Hernandez Alvarez, A. M. Smith, and A. Schleife, Phys. Rev. B 113 , 094204 (2026). [43] F. Brivio, C. Caetano, and A. Walsh, The Journal of Physical Chemistry Letters 7,1083 (2016), https: // pubs.acs.org /jpclcd /article-pdf /7/6/1083 /67331608 /acs.jpclett.6b00226.pdf. [44] D. V. Semenok, D. Zhou, W. Chen, A. G. Kvash-nin, A. V. Sadakov, T. Helm, P. N. Ferreira, C. Heil, V. M. Pudalov, I. A. Troyan, and V. V. Struzhkin, Annalen der Physik 538 , e00467 (2026), https: // onlinelibrary.wiley.com /doi /pdf /10.1002 /andp.202500467. [45] W. Lu, M. Sahoo, R. Lucrezi, M. J. Hutcheon, S. Sinha, P. N. Ferreira, C. J. Pickard, Q. Zhang, M. N. Julian, R. P. Prasanku-mar, C. Heil, and T. A. Strobel, Inverse isotope e ff ect in the ternary perovskite hydride srpdh /d2.9: A signature of quan-tum zero-point fluctuations (2026), arXiv:2602.23691 [cond-mat.supr-con]. [46] P. N. Ferreira, R. Lucrezi, S. Lee, L. Nathwani, M. Julian, R. P. Prasankumar, W. E. Pickett, C. J. Pickard, P. Kim, and C. Heil, Phys. Rev. B 114 , 074512 (2026). [47] L. Wibmer, C. Ostendorf, D. Spath, C. Heil, P. N. Ferreira, and M. Aichhorn, Ab initio thermodynamic statistical modeling of the miscibility gap and the metal-insulator phase transition in srti 1−xvxo3 (2026), arXiv:2607.07067 [cond-mat.str-el]. [48] C. Chen, W. Ye, Y. Zuo, C. Zheng, and S. P. Ong, Chemistry of Materials 31 , 3564 (2019), https: // pubs.acs.org /cmatex /article-pdf /31 /9/3564 /12641407 /cm9b01294.pdf. [49] S. Batzner, A. Musaelian, L. Sun, M. Geiger, J. P. Mailoa, M. Kornbluth, N. Molinari, T. E. Smidt, and B. Kozin-sky, Nature Communications 13 , 10.1038 /s41467-022-29939-5 (2022). [50] O. T. Unke, S. Chmiela, H. E. Sauceda, M. Gastegger, I. Poltavsky, K. T. Sch¨ utt, A. Tkatchenko, and K.-R. M¨ uller, Chemical Reviews 121 ,10142 (2021), https: // pubs.acs.org /chreay /article-pdf /121 /16 /10142 /4263407 /cr0c01111.pdf. [51] I. Batatia, D. P. Kov´ acs, G. N. C. Simm, C. Ortner, and G. Cs´ anyi, Mace: Higher order equivariant message pass-ing neural networks for fast and accurate force fields (2023), arXiv:2206.07697 [stat.ML]. [52] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J. Bartel, and G. Ceder, Nature Machine Intelligence 5, 1031 (2023). [53] H. Yu, M. Giantomassi, G. Materzanini, J. Wang, and G.-M. Rignanese, Materials Genome Engineering Advances 2, e58 (2024), https: // onlinelibrary.wiley.com /doi /pdf /10.1002 /mgea.58. 14 
+
+[54] C. W. Tan, M. L. Descoteaux, M. Kotak, G. de Mi-randa Nascimento, S. R. Kavanagh, L. Zichi, M. Wang, A. Saluja, Y. R. Hu, T. Smidt, A. Johansson, W. C. Witt, B. Kozinsky, and A. Musaelian, Digital Dis-covery 5, 1558 (2026), https: // pubs.rsc.org /dd /article-pdf /5/4/1558 /12565550 /d5dd00423c.pdf. [55] H. Yang, C. Hu, Y. Zhou, X. Liu, Y. Shi, J. Li, G. Li, Z. Chen, S. Chen, C. Zeni, M. Horton, R. Pinsler, A. Fowler, D. Z¨ ugner, T. Xie, J. Smith, L. Sun, Q. Wang, L. Kong, C. Liu, H. Hao, and Z. Lu, arXiv preprint arXiv:2405.04967 (2024), arXiv:2405.04967 [cond-mat.mtrl-sci]. [56] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kov´ acs, J. Riebesell, X. R. Advincula, M. Asta, M. Avaylon, W. J. Baldwin, F. Berger, N. Bernstein, A. Bhowmik, F. Bigi, S. M. Blau, V. C˘ arare, M. Ceriotti, S. Chong, J. P. Darby, S. De, F. Della Pia, V. L. Deringer, R. Elijoˇ sius, Z. El-Machachi, E. Fako, F. Falcioni, A. C. Ferrari, J. L. A. Gardner, M. J. Gawkowski, A. Genreith-Schriever, J. George, R. E. A. Goodall, J. Grandel, C. P. Grey, P. Grigorev, S. Han, W. Han-dley, H. H. Heenen, K. Hermansson, C. H. Ho, S. Hofmann, C. Holm, J. Jaafar, K. S. Jakob, H. Jung, V. Kapil, A. D. Ka-plan, N. Karimitari, J. R. Kermode, P. Kourtis, N. Kroupa, J. Kullgren, M. C. Kuner, D. Kuryla, G. Liepuoniute, C. Lin, J. T. Margraf, I.-B. Magd˘ au, A. Michaelides, J. H. Moore, A. A. Naik, S. P. Niblett, S. W. Norwood, N. O’Neill, C. Or-tner, K. A. Persson, K. Reuter, A. S. Rosen, L. A. M. Rosset, L. L. Schaaf, C. Schran, B. X. Shi, E. Sivonxay, T. K. Stenczel, C. Sutton, V. Svahn, T. D. Swinburne, J. Tilly, C. van der Oord, S. Vargas, E. Varga-Umbrich, T. Vegge, M. Vondr´ ak, Y. Wang, W. C. Witt, T. Wolf, F. Zills, and G. Cs´ anyi, The Journal of Chemical Physics 163 , 184110 (2025). [57] F. Bigi, P. Pegolo, A. Mazitov, and M. Ceriotti, Pushing the limits of unconstrained machine-learned interatomic poten-tials (2026), arXiv:2601.16195 [physics.chem-ph]. [58] K. Okhotnikov, T. Charpentier, and S. Cadars, Journal of Cheminformatics 8, 10.1186 /s13321-016-0129-3 (2016). [59] H. A. Bethe, Proceedings of the Royal Society of Lon-don. A. Mathematical and Physical Sciences 150 , 552 (1935), https: // royalsocietypublishing.org /rspa /article-pdf /150 /871 /552 /33679 /rspa.1935.0122.pdf. [60] R. Kikuchi, Phys. Rev. 81 , 988 (1951). [61] J. W. D. Connolly and A. R. Williams, Phys. Rev. B 27 , 5169 (1983). [62] J. M. Sanchez, Phys. Rev. B 48 , 14013 (1993). [63] L. T. F. Eleno, C. G. Sch¨ on, J. Balun, and G. Inden, Inter-metallics 11 , 1245 (2003). [64] P. Korotaev, M. Belov, and A. Yanilkin, Computational Mate-rials Science 150 , 47–53 (2018). [65] (), the egqca code can be obtained via github at https: // github.com /egqca /egqca or directly as a Python pack-age. [66] V. Blum, R. Gehrke, F. Hanke, P. Havu, V. Havu, X. Ren, K. Reuter, and M. Sche ffl er, Computer Physics Communica-tions 180 , 2175–2196 (2009). [67] S. Lehtola, C. Steigemann, M. J. Oliveira, and M. A. Marques, SoftwareX 7, 1–5 (2018). [68] P. Giannozzi, S. Baroni, N. Bonini, M. Calandra, R. Car, C. Cavazzoni, D. Ceresoli, G. L. Chiarotti, M. Cococcioni, I. Dabo, A. D. Corso, S. de Gironcoli, S. Fabris, G. Fratesi, R. Gebauer, U. Gerstmann, C. Gougoussis, A. Kokalj, M. Lazzeri, L. Martin-Samos, N. Marzari, F. Mauri, R. Maz-zarello, S. Paolini, A. Pasquarello, L. Paulatto, C. Sbraccia, S. Scandolo, G. Sclauzero, A. P. Seitsonen, A. Smogunov, P. Umari, and R. M. Wentzcovitch, Journal of Physics: Con-densed Matter 21 , 395502 (2009). [69] P. Giannozzi, O. Andreussi, T. Brumme, O. Bunau, M. B. Nardelli, M. Calandra, R. Car, C. Cavazzoni, D. Ceresoli, M. Cococcioni, N. Colonna, I. Carnimeo, A. D. Corso, S. de Gironcoli, P. Delugas, R. A. DiStasio, A. Ferretti, A. Floris, G. Fratesi, G. Fugallo, R. Gebauer, U. Gerst-mann, F. Giustino, T. Gorni, J. Jia, M. Kawamura, H.-Y. Ko, A. Kokalj, E. K¨ uc ¸ ¨ ukbenli, M. Lazzeri, M. Marsili, N. Marzari, F. Mauri, N. L. Nguyen, H.-V. Nguyen, A. O. de-la Roza, L. Paulatto, S. Ponc´ e, D. Rocca, R. Sabatini, B. Santra, M. Schlipf, A. P. Seitsonen, A. Smogunov, I. Timrov, T. Thon-hauser, P. Umari, N. Vast, X. Wu, and S. Baroni, Journal of Physics: Condensed Matter 29 , 465901 (2017). [70] G. Kresse and J. Furthm¨ uller, Phys. Rev. B 54 , 169 (1996). [71] G. Kresse and J. Furthm¨ uller, Computational materials science 
+
+6, 15 (1996). [72] J. Furthm¨ uller, J. Hafner, and G. Kresse, Phys. Rev. B 53 , 7334 (1996). [73] C. J. Pickard, Phys. Rev. B 106 , 014102 (2022). [74] P. T. Salzbrenner, S. H. Joo, L. J. Conway, P. I. C. Cooke, B. Zhu, M. P. Matraszek, W. C. Witt, and C. J. Pickard, The Journal of Chemical Physics 159 , 10.1063 /5.0158710 (2023). [75] The Supplementary Material is available at [...]. [76] egqca, https://egqca.github.io/egqca/ (). [77] C. Chen and S. P. Ong, Nature Computational Science 2, 718 (2022). [78] A. Merchant, S. Batzner, S. S. Schoenholz, M. Aykol, G. Cheon, and E. D. Cubuk, Nature 624 , 80 (2023). [79] J. Riebesell, R. E. Goodall, P. Benner, Y. Chiang, B. Deng, G. Ceder, M. Asta, A. A. Lee, A. Jain, and K. A. Persson, arXiv preprint arXiv:2308.14920 (2023). [80] A. Loew, D. Sun, H.-C. Wang, S. Botti, and M. A. Marques, npj Computational Materials 11 , 178 (2025). [81] G. Bozzolo, J. E. Garc´ es, and G. N. Derry, Surface Science 
+
+601 , 2038–2046 (2007). [82] Y. Kudryavtsev, A. Melnyk, A. Kravets, V. Trachevskyi, and V. Korenivski, Thin Solid Films 603 , 424–427 (2016). [83] R. Ohser-Wiedemann, U. Martin, A. M¨ uller, and G. Schreiber, Journal of Alloys and Compounds 560 , 27–32 (2013). [84] J. W. Edwards, R. Speiser, and H. L. Johnston, Journal of Ap-plied Physics 22 , 424–428 (1951). [85] G. B. Grad, J. J. Pieres, A. F. Guillermet, G. J. Cuello, R. E. Mayer, and J. R. Granada, International Journal of Materials Research 86 , 395–400 (1995). [86] G. B. Skinner and H. L. Johnston, The Journal of Chemical Physics 21 , 1383–1384 (1953). [87] T. Klimczuk, S. Kr´ olak, and R. J. Cava, Phys. Rev. Mater. 7,064802 (2023). [88] R. Ross and W. Hume-Rothery, Journal of the Less Common Metals 5, 258 (1963). [89] G. Aurelio, A. Fern´ andez Guillermet, G. J. Cuello, and J. Campo, Metallurgical and Materials Transactions A 33 ,1307–1317 (2002). [90] D. S. EPPELSHEIMER and R. R. PENMAN, Nature 166 ,960–960 (1950). [91] O. N. Carlson and A. L. Eustice, VANADIUM-CHROMIUM ALLOY SYSTEM (1959). [92] V. D. C. Garc´ ıa, I. E. O. Hinostroza, A. E. Echavarr´ ıa, E. L. Luna, A. G. Rodr´ ıguez, and M. A. Vidal, Journal of Crystal Growth 418 , 120 (2015). [93] T. Koizumi, H. Okumura, K. Balakrishnan, H. Harima, T. In-oue, Y. Ishida, T. Nagatomo, S. Nakashima, and S. Yoshida, Journal of Crystal Growth 201-202 , 341 (1999). 15 
+
+[94] T. R. Devidas, E. P. Amaladass, S. Sharma, A. Mani, R. Ra-jaraman, C. S. Sundar, and A. Bharathi, Materials Research Express 4, 026101 (2017). [95] Y. R. Lazcano, L. Guerrero, O. G. Daza, M. Nair, and P. Nair, Superficies y vacio , 100 (1999). [96] V. Kuznetsov and K. Palkina, Zh. Neorg. Khim 8, 1204 (1963). [97] A. V. Matetskiy, V. V. Mararov, I. A. Kibirev, A. V. Zotov, and A. A. Saranin, Journal of Physics: Condensed Matter 32 ,165001 (2020). [98] Y. Liu, C. Chong, W. Chen, J.-A. Huang, C. Cheng, K. Tsuei, Z. Li, H. Qiu, and V. V. Marchenkov, Japanese Journal of Ap-plied Physics 56 , 070311 (2017). [99] Y. Satake, J. Shiogai, D. Takane, K. Yamada, K. Fujiwara, S. Souma, T. Sato, T. Takahashi, and A. Tsukazaki, Journal of Physics: Condensed Matter 30 , 085501 (2018). [100] S. X. Tao, X. Cao, and P. A. Bobbert, Scientific Reports 7,10.1038 /s41598-017-14435-4 (2017). [101] F. Matusalem, F. Bechstedt, I. Guilhon, M. Marques, and L. K. Teles, Journal of Physics: Condensed Matter 33 , 435501 (2021). [102] B. Deng, Y. Choi, P. Zhong, J. Riebesell, S. Anand, Z. Li, K. Jun, K. A. Persson, and G. Ceder, npj Computational Ma-terials 11 , 10.1038 /s41524-024-01500-6 (2025). [103] N. H. Wong and J. H. Yang, Journal of Chemical Theory and Computation 22 ,6820 (2026), https: // pubs.acs.org /jctcce /article-pdf /22 /13 /6820 /65904517 /acs.jctc.6c00425.pdf. [104] E. Caldeweyher, S. Ehlert, A. Hansen, H. Neugebauer, S. Spicher, C. Bannwarth, and S. Grimme, The Journal of Chemical Physics 150 , 10.1063 /1.5090222 (2019). [105] E. Caldeweyher, J.-M. Mewes, S. Ehlert, and S. Grimme, Physical Chemistry Chemical Physics 22 , 8499–8512 (2020). [106] S. Divilov, H. Eckert, C. Toher, R. Friedrich, A. C. Zettel, D. W. Brenner, W. G. Fahrenholtz, D. E. Wolfe, E. Zurek, J.-P. Maria, N. Hotz, X. Campilongo, and S. Curtarolo, Acta Mate-rialia 266 , 119667 (2024). [107] A. van de Walle and G. Ceder, Rev. Mod. Phys. 74 , 11 (2002). [108] B. Fultz, Progress in Materials Science 55 , 247 (2010). [109] G. D. Garbulsky and G. Ceder, Phys. Rev. B 53 , 8993 (1996). [110] V. Ozolin ¸ ˇ s, C. Wolverton, and A. Zunger, Phys. Rev. B 58 ,R5897(R) (1998). [111] D. Reith, M. St¨ ohr, R. Podloucky, T. C. Kerscher, and S. M¨ uller, Phys. Rev. B 86 , 020201(R) (2012). [112] A. Hjorth Larsen, J. Jørgen Mortensen, J. Blomqvist, I. E. Castelli, R. Christensen, M. Dułak, J. Friis, M. N. Groves, B. Hammer, C. Hargus, E. D. Hermes, P. C. Jennings, P. Bjerre Jensen, J. Kermode, J. R. Kitchin, E. Leon-hard Kolsbjerg, J. Kubal, K. Kaasbjerg, S. Lysgaard, J. Bergmann Maronsson, T. Maxson, T. Olsen, L. Pastewka, A. Peterson, C. Rostgaard, J. Schiøtz, O. Sch¨ utt, M. Strange, K. S. Thygesen, T. Vegge, L. Vilhelmsen, M. Walter, Z. Zeng, and K. W. Jacobsen, Journal of Physics: Condensed Matter 
+
+29 , 273002 (2017). [113] J. Gao, C. Li, J. Dang, C. Guo, and Z. Du, Journal of Alloys and Compounds 768 , 316 (2018). [114] P. Hohenberg and W. Kohn, Phys. Rev. 136 , B864 (1964). [115] W. Kohn and L. J. Sham, Phys. Rev. 140 , A1133 (1965). [116] D. R. Hamann, Phys. Rev. B 88 , 085117 (2013). [117] M. Schlipf and F. Gygi, Computer Physics Communications 
+
+196 , 36 (2015). [118] M. van Setten, M. Giantomassi, E. Bousquet, M. Verstraete, D. Hamann, X. Gonze, and G.-M. Rignanese, Computer Physics Communications 226 , 39 (2018). [119] J. P. Perdew, K. Burke, and M. Ernzerhof, Phys. Rev. Lett. 77 ,3865 (1996). [120] H. J. Monkhorst and J. D. Pack, Phys. Rev. B 13 , 5188 (1976). [121] M. Methfessel and A. T. Paxton, Phys. Rev. B 40 , 3616 (1989). [122] R. Fletcher, The Computer Journal 13 , 317 (1970). [123] C. G. BROYDEN, IMA Journal of Applied Mathematics 6,222 (1970). [124] D. Goldfarb, Mathematics of computation 24 , 23 (1970). [125] D. F. Shanno, Mathematics of computation 24 , 647 (1970). [126] S. J. Clark, M. D. Segall, C. J. Pickard, P. J. Hasnip, M. I. J. Probert, K. Refson, and M. C. Payne, Zeitschrift f¨ ur Kristallo-graphie - Crystalline Materials 220 , 567 (2005). 16 Supplemental Material for EGQCA Code: automated high-throughput thermodynamic modeling of solid solutions 
+
+Dominik Spath, 1, ∗ Luka Wibmer, 1 Kieran Bozier, 2 Ralf Meyer, 1 Eva Kogler, 1 Efisio Madeddu, 3 Chris Pickard, 2, 4 
+
+Markus Aichhorn, 1 Simone Di Cataldo, 3 Luiz T. F. Eleno, 5 Christoph Heil, 1 and Pedro N. Ferreira 1, †
+
+> 1
+
+Institute of Theoretical and Computational Physics, Graz University of Technology, NAWI Graz, 8010, Graz, Austria 
+
+> 2
+
+Department of Materials Science and Metallurgy, University of Cambridge, 27 Charles Babbage Road, Cambridge CB3 0FS, United Kingdom 
+
+> 3
+
+Dipartimento di Fisica, Sapienza Universit` a di Roma, Roma, Italy 
+
+> 4
+
+Advanced Institute for Materials Research, Tohoku University, Sendai 980-8577, Japan 
+
+> 5
+
+Computational Materials Science Group (ComputEEL /MatSci), Universidade de S˜ ao Paulo, Escola de Engenharia de Lorena, DEMAR, Lorena, Brazil 
+
+I. WORKFLOW 
+
+Building on the theory introduced in the main text, we de-veloped an easy-to-use Python package to streamline the sim-ulation of alloys. The egqca code package provides an end-to-end solution, combining the creation of all non-equivalent clusters, ground state energy calculations at the level of machine-learning interatomic potentials (MLIPs), such as uni-versal MLIPs (uMLIPs), and the thermodynamic averaging into one framework. Beyond the energies obtained from the machine learning models, the code is also able to produce in-put files for DFT calculations with FHI-aims [1, 2], Quantum ESPRESSO [3, 4], and VASP [5–7] to acquire more accurate results. The code is designed for quasi-binary alloys of the form A 1−xBxC, and supports optional pressure-volume and vi-brational free-energy contributions. The workflow consists of three steps, as shown in Fig. 1 in the main text: 
+
+Clusters: The standard EGQCA workflow starts from a CIF file in which the substituting species is defined on the same crystallographic site as the original species with zero occupancy. The function set up clusters and dft() per-forms the initial setup from this CIF file. It calls the external supercell [8] executable to generate all non-equivalent clus-ters for each substitution number n j. In this step, also the 
+
+clusters.dat file is created, which constitutes the main in-put file for the EGQCA model. It contains columns with the cluster id, the substitution number n j, the total number of atoms, the composition x j, the degeneracy g j and the ground state energy E j (in Ry). At this point, the ground state energies are still marked as missing; they are filled in after the DFT or uMLIP calculations have been finished. The generated clus-ters are placed in folders of the form S*/S* i* w* where S* is the number of substituted atoms, i* is the cluster index, and w* is the degeneracy of that cluster. For each cluster, the code creates the subdirectory vc-relax and optionally writes DFT relaxation input files for either Quantum ESPRESSO, FHI-aims or VASP if the corresponding parameters are specified. Quantum ESPRESSO input generation requires a pseudopo-tential directory, VASP the path to the POTCAR directory and   
+
+> ∗Corresponding author: dominik.spath@tugraz.at
+> †Corresponding author: nunesferreira@tugraz.at
+
+FHI-aims input generation requires a species defaults direc-tory.                       
+
+> 1from egqca import set_up_clusters_and_dft
+> 23aims_par = {
+> 4"species_dir": "/path/to/fhi-aims/species_defaults",
+> 5"xc": "pbe",
+> 6"relax_geometry": "bfgs 1e-3",
+> 7"relax_unit_cell": "full",
+> 8"compute_forces": True ,
+> 9}
+> 10 11 set_up_clusters_and_dft(
+> 12 supercell_program="/path/to/supercell",
+> 13 path_to_cif="/path/to/structure.cif",
+> 14 supercell_size="2x2x1",
+> 15 out_dir="/path/to/egqca_calculation/",
+> 16 aims_par=aims_par, # optional
+> 17 kpts=(6, 6, 6), # optional
+> 18 )
+
+There are also functions to set up the dedicated input-files for band-structure and phonon calculations. 
+
+Relaxation: For each cluster the ground state energy and optionally the phonon density of states (DOS) is needed, which can be obtained either with DFT or MLIPs. The egqca 
+
+package interfaces directly with uMLIPs and EDDPs to ob-tain these quantities. The machine-learning workflow is in-tended to estimate relaxed structures, energies, lattice param-eters, and phonon densities of states using machine-learning interatomic potentials. The main entry point is:              
+
+> 1from egqca import run_ml_relaxation
+> 23out_dir = "/path/to/egqca_calculation/"
+> 45run_ml_relaxation(
+> 6out_dir,
+> 7ML_model="mattersim-5m",
+> 8save_relaxed_structure=True,
+> 9relaxation_constraint="hexagonal",
+> 10 bravais_supercell = (2,2,1),
+> 11 calc_phonons=True,
+> 12 )
+
+For every generated cluster, the ML workflow reads the cor-responding CIF structure, assigns a machine-learning cal-culator, and performs a cell and geometry relaxation us-ing ASE [9]. The default optimizer is FIRE. Symmetry constraints are applied through relaxation constraint ,which either preserves the space group of each cluster via ASE’s FixSymmetry or, given a Bravais-lattice key or crystal-system name, restricts the cell metric and stress 17 2to the symmetry-allowed subspace of the requested lattice type through our FixBravaisCell constraint. Supported ML backends include UPET-based models, MatterSim, MACE, GRACE, and EDDPs. Any other MLIP with an ASE calcu-lator interface providing energies, forces, and stresses can be used by passing it as a custom calculator. The ML depen-dencies are not part of the minimal installation and must be installed separately through the package extras. The resulting ML-generated files can be used in the same EGQCA thermo-dynamic workflow as DFT-derived input files. This allows rapid screening, comparison with DFT results, identification of the most important clusters or construction of approxi-mate thermodynamic phase diagrams before performing more expensive first-principles calculations. The ML workflow can also calculate phonon density-of-states files using ASE phonon utilities and the selected ML potential. These phonon DOS files can subsequently be included in the EGQCA calcu-lation to estimate vibrational free-energy contributions. 
+
+EGQCA: After the DFT or ML relaxation steps are com-plete, the thermodynamic model is initialized through the EGQCA class. This class reads the cluster information from 
+
+clusters.dat and stores the cluster energies, compositions, degeneracies, and metadata required for the statistical thermo-dynamic calculation. If the energy column in clusters.dat 
+
+contains the keyword missing, the class can automatically extract the total energies from the DFT output files located in the specified cluster subfolders. Optional files such as 
+
+volume.dat and phonon density-of-states files can also be supplied at this stage to include pressure-volume and vibra-tional free-energy contributions.                 
+
+> 1from egqca import EGQCA
+> 23out_dir = "/path/to/egqca_calculation/"
+> 45model = EGQCA(
+> 6datafile=out_dir + "DFT/clusters.dat",
+> 7dft_out_file_name="scf.out",
+> 8dft_out_file_subfolder="vc-relax",
+> 9volume_file=out_dir + "DFT/volume.dat", # optional
+> 10 pressure_GPa=300.0, # optional
+> 11 phonon_file_name="phonon.dos", # optional
+> 12 )
+
+The thermodynamic assessment follows naturally:        
+
+> 1import numpy as np
+> 23x_grid = np.arange(0, 1.0, 1.0e-3)
+> 4Tlist = [600.0, 800.0, 1000.0, 1400.0]
+> 56model.thermodynamic_assessment(x_grid, Tlist)
+
+Additional cluster-resolved properties can be averaged with:  
+
+> 1model.average_properties("path/to/properties.dat")
+
+Here, properties.dat contains a cluster ID column followed by one or more properties. The code computes the probability-weighted mean and standard deviation as functions of compo-sition and temperature. The cluster reduction workflow identi-fies a smaller subset of clusters that still captures the dominant thermodynamic behavior of the full EGQCA ensemble. This is in particular useful when subsequent calculations, such as the superconducting Tc, are too expensive to perform for every generated cluster.      
+
+> 1import numpy as np MACE-MPA-0-medium MatterSim-5m PET-OMATPES-L DFT 10 −2
+> 10 −1
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> 10 4
+> Core hours [h]
+> 0.02 0.02 0.09 1863.59
+
+Figure 1. Runtime of the MatterSim-5M, MACE-MPA-0-medium and PET-OMATPES-L model compared to the DFT calculation for all clusters of In xGa 1−xN.       
+
+> 23x_grid = np.arange(0.0, 1.0, 1.0e-3)
+> 4Tlist = [600.0, 800.0, 1000.0, 1400.0]
+> 56# reduced sets containing the top 2 %, 5 % and 10 % of clusters per substitution number
+> 7S_clusters = model.cluster_importance(x_grid, Tlist, top_percentage=[0.02, 0.05, 0.1])
+> 89# S_clusters[T][percentage] -> array of the selected cluster IDs
+> 10 print (S_clusters[1000.0][0.05])
+
+The reduction is based on the equilibrium occurrence proba-bilities p j(x, T ) obtained from the EGQCA model. At each temperature, it estimates the importance of every cluster by integrating its occurrence probability over composition. Clus-ters with the largest integrated probability weights are then selected separately within each substitution number n j. This ensures that the reduced set still contains representative clus-ters at every cluster composition x j.
+
+II. RUNTIME 
+
+The uMLIPs reach accuracies comparable to DFT, while being orders of magnitude faster. In Fig. 1 the total runtime of the three tested foundational models compared to DFT for the evaluation of all clusters of the In xGa 1−xN system is shown. The former finish within minutes, while DFT takes over 1800 core hours for structural relaxation and convergence of the pa-rameters. Fig. 2 shows a histogram of the runtime for all 1056 clus-ters of the 2 × 2 × 2 supercell for (Bi 1−xSb x)2Se 3. There is a di ff erence in the runtime between the models, with simpler models generally being faster. For this particular system, PET-OMATPES-L and MACE-MPA-0-medium contain some sub-stantially slower outliers, which is an indicator for poor con-vergence of the corresponding clusters. 18 30 2000 4000 6000 8000 10000 12000 Runtime [s] 0200 400 600 800 1000 Number of clusters    
+
+> 2500 5000 7500 10000 020 40 MatterSim-5m (mean 54 s) MACE-MPA-0-medium (mean 504 s) PET-OMATPES-L (mean 838 s)
+
+Figure 2. Histogram of the runtimes of MatterSim-5M, MACE-MPA-0-medium and PET-OMATPES-L for all clusters of (Bi 1−xSb x)2Se 3. The dashed vertical lines indicate the mean runtime of the corresponding model. 4.50 4.75 5.00      
+
+> a [ ˚ A] (a) In xGa 1−xN
+> 0.00.20.40.60.81.0
+> x
+> 4.44.5
+> a [ ˚ A] (b) Al xGa 1−xN
+> DFT - PBE PET-OMATPES-L MACE-MPA-0-medium Experiment MatterSim-5M
+
+Figure 3. Lattice parameter of Al xGa 1−xN and In xGa 1−xN at T = 950 K for MatterSim-5M, MACE-MPA-0-medium and PET-OMATPES-L compared to DFT data and experimental data taken from Ref. [10] (In xGa 1−xN) and from Ref. [11] (Al xGa 1−xN). 
+
+III. IN xGA 1−xN AND AL xGA 1−xN
+
+Fig. 3 contains the EGQCA prediction for the lattice pa-rameters of In xGa 1−xN and Al xGa 1−xN, similar to Fig. 3 in the main text, but additionally including the results from MACE-MPA-0-medium and MatterSim-5M. Fig. 4 shows the occur-rence probabilities for the five clusters of In xGa 1−xN, as also shown in the flowchart (Fig. 1) in the main text. 
+
+IV. MISCIBILITY GAP 
+
+In Fig. 5, we revisit the miscibility gap of In xGa 1−xNfrom the main text and additionally include the results for PET-OMATPES-L and MACE-MPA-0-medium. The results are qualitatively unchanged, with PET-OMATPES-L (MACE-MPA-0-medium) predicting a slightly higher (lower) Tcm 
+
+when compared to DFT. Analogously, Fig. 6 extends the 0.00 0.25 0.50 0.75 1.00 
+
+x in In xGa 1−xN0.00.51.0
+
+> p j
+
+Figure 4. Occurrence probabilities of In xGa 1−xN obtained from the DFT calculations. 05
+
+> ∆G [meV/atom]
+
+T = 900 K 0.0 0.2 0.4 0.6 0.8 1.0
+
+x in In xGa 1−xN250 500 750 1000 1250 1500 1750 
+
+> T [K]
+> Binodal Spinodal MatterSim-5M MACE-MPA-0-medium PET-OMATPES-L DFT - PBE
+
+Figure 5. Miscibility gap and free energy at T = 900 K of In xGa 1−xN. Calculated from DFT, MatterSim-5M, PET-OMATPES-L and MACE-MPA-0-medium data. 
+
+Nb 1−xVx miscibility gap of the main text by the results for MatterSim-5M and MACE-MPA-0-medium. Both models likewise capture the reduction of Tcm upon including vibra-tional contributions. 
+
+V. HIGH-THROUGHPUT SCREENING 
+
+We quantified the accuracy of the high-throughput screen-ing of the lattice parameter of the intermetallics by looking at the mean-relative error: MRE = 1
+
+N
+
+∑
+
+> i
+
+|amodel (xi) − aexp (xi)|
+
+aexp (xi) . (1) The model curve is evaluated at the experimental composition 
+
+xi by linear interpolation. An overview of the MREs for each compound and uMLIP is given in Table I. 19 40.00 0.25 0.50 0.75 1.00 
+
+x in Nb 1−xVx
+
+200 400 600 800 1000 1200 1400 
+
+> T [K]
+
+## a
+
+> MACE-MPA-0 MatterSim-5m PET-OMATPES-L DFT
+
+0.00 0.25 0.50 0.75 1.00 
+
+x in Nb 1−xVx
+
+## b
+
+Figure 6. Miscibility gap of Nb 1−xVx. Calculated with PET-OMATPES-L, MatterSim-5M and MACE-MPA-0-medium and compared to DFT [12], recomputed with the present entropy expression ( M = N). The left panel (a) shows the miscibility gaps without phonon contribution, while in the right panel (b) phonon contributions are included. Table I. Mean relative error (MRE) of the EGQCA lattice parameter a at T = 1300 K with respect to experiment, for every material and every machine-learning interatomic potential. N is the number of experimental points for each material. In the last row all N = 74 points are combined. Compound Phase N MRE (%) MACE-MPA-0-medium MatterSim-5M PET-OMATPES-L Ag 1−xAu x FCC 13 2.010 2.146 0.900 Cu 1−xNi x FCC 5 0.296 0.301 1.217 Mo 1−xWx BCC 7 0.237 0.751 0.221 Nb 1−xTa x BCC 2 0.485 0.553 0.353 Nb 1−xZr x BCC 7 0.510 0.370 0.325 Ta 1−xHf x BCC 11 0.469 0.523 0.331 Ta 1−xZr x BCC 6 0.577 0.728 0.489 Ti 1−xVx BCC 12 1.400 0.765 0.869 V1−xCr x BCC 11 1.010 1.021 1.188 All materials 74 0.951 0.931 0.708 [1] V. Blum, R. Gehrke, F. Hanke, P. Havu, V. Havu, X. Ren, K. Reuter, and M. Sche ffl er, Computer Physics Communica-tions 180 , 2175–2196 (2009). [2] S. Lehtola, C. Steigemann, M. J. Oliveira, and M. A. Marques, SoftwareX 7, 1–5 (2018). [3] P. Giannozzi, S. Baroni, N. Bonini, M. Calandra, R. Car, C. Cavazzoni, D. Ceresoli, G. L. Chiarotti, M. Cococ-cioni, I. Dabo, A. D. Corso, S. de Gironcoli, S. Fab-ris, G. Fratesi, R. Gebauer, U. Gerstmann, C. Gougoussis, A. Kokalj, M. Lazzeri, L. Martin-Samos, N. Marzari, F. Mauri, R. Mazzarello, S. Paolini, A. Pasquarello, L. Paulatto, C. Sbrac-cia, S. Scandolo, G. Sclauzero, A. P. Seitsonen, A. Smogunov, P. Umari, and R. M. Wentzcovitch, Journal of Physics: Con-densed Matter 21 , 395502 (2009). [4] P. Giannozzi, O. Andreussi, T. Brumme, O. Bunau, M. B. Nardelli, M. Calandra, R. Car, C. Cavazzoni, D. Ceresoli, M. Cococcioni, N. Colonna, I. Carnimeo, A. D. Corso, S. de Gironcoli, P. Delugas, R. A. DiStasio, A. Ferretti, A. Floris, G. Fratesi, G. Fugallo, R. Gebauer, U. Gerstmann, F. Giustino, T. Gorni, J. Jia, M. Kawamura, H.-Y. Ko, A. Kokalj, E. K¨ uc ¸ ¨ ukbenli, M. Lazzeri, M. Marsili, N. Marzari, F. Mauri, N. L. Nguyen, H.-V. Nguyen, A. O. de-la Roza, L. Paulatto, S. Ponc´ e, D. Rocca, R. Sabatini, B. Santra, M. Schlipf, A. P. Seitsonen, A. Smogunov, I. Timrov, T. Thonhauser, P. Umari, 20 5
+
+N. Vast, X. Wu, and S. Baroni, Journal of Physics: Condensed Matter 29 , 465901 (2017). [5] G. Kresse and J. Furthm¨ uller, Phys. Rev. B 54 , 169 (1996). [6] G. Kresse and J. Furthm¨ uller, Computational materials science 
+
+6, 15 (1996). [7] J. Furthm¨ uller, J. Hafner, and G. Kresse, Phys. Rev. B 53 , 7334 (1996). [8] K. Okhotnikov, T. Charpentier, and S. Cadars, Journal of Chem-informatics 8, 10.1186 /s13321-016-0129-3 (2016). [9] A. Hjorth Larsen, J. Jørgen Mortensen, J. Blomqvist, I. E. Castelli, R. Christensen, M. Dułak, J. Friis, M. N. Groves, B. Hammer, C. Hargus, E. D. Hermes, P. C. Jennings, P. Bjerre Jensen, J. Kermode, J. R. Kitchin, E. Leonhard Kolsb-jerg, J. Kubal, K. Kaasbjerg, S. Lysgaard, J. Bergmann Maron-sson, T. Maxson, T. Olsen, L. Pastewka, A. Peterson, C. Ros-tgaard, J. Schiøtz, O. Sch¨ utt, M. Strange, K. S. Thygesen, T. Vegge, L. Vilhelmsen, M. Walter, Z. Zeng, and K. W. Jacob-sen, Journal of Physics: Condensed Matter 29 , 273002 (2017). [10] V. D. C. Garc´ ıa, I. E. O. Hinostroza, A. E. Echavarr´ ıa, E. L. Luna, A. G. Rodr´ ıguez, and M. A. Vidal, Journal of Crystal Growth 418 , 120 (2015). [11] T. Koizumi, H. Okumura, K. Balakrishnan, H. Harima, T. In-oue, Y. Ishida, T. Nagatomo, S. Nakashima, and S. Yoshida, Journal of Crystal Growth 201-202 , 341 (1999). [12] P. Ferreira, R. Lucrezi, I. Guilhon, M. Marques, L. Teles, C. Heil, and L. Eleno, Materials Today Physics 48 , 101547 (2024).

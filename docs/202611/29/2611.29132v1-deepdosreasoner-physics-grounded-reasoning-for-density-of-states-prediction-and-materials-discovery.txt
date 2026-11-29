@@ -1,0 +1,1791 @@
+Title: DeepDOSReasoner: Physics-Grounded Reasoning for Density-of-States Prediction and Materials Discovery
+
+URL Source: https://arxiv.org/pdf/2611.29132v1
+
+Published Time: Tue, 24 Nov 2026 02:49:42 GMT
+
+Number of Pages: 68
+
+Markdown Content:
+# DeepDOSReasoner: Physics-grounded reasoning for density-of-states prediction and materials discovery 
+
+Yingheng Wang 1∗, Francesco Ricci 2,3∗, Zhilong Wang 4,5,6, Tao Yu 7, Junwen Bai 1,8, Xiangyun Lei 9,10 , Shufeng Kong 1, Fengqi You 4,5,6, John M. Gregoire 11 ,12 ,Carla P. Gomes 1,4∗
+
+> 1
+
+Department of Computer Science, Cornell University, Ithaca, NY, USA. 
+
+> 2
+
+Institute of Condensed Matter and Nanosciences, Université catholique de Louvain, Louvain-la-Neuve, Belgium. 
+
+> 3
+
+Matgenix SRL, Charleroi, Belgium. 
+
+> 4
+
+Cornell University AI for Science Institute, Cornell University, Ithaca, NY, USA. 
+
+> 5
+
+College of Engineering, Cornell University, Ithaca, NY, USA. 
+
+> 6
+
+Robert Frederick Smith School of Chemical and Biomolecular Engineering, Cornell University, Ithaca, NY, USA. 
+
+> 7
+
+School of Information and Communication Technology, Griffith University, Queensland, Australia 
+
+> 8
+
+Current address: Google DeepMind, Mountain View, CA, USA. 
+
+> 9
+
+Toyota Research Institute, Los Altos, CA, USA. 
+
+> 10
+
+Current address: Ursa Simulation, Atlanta, GA, USA. 
+
+> 11
+
+California Institute of Technology, Pasadena, CA, USA. 
+
+> 12
+
+Current address: Autonomous Science Platform, Lila Sciences, Cambridge, MA, USA. 
+
+> ∗
+
+Corresponding author. Email: yingheng@cs.cornell.edu (Y.W.); francesco.ricci@uclouvain.be (F.R.); gomes@cs.cornell.edu (C.P.G.) 
+
+Predicting a material’s behavior from its atomic structure is a longstanding goal of the phys-ical sciences. The electronic and phonon densities of states (eDOS and phDOS) govern key electronic, optical, vibrational, and thermodynamic properties, yet their calculation using density functional theory (DFT) is costly: about 60% of Materials Project entries lack eDOS and over 80% lack phDOS. Existing crystal-to-spectrum models rely on pooled structural representations and pointwise regression, which blur spectral features and violate total-state conservation. Here we introduce DeepDOSReasoner, a physics-grounded framework that decodes spectra through atom-to-energy source attention and refines the normalized DOS through learned continuity-equation transport, enforcing nonnegativity and total-state conservation by construction. DeepDOSReasoner achieves the highest prediction accuracy across all evaluated metrics for both eDOS and phDOS, recovers element-resolved contri-butions without supervision, and most reliably identifies rare valence-band (VB) gaps. In a prospective screen of 8,106 uncharted materials validated by new DFT calculations, its predictions remain the most accurate among the methods evaluated, with 25 of its top 50 can-didates confirmed as VB-gap materials. Three case studies spanning substituted compounds, photovoltaic chalcogenides, and a high-entropy alloy demonstrate transfer across materials classes. Ablations confirm that both stages are necessary, while the model retains comparable accuracy when trained on only 25% of the data. Predicting spectra in milliseconds enables exhaustive screening; we release predictions filling the missing eDOS for 91,405 and phDOS 
+
+1arXiv:2611.29132v1 [cond-mat.mtrl-sci] 22 Nov 2026 for 127,768 Materials Project entries. DeepDOSReasoner provides a blueprint for integrat-ing machine learning with physical reasoning toward high-throughput spectral screening and autonomous materials discovery. Teaser: Physics-grounded machine learning predicts electronic and phonon spectra to accelerate materials discovery. 2INTRODUCTION 
+
+The density of states (DOS) provides a compact bridge between a material’s atomic structure and its physical responses ( 1, 2 ). The electronic DOS (eDOS) governs electronic and optical behavior, while the phonon DOS (phDOS) determines lattice vibrational and thermodynamic properties. Both are one-dimensional spectra defined over a bounded energy or frequency axis and constrained by strict total-state sum rules. Of the two, eDOS prediction is particularly demanding because many performance-relevant properties depend on sharp spectral features: the low-temperature electronic specific heat and Pauli susceptibility on the Fermi-level density of states, near-band-edge optical absorption on the steepness of the band edges, catalytic activity on the near-Fermi-energy states, and thermoelectric and transparent-conductor behavior on narrow gaps below but near the Fermi energy ( 3). As a result, downstream discovery workflows for thermoelectrics, photovoltaics, electrocatalysts, superconductors, and transparent conductors depend not only on whether eDOS spectra can be predicted accurately on average, but also on whether their fine spectral structure is faithfully preserved at scale ( 4). Density functional theory (DFT) ( 5, 6 ) remains the standard route for computing both eDOS and phDOS, but its per-material cost limits coverage. Among the 154,387 inorganic crystal entries in the Materials Project ( 7), about 60% lack a published eDOS and over 80% lack a phDOS, constraining screening efforts that require full spectral signatures. Machine learning offers a route to amortize this cost by learning direct mappings from crystal structure to spectrum. Crystal graph neural networks have become reliable surrogates for scalar targets such as formation energy, band gap, and elastic moduli ( 8–10 ), and such surrogates now drive materials discovery at scale ( 11 ), but predicting a full DOS spectrum is qualitatively harder. The target is not an unconstrained vector of bin values: it is a nonnegative spectral density whose validity depends on total-state conservation, and whose application-relevant content often lies in sharp, easily blurred features such as band edges, gaps below but near the Fermi energy (i.e., in the valence band) in metallic systems ( 3), and van Hove singularities ( 12 ). Existing eDOS prediction models ( 13–15 ) fall short in three concrete ways. First, they often predict the band gap and the surrounding spectrum separately and reconcile them only post hoc, which can misalign band edges and introduce spurious in-gap density. Second, pointwise regression losses can yield low per-bin error while still shifting peaks, smoothing van Hove singularities, and drifting from total-state conservation, producing spectra that appear plausible but are physically inconsistent. Third, most models decode the spectrum from a single pooled crystal embedding, obscuring the element-resolved contributions that physically compose the total eDOS ( 16 ) and limiting interpretability. Here we introduce DeepDOSReasoner , a physics-grounded framework for crystal-to-DOS prediction that addresses these shortcomings directly. In Stage I, DeepDOSReasoner encodes the crystal as a graph using an edge-aware Transformer ( 17, 18 ) and decodes the eDOS bin by bin through atom-to-energy source attention. This design allows each energy bin to selectively aggregate atom- and element-resolved structural information, rather than reading from a single pooled representation. In Stage II, DeepDOSReasoner treats the normalized DOS as a probability density and refines it through a learned, state-dependent velocity field under a continuity equation with no-flux boundary conditions ( 19 ), integrated with a differentiable upwind scheme ( 20 ). By construction, this refinement preserves nonnegativity and total-state conservation throughout its trajectory. In practice, it sharpens band edges and van Hove singularities while resolving the band gap and surrounding spectrum jointly. Thus, DeepDOSReasoner embeds physical consistency directly into the model output rather than imposing it through soft penalties, contributing to a 3broader effort to couple data-driven learning with principled physical reasoning ( 21–24 ). On a Materials Project eDOS benchmark with band gaps retained ( 7, 14 ), DeepDOSReasoner advances the state of the art across all evaluated metrics ( 𝑅 2, mean absolute error, mean squared error, and Wasserstein distance), outperforming every baseline simultaneously. Beyond aggregate accuracy, it more faithfully preserves the sharp spectral features that govern downstream materials properties: it obtains the lowest peak-restricted mean absolute error on van Hove singularities near band edges, identifies valence-band (VB) gaps with the highest precision, recall, F1, and Matthews correlation coefficient (MCC) among all tested methods, and recovers element-resolved spectral contributions without explicit supervision. To test generality beyond electronic spectra, we further evaluate DeepDOSReasoner on a phDOS dataset ( 25 ): with minimal modification, it again achieves the best performance across all four evaluation metrics, demonstrating that our method transfers naturally across spectral domains. In fact, DeepDOSReasoner is the only method that leads on every reported metric across all of these tasks. We next evaluate DeepDOSReasoner in prospective materials-discovery settings. For VB-gap discovery, we screen an 8 ,106-material pool of nonmagnetic Materials Project entries lacking DFT eDOS labels, and obtain ground-truth labels for a 100-material evaluation subset from new DFT calculations. DeepDOSReasoner outperforms all baselines simultaneously on precision, recall, F1, and MCC, and 25 of its 50 top-ranked candidates are confirmed as genuine VB-gap materials by the new DFT calculations. We further demonstrate the practical reach of eDOS prediction through three case studies spanning distinct functional-materials classes: (i) substituent-induced variants of two parent compounds, where the model captures chemically reasonable spectral shifts under substitution; (ii) I 2–II–IV–X 4 quaternary chalcogenide semiconductors relevant to thin-film photovoltaics ( 26 ), where the model faithfully reproduces photovoltaic-relevant spectral features; and (iii) a CuPtFeCoNi high-entropy alloy ( 27 ), where the model shows close agreement with the DFT eDOS, especially on a key electronic descriptor related to alloy catalytic activity. Finally, ablation studies identify the structure-aware decoder and constraint-preserving physical reasoning as the two load-bearing components of the framework. Data-scaling experiments show that DeepDOSReasoner matches full-data baselines on several metrics using only 25% of the training set, while stable-only controls confirm that its advantages persist when training is restricted to thermodynamically stable structures. Together, these results show that DeepDOSReasoner’s gains arise from the tight coupling of neural structure-to-spectrum learning with physical reasoning grounded in first-principles constraints. Exploiting its millisecond-per-spectrum inference, we accompany this work with a community resource for high-throughput screening: predicted spectra filling the missing eDOS for 91 ,405 materials and the missing phDOS for 127 ,768 materials in the Materials Project. More broadly, our results suggest that embedding physical reasoning directly into machine-learning architectures can improve both predictive accuracy and physical fidelity, offering a promising direction for scientific AI and high-throughput materials discovery. 
+
+# RESULTS 
+
+We first summarize the DeepDOSReasoner architecture (Fig. 1) and then evaluate it on standard spectrum-prediction benchmarks, on VB-gap identification and discovery, on transfer to functional-materials classes, and through empirical analyses of the framework. Detailed methods are in Materials and Methods; hyperparameters, baseline descriptions, and metric definitions are in 4section S4 of the Supplementary Materials. 
+
+Overview of DeepDOSReasoner 
+
+DeepDOSReasoner maps a crystal structure to a full DOS spectrum through two coupled stages (Fig. 1). Stage I encodes the crystal graph with an edge-aware graph Transformer and decodes the spectrum bin by bin through source (atom-to-energy) attention, so each energy bin aggregates the atom-level information most relevant to that spectral coordinate. Stage II treats the normalized prediction as a probability density and refines it with a learned velocity field under a continuity equation with no-flux boundary conditions, sharpening band edges and peaks while conserving total spectral mass. Once trained, DeepDOSReasoner predicts a full DOS spectrum in ∼10 .5 ms per crystal per model on a single GPU, versus ∼10 2 CPU-core-hours for a typical DFT eDOS calculation, a speedup of order 10 7 after a one-time training cost of ∼5 GPU-hours per model (section S4.6). This throughput makes exhaustive coverage of existing structure databases practical; as a companion resource, we release predicted spectra filling the missing eDOS for 91 ,405 materials and the missing phDOS for 127 ,768 materials in the Materials Project. Fig. 2(a) summarizes per-task performance against all baselines on the four benchmark tasks below. 
+
+DOS prediction on standard benchmarks 
+
+Electronic density of states prediction 
+
+We curate the eDOS benchmark from Materials Project structures ( 7) and DFT-computed eDOS spectra ( 14 ), aligning each spectrum to its DFT Fermi level, broadening with a 𝜎 = 0.5 eV Gaussian, and area-preservingly rebinning onto a uniform 128-bin grid over [− 4, 4] eV; band gaps are retained explicitly rather than excised, so every method must predict both the gap and the surrounding spectrum on the same grid. The benchmark comprises 37 ,565 crystals spanning stable and metastable entries, partitioned 80%/10%/10% into training, validation, and test sets (test 
+
+𝑛 = 3,756; Materials and Methods). We evaluate against three baseline families: crystal-graph structure encoders (E3NN ( 28 ), MEGNet ( 10 ), GATGNN ( 29 )), interatomic-potential architectures adapted to spectrum output (NequIP ( 30 ), M3GNet ( 31 ), MACE ( 32 ), EquiformerV2 ( 33 )), and crystal-to-sequence predictors (Mat2Spec ( 14 ), DOSTransformer ( 15 )), using four complementary metrics: 𝑅 2, MAE, MSE, and Wasserstein distance (WD), the last two being most sensitive to sharp band edges and correct peak placement (definitions in section S4.5). DeepDOSReasoner achieves the best result across all four metrics (Table 1). Relative to the strongest baseline on each metric, it improves 𝑅 2 from 0.645 to 0.691, lowers MAE from 2.605 to 2.567, reduces MSE from 44.008 to 38.142 ( −13 .3%), and lowers WD from 0.223 to 0.191 (−14 .3%); against the median baseline the gains are larger still ( Δ𝑅 2≈0.06, ΔWD ≈0.06). The largest gains fall on MSE and WD, which most directly reward sharp band edges, accurate peak placement, and a faithful gap, exactly the features the structure-aware decoder and the mass-conserving reasoning stage are designed to recover. These gains separate DeepDOSReasoner from all three families simultaneously, with relative 
+
+𝑅 2 improvements of 7–8% over the best member of each family and 14–24% lower WD. Unlike the baselines, which produce the spectrum by unconstrained pointwise regression and reconcile it with the band gap only post hoc, DeepDOSReasoner treats the spectrum as a constrained probability 5Edge-aware Crystal Graph Transformer Crystal Structure Spectrum Decoding with Source Attention Energy Bins Energy (eV) eDOS Energy (eV) eDOS Energy (eV) eDOS    
+
+> $%!$%"$%#
+> Velocity Field &$
+> Time Embedding
+
+... 
+
+Structure-Aware Spectrum Decoding Constraint-Preserving Physical Reasoning    
+
+> Input Output
+> -4 4eV
+> C
+> Crystal Embedding
+> Src. Attention  Src. Attention  Src. Attention LN, FFN, Add  LN, FFN, Add  LN, FFN, Add Self-Attention
+> ... ...
+> Energy level 0 Embedding Energy level 1 Embedding Energy level 127 Embedding Edge-Aware Crystal Graph Transformer Source Attention
+
+... ... +++
+
+> y0
+> y1
+> y127
+> Crystal Embedding Seed-Averaging Ensemble
+
+ab c
+
+> van Hove singularity Initial eDOS Prediction Energy (eV) eDOS
+
+...     
+
+> Energy (eV) eDOS Energy (eV) eDOS
+> Seed 1 Seed M Final Prediction
+> Mass Conservation
+> k=1 k=2 k=3 k=K
+> Iterative Refinement
+
+Fig. 1. DeepDOSReasoner architecture. (a) End-to-end diagram of the two coupled stages: Stage I (structure-aware spectrum decoding ) encodes the input crystal with an edge-aware crystal graph Transformer and decodes an initial eDOS sequence through source (atom-to-energy) attention over discrete energy bins; Stage II ( constraint-preserving physical reasoning ) refines the normalized eDOS through a learned transport field that moves spectral mass over energy while conserving total states, producing sharper band edges and peaks in the final prediction. (b) Architectural details of the source-attention decoder: each energy-bin query attends over the atom-level embeddings produced by the encoder through interleaved self-attention (across energy bins) and source attention (from energy bins to atoms), grounding each spectral coordinate in the atomic context that physically contributes at that energy. ( c) Diagram of the seed-averaging ensemble used at inference: 𝑀 independently trained DeepDOSReasoner copies are run through the full two-stage pipeline, their normalized predictions are averaged (a convex combination that preserves nonnegativity and unit mass), and the averaged density is rescaled by the total mass 𝑍 to recover the absolute DOS. 
+
+6density: the 14 .3% WD reduction is the direct signature of the mass-conserving Stage II, which can only transport existing mass along the energy axis and therefore cannot leak density into a gap or clip peaks below zero. The same mechanism preserves the sharp van Hove peaks near band edges, where DeepDOSReasoner attains the lowest peak-restricted MAE of any method (15 .95 versus 33 .47 for EquiformerV2; see “Empirical analyses of the framework”). Representative spectra against DFT are shown in Fig. 2(b) and section S5.2; across these examples the baselines err in three characteristic ways, broadening peaks, shifting them along the energy axis, or fabricating spurious oscillatory peaks, whereas DeepDOSReasoner more often places the dominant singularities at the correct energies with their sharp profiles intact. Error decompositions further confirm that the residual error is distributed broadly across material complexity, training-set similarity, subclass, and spectral composition rather than concentrated on any subset (section S5.3). 
+
+Table 1. eDOS prediction with band gaps retained. We report mean ± one standard deviation over five independent runs. Darkly shaded cells indicate the best results and lightly shaded cells indicate the second best. 
+
+Method 𝑅 2 ↑ MAE ↓ MSE ↓ WD ↓
+
+E3NN 0.615 ±0.004 2.814 ±0.001 47.034 ±0.342 0.270 ±0.001 
+
+MEGNet 0.639 ±0.004 2.711 ±0.001 44.015 ±0.185 0.251 ±0.002 
+
+GATGNN 0.618 ±0.005 2.825 ±0.002 47.115 ±0.412 0.271 ±0.002 
+
+NequIP 0.615 ±0.005 2.805 ±0.001 46.932 ±0.302 0.271 ±0.003 
+
+M3GNet 0.637 ±0.003 2.702 ±0.002 44.462 ±0.312 0.250 ±0.001 
+
+MACE 0.575 ±0.006 3.084 ±0.003 46.027 ±0.279 0.258 ±0.002 
+
+EquiformerV2 0.645 ±0.002 2.605 ±0.001 44.013 ±0.615 0.230 ±0.001 
+
+Mat2Spec 0.632 ±0.001 2.786 ±0.001 45.123 ±0.605 0.234 ±0.001 
+
+DOSTransformer 0.642 ±0.001 2.688 ±0.003 44.008 ±0.304 0.223 ±0.001 
+
+DeepDOSReasoner 0.691 ±0.004 2.567 ±0.002 38.142 ±0.253 0.191 ±0.005 
+
+Phonon density of states prediction 
+
+To test whether the design transfers beyond electronic spectra, we benchmark DeepDOSReasoner on the phonon density of states (phDOS), which shares the eDOS’s structure (a nonnegative one-dimensional density with a total-mass sum rule, ∫ ∞ 
+
+> 0
+
+𝑔 (𝜔 ) 𝑑𝜔 = 3𝑁 for a cell of 𝑁 atoms), but lives on the vibrational frequency axis. We apply the model without architectural change beyond replacing the energy axis with a frequency grid and substituting the analytic constant 𝑍 = 3𝑁 at inference, and evaluate on the held-out test set ( 𝑛 = 152) of the phDOS dataset of Chen et al. ( 25 )against the same baselines as for eDOS. DeepDOSReasoner achieves the best phDOS prediction across all four metrics (Table 2). Relative to the strongest baseline per metric, it improves 𝑅 2 from 0.598 to 0.688, a 15 .1% relative gain, larger than the eDOS gain despite the smaller training set, lowers MAE from 0.071 to 0.064, 7Table 2. phDOS prediction performance on the original frequency scale ( 𝑛 = 152 test materials). We report mean ± one standard deviation over five independent runs. Darkly shaded cells indicate the best results and lightly shaded cells indicate the second best. 
+
+Method 𝑅 2 ↑ MAE ↓ MSE ↓ WD ↓
+
+E3NN 0.506 ±0.015 0.082 ±0.003 0.026 ±0.001 0.103 ±0.004 
+
+MEGNet 0.538 ±0.014 0.080 ±0.003 0.024 ±0.001 0.094 ±0.004 
+
+GATGNN 0.270 ±0.025 0.106 ±0.002 0.038 ±0.003 0.155 ±0.008 
+
+NequIP 0.327 ±0.022 0.093 ±0.004 0.035 ±0.002 0.121 ±0.006 
+
+M3GNet 0.543 ±0.012 0.075 ±0.003 0.024 ±0.001 0.075 ±0.003 
+
+MACE 0.013 ±0.030 0.115 ±0.004 0.052 ±0.004 0.241 ±0.012 
+
+EquiformerV2 0.579 ±0.010 0.074 ±0.002 0.022 ±0.001 0.073 ±0.003 
+
+Mat2Spec 0.590 ±0.010 0.072 ±0.002 0.022 ±0.001 0.069 ±0.003 
+
+DOSTransformer 0.598 ±0.018 0.071 ±0.001 0.020 ±0.001 0.074 ±0.003 
+
+DeepDOSReasoner 0.688 ±0.006 0.064 ±0.002 0.016 ±0.001 0.065 ±0.002 
+
+reduces MSE from 0.020 to 0.016 ( −20%), and lowers WD from 0.069 to 0.065, separating from every baseline family by ≥0.090 in 𝑅 2.This cross-physics transfer is essentially automatic: the continuity-equation form, no-flux boundary conditions, and upwind CDF integration are agnostic to the physical meaning of the spectral coordinate, so switching to phDOS requires only the frequency grid and the 3 𝑁 sum rule, with no change to the velocity-field architecture, loss, or discretization. And the gain comes in a regime where the test set is only 152 materials and two baselines collapse outright (MACE 
+
+𝑅 2=0.013, GATGNN 𝑅 2=0.270). Representative predictions reproducing the dominant acoustic and optical structure are shown in Fig. 2(c) and section S5.2. 
+
+Rare near-Fermi-energy feature identification and discovery 
+
+VB-gap identification 
+
+A stringent measure of eDOS quality is whether a predicted spectrum preserves rare near-Fermi-energy features. We focus on VB gaps, contiguous windows of suppressed density immediately below the Fermi level, which occur in only ∼5% of the test set but are linked to unconventional transport, thermoelectricity, and transparent conduction ( 3). Adapting the criterion of Kong et al. ( 14 ), we classify a material as VB-gapped from a four-condition rule on its predicted spectrum: the density must fall below 0 .9 state/eV across a contiguous window at least 1 eV wide whose high-energy edge lies in [− 1.5, −0.25 ] eV (implementation details in section S4.5). The rule is applied identically to every method so that differences reflect the predicted spectra rather than threshold tuning. Because positives are rare ( ∼5%), we report precision, recall, F1, and Matthews correlation coefficient (MCC), the last remaining informative under strong imbalance. DeepDOSReasoner achieves the best result on all four simultaneously, precision 0.904, recall 0.471, F1 0.619, MCC 8      
+
+ 
+
+! "!! #!! $!! !%&"D(FG+,-./M1MO/34R S% T89O:;O<4=-.4R S% T->9?;<@-A9;MF -B1M&,(O4 -G+,A91</C?9RO9 -GOO(G+,aO1/?<O9 R(S## 
+
+! "!! #!! $!! !%&"D(FG+,-./M1MO/34R S% T89O:;O<4=-.4R S% T->9?;<@-A9;MF -B1M&,(O4 -G+,A91</C?9RO9 -GOO(G+,aO1/?<O9 R(SEc$# 
+
+! "!! #!! $!! !%&"D(FG+,-./M1MO/34R S% T89O:;O<4=-.4R S% T->9?;<@-A9;MF -B1M&,(O4 -G+,A91</C?9RO9 -GOO(G+,aO1/?<O9 R(S&E!cd 
+
+!" !# $ # "$%#&"DE)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!%$$E&c" 
+
+!" !# $ # "$%&$ &% #$ DE)G+,-./.D-MD1O 34DRST+,D1O +8RV:4;+<R:.= +>/.#G?D@ +E)G<R/4-AVRBDR +EDD?E)GCD/-V4DR B?!&$a%$E$ 
+
+!" !# $ # "$%$ #$ &$ "$ D$ E)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!%&"Ec 
+
+b
+
+c
+
+!" !# $ # "$%&# &D #" E$ )G+,-./M1M)/O)34 RS)T8V-.)34 -:T;<S=->T<M? -@1M#,A)B -G+,>T1S/C;Ta)T -G))AG+,E)1/;S)T aA!#E&cc 
+
+a
+
+> mp-1095060 Na 3Cl 2
+> mp-1008374 Cmp-23155 Ar mp-13467 CeGe 2Pd 2
+> mp-66 Cmp-28075 K2Ti 2O5
+> mp-7596 NbNO
+
+! "!! #!! $!! !%&"D(FG+,-./M1MO/34R S% T89O:;O<4=-.4R S% T->9?;<@-A9;MF -B1M&,(O4 -G+,A91</C?9RO9 -GOO(G+,aO1/?<O9 R(S&D% mp-241 CdF 2
+
+      
+
+ 
+
+&       
+
+   
+
+&       
+
+   
+
+ (   %) (  %)#&!& ($ &"'#&!& $ '#"& Fig. 2. Benchmark summary and representative spectrum-prediction examples. (a) Per-task radar summary of relative performance across the four benchmark tasks, eDOS prediction, phDOS prediction, VB-gap identification, and prospective VB-gap discovery, with DeepDOSReasoner (red) shown against all baselines. For each task the four reported metrics are min-max normalized across methods so that the outer ring corresponds to the best value on every axis; DeepDOSReasoner reaches the best normalized value on every axis of every task. (b) Representative eDOS predictions on materials from the primary eDOS benchmark: DeepDOSReasoner (pink) is shown alongside DFT ground truth (gray) and the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer). ( c) Representative phDOS predictions on materials from the held-out phDOS test set, with frequencies on the original cm −1 axis. Additional eDOS and phDOS visualization examples are provided in section S5.2. 
+
+90.640 (Table 3), improving precision by 8 .5% and F1 by 6 .4% over the next-best method. The runner-up on precision (DOSTransformer) and on recall (MACE) are different baselines, so Deep-DOSReasoner is the only method that leads both ends of the precision–recall trade-off at once. The baselines fall into the two failure modes this benchmark exposes: over-flagging (MACE and GATGNN, precision below 0.42) and over-conservatism (DOSTransformer: precision 0.833 but recall 0.296), both rooted in unconstrained regression that does not control spectral mass inside the near-Fermi-energy window. DeepDOSReasoner avoids both, exceeding DOSTransformer on precision and recall, because the mass-conserving Stage II transports mass out of genuinely depleted windows rather than regressing small values within them, while source attention identifies which windows are physically depleted (the ablation analysis below confirms the reasoning stage yields its largest gain on WD, the metric most tied to gap leakage). 
+
+Table 3. VB-gap identification performance. We report mean ± one standard deviation over five in-dependent runs. Darkly shaded cells denote the best results and lightly shaded cells denote the second best. 
+
+Method Prec. ↑ Recall ↑ F1 ↑ MCC ↑
+
+E3NN 0.661 ±0.023 0.409 ±0.024 0.499 ±0.038 0.499 ±0.021 
+
+MEGNet 0.646 ±0.014 0.441 ±0.021 0.524 ±0.049 0.513 ±0.022 
+
+GATGNN 0.411 ±0.015 0.391 ±0.035 0.399 ±0.027 0.373 ±0.012 
+
+NequIP 0.698 ±0.018 0.360 ±0.015 0.471 ±0.029 0.483 ±0.013 
+
+M3GNet 0.734 ±0.011 0.425 ±0.019 0.538 ±0.034 0.544 ±0.034 
+
+MACE 0.389 ±0.013 0.467 ±0.022 0.418 ±0.025 0.397 ±0.029 
+
+EquiformerV2 0.787 ±0.008 0.315 ±0.008 0.453 ±0.034 0.484 ±0.030 
+
+Mat2Spec 0.822 ±0.014 0.454 ±0.010 0.582 ±0.025 0.608 ±0.029 
+
+DOSTransformer 0.833 ±0.098 0.296 ±0.059 0.431 ±0.132 0.482 ±0.128 
+
+DeepDOSReasoner 0.904 ±0.017 0.471 ±0.024 0.619 ±0.023 0.640 ±0.011 
+
+Prospective VB-gap discovery 
+
+To turn this into a discovery setting, we screen 8 ,106 nonmagnetic Materials Project entries that lack a computed eDOS (filtered for proximity to the convex hull, fewer than five elements, and metallic character, following Kong et al. ( 14 )). We rank the pool by a gap-likeness score, the minimum of the predicted eDOS over a fixed ∼1 eV window immediately below the valence-band maximum, so that the lowest scores mark spectra that dip closest to zero exactly where a VB gap’s high-energy edge would sit. We assemble a 100-material evaluation set from the top-50 candidates of DeepDOSReasoner and the top-50 of Mat2Spec, the strongest in-distribution baseline (the two lists are disjoint), then compute ground-truth labels with new DFT calculations; this enrichment guarantees enough genuine positives to estimate recall and F1, and the labels score every method on identical candidates (protocol in section S5.6). Of the 100 candidates, 44 are genuine VB-gap materials. 10 On this out-of-distribution set, DeepDOSReasoner attains the best precision (0.786), recall (0.500), F1 (0.611), and MCC (0.434), outperforming all nine baselines on every metric (Fig. 2(a); Table 4) and recovering 22 of the 44 confirmed VB-gap materials. Measured on each model’s own ranked list, 25 of DeepDOSReasoner’s 50 top-ranked candidates are DFT-confirmed VB-gap materials, versus 19 of 50 for Mat2Spec: a hit rate of 50% against the ∼5% VB-gap prevalence of the labeled test set, i.e., a ∼10 × enrichment. The confirmed discoveries cluster in chemically coherent families, including alkali–rare-earth niobates (e.g., NaLaNb 2O6, KNdNb 2O6), ternary halides (e.g., RbInCl 3, RbTlF 3), and chalcogenides (e.g., LiHfSe 2) (Fig. 3), classes in which suppressed sub-Fermi-energy density is linked to transparent conduction and thermoelectric behavior ( 3). The capability therefore does not collapse on a pool never seen in training and lacking any DFT reference; the MCC margin over the runner-up is in fact larger out of distribution than in distribution (0.068 versus 0.032, an 18 .6% relative gain over Mat2Spec), consistent with the hard physical priors of Stage II transferring beyond the training distribution. The per-baseline pattern reinforces this: the crystal-to-sequence models transfer most gracefully (Mat2Spec is the runner-up on recall, F1, and MCC), whereas the structure-encoder and interatomic-potential baselines compress into a narrow band (precision 0.65–0.77, recall 0.25–0.36), so stronger encoder inductive bias on the in-distribution benchmark does not translate into reliable discovery on unseen compositions. Representative flagged candidates with their DFT validations are shown in Fig. 3; because the set is enriched from two models’ top candidates rather than drawn uniformly, it supports a head-to-head comparison rather than an absolute precision estimate for the full pool.   
+
+> Table 4. Prospective VB-gap discovery. Performance on 100 nonmagnetic Materials Project entries lacking a DFT eDOS, comprising the 50 top-ranked candidates of DeepDOSReasoner and the 50 top-ranked candidates of Mat2Spec under the gap-likeness screening score of section S5.6, drawn from the same 8 ,106-material pool; the enrichment ensures enough DFT-validated VB-gap positives to estimate recall and F1. All methods are scored once against the same DFT-derived labels on this single fixed candidate set, so single values are reported. Darkly shaded cells denote the best results and lightly shaded cells denote the second best.
+
+Method Prec. ↑ Recall ↑ F1 ↑ MCC ↑
+
+E3NN 0.733 0.250 0.373 0.248 MEGNet 0.765 0.295 0.426 0.296 GATGNN 0.700 0.318 0.438 0.262 NequIP 0.647 0.250 0.361 0.189 M3GNet 0.737 0.318 0.444 0.290 MACE 0.696 0.364 0.478 0.281 EquiformerV2 0.688 0.250 0.367 0.218 Mat2Spec 0.724 0.477 0.575 0.366 DOSTransformer 0.727 0.364 0.485 0.307 DeepDOSReasoner 0.786 0.500 0.611 0.434 
+
+11 −4 −2 0 2 4
+
+Energy (eV) 
+
+048
+
+> eDOS (states/eV)
+
+LiHfSe 2
+
+> mp-1206373
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+0816 24 
+
+> eDOS (states/eV)
+
+RbInCl 3
+
+> mp-998195
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+0816 24 32 
+
+> eDOS (states/eV)
+
+RbTlF 3
+
+> mp-998607
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 16 
+
+> eDOS (states/eV)
+
+NaPrNb 2O6
+
+> mp-1522162
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 16 
+
+> eDOS (states/eV)
+
+NaNdNb 2O6
+
+> mp-1519126
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+0816 24 32 40 48 
+
+> eDOS (states/eV)
+
+NaLaNb 2O6
+
+> mp-1520737
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 16 
+
+> eDOS (states/eV)
+
+Sr 2Ti 2O5
+
+> mp-1094047
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 16 20 
+
+> eDOS (states/eV)
+
+Sr 2HfNbO 6
+
+> mp-1518847
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 16 
+
+> eDOS (states/eV)
+
+KNdNb 2O6
+
+> mp-1518752
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+0816 24 32 40 48 
+
+> eDOS (states/eV)
+
+KLaNb 2O6
+
+> mp-1518664
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+04812 
+
+> eDOS (states/eV)
+
+LiYbAu 2
+
+> mp-1185435
+> Ground truth DeepDOSReasoner
+
+−4 −2 0 2 4
+
+Energy (eV) 
+
+048
+
+> eDOS (states/eV)
+
+LiTiO 2
+
+> mp-1222301
+> Ground truth DeepDOSReasoner
+
+Fig. 3. Prospective VB-gap discovery visualization. Predicted eDOS (blue) is shown alongside DFT ground truth (gray) for twelve representative candidates flagged by DeepDOSReasoner from the 8 ,106-material discovery pool of nonmagnetic Materials Project entries lacking a published DFT eDOS. The shaded blue window in each panel marks the contiguous sub-Fermi-energy region that satisfies the VB-gap detection criterion; the gray shading indicates the corresponding window obtained from the DFT reference. The visualization complements the precision/recall/F1/MCC numbers in Table 4, showing how DeepDOSReasoner places suppressed-density windows on previously unseen compositions while preserving the surrounding band-edge structure. 
+
+12 Transfer to functional-materials classes 
+
+Substituent-induced spectral changes 
+
+A central use of an eDOS predictor is to survey how electronic structure responds to chemical substi-tution. We test two Materials Project parents that bracket contrasting regimes: CdI 2 (mp-569994 ), an ionic layered halide where Cl-for-I substitution should reshape the spectrum, and Dy 4Cu 2In 6
+
+(mp-1225405 ), an intermetallic where isovalent Ga-for-In substitution should barely perturb it. Together they stress-test both failure modes at once: a parent-memorizing model would miss the first, an over-correcting model would spuriously perturb the second. We evaluate four substituted structures (CdCl 0.5I1.5, CdICl, Dy 4Cu 2In 5Ga, Dy 4Cu 2In 3Ga 3), all absent from training, against DFT references. DeepDOSReasoner tracks the DFT trends in both regimes (Fig. 4(a,b)). For the Cd–I–Cl variants, the predicted valence-peak amplitudes and band-edge positions shift with Cl content rather than transferring a fixed parent spectrum, consistent with the higher electronegativity of Cl deepening the anion-derived valence band. For the isovalent Dy 4Cu 2In 6−𝑥 Ga 𝑥 variants, whose DFT spectra are nearly identical, the model returns the near-invariant spectrum, preserving the sharp Cu 3d feature near −3 eV, without manufacturing spurious differences from the altered input. In each panel the variant-to-variant differences in the predictions closely track those in the DFT reference, including their near-absence in panel (b), so the model responds to substitution rather than interpolating to a generic halide or intermetallic profile, behavior well suited to high-throughput composition-variation workflows. 
+
+Chalcogenide semiconductor case study 
+
+I2–II–IV–X 4 quaternary chalcogenides, exemplified by Cu 2ZnSnS 4 (34–36 ), are earth-abundant thin-film photovoltaic candidates whose suitability depends sensitively on electronic structure ( 37 ): a Shockley–Queisser-relevant gap, sharp band edges, and the absence of mid-gap states. All three signatures can be read directly from the eDOS, making this family a natural application target and a stringent test of whether predicted spectra preserve photovoltaic-relevant detail. We test DeepDOSReasoner on compositions from Wang et al. ( 26 ) without any finetuning; DFT references are computed as described in Materials and Methods. Across seven representative Cu 2Ba 𝑀 X4 compositions ( 𝑀 ∈ { Hf, Si, Ti, Zr }, 𝑋 ∈ { S, Se }), the model recovers the band gap as a contiguous low-DOS region, the sharp valence-band edge that sets the absorption onset, and the dominant peak structure on either side of the gap, tracking the composition-dependent shifts through the metal-𝑑 and chalcogen-𝑝 states (Fig. 4(c)). The predicted gaps remain visually flat across all panels while the band edges stay steep. The very signatures that disqualify a candidate, namely mid-gap states and smeared edges, are precisely the artifacts that pointwise-regression baselines tend to produce. 
+
+High-entropy alloy case study 
+
+High-entropy alloys (HEAs) are another out-of-distribution stress test: they combine five elements at near-equimolar ratios in large disordered supercells and exhibit broad, gapless near-Fermi-energy spectra. We compare predicted and DFT-derived total eDOS for the CuPtFeCoNi alloy reported by Han et al. ( 27 ). Among the publicly available HEA studies, this system provided the 13 a bcd
+
+!" !# $ # "$%$ &$ D$ E#$ E)$ G+,-./01O1G03G4R S7G8V:./G4R .;8<=7>.18=1? .+GG@+,-AGO0<7G8 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR   
+
+> Cu 2BaHfS 4Cu 2BaHfSe 4Cu 2BaSiS 4
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$#$ "$ %$ &$ DE)G+,-./.D-0D1O 34DRS7+,D1O +8RV:4;+.R:.< +EDD=E)G>D/-V4DR 
+
+!" !# $ # "$%& D$ "& E)G+,-./0/E.1EO3 4RES78,-EO3 ,VS:;R<,/S;/= ,)EE>)G+?E0.:RES 
+
+!" !# $ # "$%& D$ "& E)G+,-./0/E.1EO3 4RES78,-EO3 ,VS:;R<,/S;/= ,)EE>)G+?E0.:RES     
+
+> Cu 2BaTiS 4Cu 2BaTiSe 4Cu 2BaZrS 4
+> Cu 2BaZrSe 4
+> Dy 4Cu 2In 5Ga Dy 4Cu 2In 3Ga 3
+> CuPtFeCoNi
+> CdCl 0.5 I1.5 CdICl
+
+!" !# $ # "$%& D$ "& E$ )G+,-./010)/O)34 RS)78V-.)34 -:7;<S=-07<0> -G))?G+,@)1/;S)7 
+
+!" !# $ # "$%& D$ "& E$ )G+,-./010)/O)34 RS)78V-.)34 -:7;<S=-07<0> -G))?G+,@)1/;S)7 Fig. 4. Spectrum prediction case studies across material classes. Predicted DeepDOSReasoner spectra (colored) are shown alongside DFT-derived references (gray). (a) Cl-for-I substitutional variants of CdI 2
+
+(mp-569994 ): CdCl 0.5I1.5 and CdICl. ( b) Ga-for-In substitutional variants of Dy 4Cu 2In 6 (mp-1225405 ): Dy 4Cu 2In 5Ga and Dy 4Cu 2In 3Ga 3. ( c) Seven I 2–II–IV–X 4 quaternary chalcogenide semiconductors of the form Cu 2Ba 𝑀 X4 (𝑀 ∈ { Hf, Si, Ti, Zr }, 𝑋 ∈ { S, Se }): the presence of the band gap, the valence-band edge, and the dominant peaks are reproduced across the set. ( d) CuPtFeCoNi high-entropy alloy: the model captures the gapless metallic spectrum and recovers the eDOS center ¯ 𝜀 with an absolute error of 0 .20 eV (−1.16 eV predicted versus −0.97 eV DFT). Panels (a) and (b) are discussed in the “Substituent-induced spectral changes” section, panel (c) in the “Chalcogenide semiconductor case study” section, and panel (d) in the “High-entropy alloy case study” section. 
+
+14 clearest validation case that simultaneously included a sufficiently specified atomic model and a DFT-derived total eDOS. DeepDOSReasoner reproduces the alloy’s gapless metallic character (no spurious in-gap features), the broad transition-metal-derived peak dominating the occupied side, and the gradual decay into the conduction band, without finetuning (Fig. 4(d)). As a quantitative check we evaluate the eDOS center ¯𝜀 , the first energy moment of the spectrum and a total-spectrum analogue of the d-band center that serves as a scalar catalytic-activity descriptor in the Hammer–Nørskov framework ( 38 ). Because ¯ 𝜀 is a normalized first moment, its accuracy depends on placing spectral mass correctly across the whole energy window, exactly what the mass-conserving stage keeps well-posed, since the refined spectrum is a true normalized density and ¯ 𝜀 abona fide expectation rather than a ratio of two regression outputs. The predicted ¯ 𝜀 pred = −1.16 eV differs from ¯ 𝜀 DFT = −0.97 eV by only 0 .20 eV, modest against the ∼1 eV d-band dynamic range; we verified beforehand that DeepDOSReasoner predicts ¯ 𝜀 most accurately of all methods across the held-out test set (MAE 0 .138 eV, 𝑅 2 = 0.921; table S6, section S5.7), justifying its use here. 
+
+Empirical analyses of the framework 
+
+We characterize the framework through five analyses (Fig. 5); full numbers and protocols are given in section S5. 
+
+Ablation Both stages are load-bearing (Fig. 5(b); section S5.5, table S5). Removing the constraint-preserving reasoning stage (DDR-NR) degrades every metric, most sharply WD (+15 .7%), the signature of misplaced spectral mass; additionally removing source attention (DDR-NDNR) drops the model to 𝑅 2=0.645, exactly the strongest-baseline level of Table 1, while its WD degrades by 27 .2% overall, so adding each component in turn lifts the model from the top of the baseline envelope into a regime no baseline reaches. Reasoning is the larger contributor on the geometry-sensitive metrics (MAE, MSE, WD) and source attention on 𝑅 2, so the two components are complementary rather than redundant. 
+
+van Hove singularities On peak-restricted MAE over the band-edge van Hove singularities, DeepDOSReasoner is the most accurate method (15 .95), improving 4 .3% over the next-best method (Mat2Spec, 16 .66) and 9 .1% over DOSTransformer (17 .55) (Fig. 5(d); section S5.8). The ordering separates into three tiers: the two crystal-to-sequence baselines sit closest, the structure encoders and interatomic potentials cluster between 22 and 27, and EquiformerV2, the strongest baseline on aggregate 𝑅 2, becomes the worst (33 .47). High aggregate fit can thus be obtained by smearing peaks, a failure mode the mass-conserving refinement avoids by construction: under the continuity equation it can only move mass onto peaks, not thin them. 
+
+Emergent element resolution Although trained only on total spectra, the source-attention weights recover element-resolved contributions with no element-level supervision, reaching Spear-man 𝜌 = 0.428 (vs. 0 .003 for random ordering) and top-1 accuracy 0 .624, and surpassing a composition-plus-oxidation-state chemistry heuristic that itself beats random ordering ( 𝜌 = 0.222, top-1 0 .442; Fig. 5(c); section S5.1). The decomposition is therefore an emergent property of structure-aware decoding rather than a fitted attribution, capturing structure-dependent contribu-tions beyond what composition-only chemistry provides. 15 Data scaling DeepDOSReasoner is the most sample-efficient method at every training fraction (Fig. 5(a); section S5.9): its advantage over the baseline envelope is already established at 25% of the training data and does not close as data grows, and at 25% it already matches full-data baselines on several metrics, with the largest separation on MSE and WD. 
+
+Stable-only control Restricting both training and test to the 14 ,055 thermodynamically stable (on-hull) entries, DeepDOSReasoner remains best on all four metrics (table S7; section S5.4). Across methods, removing metastable structures degrades 𝑅 2, MAE, and MSE uniformly across architecturally diverse models, ruling out method-specific noise and identifying the metastable subset as genuinely useful supervision. Notably, DeepDOSReasoner’s MAE lead over the strongest baseline grows from 0 .038 to 0 .116 when metastable data are removed, the only metric whose inter-method gap widens, indicating that the model preserves per-bin accuracy under data scarcity better than the pooled-embedding baselines. 
+
+Generalization On the eDOS test set, DeepDOSReasoner’s error is broadly distributed rather than concentrated on any regime (section S5.3). Prediction error grows only gently with material complexity (the number of distinct elements and unit-cell sites), and, most tellingly, test materials with few training neighbors of the same chemical system or space group retain comparably low error, indicating that the model generalizes beyond memorized training-set neighborhoods rather than interpolating among them. The residual error distributes broadly across material subclasses, with high-symmetry cubic structures the easiest, and correlates most strongly with the weight of intermediate-frequency spectral structure (Pearson 𝑟 up to 0 .53, versus 0 .12 for the smooth lowest-frequency band), the band-edge and critical-point regime that the mass-conserving stage is designed to sharpen, rather than with the smooth spectral envelope. 
+
+# DISCUSSION 
+
+We introduced DeepDOSReasoner, a structure-aware, physics-grounded framework for DOS pre-diction that combines source-attentive spectrum decoding with mass-conserving physical reasoning over the spectrum. Across eDOS prediction, rare VB-gap identification, prospective VB-gap dis-covery validated by new DFT calculations, and phDOS prediction without architectural change, DeepDOSReasoner consistently outperforms existing learning-based DOS methods, attaining the best result on every reported metric for each of these tasks. Notably, it is the only method that simultaneously improves spectrum fidelity, preservation of physically important spectral features, and downstream materials-discovery performance. Three application studies further demonstrate transfer beyond the primary benchmark distribution: chemically reasonable substituent-induced changes in two parent compounds whose substituted variants are absent from the training set, seven photovoltaic-relevant I 2–II–IV–X 4 chalcogenide compositions, and a CuPtFeCoNi high-entropy alloy whose predicted eDOS closely agrees with DFT. A key conceptual contribution of this work is a demonstration of how to make physical con-servation laws govern a learned prediction rather than merely regularize it: physical consistency is most effective when built into the prediction process itself. Stage II refines the normalized spectrum by transporting mass under a continuity equation, integrated by a differentiable, mono-tone CDF-upwind scheme, so nonnegativity and total-state conservation hold step by step for any 
+
+16 ab dcFig. 5. Empirical analyses of DeepDOSReasoner. (a) Data-scaling behavior on eDOS prediction as the training-set fraction grows from 25% to 100%, reported for 𝑅 2, MAE, MSE, and WD against the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer). ( b) Ablation study isolating the contribution of structure-aware spectrum decoding and constraint-preserving physical reasoning to overall eDOS perfor-mance: DDR is the full DeepDOSReasoner model, DDR-NR removes the constraint-preserving physical reasoning stage, and DDR-NDNR removes both the structure-aware spectrum decoding and the constraint-preserving physical reasoning (corresponding numbers in table S5). (c) Element-resolved contribution ranking on the eDOS test set: overall accuracy, top-1 accuracy, and Spearman 𝜌 of the element rankings re-covered from source-attention weights (DeepDOSReasoner), compared against a random-ordering baseline and a composition-plus-oxidation-state chemistry heuristic (a trained-model-free baseline whose details are given in section S5.1), all scored against DFT-derived element-resolved contributions. ( d) Peak-restricted mean absolute error on band-edge van Hove singularities: DeepDOSReasoner attains the lowest value of any method evaluated on the same eDOS test set as Table 1. 
+
+17 velocity field the network learns. Both training and inference are therefore confined to the man-ifold of physically valid spectra: conservation is a property of the model’s output, not a penalty competing with the data-fit loss. This is what makes the reasoning stage essential rather than a marginal refinement: removing it degrades the model toward the baseline envelope, most sharply on the geometry-sensitive metrics (see Results). It also explains why the gains concentrate on exactly the sharp, physically meaningful features that pointwise regression tends to wash out: band edges, sub-Fermi VB gaps, and band-edge van Hove singularities. Because the refinement can only move mass and never manufacture or delete it, an aggregate metric cannot be improved by smearing a peak or leaking density into a gap, and integrated descriptors such as the eDOS center remain bona fide expectations rather than ratios of unconstrained outputs. Source attention supplies the complementary ingredient, grounding each spectral coordinate in atom-level context; that the decoder recovers element-resolved contributions without ever seeing element labels is independent evidence that it learns the physically motivated decomposition of the total DOS rather than an opaque global representation. These choices distinguish DeepDOSReasoner from prior crystal-to-spectrum work. Early mod-els cast DOS prediction as pointwise regression on a single global crystal representation ( 13, 39 ), and recent “crystal-to-sequence” formulations decode the spectrum as an ordered sequence ( 14,15 ); related sequence and regression approaches have been applied to other structured spectra, including X-ray absorption ( 40–42 ), mass spectra ( 43–46 ), and nuclear magnetic resonance ( 47, 48 ). Deep-DOSReasoner departs from all of these by grounding each energy bin in atom-level embeddings rather than a global embedding, by enforcing normalization and mass conservation by construction rather than through soft penalties, and by refining the spectrum through a conservation-preserving transport process rather than an unconstrained pointwise correction, moving physical constraints from the role of auxiliary regularizers to that of governing principles within the prediction process itself. Three limitations qualify these conclusions and mark natural next steps. First, the current formulation assumes a fixed spectral grid; variable energy windows, adaptive discretizations, and material-dependent grids would require extending the velocity-field network to variable-length spectra, but would not change the underlying continuity-equation formulation. Second, accuracy is bounded by the fidelity of the supervision: the model is trained on PBE-level spectra and inherits their systematic errors, so predicted gaps should be read as qualitative indicators, and quantitative screening of properties such as absorption strength or carrier lifetimes would require higher-level reference data and complementary calculations. Third, the model predicts a single spin-unpolarized total DOS; extending the decoder to spin-resolved channels is conceptually straightforward and would broaden coverage of magnetic materials. Beyond DOS, DeepDOSReasoner offers a reusable blueprint for learning structured scientific spectra governed by conservation laws and geometric constraints. Because the decoder is agnostic to the physical meaning of the spectral axis and the refinement requires only a conserved quan-tity expressible as a continuity equation, the same design should extend to other spectroscopies, such as X-ray absorption, mass spectra, and nuclear magnetic resonance, where pointwise regres-sion routinely violates the underlying physics and where attention from atomic context to spectral coordinates carries physical meaning. As an immediate step in this direction, we release DeepDOS-Reasoner predictions filling the missing eDOS for 91 ,405 materials and the missing phDOS for 127 ,768 materials in the Materials Project; predictions for materials far from the respective training distributions, such as magnetic systems for eDOS, should be interpreted with commensurate care. 18 More broadly, the work shows how data-driven learning and physical reasoning can be unified so that constraints derived from first principles shape predictions directly rather than through penalties or post-processing. We expect this direction to be productive wherever predictions must be both quantitatively accurate and physically faithful, and wherever the downstream payoff is materials discovery rather than spectrum reconstruction alone. 
+
+# MATERIALS AND METHODS 
+
+DeepDOSReasoner is organized around three design decisions that distinguish it from prior crystal-to-spectrum models and that together address the three failure modes identified in the Introduction. 
+
+First, the decoder grounds every energy bin in atom-level embeddings via source (atom-to-energy) attention , rather than reading the eDOS off a single pooled crystal representation. This preserves the element-projected structure that physically composes the total eDOS and yields interpretable contributions as a by-product of training on the total spectrum alone (see “Structure-aware spec-trum decoding”). Second, constraint-preserving reasoning through mass-conserving refinement is performed in probability space under a continuity equation, rather than as a pointwise correc-tion in regression space . This makes total-state conservation and nonnegativity properties of the model output rather than soft penalties added to a loss, so that the band gap and the surrounding spectrum are resolved jointly under a single conservation law (see “Constraint-preserving physical reasoning”). Third, the velocity field that drives the refinement is trained end-to-end against the DFT-derived eDOS through a differentiable upwind integrator on the spectrum’s cumulative dis-tribution function (CDF) . Conservation is enforced by the integrator itself, not by the training loss, so any velocity field the network learns yields a valid normalized density at every step; gradients of a final-output spectrum-matching loss can therefore be back-propagated through the full multi-step transport rollout without breaking the conservation guarantees (see “Constraint-preserving physical reasoning”). The remainder of this section formalizes these choices in turn: the datasets; the problem formulation and physical constraints; the two stages; implementation, baselines, and evaluation; and dataset generation and the first-principles validation calculations. 
+
+Datasets 
+
+eDOS benchmark. We curate an eDOS benchmark from Materials Project structures and DFT electronic-structure calculations ( 7, 14 ). Each raw DOS is (i) aligned to its DFT-computed Fermi level, (ii) broadened by Gaussian smearing with 𝜎 = 0.5 eV, and (iii) area-preservingly rebinned onto a uniform 128-bin grid over [− 4, 4] eV, so that integration of the discretized spectrum recovers the integral of the smoothed continuous spectrum. Unlike prior work that removes the energy interval between the valence-band maximum (VBM) and conduction-band minimum (CBM) for gapped materials, we retain the full eDOS so that band gaps are represented explicitly. The primary benchmark spans both thermodynamically stable and metastable Materials Project entries, with metastable entries dominating the dataset; it comprises 37 ,565 crystals partitioned 80%/10%/10% into training, validation, and test sets (test 𝑛 = 3,756), and we use this full set as our primary training and evaluation distribution. To analyze how metastable structures contribute to model performance, we additionally consider a stable-only subset comprising the structures with energy 19 above hull equal to zero eV/atom, with the same preprocessing pipeline applied. A controlled comparison between the two protocols is reported in Results. 
+
+phDOS benchmark. For the phonon density of states experiments (see Results), we use the DFT-computed phDOS dataset released by Chen et al. ( 25 ), which comprises 1 ,524 crystalline materials drawn from the Materials Project with phonon spectra computed by density-functional perturbation theory ( 49 ) as part of the high-throughput Materials Project phonon database. In the source release, the raw high-resolution DFPT phDOS is first smoothed with a Savitzky–Golay filter (window length 101, polynomial order 3) to attenuate finite-𝑞 -grid sampling artifacts while preserving the dominant peaks, and the smoothed spectrum over [0, 1000 ] cm −1 is then interpolated onto a uniform 51-point frequency grid (spacing 20 cm −1). We adopt the same train/validation/test partition as the source release, so the held-out test set contains 𝑛 = 152 materials. At inference time, the absolute phDOS is recovered from our predicted normalized shape by rescaling to the analytic modes count 𝑍 = 3𝑁 (see “Problem formulation and physical constraints”). Full dataset curation and split details for both benchmarks are provided in section S4. 
+
+Problem formulation and physical constraints 
+
+Problem formulation. We represent an input crystal 𝑐 as a graph 𝐺 𝑐 = (𝑉, E) , where 𝑉 = {𝑢 𝑖 }𝑁 𝑖 =1
+
+is the set of 𝑁 atomic nodes and each node 𝑢 𝑖 ∈ R𝑑 𝑢 denotes an atom embedding (e.g., element type and other attributes). The edge set E = {( 𝑖, 𝑗 )} encodes interatomic relations; with each edge (𝑖, 𝑗 ) ∈ E we associate the scalar interatomic distance 𝑟 𝑖 𝑗 ∈ R, which is expanded into a 𝑑 𝑒 -dimensional edge embedding before entering the encoder (see “Structure-aware spectrum decoding”). In crystalline systems, atomic arrangements repeat periodically in three-dimensional space; we construct E using a local neighborhood graph by limiting each atom to at most 𝑁 max 
+
+neighbors for computational efficiency, so that the node degree is bounded by 𝑁 max . Given a crystal 
+
+𝑐 , our goal is to predict a target spectrum 𝑦 ∈ R𝐿 (e.g., eDOS) defined on a fixed discretized grid (energy 𝜀 for eDOS), where 𝐿 is the spectrum length, i.e., the number of energy bins ( 𝐿 = 128 for the eDOS benchmark). The learning problem is to approximate a mapping 𝑓 : 𝐺 𝑐 ↦ → 𝑦 .
+
+Physical constraints of DOS. A density of states 𝐷 (𝜀 ), electronic ( 𝐷 (𝐸 ), eDOS) or phononic (𝑔 (𝜔 ), phDOS), can be viewed as a (possibly unnormalized) density over a bounded spectral interval 𝜀 ∈ [ 𝑎, 𝑏 ]. Let 𝐷 (𝜀 ) ≥ 0 and define its normalized form as 𝑝 (𝜀 ) := 𝐷 (𝜀 )     
+
+> ∫𝑏 𝑎 𝐷 (𝜀 ′)𝑑𝜀 ′
+
+. Physical validity requires nonnegativity , 𝑝 (𝜀 ) ≥ 0 for all 𝜀 ∈ [ 𝑎, 𝑏 ], and total-state (mass) conservation ,
+
+∫ 𝑏 𝑎 𝑝 (𝜀 ) 𝑑𝜀 = 1, equivalently ∫ 𝑏 𝑎 𝐷 (𝜀 ) 𝑑𝜀 = 𝑍 , where the total in-window mass 𝑍 is a normalization constant separate from the spectral shape. The conservation law our refinement enforces is the conservation of this in-window mass: whatever value 𝑍 takes for a given material, the refined spectrum integrates to it exactly. We stress that 𝑍 is the integrated number of states within the finite analysis window [𝑎, 𝑏 ], and equals a textbook full-range sum-rule constant only in the limit where the window captures the entire spectrum. The full-range totals are themselves analytic: for eDOS, ∫ ∞−∞ 𝐷 (𝐸 ) 𝑑𝐸 is fixed by the number of included bands and the spin degeneracy, and for phDOS, 
+
+∫ ∞ 
+
+> 0
+
+𝑔 (𝜔 ) 𝑑𝜔 = 3𝑁 for a unit cell of 𝑁 atoms. The in-window mass 𝑍 , however, is the portion of this analytic total that falls inside the truncated window, and is therefore not fixed by composition 20 alone: for eDOS over [𝐸 𝐹 − 4, 𝐸 𝐹 + 4] eV it depends on how much of the band structure lies near the Fermi level, and for phDOS over [0, 1000 ] cm −1 it equals 3 𝑁 only up to the (material-dependent) mode weight above the cutoff. For eDOS we therefore approximate 𝑍 = 𝑁 win from the crystal structure and the analytic full-range total with a trained oracle (see “Structure-aware spectrum decoding”; section S4.3); for phDOS, where the [0, 1000 ] cm −1 window captures all 3 𝑁 
+
+modes for the large majority of materials, we use the analytic 𝑍 = 3𝑁 directly. These constraints must be preserved throughout the physical reasoning trajectory (e.g., during iterative refinement). In addition, structured spectral features such as sharp band edges/gaps and van Hove singularities must be preserved. This motivates formulating DOS prediction as a physical reasoning problem rather than unconstrained pointwise regression. Additional background on eDOS is provided in section S1.1, and the analogous background for phDOS is provided in section S1.2. 
+
+Structure-aware spectrum decoding 
+
+We introduce a structure-aware atom-to-energy spectrum decoding framework with hierarchical attention: (i) an edge-aware crystal-graph Transformer encodes atomic structure via gated, edge-modulated attention, and (ii) a structure-aware decoder predicts over energy bins with source (atom-to-energy) attention, preserving physically meaningful element-projected contributions. 
+
+Structure encoding with edge-aware attention. We encode crystal structures using a crystal graph Transformer ( 18 ) with edge-aware graph attention ( 17 ), explicitly modeling both atomic and interatomic (edge) features. Let ℎ𝑙 𝑖 ∈ R𝑑 ℎ denote the hidden representation of node 𝑖 in layer 𝑙 , and ℎ𝑒 𝑖 𝑗 ∈ R𝑑 𝑒 the embedding of the edge feature between nodes 𝑖 and 𝑗 . Each layer projects the node embeddings into query, key, and value spaces: 
+
+𝑞 𝑙 𝑖 = 𝑊 𝑙 𝑞 ℎ𝑙 𝑖 + 𝑏 𝑙 𝑞 , 𝑘 𝑙 𝑖 = 𝑊 𝑙 𝑘 ℎ𝑙 𝑖 + 𝑏 𝑙 𝑘 , 𝑣 𝑙 𝑖 = 𝑊 𝑙 𝑣 ℎ𝑙 𝑖 + 𝑏 𝑙 𝑣 , (1) where 𝑊 𝑙 𝑞 , 𝑊 𝑙 𝑘 , 𝑊 𝑙 𝑣 ∈ R𝑑 ×𝑑 ℎ and 𝑏 𝑙 𝑞 , 𝑏 𝑙 𝑘 , 𝑏 𝑙 𝑣 ∈ R𝑑 are layer-specific learnable parameters, with 𝑑 = 𝑑 ℎ
+
+so that the layers can be stacked. Similarly, the edge embedding is linearly transformed into the same latent space, 𝑔 𝑖 𝑗 = 𝑊 𝑒 ℎ𝑒 𝑖 𝑗 +
+
+𝑏 𝑒 , where 𝑊 𝑒 ∈ R𝑑 ×𝑑 𝑒 and 𝑏 𝑒 ∈ R𝑑 are shared across all layers. The normalized attention coefficient between node 𝑖 and its neighbor 𝑗 is then computed as 
+
+𝛼 𝑙 𝑖 𝑗 =
+
+exp 
+
+ (𝑞 𝑙 𝑖 )⊤ (𝑘 𝑙 𝑗 +𝑔 𝑖 𝑗 )√𝑑 
+
+Í𝑝 ∈𝑁 (𝑖 ) exp 
+
+ (𝑞 𝑙 𝑖 )⊤ (𝑘 𝑙 𝑝 +𝑔 𝑖 𝑝 )√𝑑 
+
+ , (2) where 𝑁 (𝑖 ) denotes the set of neighboring nodes of 𝑖 and √𝑑 is the standard scaling factor. The aggregated representation of node 𝑖 is computed as a weighted sum of its neighbors’ values, modulated by both attention scores and edge embeddings: ˆℎ𝑙 +1 
+
+> 𝑖
+
+=∑︁   
+
+> 𝑗 ∈𝑁 (𝑖 )
+
+𝛼 𝑙 𝑖 𝑗 · ( 𝑣 𝑙 𝑗 + 𝑔 𝑖 𝑗 ). (3) 21 Both 𝑣 𝑙 𝑗 and 𝑔 𝑖 𝑗 lie in R𝑑 by construction (Eq. 3 is therefore dimensionally well-defined), so node features and edge features are combined in the same latent space without requiring an additional projection. Compared to graph convolution ( 8, 50 ), this explicitly incorporates both pairwise similarity and interatomic features in message aggregation, thereby enhancing its expressiveness. To improve training stability and support deeper stacks, we augment each layer with a gated residual connection ( 51 ). Let ˆ ℎ𝑙 +1 
+
+> 𝑖
+
+denote the pre-residual output of layer 𝑙 (i.e., the representation after message passing/attention but before the residual update), and let ℎ𝑙 𝑖 be the input representation. We first project the residual branch to match dimensions, 𝑟 𝑙 𝑖 = 𝑊 𝑙 𝑟 ℎ𝑙 𝑖 + 𝑏 𝑙 𝑟 , and then compute a gate that adaptively interpolates between the new update ˆ ℎ𝑙 +1 
+
+> 𝑖
+
+and the residual signal 𝑟 𝑙 𝑖 . Specifically, we set 
+
+𝛽 𝑙 𝑖 = 𝜎 
+
+
+
+𝑎 𝑙 [ ˆℎ𝑙 +1 
+
+> 𝑖
+
+; 𝑟 𝑙 𝑖 ; ˆ ℎ𝑙 +1 
+
+> 𝑖
+
+− 𝑟 𝑙 𝑖 ]
+
+
+
+,ℎ𝑙 +1 
+
+> 𝑖
+
+= LeakyReLU 
+
+
+
+𝑓 LN 
+
+ (1 − 𝛽 𝑙 𝑖 ) ⊙ ˆℎ𝑙 +1 
+
+> 𝑖
+
++ 𝛽 𝑙 𝑖 ⊙ 𝑟 𝑙 𝑖 
+
+
+
+,
+
+(4) where 𝜎 (·) is the sigmoid gate nonlinearity, LeakyReLU (·) is the nonlinearity applied after nor-malization, [· ; ·] denotes concatenation, 𝑓 LN is LayerNorm, and ⊙ is element-wise multiplication. When 𝛽 𝑙 𝑖 is close to 0, the layer trusts the newly computed update ˆ ℎ𝑙 +1 
+
+> 𝑖
+
+; when it is close to 1, the model falls back to the residual branch, improving robustness early in training. This edge-aware, gated attention design enables expressive modeling of the crystal structure by dynamically weighting interatomic interactions and adaptively controlling information flow across layers, while preserving physically meaningful element-projected contributions. 
+
+Spectrum decoding with source attention. Existing approaches ( 13–15 ) typically compress a crystal into a single global embedding and decode the eDOS with a multilayer perceptron (MLP), which can obscure the element-projected contributions that physically constitute the spectrum. In contrast, our design is physics-informed : since the eDOS can be expressed as an aggregation of element- or orbital-projected densities of states (pDOS), each energy bin should selectively attend to the atoms that contribute at that energy. We introduce a structure-aware sequence decoding approach that models long-range correlations across energy bins with self-attention, while grounding each bin in atom-level embeddings through source (atom-to-energy) attention. Specifically, at each decoding step 𝑖 , the input is a concatenation of an energy bin embedding 𝑠 𝑖 and the global crystal embedding ℎ𝑥 , forming the composite embedding 𝑧 𝑖 = [ 𝑠 𝑖 ; ℎ𝑥 ], where 𝑠 𝑖 is a learned positional embedding of the energy-bin index 𝑖 .The set {𝑧 𝑖 }𝐿 𝑖 =1, one embedding per energy bin, initializes hidden states for the first self-attention layer. This mechanism operationalizes the physically motivated view of eDOS as an aggregation of pDOS with element-projected contributions, while preserving fine-grained structure–energy dependencies. Moreover, by modeling the eDOS as a spectrum with contextual self-attention, our decoder captures smooth energy-wise correlations more effectively than static regression heads like MLPs, yielding predictions that are consistent with the underlying electronic structure. Each decoder layer applies (i) self-attention over energy bins and (ii) source-attention to the 22 encoder’s final-layer node embeddings {ℎ 𝑗 }𝑁 𝑗 =1 (here 𝑗 indexes atoms, while 𝑖 indexes energy bins): Att (𝑄, 𝐾, 𝑉 ) = softmax 
+
+ 𝑄𝐾 ⊤
+
+√𝑑 
+
+
+
+𝑉, (5) 
+
+(𝑄, 𝐾, 𝑉 ) =
+
+(
+
+(𝑄 dec , 𝐾 dec , 𝑉 dec ) (self) 
+
+(𝑄 dec , 𝐾 enc , 𝑉 enc ) (source) (6) with 𝑄 dec from decoder states and (𝐾 enc , 𝑉 enc ) from {ℎ 𝑗 }. The decoder outputs a DOS prediction ˆ𝑦 = { ˆ𝑦 𝑖 }𝐿 𝑖 =1, which we normalize as ˜ ˆ𝑦 𝑖 = ˆ𝑦 𝑖 /Í𝐿 𝑚 =1 ˆ𝑦 𝑚 and compare to the normalized ground truth ˜𝑦 𝑖 = 𝑦 𝑖 /Í𝐿 𝑚 =1 𝑦 𝑚 . As noted above, the total integrated mass 𝑍 = ∫ 𝑏 𝑎 𝐷 (𝜀 ) 𝑑𝜀 , the integrated number of states within the analysis window ( 𝑁 win for eDOS; the in-window modes mass for phDOS), sets only the absolute scale of the spectrum and is decoupled from its shape. We exploit this by learning only the spectral shape and deferring the absolute scale to the total-state sum rule. The shape is supervised with the Kullback–Leibler (KL) divergence, 
+
+Lstage −1 = 𝐷 KL ( ˜𝑦 ∥ ˜ˆ𝑦 ) =
+
+> 𝐿
+
+∑︁ 
+
+> 𝑖 =1
+
+˜𝑦 𝑖 log ˜𝑦 𝑖 
+
+˜ˆ𝑦 𝑖 
+
+, (7) which treats the normalized DOS as a distribution and emphasizes correct placement of spectral mass (peaks/band edges) rather than per-bin error alone. At inference, the absolute DOS is recovered by rescaling the normalized shape ˜ ˆ𝑦 by 𝑍 , the total integrated mass within the analysis window, so that the assigned in-window mass is reproduced exactly by construction. This in-window mass is not fixed by composition once the window is truncated. For eDOS we predict it with a lightweight machine-learning oracle that takes the crystal structure (encoded with CrystalFormer ( 52 )) together with the analytic full-range total ∫ ∞−∞ 𝐷 (𝐸 ) 𝑑𝐸 (fixed by the number of included bands and the spin degeneracy) and outputs the in-window count 𝑁 win = ∫ 𝐸 𝐹 +4  
+
+> 𝐸 𝐹 −4
+
+𝐷 (𝐸 ) 𝑑𝐸 (in practice by regressing the size-normalized ratio of in-window to full-range states and rescaling; section S4.3). Regressing the intensive ratio rather than the extensive count is what keeps the problem well-conditioned: 
+
+𝑁 win spans more than three orders of magnitude across the benchmark, whereas the ratio is tightly concentrated. On held-out materials the oracle recovers the ratio to 𝑅 2 = 0.921 and the absolute count to 𝑅 2 = 0.982, with a mean absolute percentage error of 5 .9%; this ∼6% scale uncertainty is decoupled from the spectral shape and leaves the conservation guarantees below intact, since rescaling a normalized density by a positive scalar preserves nonnegativity and reproduces the assigned in-window mass exactly. For phDOS the [0, 1000 ] cm −1 window captures all 3 𝑁 modes for the large majority of materials (about 94% of the dataset; the exceptions are light-atom or strongly bonded compounds whose high-frequency stretches extend beyond the cutoff), so we use the analytic modes count 𝑍 = 3𝑁 directly as the scale (section S4.3). 
+
+Constraint-preserving physical reasoning 
+
+Given an initial prediction of the normalized eDOS from structure-aware spectrum decoding, we perform a second-stage reasoning that explicitly enforces hard physical constraints. While the previous stage captures element-projected contributions and energy-wise correlations, its output 23 can still exhibit residual artifacts such as blurred band edges, non-zero noise in band gaps, or misplaced spectral mass. To correct such errors without violating physical constraints, we refine the prediction directly in probability space. We introduce a constraint-preserving physical reasoning procedure for eDOS, 
+
+mass-conserving iterative refinement , which treats the normalized eDOS as a probability density and updates it via continuous transport that preserves mass by construction. This formulation enables principled redistribution of spectral mass across energy bins, sharpening band gaps and peaks while maintaining normalization. We present the high-level formulation and algorithmic intuition here; detailed derivations and proofs are deferred to section S2. Formally, we model this refinement as transport dynamics governed by a continuity equation. Let 𝑝 0 (𝑥 ) and 𝑝 𝑇 (𝑥 ) denote the normalized eDOS densities induced by the initial prediction ˜ ˆ𝑦 
+
+and the ground truth ˜ 𝑦 (the piecewise-constant densities whose bin masses are ˜ ˆ𝑦 𝑖 and ˜ 𝑦 𝑖 ), defined over the energy domain 𝑥 ∈ R: ∫ 𝑝 0 (𝑥 ) 𝑑𝑥 = ∫ 𝑝 𝑇 (𝑥 ) 𝑑𝑥 = 1. Our goal is to learn a transport that continuously evolves 𝑝 0 to 𝑝 𝑇 while the total probability mass is preserved throughout the refinement trajectory. This formulation naturally admits a continuous flow interpretation, where a velocity field 𝑓 𝜃 (𝑥, 𝑡 ) governs the evolution of the normalized eDOS over time. 
+
+Mass-conserving transport. The iterative refinement must preserve total spectral mass : for the normalized eDOS density 𝑝 (𝑥, 𝑡 ) on an energy domain Ω = [𝑎, 𝑏 ], ∫ 
+
+> Ω
+
+𝑝 (𝑥, 𝑡 ) 𝑑𝑥 = 1, ∀ 𝑡. Aconvenient way to guarantee this is to model refinement as pure transport of density along the energy axis, so that mass can move but cannot be created or destroyed. Let 𝑓 𝜃 (𝑥, 𝑡 ) denote a learnable velocity field. We evolve 𝑝 by the one-dimensional continuity equation 
+
+𝜕 𝑡 𝑝 (𝑥, 𝑡 ) + 𝜕 𝑥 𝑗 (𝑥, 𝑡 ) = 0, 𝑗 (𝑥, 𝑡 ) := 𝑝 (𝑥, 𝑡 ) 𝑓 𝜃 (𝑥, 𝑡 ). (8) Integrating Eq. 8 over Ω = [𝑎, 𝑏 ] gives 
+
+𝑑 𝑑𝑡 
+
+∫ 𝑏 𝑎 
+
+𝑝 (𝑥, 𝑡 ) 𝑑𝑥 = −
+
+∫ 𝑏 𝑎 
+
+𝜕 𝑥 𝑗 (𝑥, 𝑡 ) 𝑑𝑥 = − 𝑗 (𝑏, 𝑡 ) − 𝑗 (𝑎, 𝑡 ) . (9) Therefore, imposing no-flux boundary conditions 𝑗 (𝑎, 𝑡 ) = 𝑗 (𝑏, 𝑡 ) = 0 ensures 𝑑 𝑑𝑡 
+
+∫ 𝑏 𝑎 𝑝 (𝑥, 𝑡 ) 𝑑𝑥 = 0, so that total mass is conserved throughout refinement. For Ω = R, it suffices to assume vanishing flux at infinity, lim 𝑥 →±∞ 𝑗 (𝑥, 𝑡 ) = 0 (with integrable tails), so the boundary term disappears. An equivalent log-density (characteristics) form of Eq. 8 is given in section S2. 
+
+CDF-based upwind integrator. We integrate Eq. 8 from a Stage I initial density 𝑝 0 to a refined density ˆ 𝑝 𝑇 over 𝑡 ∈ [ 0, 𝑇 ] through a learned, state-dependent velocity field 𝑓 𝜃 (𝑥, 𝑡 ; 𝑝, C) , where the conditioning includes the current density 𝑝 at the integration step and a crystal context C
+
+produced by Stage I. For numerical stability we evolve in the Eulerian (CDF) domain via 𝐹 𝜃 (𝑥, 𝑡 ) =∫ 𝑥  
+
+> −∞
+
+𝑝 𝜃 (𝑥 ′, 𝑡 ) 𝑑𝑥 ′, which obeys the equivalent first-order PDE 
+
+𝜕 𝑡 𝐹 𝜃 (𝑥, 𝑡 ) + 𝑓 𝜃 
+
+ 𝑥, 𝑡 ; 𝑝 𝜃 (· , 𝑡 ), C 𝜕 𝑥 𝐹 𝜃 (𝑥, 𝑡 ) = 0, 𝐹 𝜃 (𝑥, 0) = 𝐹 0 (𝑥 ), (10) and recover the refined density as ˆ 𝑝 𝑇 (𝑥 ) := 𝑝 𝜃 (𝑥, 𝑇 ) = 𝜕 𝑥 𝐹 𝜃 (𝑥, 𝑇 ). This Eulerian formulation gives a deterministic procedure for transporting 𝑝 0 to a refined density ˆ 𝑝 𝑇 while strictly conserving the total probability mass. 24 Discretization. We discretize the energy domain Ω = [𝑎, 𝑏 ] into 𝑁 𝑥 uniform bins of width 
+
+Δ𝑥 = (𝑏 − 𝑎 )/ 𝑁 𝑥 , where 𝑁 𝑥 = 𝐿 is the spectrum length defined above ( 𝑁 𝑥 = 128 for eDOS), and split the refinement horizon [0, 𝑇 ] into 𝐾 update steps with time step Δ𝑡 = 𝑇 /𝐾 . Let 𝐹 𝑘 𝑖 ≈ 𝐹 𝜃 (𝑥 𝑖 , 𝑡 𝑘 )
+
+denote the discrete CDF at the upper edge of bin 𝑖 at time 𝑡 𝑘 = 𝑘 Δ𝑡 , 𝑘 = 0, 1, . . . , 𝐾 , with the boundary values held fixed at 𝐹 𝑘  
+
+> 0
+
+≡ 0 (no spectral mass below 𝑎 ) and 𝐹 𝑘 𝑁 𝑥 ≡ 1. We evolve Eq. 10 using forward Euler in time and a first-order upwind derivative in space: 
+
+𝐹 𝑘 +1 
+
+> 𝑖
+
+= 𝐹 𝑘 𝑖 − Δ𝑡 𝑣 𝑘 𝑖 𝐷 up  
+
+> 𝑥
+
+𝐹 𝑘 𝑖 , 𝑣 𝑘 𝑖 := 𝑓 𝜃 
+
+ 𝑥 𝑖 , 𝑡 𝑘 ; 𝑝 𝑘 , C, (11) where the per-bin velocity at step 𝑘 is conditioned on the current normalized density 𝑝 𝑘 recovered from 𝐹 𝑘 by finite differences; no-flux boundary conditions are enforced by holding the boundary CDF values fixed at 𝐹 0 ≡ 0 and 𝐹 𝑁 𝑥 ≡ 1 (in the discrete update, 𝑣 𝑘 𝑁 𝑥 = 0 holds the upper endpoint fixed, while the lower endpoint 𝐹 0 lies outside the update range), so that no mass crosses 
+
+𝑎 or 𝑏 ; and the updated CDF values are clamped to [0, 1] for numerical robustness. Under the Courant–Friedrichs–Lewy (CFL) condition max 𝑖,𝑘 |𝑣 𝑘 𝑖 | Δ𝑡 /Δ𝑥 ≤ 12 , this monotone upwind scheme, together with the order-preserving clamp, keeps the CDF nondecreasing, so the recovered density is nonnegative and total mass is conserved up to floating-point rounding. After 𝐾 steps, we recover the refined density by finite differences, ˆ𝑝 𝑇 (𝑥 𝑖 ) = 𝐹 𝐾 𝑖 − 𝐹 𝐾 𝑖 −1
+
+Δ𝑥 , 𝑖 = 1, . . . , 𝑁 𝑥 , (12) which uses 𝐹 𝐾  
+
+> 0
+
+≡ 0 for the first bin and returns exactly 𝑁 𝑥 density values. Because 𝐹 𝐾  
+
+> 0
+
+= 0 and 
+
+𝐹 𝐾 𝑁 𝑥 = 1, the recovered density already satisfies Í𝑁 𝑥  
+
+> 𝑖 =1
+
+ˆ𝑝 𝑇 (𝑥 𝑖 )Δ𝑥 = 1; a final renormalization is applied only to absorb rounding. The same 𝐾 -step rollout is used at both training and inference. 
+
+Conservation guarantee. The constructions above give the refinement stage a closed-form va-lidity statement: regardless of the learned velocity field, subject only to the CFL stability condition stated below, the refined eDOS is guaranteed to be a valid normalized density and to differ from the initial prediction only through pure transport of mass along the energy axis. We state this formally below. 
+
+Proposition 1 (Constraint-preserving refinement) . Let 𝑓 𝜃 be any velocity field that satisfies the no-flux boundary condition 𝑗 (𝑎, 𝑡 ) = 𝑗 (𝑏, 𝑡 ) = 0 for 𝑗 := 𝑝 𝜃 𝑓 𝜃 . Let 𝑝 𝜃 (· , 𝑡 ) evolve from a normalized initial density 𝑝 0 under the continuity equation (8) (continuous case), or via the discrete upwind CDF update (11) under the CFL condition max 𝑖,𝑘 |𝑣 𝑘 𝑖 | Δ𝑡 /Δ𝑥 ≤ 12 (discrete case). Then the refined density ˆ𝑝 𝑇 produced by the rollout satisfies: 1. Nonnegativity: ˆ𝑝 𝑇 (𝑥 ) ≥ 0 for all 𝑥 ∈ Ω.2. Total-state conservation: ∫ 
+
+> Ω
+
+ˆ𝑝 𝑇 (𝑥 ) 𝑑𝑥 = ∫ 
+
+> Ω
+
+𝑝 0 (𝑥 ) 𝑑𝑥 = 1 (exactly in the continuous case, up to rounding in the discrete case). 3. Pure transport: ˆ𝑝 𝑇 differs from 𝑝 0 only through redistribution of spectral mass along the energy axis; mass is neither created nor destroyed. 
+
+25 Proof sketch. In the continuous case, integrating (8) over Ω and applying the no-flux condition gives 
+
+> 𝑑 𝑑𝑡
+
+∫ 
+
+> Ω
+
+𝑝 𝜃 (𝑥, 𝑡 ) 𝑑𝑥 = 0, which yields (2); the CDF reformulation (10) together with the monotone advection operator preserves CDF monotonicity, which yields (1); and pure transport (3) follows directly from the conservative form of (8). In the discrete case, the upwind update preserves CDF monotonicity under the stated CFL condition, the finite-difference recovery of ˆ 𝑝 𝑇 from 𝐹 inherits nonnegativity, and holding the boundary CDF values 𝐹 0 = 0 and 𝐹 𝑁 𝑥 = 1 fixed makes the discrete mass sum equal one exactly (up to rounding). Full proofs, including the discrete monotonicity and mass-conservation lemmas, are given in section S2. □
+
+End-to-end training. The 𝐾 -step upwind rollout (11)–(12) is fully differentiable in 𝜃 : the upwind difference, the boundary masking, the CDF update, and the finite-difference density recovery are elementary operations that admit gradients. We therefore train the velocity field 𝑓 𝜃 end-to-end by back-propagating a spectrum-matching loss through the rollout. With the Stage I trained model frozen and 𝑝 𝑇 denoting the DFT-derived normalized target, the loss is the KL divergence 
+
+Lstage −2 (𝜃 ) = 𝐷 KL 
+
+ 𝑝 𝑇 ˆ𝑝 𝑇 (𝜃 ) =
+
+> 𝑁 𝑥
+
+∑︁ 
+
+> 𝑖 =1
+
+𝑝 𝑇 (𝑥 𝑖 ) log 𝑝 𝑇 (𝑥 𝑖 )
+
+ˆ𝑝 𝑇 (𝑥 𝑖 ; 𝜃 ) Δ𝑥, (13) in the same distributional form as the Stage I objective (7). Because nonnegativity, total-mass conservation, and pure-transport behavior are enforced by the integrator itself (Theorem 1), ˆ 𝑝 𝑇 (𝜃 )
+
+is a valid normalized density at every step of training, and the gradient signal acts purely on 
+
+where the velocity field redistributes spectral mass. Because the Stage I Softplus output is strictly positive and the short, CFL-bounded transport does not drive any bin to exactly zero, ˆ 𝑝 𝑇 
+
+stays positive wherever 𝑝 𝑇 is, so the forward KL divergence in Eq. 13 remains finite. No soft conservation penalties are added to Eq. 13. Both stages of DeepDOSReasoner therefore preserve the eDOS constraints by construction rather than relying on soft penalties. 
+
+Amortized inference. The training set consists of pairs of normalized eDOS distributions 
+
+{( 𝑝 (𝑛 ) 
+
+> 0
+
+, 𝑝 (𝑛 ) 
+
+> 𝑇
+
+)} , one per crystal structure. To enable generalization across crystals rather than fitting a separate transport for each, we adopt an amortized inference strategy: a single shared neural network with parameters 𝜃 outputs the per-bin velocity 𝑓 𝜃 (𝑥 𝑖 , 𝑡 𝑘 ; 𝑝 𝑘 , C) that is reused (i) across all training and test crystals via conditioning on the crystal context C (encoder global feature and decoder-side context produced by Stage I), and (ii) across all 𝐾 rollout steps within a single trajectory via conditioning on the current normalized density 𝑝 𝑘 and the time index 𝑡 𝑘 . Both axes of amortization are served by the same network call, so the rollout is governed by one set of weights rather than a step-specific or crystal-specific velocity field; the resulting transport operator generalizes both within and across crystals. The detailed parameterization of 𝑓 𝜃 is described in section S4. 
+
+Seed-averaging ensemble. To reduce variance from stochastic training and improve final ac-curacy, we use a seed-averaging ensemble at inference time. We train 𝑀 independent copies of DeepDOSReasoner from different random seeds, run each through the full two-stage inference procedure, and average the resulting refined normalized densities ˆ 𝑝 (𝑚 ) 
+
+> 𝑇
+
+across 𝑚 = 1, . . . , 𝑀 before rescaling by 𝑍 . Because nonnegativity and unit mass are preserved under convex combination, 26 the averaged density remains a valid probability distribution and the conservation guarantee of Theorem 1 carries over to the ensemble. The ensemble incurs an 𝑀 -fold inference cost but trades that for consistently improved spectral metrics over any single seed. 
+
+Implementation details 
+
+We train DeepDOSReasoner in two stages separately: Stage I trains the structure encoder and the structure-aware spectrum decoder, and Stage II trains the velocity field for mass-conserving iterative refinement with the Stage I parameters frozen. Two implementation choices make the conservation guarantees of Theorem 1 hold for any network weights from the first optimizer step. First, the output velocities are clamped so that the per-bin Courant number satisfies |𝑣 𝑘 𝑖 | Δ𝑡 /Δ𝑥 ≤ 12 ,enforcing the CFL condition by construction rather than by penalty. Second, the velocity head is zero-initialized, so that at the start of training the refinement reduces exactly to the identity and transport is learned as an additive correction on top of this warm start, with the integrator’s guarantees active throughout. At test time, the refinement is integrated forward to the final step 
+
+𝑡 = 𝑇 and the resulting density is used as the prediction (rescaled by 𝑍 to recover the absolute DOS). Full hyperparameters and training schedule are provided in section S4, the complete training and inference procedure is summarized as pseudocode in section S3, and computational cost is reported in section S4.6. 
+
+Baselines 
+
+We benchmark against baselines from three families. The first family is crystal-graph structure encoders with regression heads: E3NN ( 28 ) enforces geometric equivariance via spherical har-monics and tensor products, MEGNet ( 10 ) augments message passing with state-level features and a set-to-set graph-level readout, and GATGNN ( 29 ) combines graph attention with a global attention readout. The second family is interatomic-potential architectures adapted for spectrum prediction, in which the per-atom features originally used for force/energy prediction are pooled and decoded through a fixed-grid regression head: NequIP ( 30 ), M3GNet ( 31 ), MACE ( 32 ), and EquiformerV2 ( 33 ). The third family is crystal-to-sequence predictors that explicitly treat the eDOS as an ordered sequence over energy bins: Mat2Spec ( 14 ) couples a probabilistic-embedding generator with supervised contrastive learning for spectra, and DOSTransformer ( 15 ) introduces a prompt-guided multi-modal Transformer with cross-attention between structure features and energy-coordinate tokens. Full baseline descriptions are provided in section S4.4. 
+
+Evaluation metrics 
+
+We evaluate performance with task-specific metrics: (i) for overall eDOS prediction, we report mean absolute error (MAE), mean squared error (MSE), coefficient of determination ( 𝑅 2), and Wasserstein distance (WD), all computed against the DFT ground-truth eDOS; (ii) for peak-fidelity assessment, we report a peak-restricted MAE evaluated only at energy bins corresponding to van Hove singularities adjacent to the VBM and CBM, extracted from the DFT ground truth (defined in section S4.5); (iii) for VB-gap identification (the four-criterion rule is defined in Results), we report precision, recall, F1 score, and Matthews correlation coefficient (MCC); and (iv) for ranking element-projected contributions, we report overall accuracy, top-1 accuracy, and Spearman 𝜌 .27 Unless stated otherwise, benchmark metrics are reported as the mean ± one standard deviation over five independent runs; the prospective-discovery evaluation reports single values on its fixed candidate set. Full metric definitions and computation details are provided in section S4.5. 
+
+Data generation 
+
+Beyond the preprocessing pipeline already described in the “Datasets” section, we record here the dataset acquisition and partitioning that underpin both benchmarks. The eDOS spectra are inherited from the Materials Project snapshot used by Kong et al. ( 14 ) (version 2021-03-22), where each spectrum was originally tabulated by VASP on a fixed-length energy grid ( NEDOS = 2001) before our area-preserving rebinning onto the 128-bin grid. Only nonmagnetic Materials Project entries (both metallic and semiconducting/insulating) enter the benchmark, and the set is partitioned at the random 80%/10%/10% train/validation/test ratio adopted by Kong et al. ( 14 ), with the test partition held out throughout training and hyperparameter selection. The phDOS dataset of Chen et al. ( 25 ) is partitioned into 1 ,220/152/152 train/validation/test crystals; we adopt the released partition without modification so that the held-out test set used for the phDOS benchmark coincides with the original benchmark and remains directly comparable to numbers reported on the same split. The electronic-structure descriptors used in the case studies (e.g., the eDOS center ¯ 𝜀 ) are obtained from the predicted spectrum through the corresponding integral functions implemented in 
+
+pymatgen (53 ), so that the predicted and DFT reference values are computed by the same numerical procedure. The prospective-discovery pool is a separate, label-free dataset drawn from the same Materials Project snapshot but restricted to nonmagnetic entries that lack a published DFT eDOS. After applying the candidate-screening filters described in Results (within 0 .5 eV/atom of the convex hull, fewer than five elements, structural-relaxation band gap of zero), the resulting 8 ,106 candidate structures form the universe over which DeepDOSReasoner is asked to flag VB-gap materials. Crystal structures from this pool enter the pipeline only at inference time; no eDOS labels from these entries are used during training, validation, or hyperparameter selection, so the discovery evaluation reported in Table 4 is genuinely out-of-distribution with respect to the model. 
+
+DFT calculations 
+
+To produce the DFT-derived eDOS references against which DeepDOSReasoner is validated in the case studies and the prospective-discovery setting of Results, we perform first-principles cal-culations with the Vienna Ab initio Simulation Package (VASP) ( 54 ). Ion–electron interactions are treated with the projector-augmented wave (PAW) method ( 55, 56 ), and exchange–correlation is described by the Perdew–Burke–Ernzerhof (PBE) functional within the generalized gradient approximation (GGA). Structure relaxations use a plane-wave cutoff energy of 450 eV and are considered converged when the total energy change between self-consistency iterations falls below 10 −5 eV and the maximum residual atomic force lies below 0 .05 eV/Å. Brillouin-zone integration uses Monkhorst–Pack 𝑘 -meshes of 3 × 3 × 3 for the I 2–II–IV–X 4 chalcogenides, 2 × 2 × 1 for the CdCl 𝑥 I2−𝑥 substitutional variants of CdI 2 (mp-569994 ), and 2 × 4 × 2 for the Dy 4Cu 2In 6−𝑥 Ga 𝑥 
+
+substitutional variants of Dy 4Cu 2In 6 (mp-1225405 ); the prospective-discovery candidates are com-puted under the same VASP setup, with the 𝑘 -mesh density matched per candidate to the Materials Project default so that the validation reference is generated under the same recipe used for the 28 eDOS training data of Kong et al. ( 14 ). The CuPtFeCoNi high-entropy-alloy supercell, whose atomic configuration follows Han et al. ( 27 ), is relaxed and its eDOS computed under the identical PBE/PAW setup. Spin-polarized calculations were performed for the alloy and substituted (doped) systems, with metal-site magnetic moments initialized to the Materials Project default (0 .6 𝜇 𝐵 ); the high-entropy-alloy and Dy 4Cu 2In 6−𝑥 Ga 𝑥 calculations additionally included a Hubbard +𝑈 correc-tion on the localized transition-metal 𝑑 and Dy 4 𝑓 states, respectively. Because DeepDOSReasoner predicts a single spin-unpolarized eDOS, the spin-up DOS channel of these spin-polarized refer-ences was used when comparing the model predictions against DFT. The converged self-consistent total and projected DOS are extracted with the VASPKIT post-processing tool ( 57 ). The resulting raw spectra are then carried through the same preprocessing pipeline described above (Fermi-level alignment, 𝜎 = 0.5 eV Gaussian smearing, and area-preserving rebinning onto the 128-bin grid over [− 4, 4] eV) so that the DFT and model spectra are directly comparable, and the VB-gap criteria defined in Results are evaluated to produce the binary labels used in Table 4. The same four-criterion rule transfers without modification to conduction-band gap searches by mirroring the window across 𝐸 𝐹 (a contiguous low-DOS interval above 𝐸 𝐹 rather than below, with the cor-responding low-energy edge in [0.25 , 1.5] eV); we focus on VB gaps in this work because they expose the more stringent of the two failure modes for the spectral baselines (Results). 
+
+# References and Notes 
+
+1. C. Kittel, P. McEuen, Introduction to solid state physics (John Wiley & Sons, Hoboken, NJ, 2018). 2. J. R. Hook, H. E. Hall, Solid state physics (John Wiley & Sons, Chichester, UK, 2013). 3. F. Ricci, A. Dunn, A. Jain, G.-M. Rignanese, G. Hautier, Gapped metals as thermoelectric materials revealed by high-throughput screening. Journal of Materials Chemistry A 8, 17579 (2020). 4. J. G. Lee, Computational materials science: an introduction (CRC press, Boca Raton, FL, 2016). 5. P. Hohenberg, W. Kohn, Inhomogeneous electron gas. Physical review 136 , B864 (1964). 6. W. Kohn, L. J. Sham, Self-consistent equations including exchange and correlation effects. 
+
+Physical review 140 , A1133 (1965). 7. A. Jain, et al. , The materials project: A materials genome approach to accelerating materials innovation. APL Materials 1, 011002 (2013). 8. T. Xie, J. C. Grossman, Crystal graph convolutional neural networks for an accurate and interpretable prediction of material properties. Physical Review Letters 120 , 145301 (2018). 9. K. T. Schütt, H. E. Sauceda, P.-J. Kindermans, A. Tkatchenko, K.-R. Müller, Schnet–a deep learning architecture for molecules and materials. The Journal of Chemical Physics 148 ,241722 (2018). 29 10. C. Chen, W. Ye, Y. Zuo, C. Zheng, S. P. Ong, Graph networks as a universal machine learning framework for molecules and crystals. Chemistry of Materials 31 , 3564 (2019). 11. A. Merchant, et al. , Scaling deep learning for materials discovery. Nature 624 , 80 (2023). 12. L. Van Hove, The occurrence of singularities in the elastic frequency distribution of a crystal. 
+
+Physical Review 89 , 1189 (1953). 13. P. R. Kaundinya, K. Choudhary, S. R. Kalidindi, Prediction of the electron density of states for crystalline compounds with atomistic line graph neural networks (alignn). JOM 74 , 1395 (2022). 14. S. Kong, et al. , Density of states prediction for materials discovery via contrastive learning from probabilistic embeddings. Nature Communications 13 , 6098 (2022). 15. N. Lee, et al. , Density of states prediction of crystalline materials via prompt-guided multi-modal transformer. Advances in Neural Information Processing Systems 36 , 61678 (2023). 16. R. S. Mulliken, Electronic population analysis on lcao–mo molecular wave functions. i. The Journal of chemical physics 23 , 1833 (1955). 17. P. Veličković, et al. , Graph attention networks. arXiv preprint arXiv:1710.10903 (2017). 18. A. Vaswani, et al. , Attention is all you need. Advances in neural information processing systems 
+
+30 (2017). 19. P. K. Kundu, I. M. Cohen, D. R. Dowling, J. Capecelatro, Fluid mechanics (Elsevier, Amster-dam, 2024). 20. S. K. Godunov, Finite difference method for numerical computation of discontinuous solutions of the equations of fluid dynamics. Matematičeskij sbornik 47 , 271 (1959). 21. H. Wang, et al. , Scientific discovery in the age of artificial intelligence. Nature 620 , 47 (2023). 22. J. Jumper, et al. , Highly accurate protein structure prediction with alphafold. Nature 596 , 583 (2021). 23. D. Chen, et al. , Automating crystal-structure phase mapping by combining deep learning with constraint reasoning. Nature Machine Intelligence 3, 812 (2021). 24. Y. Wang, et al. , Scireasoner: Laying the scientific reasoning ground across disciplines. arXiv preprint arXiv:2509.21320 (2025). 25. Z. Chen, et al. , Direct prediction of phonon density of states with euclidean neural networks. 
+
+Advanced Science 8, 2004214 (2021). 26. Z. Wang, J. Cai, Q. Wang, S. Wu, J. Li, Unsupervised discovery of thin-film photovoltaic materials from unlabeled data. npj Computational Materials 7, 128 (2021). 27. F. Han, et al. , High-entropy alloy electrocatalysts bidirectionally promote lithium polysulfide conversions for long-cycle-life lithium–sulfur batteries. ACS Nano 18 , 15167 (2024). 30 28. M. Geiger, T. Smidt, e3nn: Euclidean neural networks. arXiv preprint arXiv:2207.09453 
+
+(2022). 29. S.-Y. Louis, et al. , Graph convolutional neural networks with global attention for improved materials property prediction. Physical Chemistry Chemical Physics 22 , 18141 (2020). 30. S. Batzner, et al. , E(3)-equivariant graph neural networks for data-efficient and accurate inter-atomic potentials. Nature Communications 13 , 2453 (2022). 31. C. Chen, S. P. Ong, A universal graph deep learning interatomic potential for the periodic table. Nature Computational Science 2, 718 (2022). 32. I. Batatia, D. P. Kovács, G. N. C. Simm, C. Ortner, G. Csányi, MACE: Higher order equiv-ariant message passing neural networks for fast and accurate force fields. Advances in Neural Information Processing Systems (2022). 33. Y.-L. Liao, B. Wood, A. Das, T. Smidt, EquiformerV2: Improved equivariant transformer for scaling to higher-degree representations. International Conference on Learning Representa-tions (ICLR) (2024). 34. T. Zhu, et al. , I2–ii–iv–vi4 (i= cu, ag; ii= sr, ba; iv= ge, sn; vi= s, se): Chalcogenides for thin-film photovoltaics. Chemistry of Materials 29 , 7868 (2017). 35. J.-P. Sun, et al. , Structural tolerance factor approach to defect-resistant i2-ii-iv-x4 semiconduc-tor design. Chemistry of Materials 32 , 1636 (2020). 36. R. Woods-Robinson, et al. , Wide band gap chalcogenide semiconductors. Chemical reviews 
+
+120 , 4007 (2020). 37. M.-G. Ju, J. Dai, L. Ma, X. C. Zeng, Perovskite chalcogenides with optimal bandgap and desired optical absorption for photovoltaic devices. Advanced Energy Materials 7, 1700216 (2017). 38. B. Hammer, J. K. Nørskov, Theoretical surface science and catalysis—calculations and con-cepts. Advances in Catalysis 45 , 71 (2000). 39. V. Fung, P. Ganesh, B. G. Sumpter, Physically informed machine learning prediction of electronic density of states. Chemistry of Materials 34 , 4848 (2022). 40. M. R. Carbone, M. Topsakal, D. Lu, S. Yoo, Machine-learning x-ray absorption spectra to quantitative accuracy. Physical review letters 124 , 156401 (2020). 41. A. Kotobi, et al. , Integrating explainability into graph neural network models for the prediction of x-ray absorption spectra. Journal of the American Chemical Society 145 , 22584 (2023). 42. Z. Lin, W. Chen, Y. Lin, X. Zhang, Y. Zhang, Universal and experiment-calibrated prediction of xanes through crystal graph neural network and transfer learning strategy. arXiv preprint arXiv:2512.23449 (2025). 31 43. J. Nguyen, R. Overstreet, E. King, D. Ciesielski, Advancing the prediction of ms/ms spectra using machine learning. Journal of the American Society for Mass Spectrometry 35 , 2256 (2024). 44. S. Goldman, J. Li, C. W. Coley, Generating molecular fragmentation graphs with autoregressive neural networks. Analytical Chemistry 96 , 3419 (2024). 45. A. Young, et al. , Fragnnet: a deep probabilistic model for tandem mass spectrum prediction. 
+
+Transactions on Machine Learning Research (2025). 46. R. Wang, R.-X. Wang, M. Manjrekar, C. W. Coley, Neural graph matching improves retrieval augmented generation in molecular machine learning. arXiv preprint arXiv:2502.17874 (2025). 47. C. Cobas, Nmr signal processing, prediction, and structure verification with machine learning techniques. Magnetic Resonance in Chemistry 58 , 512 (2020). 48. Z. Yang, M. Chakraborty, A. D. White, Predicting chemical shifts with graph neural networks. 
+
+Chemical science 12 , 10802 (2021). 49. G. Petretto, et al. , High-throughput density-functional perturbation theory phonons for inor-ganic materials. Scientific Data 5, 180065 (2018). 50. T. N. Kipf, M. Welling, Semi-supervised classification with graph convolutional networks. 
+
+arXiv preprint arXiv:1609.02907 (2016). 51. K. He, X. Zhang, S. Ren, J. Sun, Deep residual learning for image recognition. Proceedings of the IEEE conference on computer vision and pattern recognition (2016), pp. 770–778. 52. Y. Wang, S. Kong, J. M. Gregoire, C. P. Gomes, Conformal crystal graph transformer with robust encoding of periodic invariance. Proceedings of the AAAI Conference on Artificial Intelligence (2024), vol. 38, pp. 283–291. 53. S. P. Ong, et al. , Python Materials Genomics (pymatgen): A robust, open-source python library for materials analysis. Computational Materials Science 68 , 314 (2013). 54. G. Kresse, J. Furthmüller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set. Physical Review B 54 , 11169 (1996). 55. P. E. Blöchl, Projector augmented-wave method. Physical Review B 50 , 17953 (1994). 56. G. Kresse, D. Joubert, From ultrasoft pseudopotentials to the projector augmented-wave method. Physical Review B 59 , 1758 (1999). 57. V. Wang, N. Xu, J.-C. Liu, G. Tang, W.-T. Geng, VASPKIT: A user-friendly interface facilitating high-throughput computing and analysis using VASP code. Computer Physics Communications 
+
+267 , 108033 (2021). 58. W. A. Harrison, Electronic structure and the properties of solids: the physics of the chemical bond (Courier Corporation, North Chelmsford, MA, 1989). 32 59. P. A. Cox, The electronic structure and chemistry of solids (Oxford University Press, Oxford, UK, 1987). 60. M. Fey, J. E. Lenssen, Fast graph representation learning with PyTorch Geometric. ICLR Workshop on Representation Learning on Graphs and Manifolds (2019). 61. H. Zheng, Z. Yang, W. Liu, J. Liang, Y. Li, Improving deep neural networks using softplus units. 2015 International joint conference on neural networks (IJCNN) (IEEE, 2015), pp. 1–4. 62. D. P. Kingma, J. Ba, Adam: A method for stochastic optimization. International Conference on Learning Representations (ICLR) (2015). 63. I. Loshchilov, F. Hutter, Decoupled weight decay regularization. arXiv preprint arXiv:1711.05101 (2017). 64. W. Webber, A. Moffat, J. Zobel, A similarity measure for indefinite rankings. ACM Transactions on Information Systems 28 , 20:1 (2010). 65. C. Spearman, The proof and measurement of association between two things. The American Journal of Psychology 15 , 72 (1904). 66. B. Hammer, J. K. Nørskov, Why gold is the noblest of all the metals. Nature 376 , 238 (1995). 67. R. Hoffmann, Solids and Surfaces: A Chemist’s View of Bonding in Extended Structures (VCH Publishers, New York, 1988). 68. I. D. Brown, D. Altermatt, Bond-valence parameters obtained from a systematic analysis of the inorganic crystal structure database. Acta Crystallographica Section B: Structural Science 
+
+41 , 244 (1985). 33 Acknowledgments 
+
+Funding: This project was partially supported by Schmidt Sciences programs, an AI2050 Senior Fellowship and an Eric and Wendy Schmidt AI in Science Postdoctoral Fellowship, the National Science Foundation (NSF), and the Air Force Office of Scientific Research (AFOSR; FA9550-23-1-0322). 
+
+Author contributions: C.P.G. and J.M.G. (while at Caltech) conceived the project and supervised the work. Y.W. designed and implemented DeepDOSReasoner under the guidance of C.P.G. and J.M.G. J.M.G., F.R., Z.W., and X.L. designed the use cases. Y.W., T.Y., J.B., and S.K. conducted the experiments. F.R. and Z.W. performed the DFT calculations. Y.W., F.R., Z.W., F.Y., J.M.G., and C.P.G. interpreted the results. Y.W., F.R., Z.W., and C.P.G. wrote the manuscript, with contributions from all authors. 
+
+Competing interests: The authors declare that they have no competing interests. 
+
+Data and materials availability: All data needed to evaluate the conclusions in the paper are present in the paper and/or the Supplementary Materials. The eDOS benchmark and stable-only subset used in this work are derived from raw eDOS data publicly available through the Materials Project ( https://materialsproject.org ). The processed Materials Project identifier lists and the fixed training/validation/test splits defining the eDOS benchmark, its stable-only subset, and the phDOS benchmark are included in the code repository ( https://github.com/gomes-lab/ deep-dos-reasoner ). The DeepDOSReasoner-predicted spectra that fill the missing eDOS for 91 ,405 and the missing phDOS for 127 ,768 materials in the Materials Project are available at https://huggingface.co/datasets/yingheng/mp-predicted-edos-phdos . The new DFT-computed reference spectra generated for the prospective-discovery evaluation and the case studies will be deposited in a public long-term repository upon publication. An interactive demo is available at https://gomes-lab.github.io/deepdosreasoner-demo/ . The source code for DeepDOSReasoner, including training and evaluation scripts, is available at https://github. com/gomes-lab/deep-dos-reasoner .34 Supplementary Materials for 
+
+# DeepDOSReasoner: Physics-grounded reasoning for density-of-states prediction and materials discovery 
+
+Yingheng Wang ∗, Francesco Ricci ∗, Zhilong Wang, Tao Yu, Junwen Bai, Xiangyun Lei, Shufeng Kong, Fengqi You, John M. Gregoire, Carla P. Gomes ∗
+
+> ∗
+
+Corresponding author. Email: yingheng@cs.cornell.edu (Y.W.); francesco.ricci@uclouvain.be (F.R.); gomes@cs.cornell.edu (C.P.G.) 
+
+# S1 Density of States 
+
+S1.1 Electronic Density of States 
+
+The electronic density of states (eDOS) is a fundamental quantity in solid-state physics that char-acterizes how electronic states are distributed in energy within a crystalline material ( 1). For a periodic system with single-particle energy eigenvalues {𝜀 𝑛 (k)} indexed by band 𝑛 and crystal momentum k, the eDOS is defined as 
+
+𝐷 (𝐸 ) = 1
+
+𝑉 BZ ∑︁ 𝑛 
+
+∫
+
+> BZ
+
+𝛿 (𝐸 − 𝜀 𝑛 (k)) 𝑑 k, (S1) where the integral is taken over the Brillouin zone (BZ), 𝑉 BZ denotes its volume, and the index 
+
+𝑛 runs over bands and spin channels, so that spin degeneracy is counted in 𝐷 (𝐸 ). Intuitively, 
+
+𝐷 (𝐸 ) 𝑑𝐸 measures the number of available electronic states whose energies lie within the interval 
+
+[𝐸, 𝐸 + 𝑑𝐸 ].The eDOS provides a compact yet information-rich summary of a material’s electronic struc-ture. Many physical properties, including electrical conductivity, optical absorption, heat capacity, and magnetic response, depend on integrals or moments of the eDOS weighted by appropriate occupation statistics ( 2). In particular, the behavior of the eDOS near the Fermi level governs low-temperature transport, while its global structure reflects orbital hybridization and bonding characteristics encoded by the crystal geometry. A defining feature of the eDOS is the presence of band edges and band gaps . For semiconductors and insulators, the eDOS vanishes over a finite energy interval separating the valence and conduction bands. The detailed shape of the eDOS near the valence-band maximum (VBM) and conduction-band minimum (CBM) determines effective carrier masses, carrier densities, and optical transition strengths ( 4). Accurately capturing these band edges, rather than merely predicting a scalar band gap, is therefore essential for faithful electronic structure modeling. In addition to the fundamental band gap between the valence and conduction bands, the elec-tronic density of states may exhibit valence-band gaps ( VB gaps ), defined as energy intervals with vanishing or strongly suppressed density of states within the valence-band manifold below the Fermi level ( 58 ). Such VB gaps arise from orbital, bonding–antibonding, crystal-field, or correlation-35 induced splittings, and reflect intrinsic electronic structure beyond the global band gap ( 59 ). Unlike the VBM–CBM band gap, VB gaps do not separate occupied from unoccupied states, but instead encode internal organization of occupied electronic states and are therefore important for faithfully representing the fine structure of the valence-band eDOS. Beyond band gaps and VB gaps, the eDOS often exhibits sharp peaks known as van Hove singularities (12 ). These arise from critical points in the band structure where the group velocity vanishes, i.e., ∇k𝜀 𝑛 (k) = 0. Van Hove singularities encode the topology of the electronic bands and are associated with enhanced electronic responses, influencing phenomena such as supercon-ductivity, magnetism, and electronic instabilities. Resolving the location and amplitude of these peaks is particularly challenging, as they are highly sensitive to long-range crystal symmetry and dispersion relations. In practice, the eDOS is computed using density functional theory (DFT) by discretizing the Brillouin zone and approximating the Dirac delta function with a smoothing kernel, such as a Gaussian filter. The resulting eDOS is represented on a finite energy grid and often normalized so that ∫ 𝑏 𝑎 
+
+𝐷 (𝐸 ) 𝑑𝐸 = 𝑁 win , (S2) where [𝑎, 𝑏 ] denotes the energy window of interest and 𝑁 win is the total number of electronic states within that window. Conservation of this in-window spectral mass is the physical constraint that our predictive model preserves by construction. The full-energy integral is itself fixed analytically: ∫ ∞−∞ 𝐷 (𝐸 ) 𝑑𝐸 equals the number of included bands times the spin degeneracy. The in-window count 𝑁 win over the finite window used in this work is the portion of that analytic total falling inside 
+
+[𝑎, 𝑏 ] and is not fixed by composition alone. We therefore estimate the in-window electronic-states count from the crystal structure together with the analytic full-range total using a trained oracle (Section S4.3). Importantly, the total eDOS admits a decomposition into element-projected or orbital-projected 
+
+densities of states (pDOS), which quantify the contribution of each chemical element or orbital to the electronic states at each energy. Such decompositions provide interpretability and link spectral features to local chemical environments, allowing prominent peaks in the eDOS to be traced back to specific elements or bonding motifs. Taken together, the eDOS constitutes a structured scientific spectrum : it is nonnegative over energy, obeys strict conservation laws, contains sharp discontinuities and singular features, and encodes multi-scale information arising from atomic composition, crystal geometry, and long-range periodicity. These properties make eDOS prediction a challenging learning problem that goes beyond unconstrained regression, motivating models that reason over energy-conditioned structure while preserving physical validity. 
+
+S1.2 Phonon Density of States 
+
+The phonon density of states (phDOS) characterizes how vibrational normal modes are distributed in frequency within a crystalline material ( 1, 49 ). For a periodic system with phonon dispersion relations {𝜔 𝜈 (q)} indexed by branch 𝜈 and crystal momentum q, the phDOS is defined as 
+
+𝑔 (𝜔 ) = 1
+
+𝑉 BZ ∑︁ 𝜈 
+
+∫
+
+> BZ
+
+𝛿 (𝜔 − 𝜔 𝜈 (q)) 𝑑 q, (S3) 36 where the integral runs over the Brillouin zone (BZ) and the branch index 𝜈 enumerates the 3 𝑁 
+
+phonon branches of a unit cell containing 𝑁 atoms (three acoustic branches and 3 𝑁 − 3 optical branches). Intuitively, 𝑔 (𝜔 ) 𝑑𝜔 measures the number of vibrational modes whose frequency lies within [𝜔, 𝜔 + 𝑑𝜔 ].Like the eDOS, the phDOS provides a compact bridge between atomic structure and macro-scopic response. Many thermodynamic and transport quantities, including the vibrational con-tribution to the specific heat, the vibrational entropy and free energy, the Debye–Waller factor, and the high-temperature phonon mean free path, are obtained as integrals of 𝑔 (𝜔 ) weighted by Bose–Einstein statistics. The low-frequency tail of 𝑔 (𝜔 ), dominated by the acoustic branches, controls the low-temperature heat capacity through the Debye 𝑇 3 law, while the high-frequency content reflects bond stiffness and atomic mass contrast and largely sets the Debye temperature. A characteristic feature of the phDOS is the separation between acoustic and optical branches and the corresponding low- and high-frequency peak structures. The three acoustic branches start linearly from 𝜔 = 0 at q = 0, with slope set by elastic constants and atomic masses, and dominate the low-frequency portion of the spectrum. The remaining 3 𝑁 − 3 optical branches lie at higher frequencies and produce distinct peak structures whose positions are largely determined by bond strengths, masses, and local symmetry. The presence and width of any phonon band gap , an interval of vanishing 𝑔 (𝜔 ) separating acoustic-dominated and optical-dominated manifolds, encode mass contrast within the unit cell and modulate three-phonon scattering channels relevant to lattice thermal transport. In analogy to the electronic case, the phDOS exhibits van Hove singularities at frequencies where the phonon group velocity vanishes ( ∇q𝜔 𝜈 (q) = 0). These critical-point peaks reveal the topology of the phonon dispersion, amplify electron–phonon coupling at the corresponding frequencies, and are therefore relevant to superconducting transition temperatures within the Eliashberg framework. As in the eDOS case, resolving the location and amplitude of these peaks is challenging because they are sensitive to long-range force constants and dispersion topology. The phDOS is conventionally computed by density-functional perturbation theory (DFPT) ( 49 ), in which interatomic force constants are obtained via linear response and dynamical matrices are diagonalized on a fine q-mesh. The resulting phDOS is represented on a finite frequency grid with the Dirac delta function approximated by a smoothing kernel and is constrained by a strict sum rule 
+
+∫ 𝜔 max 
+
+> 0
+
+𝑔 (𝜔 ) 𝑑𝜔 = 3𝑁, (S4) where 3 𝑁 is the total number of vibrational modes per unit cell and 𝜔 max exceeds the maximum phonon frequency. Conservation of the total number of modes is a hard physical constraint that any predictive model of the phDOS must respect, in direct analogy to the total-state conservation of Eq. S2 for the eDOS. When the phDOS is represented on a truncated grid whose upper limit does not exceed the maximum phonon frequency, as for the [0, 1000 ] cm −1 grid used in this work, Eq. S4 holds only approximately: the in-window mass equals 3 𝑁 minus the weight of modes lying above the cutoff. For the large majority of materials the spectrum has decayed to zero well before 1000 cm −1, so this residual vanishes, ∫ 1000 0 𝑔 (𝜔 ) 𝑑𝜔 = 3𝑁 holds, and the absolute scale is recovered by rescaling with the analytic 3 𝑁 directly; only for the small fraction of compounds with high-frequency optical modes above the cutoff (e.g., light-element or strongly bonded systems) does 3𝑁 slightly over-count the in-window mass (see the phDOS Benchmark paragraph in Section S4). 37 The total phDOS admits a mode-resolved decomposition into atom-projected phonon densities of states, which quantify the mass-weighted contribution of each atom (or species) to the vibrational modes at each frequency. Such decompositions link spectral features to specific atomic motions and bonding motifs and parallel the element-projected decomposition of the eDOS. Taken together, the phDOS shares the same structural form as the eDOS: it is a nonnegative one-dimensional density over a bounded spectral axis with a strict total-mass sum rule, contains sharp acoustic-onset features and van Hove singularities, and admits an atom-resolved decomposi-tion. The principal differences between the two are the spectral coordinate (vibrational frequency versus electronic energy), the sum-rule constant (3 𝑁 versus the electronic-states count 𝑁 win ), and the absence of a Fermi level (and consequently no analogue of valence-band gaps in the eDOS sense). These shared properties are what allow the DeepDOSReasoner formulation, structure-aware spectrum decoding combined with a conservation-preserving continuity-equation refinement, to ap-ply to both spectra essentially unchanged, with only the analytic sum-rule constant substituted at inference time. 
+
+# S2 Constraint-Preserving Physical Reasoning: Mass-Conserving Iterative Refinement 
+
+This appendix provides a formal, closed-loop derivation of the constraint-preserving physical reasoning stage, i.e., mass-conserving iterative refinement, introduced in the main Methods section. Throughout, let the energy domain be Ω = [𝑎, 𝑏 ] ⊂ R, and let 𝑝 (· , 𝑡 ) denote a time-dependent normalized eDOS density. 
+
+S2.1 Transport Model and Conservation Laws 
+
+Assumption 1 (Regularity and boundary condition) . Assume 𝑝 (· , 𝑡 ) is integrable on Ω for each 𝑡 
+
+and 𝑓 𝜃 (· , 𝑡 ) is measurable with 𝑗 (𝑥, 𝑡 ) := 𝑝 (𝑥, 𝑡 ) 𝑓 𝜃 (𝑥, 𝑡 ) well-defined. On bounded Ω = [𝑎, 𝑏 ], we impose the no-flux boundary condition 
+
+𝑗 (𝑎, 𝑡 ) = 𝑗 (𝑏, 𝑡 ) = 0, ∀𝑡. (S5) 
+
+(For Ω = R, replace Eq. S5 by lim 𝑥 →±∞ 𝑗 (𝑥, 𝑡 ) = 0 with integrable tails.) 
+
+Definition 1 (Continuity equation) . Given a velocity field 𝑓 𝜃 : Ω× [ 0, 𝑇 ] → R, we define refinement as pure transport :
+
+𝜕 𝑡 𝑝 (𝑥, 𝑡 ) + 𝜕 𝑥 𝑗 (𝑥, 𝑡 ) = 0, 𝑗 (𝑥, 𝑡 ) := 𝑝 (𝑥, 𝑡 ) 𝑓 𝜃 (𝑥, 𝑡 ). (S6) 
+
+Lemma 2 (Mass conservation) . If 𝑝 satisfies Eq. S6 on Ω = [𝑎, 𝑏 ] and the no-flux condition Eq. S5, then ∫ 𝑏 𝑎 
+
+𝑝 (𝑥, 𝑡 ) 𝑑𝑥 =
+
+∫ 𝑏 𝑎 
+
+𝑝 (𝑥, 0) 𝑑𝑥, ∀𝑡. (S7) 
+
+Proof. Integrate Eq. S6 over [𝑎, 𝑏 ]: 𝑑 𝑑𝑡 
+
+∫ 𝑏 𝑎 𝑝 (𝑥, 𝑡 ) 𝑑𝑥 = − ∫ 𝑏 𝑎 𝜕 𝑥 𝑗 (𝑥, 𝑡 ) 𝑑𝑥 = −( 𝑗 (𝑏, 𝑡 ) − 𝑗 (𝑎, 𝑡 )) .
+
+Apply Eq. S5. □
+
+38 Lemma 3 (Log-density dynamics) . Assume 𝑝 (𝑥, 𝑡 ) > 0 at (𝑥, 𝑡 ). Expanding Eq. S6 yields 
+
+𝜕 𝑡 log 𝑝 (𝑥, 𝑡 ) = − 𝑓 𝜃 (𝑥, 𝑡 ) 𝜕 𝑥 log 𝑝 (𝑥, 𝑡 ) − 𝜕 𝑥 𝑓 𝜃 (𝑥, 𝑡 ). (S8) 
+
+Equivalently, along characteristics 𝑥 ′(𝑡 ) = 𝑓 𝜃 (𝑥 (𝑡 ), 𝑡 ),
+
+𝐷 𝐷𝑡 log 𝑝 (𝑥 (𝑡 ), 𝑡 ) := 𝜕 𝑡 log 𝑝 + 𝑓 𝜃 𝜕 𝑥 log 𝑝 = −𝜕 𝑥 𝑓 𝜃 . (S9) 
+
+Proof. By product rule, Eq. S6 is 𝜕 𝑡 𝑝 + 𝑓 𝜃 𝜕 𝑥 𝑝 + 𝑝 𝜕 𝑥 𝑓 𝜃 = 0. Divide by 𝑝 > 0 to obtain Eq. S8. Substitute 𝑥 ′(𝑡 ) = 𝑓 𝜃 to get Eq. S9. □
+
+S2.2 Learning the Velocity Field via Spectrum Matching 
+
+We parameterize the velocity field as a neural network 𝑓 𝜃 (𝑥, 𝑡 ; 𝑝, C) conditioned on the current density 𝑝 (· , 𝑡 ) and a crystal context C produced by Stage I (state-dependent / Markovian transport). Training does not regress 𝑓 𝜃 against an analytic reference field; instead, we back-propagate a spectrum-matching loss directly through the 𝐾 -step discretized rollout defined by Eq. S13–Eq. S14. Let ˆ 𝑝 𝑇 (𝜃 ) denote the output of that rollout starting from a frozen Stage I initial density 𝑝 0, and let 𝑝 𝑇 be the DFT-derived normalized target. We train against the KL divergence 
+
+Lstage −2 (𝜃 ) = 𝐷 KL 
+
+ 𝑝 𝑇 ˆ𝑝 𝑇 (𝜃 ) =
+
+> 𝑁 𝑥
+
+∑︁ 
+
+> 𝑖 =1
+
+𝑝 𝑇 (𝑥 𝑖 ) log 𝑝 𝑇 (𝑥 𝑖 )
+
+ˆ𝑝 𝑇 (𝑥 𝑖 ; 𝜃 ) Δ𝑥, (S10) in the same distributional form used by the Stage I decoder. The upwind CDF update (S13), the boundary masking, and the finite-difference density recovery (S14) are all elementary, differentiable tensor operations, so 𝜕 Lstage −2/𝜕𝜃 is obtained by standard back-propagation through the entire 𝐾 -step rollout. Crucially, the conservation guarantees of Theorems 5 and 6 are properties of the integrator, not of the loss: under the CFL condition they hold for any velocity field at every step of training. The KL gradient in Eq. S10 therefore acts purely on where 𝑓 𝜃 moves mass along the energy axis, and the iterates ˆ 𝑝 𝑇 (𝜃 ) remain valid normalized densities throughout training. No auxiliary conservation-penalty terms are needed. 
+
+S2.3 CDF Transport and Equivalence to Density Transport 
+
+Definition 2 (Cumulative distribution function) . Define the CDF of 𝑝 (· , 𝑡 ) on R (or on Ω with appropriate extension) 
+
+𝐹 (𝑥, 𝑡 ) :=
+
+∫ 𝑥 
+
+> −∞
+
+𝑝 (𝑢, 𝑡 ) 𝑑𝑢. (S11) 
+
+Lemma 4 (CDF advection PDE) . If 𝑝 satisfies Eq. S6 with velocity 𝑓 𝜃 , then 𝐹 satisfies the first-order advection equation 
+
+𝜕 𝑡 𝐹 (𝑥, 𝑡 ) + 𝑓 𝜃 (𝑥, 𝑡 ) 𝜕 𝑥 𝐹 (𝑥, 𝑡 ) = 0. (S12) 
+
+Conversely, if 𝐹 solves Eq. S12 and is differentiable in 𝑥 , then 𝑝 = 𝜕 𝑥 𝐹 solves Eq. S6. 
+
+39 Proof. Differentiate Eq. S11 in 𝑡 and use Eq. S6: 𝜕 𝑡 𝐹 (𝑥, 𝑡 ) = ∫ 𝑥  
+
+> −∞
+
+𝜕 𝑡 𝑝 𝑑𝑢 = − ∫ 𝑥  
+
+> −∞
+
+𝜕 𝑢 ( 𝑝 𝑓 𝜃 ) 𝑑𝑢 =
+
+−( 𝑝 𝑓 𝜃 )( 𝑥, 𝑡 ). Since 𝜕 𝑥 𝐹 = 𝑝 , we obtain 𝜕 𝑡 𝐹 + 𝑓 𝜃 𝜕 𝑥 𝐹 = 0. Conversely, differentiating Eq. S12 w.r.t. 
+
+𝑥 yields Eq. S6. □
+
+S2.4 Discrete Upwind Scheme and Discrete Validity 
+
+Partition Ω = [𝑎, 𝑏 ] into 𝑁 𝑥 uniform bins of width Δ𝑥 = (𝑏 − 𝑎 )/ 𝑁 𝑥 , indexed 𝑖 = 1, . . . , 𝑁 𝑥 , and let 
+
+{𝑡 𝑘 }𝐾 𝑘 =0 with step Δ𝑡 = 𝑇 /𝐾 . Let 𝐹 𝑘 𝑖 ≈ 𝐹 (𝑥 𝑖 , 𝑡 𝑘 ) denote the discrete CDF at the upper edge of bin 
+
+𝑖 , with the fixed boundary values 𝐹 𝑘  
+
+> 0
+
+≡ 0 and 𝐹 𝑘 𝑁 𝑥 ≡ 1, and let 𝑣 𝑘 𝑖 := 𝑓 𝜃 (𝑥 𝑖 , 𝑡 𝑘 ; 𝑝 𝑘 , C) with 𝑣 𝑘 𝑁 𝑥 = 0(no-flux at 𝑏 ; the pinned lower endpoint 𝐹 𝑘  
+
+> 0
+
+≡ 0 lies outside the update range, so no flux crosses 𝑎 ). 
+
+Definition 3 (Upwind update) . We update the CDF by a forward-Euler, first-order upwind scheme: 
+
+𝐹 𝑘 +1 
+
+> 𝑖
+
+= 𝐹 𝑘 𝑖 − Δ𝑡 𝑣 𝑘 𝑖 𝐷 up  
+
+> 𝑥
+
+𝐹 𝑘 𝑖 , (S13) where 
+
+𝐷 up  
+
+> 𝑥
+
+𝐹 𝑘 𝑖 =
+
+  
+
+> 𝐹 𝑘 𝑖 −𝐹 𝑘 𝑖 −1
+> Δ𝑥
+
+, 𝑣 𝑘 𝑖 ≥ 0, 
+
+> 𝐹 𝑘 𝑖 +1−𝐹 𝑘 𝑖
+> Δ𝑥
+
+, 𝑣 𝑘 𝑖 < 0.
+
+The update is applied for 𝑖 = 1, . . . , 𝑁 𝑥 with 𝑣 𝑘 𝑁 𝑥 = 0 (no-flux); the upper boundary value 
+
+𝐹 𝑘 𝑁 𝑥 ≡ 1 stays fixed because 𝑣 𝑘 𝑁 𝑥 = 0, while the lower boundary value 𝐹 𝑘  
+
+> 0
+
+≡ 0 lies outside the update range; the case 𝑣 𝑘 𝑖 < 0 never references an index beyond 𝐹 𝑘 𝑁 𝑥 .
+
+Lemma 5 (Discrete monotonicity and nonnegativity) . Assume the Courant–Friedrichs–Lewy (CFL) condition max 𝑖 |𝑣 𝑘 𝑖 | Δ𝑡  
+
+> Δ𝑥
+
+≤ 12 for all 𝑘 . If 𝐹 𝑘 is nondecreasing in 𝑖 (i.e., 𝐹 𝑘 𝑖 ≥ 𝐹 𝑘 𝑖 −1), then 𝐹 𝑘 +1 is also nondecreasing. Consequently, the recovered density 
+
+𝑝 𝑘 𝑖 := 𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1
+
+Δ𝑥 ≥ 0 (S14) 
+
+is nonnegative for all 𝑖 = 1, . . . , 𝑁 𝑥 (using 𝐹 𝑘  
+
+> 0
+
+≡ 0). Proof. Write 𝜆 𝑘 𝑖 := |𝑣 𝑘 𝑖 | Δ𝑡 /Δ𝑥 ∈ [ 0, 12 ]. By the upwind rule Eq. S13, each interior update is a convex combination of two neighboring CDF values, 
+
+𝐹 𝑘 +1 
+
+> 𝑖
+
+=
+
+((1 − 𝜆 𝑘 𝑖 ) 𝐹 𝑘 𝑖 + 𝜆 𝑘 𝑖 𝐹 𝑘 𝑖 −1, 𝑣 𝑘 𝑖 ≥ 0,
+
+(1 − 𝜆 𝑘 𝑖 ) 𝐹 𝑘 𝑖 + 𝜆 𝑘 𝑖 𝐹 𝑘 𝑖 +1, 𝑣 𝑘 𝑖 < 0,
+
+while the boundary bins are inert, 𝐹 𝑘 +10 = 𝐹 𝑘  
+
+> 0
+
+≡ 0 and 𝐹 𝑘 +1 
+
+> 𝑁 𝑥
+
+= 𝐹 𝑘 𝑁 𝑥 ≡ 1 (the lower endpoint 
+
+𝐹 𝑘  
+
+> 0
+
+lies outside the update range, and 𝑣 𝑘 𝑁 𝑥 = 0 holds the upper endpoint fixed). Each update is nondecreasing in every 𝐹 𝑘 𝑗 it depends on, as all coefficients lie in [0, 1]. To check that the ordering is preserved, fix an interior interface and compare 𝐹 𝑘 +1 
+
+> 𝑖
+
+with 𝐹 𝑘 +1 
+
+> 𝑖 −1
+
+under the hypothesis 𝐹 𝑘 𝑗 ≥ 𝐹 𝑘 𝑗 −1
+
+for all 𝑗 . For the same-sign configuration 𝑣 𝑘 𝑖 −1, 𝑣 𝑘 𝑖 ≥ 0, 
+
+𝐹 𝑘 +1 
+
+> 𝑖
+
+− 𝐹 𝑘 +1 
+
+> 𝑖 −1
+
+= (1 − 𝜆 𝑘 𝑖 )  𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1
+
+ + 𝜆 𝑘 𝑖 −1
+
+ 𝐹 𝑘 𝑖 −1 − 𝐹 𝑘 𝑖 −2
+
+ ≥ 0,
+
+40 and the cases 𝑣 𝑘 𝑖 −1, 𝑣 𝑘 𝑖 < 0 and the converging case 𝑣 𝑘 𝑖 −1 ≥ 0 > 𝑣 𝑘 𝑖 are nonnegative by the same kind of decomposition, all under 𝜆 ≤ 1 alone. The only delicate case is the diverging interface 
+
+𝑣 𝑘 𝑖 −1 < 0 ≤ 𝑣 𝑘 𝑖 , where 
+
+𝐹 𝑘 +1 
+
+> 𝑖
+
+− 𝐹 𝑘 +1 
+
+> 𝑖 −1
+
+=  𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1
+
+   1 − 𝜆 𝑘 𝑖 − 𝜆 𝑘 𝑖 −1
+
+ ≥ 0,
+
+which is nonnegative precisely because 𝜆 𝑘 𝑖 + 𝜆 𝑘 𝑖 −1 ≤ 1—exactly what the bound 𝜆 ≤ 12 guarantees. (The looser bound 𝜆 ≤ 1 does not suffice: taking 𝜆 𝑘 𝑖 −1 = 𝜆 𝑘 𝑖 = 1 at a diverging interface makes this increment negative, producing a negative recovered density.) Hence 𝐹 𝑘 +1 is nondecreasing, and Eq. S14 is a forward difference of a nondecreasing sequence with 𝐹 𝑘  
+
+> 0
+
+≡ 0, so 𝑝 𝑘 𝑖 ≥ 0. □
+
+Lemma 6 (Discrete mass conservation) . Let 𝑝 𝑘 𝑖 be defined by Eq. S14. With the fixed boundary values 𝐹 𝑘  
+
+> 0
+
+≡ 0 and 𝐹 𝑘 𝑁 𝑥 ≡ 1,
+
+> 𝑁 𝑥
+
+∑︁ 
+
+> 𝑖 =1
+
+𝑝 𝑘 𝑖 Δ𝑥 = 𝐹 𝑘 𝑁 𝑥 − 𝐹 𝑘  
+
+> 0
+
+= 1
+
+for all 𝑘 , i.e., total mass is conserved exactly (up to floating-point rounding, which a final renor-malization absorbs). This holds for any velocity field, independently of the CFL condition, since it uses only the fixed endpoints. Proof. By telescoping, Í𝑁 𝑥  
+
+> 𝑖 =1
+
+𝑝 𝑘 𝑖 Δ𝑥 = Í𝑁 𝑥  
+
+> 𝑖 =1
+
+(𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1) = 𝐹 𝑘 𝑁 𝑥 − 𝐹 𝑘  
+
+> 0
+
+= 1−0, using the fixed boundary values. □
+
+S2.5 End-to-End Validity Guarantee 
+
+Proposition 7 (Constraint-preserving refinement) . Assume the refinement evolves a valid initial CDF 𝐹 (· , 0) (nondecreasing with limits 0 and 1) under Theorem 4 in the continuous setting, or under Eq. S13 with the CFL condition in the discrete setting. Then the resulting refined density 
+
+𝑝 (· , 𝑡 ) = 𝜕 𝑥 𝐹 (· , 𝑡 ) (or 𝑝 𝑘 𝑖 via Eq. S14) satisfies: 1. Nonnegativity: 𝑝 (· , 𝑡 ) ≥ 0 (or 𝑝 𝑘 𝑖 ≥ 0); 2. Mass conservation: ∫ 
+
+> Ω
+
+𝑝 (· , 𝑡 ) 𝑑𝑥 = 1 (or Í𝑖 𝑝 𝑘 𝑖 Δ𝑥 = 1); 3. Pure transport: refinement redistributes spectral mass without creation/destruction. Proof. Continuous case: by Theorem 4, density transport is equivalent to CDF advection; Theo-rem 2 gives conservation, and CDF monotonicity implies nonnegativity. Discrete case: Theorem 5 gives nonnegativity and Theorem 6 gives conservation. □
+
+Remark. These guarantees hold by construction at every step of the discretized rollout, inde-pendently of how 𝑓 𝜃 is parameterized or trained: mass conservation (Theorem 6) follows from the fixed boundary values alone and is therefore unconditional, while nonnegativity (Theorem 5) addi-tionally requires the CFL condition max 𝑖 |𝑣 𝑘 𝑖 |Δ𝑡 /Δ𝑥 ≤ 12 , which we enforce by zero-initializing and clamping the velocity field (Section S4). Back-propagating Eq. S10 through the rollout therefore yields an end-to-end closed-loop refinement module in which the spectrum-matching loss is the only training signal and constraint preservation is delegated entirely to the integrator. 41 S3 Algorithm 
+
+This section summarizes the training and inference pipeline of DeepDOSReasoner, including (i) structure-aware spectrum decoding, (ii) constraint-preserving physical reasoning via mass-conserving iterative refinement, and (iii) test-time recovery of the absolute spectrum by rescaling the predicted normalized shape with the total in-window mass 𝑍 , which is supplied by a trained states-count oracle for eDOS and by the analytic modes count 3 𝑁 directly for phDOS (Section S4.3). 
+
+Notation. Let a crystal be represented as a graph 𝐺 = (𝑉, 𝐸 ) with node features and edge features. Let the energy axis [𝑎, 𝑏 ] be discretized into 𝑁 𝑥 uniform bins of width Δ𝑥 = (𝑏 − 𝑎 )/ 𝑁 𝑥 , indexed 
+
+𝑖 = 1, . . . , 𝑁 𝑥 . The ground-truth (unnormalized) eDOS is 𝑦 ∈ R𝑁 𝑥  
+
+> +
+
+and its normalized density is 
+
+𝑝 𝑇 = 𝑦 /( Í𝑖 𝑦 𝑖 Δ𝑥 ), so that Í𝑖 𝑝 𝑇,𝑖 Δ𝑥 = 1. The decoder predicts ˆ 𝑦 0 ∈ R𝑁 𝑥  
+
+> +
+
+and its normalized density is 𝑝 0 = ˆ𝑦 0/( Í𝑖 ˆ𝑦 0,𝑖 Δ𝑥 ). Each density is represented by its discrete CDF with the fixed boundary values 𝐹 0 ≡ 0 and 𝐹 𝑁 𝑥 ≡ 1; we write 𝐹 𝑘 for the CDF at rollout step 𝑘 , so 𝐹 0 is the CDF of 𝑝 0. The refinement velocity network is 𝑓 𝜃 (𝑥, 𝑡 ; 𝑝, C) , conditioned on the current density 𝑝 and a pooled crystal context C (encoder global feature and decoder-side context). The decoder and the refinement act only on the normalized shape ; the absolute spectrum is recovered at inference as ˆ𝑦 = 𝑍 𝑝 , where the total in-window mass 𝑍 is set differently per spectrum. For eDOS, a separate states-count oracle Oracle 𝜓 (parameters 𝜓 ) regresses the intensive ratio 𝑅 = 𝑁 win /𝑁 tot from the crystal graph 𝐺 and the analytic full-range total 𝑁 tot = ∫ ∞−∞ 𝐷 𝑑𝐸 (number of included bands times spin degeneracy), and the scale is recovered as 𝑍 = 𝑁 win = 𝑅 𝑁 tot ; for phDOS the [0, 1000 ] cm −1
+
+window captures all modes for the large majority of materials, so the analytic modes count 𝑍 = 3𝑁 
+
+is used directly (Section S4.3). 
+
+S3.1 Training and Inference Procedure 
+
+We show the training and inference pipelines of DeepDOSReasoner in Algorithm S1. We also provide some useful notes for practical implementation below. 
+
+Algorithm S1. (DeepDOSReasoner) Training and Inference 
+
+Require: Training set D = {( 𝐺 (𝑛 ) , 𝑦 (𝑛 ) )} 𝑁 data  
+
+> 𝑛 =1
+
+; 𝑁 𝑥 energy bins {𝑥 𝑖 }𝑁 𝑥  
+
+> 𝑖 =1
+
+(CDF boundaries 𝐹 0 ≡ 0, 𝐹 𝑁 𝑥 ≡ 1); refinement horizon 𝑇 ; number of update steps 𝐾 ; Δ𝑡 = 𝑇 /𝐾 
+
+Require: Decoder parameters 𝜙 ; refinement parameters 𝜃 ; states-count oracle Oracle 𝜓 (eDOS scale only) 
+
+(Training) Structure-aware Spectrum Decoding 
+
+1: for each minibatch do 
+
+2: Encode crystal with edge-aware crystal graph Transformer: {ℎ 𝑗 }, ℎ 𝑥 ← Enc 𝜙 (𝐺 ) ⊲ 𝑗 indexes atoms 3: Decode eDOS with energy self-attention + source (atom-to-energy) attention: 4: ˆ𝑦 0 ← Dec 𝜙 ({ ℎ 𝑗 }, ℎ 𝑥 , {𝑥 𝑖 }) 
+
+5: Normalize: 𝑝 𝑇 ← 𝑦 /( Í𝑖 𝑦 𝑖 Δ𝑥 ), 𝑝 0 ← ˆ𝑦 0/( Í𝑖 ˆ𝑦 0,𝑖 Δ𝑥 )
+
+6: Compute distributional reconstruction loss: 7: Lstage −1 (𝜙 ) ← 𝐷 KL ( 𝑝 𝑇 ∥ 𝑝 0)
+
+8: Update decoder parameters: 𝜙 ← 𝜙 − 𝜂 𝜙 ∇𝜙 Lstage −1
+
+9: end for 
+
+(Training) Mass-Conserving Iterative Refinement 
+
+10: for each minibatch {( 𝐺, 𝑦 )} ∼ D do 
+
+11: (Freeze 𝜙 ) Compute initial prediction ˆ 𝑦 0 via Stage I; normalize to 𝑝 0
+
+42 12: Normalize ground truth to 𝑝 𝑇 ← 𝑦 /( Í𝑖 𝑦 𝑖 Δ𝑥 ); build pooled context C (encoder global feature and decoder-side context) from Stage I 13: Initialize CDF: 𝐹 00 ← 0, 𝐹 0 
+
+> 𝑖
+
+← Í𝑖 𝑚 =1 𝑝 0,𝑚 Δ𝑥 for 𝑖 = 1, . . . , 𝑁 𝑥 ; set step size Δ𝑡 ← 𝑇 /𝐾 
+
+14: for 𝑘 = 0, 1, . . . , 𝐾 − 1 do ⊲ differentiable 𝐾 -step upwind rollout 15: Recover current density: 𝑝 𝑘 𝑖 ← ( 𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1)/ Δ𝑥 for 𝑖 = 1, . . . , 𝑁 𝑥 (using 𝐹 𝑘  
+
+> 0
+
+≡ 0; for conditioning) 16: Evaluate per-bin velocity: 𝑣 𝑘 𝑖 ← 𝑓 𝜃 (𝑥 𝑖 , 𝑡 𝑘 ; 𝑝 𝑘 , C) ; set 𝑣 𝑘 𝑁 𝑥 = 0 (no-flux) 17: Upwind CDF update: 𝐹 𝑘 +1 
+
+> 𝑖
+
+← 𝐹 𝑘 𝑖 − Δ𝑡 𝑣 𝑘 𝑖 𝐷 up  
+
+> 𝑥
+
+𝐹 𝑘 𝑖 , clipped to [0, 1]
+
+18: end for 
+
+19: Recover final density: ˆ𝑝 𝑇 ,𝑖 ← ( 𝐹 𝐾 𝑖 − 𝐹 𝐾 𝑖 −1)/ Δ𝑥 for 𝑖 = 1, . . . , 𝑁 𝑥 (using 𝐹 𝐾  
+
+> 0
+
+≡ 0); renormalize 20: KL spectrum-matching loss: Lstage −2 (𝜃 ) ← 𝐷 KL 
+
+ 𝑝 𝑇 ˆ𝑝 𝑇 (𝜃 )
+
+21: Update refinement parameters: 𝜃 ← 𝜃 − 𝜂 𝜃 ∇𝜃 Lstage −2 ⊲ back-prop through rollout 22: end for 
+
+(Inference) Decoding → Reasoning 
+
+23: function Infer( 𝐺 )24: {ℎ 𝑗 }, ℎ 𝑥 ← Enc 𝜙 (𝐺 ); ˆ𝑦 0 ← Dec 𝜙 ({ ℎ 𝑗 }, ℎ 𝑥 , {𝑥 𝑖 }) 
+
+25: 𝑝 0 ← ˆ𝑦 0/( Í𝑖 ˆ𝑦 0,𝑖 Δ𝑥 ); 𝐹 00 ← 0, 𝐹 0 
+
+> 𝑖
+
+← Í𝑖 𝑚 =1 𝑝 0,𝑚 Δ𝑥 ⊲ initial CDF 26: Pooled context C (encoder global feature and decoder-side context) from Stage I 27: for 𝑘 = 0, 1, . . . , 𝐾 − 1 do ⊲ same upwind rollout as training, Δ𝑡 = 𝑇 /𝐾 
+
+28: Recover current density: 𝑝 𝑘 𝑖 ← ( 𝐹 𝑘 𝑖 − 𝐹 𝑘 𝑖 −1)/ Δ𝑥 for 𝑖 = 1, . . . , 𝑁 𝑥 (using 𝐹 𝑘  
+
+> 0
+
+≡ 0; for conditioning) 29: Evaluate per-bin velocity: 𝑣 𝑘 𝑖 ← 𝑓 𝜃 (𝑥 𝑖 , 𝑡 𝑘 ; 𝑝 𝑘 , C) ; set 𝑣 𝑘 𝑁 𝑥 = 030: Upwind CDF update: 𝐹 𝑘 +1 
+
+> 𝑖
+
+← 𝐹 𝑘 𝑖 − Δ𝑡 𝑣 𝑘 𝑖 𝐷 up  
+
+> 𝑥
+
+𝐹 𝑘 𝑖 , clipped to [0, 1]
+
+31: end for 
+
+32: Recover final density: 𝑝 𝐾 𝑖 ← ( 𝐹 𝐾 𝑖 − 𝐹 𝐾 𝑖 −1)/ Δ𝑥 for 𝑖 = 1, . . . , 𝑁 𝑥 (using 𝐹 𝐾  
+
+> 0
+
+≡ 0); renormalize ⊲ normalized shape 
+
+(Inference) Absolute-scale recovery (states-count oracle for eDOS; analytic 3𝑁 for phDOS) 
+
+33: if eDOS then 
+
+34: 𝑁 tot ← ∫ ∞−∞ 𝐷 𝑑𝐸 ⊲ analytic: # included bands × spin degeneracy 35: 𝑅 ← Oracle 𝜓 (𝐺, 𝑁 tot ); 𝑍 ← 𝑅 · 𝑁 tot ⊲ oracle regresses 𝑅 = 𝑁 win /𝑁 tot 
+
+36: else if phDOS then 
+
+37: 𝑍 ← 3𝑁 ⊲ analytic modes count used directly; no oracle 38: end if 
+
+39: Rescale to absolute DOS: ˆ 𝑦 ← 𝑍 · 𝑝 𝐾 
+
+40: return absolute DOS ˆ 𝑦 (and normalized shape 𝑝 𝐾 )41: end function 
+
+Upwind Derivative. For 𝐷 up 
+
+𝑥 , use 
+
+𝐷 up 
+
+𝑥 (𝐹 )𝑖 =
+
+(
+
+(𝐹 𝑖 − 𝐹 𝑖 −1)/ Δ𝑥, 𝑣 𝑖 ≥ 0,
+
+(𝐹 𝑖 +1 − 𝐹 𝑖 )/ Δ𝑥, 𝑣 𝑖 < 0,
+
+with boundary handling consistent with no-flux (or fixed-endpoint) conditions. 
+
+Practical Stability. Enforce a CFL condition max 𝑖 |𝑣 𝑖 | Δ𝑡 /Δ𝑥 ≤ 12 (via smaller Δ𝑡 or clamping) to keep the CDF monotone and the density nonnegative; the looser bound ≤ 1 does not guarantee monotonicity where the velocity field changes sign (see Theorem 5). 43 S4 Additional Experimental Setup Details 
+
+S4.1 Data Curation Setup 
+
+eDOS Benchmark. Our primary eDOS benchmark is curated from Materials Project structures and DFT electronic-structure calculations ( 7, 14 ) and spans both thermodynamically stable and metastable entries; metastable entries dominate the dataset. For the controlled stability analysis reported in the main text, we additionally use a stable-only subset comprising the structures lying on the convex hull (energy above hull equal to zero). The same preprocessing pipeline is applied to both protocols. The target is the electronic density of states (eDOS) ( 𝐷 (𝐸 )), which describes how densely electronic states populate each energy level ( 𝐸 ). A central feature of realistic spectra is the band gap: for an insulator/semiconductor, there exists an energy interval with (near-)zero density separating the valence band (occupied states) from the conduction band (unoccupied states). The valence-band maximum (VBM) and conduction-band minimum (CBM) define the gap edges, with 
+
+𝐸 𝑔 = 𝐸 CBM − 𝐸 VBM ≥ 0. Unlike previous work that removes the interval [𝐸 VBM , 𝐸 CBM ] for gapped materials—effectively “splicing” the spectrum and sidestepping gap prediction—we retain the full eDOS so the model must learn both (i) to place the gap at the correct energy and (ii) to maintain the sharp spectral transition at the band edges. This design is closer to the physical object returned by electronic-structure calculations and makes evaluation more stringent, since small errors near 
+
+𝐸 VBM and 𝐸 CBM can blur the gap or introduce spurious in-gap states. The preprocessing pipeline applied to each raw DOS consists of three steps. (i) Fermi-level alignment : each spectrum is shifted along the energy axis so that the DFT-computed Fermi level 
+
+𝐸 𝐹 lies at 𝐸 = 0, placing valence and conduction features on a common reference across materials regardless of their absolute Fermi energies. (ii) Gaussian smearing : the aligned spectrum is convolved with a Gaussian kernel of width 𝜎 = 0.5 eV, attenuating discretization noise and finite-𝑘 -point sampling artifacts while preserving physical band-edge sharpness and van Hove singularities sufficiently to evaluate fine spectral structure. (iii) Area-preserving rebinning : the smoothed spectrum is rebinned onto a uniform 128-bin grid over [− 4, 4] eV by integrating the smoothed continuous spectrum over each target bin and dividing by the bin width, so that the discretized output exactly conserves the integral of the smoothed spectrum (and, consequently, the integrated number of states up to the grid endpoints). Together, retaining the full spectrum and using a conservation-respecting discretization yields a challenging, physically faithful benchmark that emphasizes band-edge fidelity, gap sharpness, and the model’s ability to reproduce fine-grained spectral structure rather than only coarse integrated properties. 
+
+phDOS Benchmark. For the phonon density of states experiments, we adopt the DFT-computed phDOS dataset released by ( 25 ), which collects DFPT-derived phonon spectra ( 49 ) for 1 ,524 crystalline materials drawn from the Materials Project as part of the high-throughput Materials Project phonon database. In the source release, the raw high-resolution DFPT phDOS is first smoothed with a Savitzky–Golay filter (window length 101, polynomial order 3) to attenuate finite-
+
+q-grid sampling artifacts while preserving the dominant acoustic-onset, optical-peak, and van Hove features, and the smoothed spectrum over [0, 1000 ] cm −1 is then interpolated onto a uniform 51-point frequency grid (spacing 20 cm −1). We adopt the train/validation/test partition supplied by the source release, so the held-out test set used in the main text contains 𝑛 = 152 materials, and we use 44 the released spectra without further reprocessing: each phDOS is already on the common 51-point grid and is treated as a nonnegative one-dimensional density over the bounded frequency axis. The target is the phDOS 𝑔 (𝜔 ), which describes how densely vibrational normal modes populate each frequency 𝜔 (see Section S1.2 for background). Unlike the eDOS, the phDOS has no Fermi level and no analogue of the VBM–CBM band gap, but the same total-mass conservation law applies, in the form of the modal sum rule ∫ 𝑔 (𝜔 ) 𝑑𝜔 = 3𝑁 for a unit cell with 𝑁 atoms (Eq. S4). This rule holds over the full spectrum [0, ∞) ; on the truncated [0, 1000 ] cm −1 grid it equals 3 𝑁 
+
+only when the window captures every mode. In practice the cutoff is high enough that the phDOS has decayed to zero before 1000 cm −1 for the large majority of materials—about 94% of the dataset (143 /152 test materials), for which ∫ 1000 0 𝑔 𝑑𝜔 = 3𝑁 holds and rescaling by the analytic 3 𝑁 is exact (the trapezoidal endpoint term vanishes because 𝑔 ≈ 0 at the edge). For the remaining ∼6% (9 /152 test; 86 /1,524 overall)—light-atom or strongly bonded compounds containing O, N, P, H, Be, B, C, or F, whose high-frequency optical stretches (e.g., O–H, B–N, B–O) extend beyond 1000 cm −1—the window truncates part of the spectrum and the analytic 3 𝑁 slightly over-counts the in-window mass. At inference time we therefore rescale our predicted normalized shape by the analytic modes count 
+
+𝑍 = 3𝑁 directly (no learned scale oracle is used for phDOS, unlike the eDOS case of Section S4.3), following the same normalize-and-rescale protocol used for eDOS but with the analytic constant substituted. No architectural or training changes are made for the phDOS benchmark: both Stage I (structure-aware spectrum decoding) and Stage II (mass-conserving iterative refinement) operate on the 51-point frequency grid in place of the 128-bin energy grid, and the only inference-time difference relative to the eDOS pipeline is the choice of 𝑍 . The phDOS benchmark therefore acts as a cross-physics transfer test of the framework: it changes the spectral coordinate, the grid resolution, and the sum-rule constant, while keeping the underlying conservation law in continuity-equation form. 
+
+S4.2 Training Setup 
+
+Edge-Aware Crystal Graph Transformer. Our Edge-Aware Crystal Graph Transformer encoder comprises three stacked TransformerConv layers ( 60 ) with hidden size 512. We set both the node embedding dimension 𝑑 ℎ and edge embedding dimension 𝑑 𝑒 to 512, and use 4 attention heads per layer. Each layer wraps the edge-modulated attention update in a gated residual connection that adaptively interpolates between the new representation and the projected input via a learnable gate, with LayerNorm applied to the gated combination before the post-norm nonlinearity, exactly as described in the main Methods. To regularize the encoder, we apply node-feature dropout with rate 
+
+𝑝 = 0.2 in each layer. 
+
+Structure-to-Spectrum Decoder. The Structure-to-Spectrum Decoder predicts eDOS on an en-ergy grid using a two-stage decoding design. The first decoder module attends from positional (energy-bin) queries to the crystal graph representations to produce an intermediate spectrum repre-sentation; the second module then performs an additional round of attention refinement, conditioned on the same crystal representations. Each module contains 6 Transformer layers (12 layers total). We use an embedding dimension of 512, feed-forward dimension 2048, and 8 attention heads per layer. We adopt a Pre-LayerNorm formulation, where layer normalization precedes the attention and FFN sublayers, which improves optimization stability relative to Post-LayerNorm. The final 45 output is passed through Softplus (61 ) to enforce nonnegativity, and is then normalized to sum to one across energy bins, yielding an initial normalized eDOS that can be treated as a discrete probability distribution. 
+
+Mass-Conserving Iterative Refinement. Starting from the initial prediction, we apply a Mass-Conserving Iterative Refinement module that improves the density via a learned transport (velocity) field while preserving total mass. The velocity-field network follows a simplified variant of the decoder architecture and keeps the same core hyperparameters (embedding size, FFN size, and number of heads) to model fine-grained transport dynamics. For refinement, we discretize the time horizon 𝑡 ∈ [ 0, 𝑇 ] with 𝑇 = 1 and 𝐾 = 5 steps, giving Δ𝑡 = 𝑇 /𝐾 = 0.2. 
+
+Velocity-Field Network. Concretely, the velocity field 𝑓 𝜃 is parameterized as a per-bin Trans-former. For each of the 𝑁 𝑥 spectral bins we form an input by concatenating four features: alearned positional embedding for the bin index, the current normalized density value 𝑝 𝑘 at that bin, a scalar time fraction 𝑡 𝑘 /𝑇 broadcast across bins, and a Stage I crystal context of dimension 2 𝑑 model (encoder global feature concatenated with the decoder-side context) broadcast across bins. The concatenation is linearly projected back to 𝑑 model through a single Linear layer followed by 
+
+LeakyReLU , and the resulting sequence is processed by two stacked self-attention blocks whose embedding dim, FFN dim, head count, and per-block layer count match the Stage I decoder (Ta-ble S1). A final Linear layer maps each per-bin hidden state to a scalar velocity, producing the per-bin velocities {𝑣 𝑘 𝑖 }𝑁 𝑥  
+
+> 𝑖 =1
+
+that drive the upwind CDF update. The output velocities are clamped so that the per-bin Courant number satisfies |𝑣 𝑘 𝑖 | Δ𝑡 /Δ𝑥 ≤ 12 (i.e., |𝑣 𝑘 𝑖 | ≤ Δ𝑥 /( 2Δ𝑡 )); this enforces the CFL condition of Theorem 5 by construction for any network weights, keeping every coefficient of the convex-combination upwind update nonnegative, so the discrete maximum principle holds and the recovered density stays nonnegative at every rollout step. The weight and bias of this output projection are zero-initialized, so at the start of training the velocity field is identically zero and the discrete upwind step reduces to the identity; refinement is then learned as an additive correction on top of this identity warm-start, which keeps the mass-conservation and nonnegativity guarantees of the integrator active from the first optimizer step. 
+
+Training Details. Training proceeds in two stages. In Stage I, we jointly train the structure encoder and spectrum decoder for 160 epochs with batch size 128 using Adam ( 62 ) with 𝛽 = (0.9, 0.98 )
+
+and 𝜖 = 10 −9, and a Transformer-style inverse-square-root learning-rate schedule ( 18 ), lr (step ) = lr base · 𝑑 −1/2model · min  step −1/2, step · warmup −3/2, (S15) with 𝑑 model = 512, warmup = 300 steps, and lr base = 1.0. The value lr base = 1.0 reported in Table S1 is the scaling multiplier on the Noam schedule rather than a literal Adam learning rate; the effective peak learning rate at step = warmup is lr base · 𝑑 −1/2model · warmup −1/2 ≈ 2.55 ×10 −3, consistent with standard Transformer training. After 𝑐 epochs = 121 epochs (corresponding to 𝑐 steps optimizer updates), the schedule is additionally divided by rate step /𝑐 steps  
+
+> decay
+
+with rate decay = 4, giving a slow decay tail in the late-training phase. In Stage II, we freeze the pretrained encoder and decoder and train only the refinement (velocity-field) network for 20 epochs with batch size 128 using AdamW ( 63 )(learning rate 0.01, weight decay 0.001), with a Cosine annealing learning-rate schedule and a 46 Linear warmup over the first 30% of training steps. All modules are implemented in PyTorch 
+
+and trained on a single NVIDIA H100 GPU. 
+
+Table S1. Hyperparameter settings for DeepDOSReasoner. 
+
+Component / Setting Value Edge-Aware Crystal Graph Transformer (Encoder) 
+
+Backbone operator TransformerConv (60 )# encoder layers 3Hidden size 512 Node embedding dim 𝑑 ℎ 512 Edge embedding dim 𝑑 𝑒 512 # attention heads / layer 4Residual connection Gated (learnable gate) Normalization LayerNorm 
+
+Post-norm activation LeakyReLU 
+
+Node feature dropout 𝑝 0.2 
+
+Structure-to-Spectrum Decoder 
+
+Decoder modules 2Layers per module 6Total decoder layers 12 Embedding dim 512 FFN dim 2048 # attention heads / layer 8LayerNorm placement Pre-LayerNorm 
+
+Output activation Softplus (61 )Output normalization SumNorm 
+
+Mass-Conserving Iterative Refinement (MCIR) 
+
+Velocity net embedding dim 512 Velocity net FFN dim 2048 Velocity net # heads / layer 8Time horizon 𝑇 1# refinement steps 𝐾 5Step size Δ𝑡 0.2 
+
+Component / Setting Value Stage I: Encoder + Decoder Training 
+
+Epochs 160 Batch size 128 Optimizer Adam ( 62 )Adam 𝛽 (0.9, 0.98) Adam 𝜖 10 −9
+
+LR schedule Inverse-sqrt (Noam) + decay tail lr base (schedule multiplier) 1.0 Effective peak learning rate ≈ 2.55 × 10 −3
+
+𝑑 model (schedule) 512 Warmup steps 300 Decay onset 𝑐 epochs 121 rate decay 4
+
+Stage II: MCIR Training (Encoder/Decoder Frozen) 
+
+Epochs 20 Batch size 128 Optimizer AdamW ( 63 )Learning rate 0.01 Weight decay 0.001 LR schedule Cosine annealing + Linear warmup Warmup ratio 30% of total steps 
+
+Implementation 
+
+Framework PyTorch 
+
+Hardware 1 × NVIDIA H100 (80GB) Seed-averaging ensemble size 𝑀 2
+
+S4.3 States-Count Oracle for Absolute eDOS Scale 
+
+DeepDOSReasoner predicts the normalized eDOS shape ; recovering the absolute spectrum requires the integrated number of states inside the analysis window, 𝑍 = 𝑁 win = ∫ 𝐸 𝐹 +4  
+
+> 𝐸 𝐹 −4
+
+𝐷 (𝐸 ) 𝑑𝐸 . The full-energy total is analytic— ∫ ∞−∞ 𝐷 (𝐸 ) 𝑑𝐸 equals the number of included bands times the spin degeneracy—but the fraction of that total falling inside the finite [− 4, 4] eV window depends on the material, so 𝑁 win is not fixed by composition alone. We estimate it with a lightweight states-count oracle . For phDOS no such oracle is needed: the [0, 1000 ] cm −1 window captures all 3 𝑁 modes for the large majority of materials (Section S4), so the analytic modes count 𝑍 = 3𝑁 is used directly as the scale. 47 Inputs and Target. The oracle encodes the crystal structure with a crystal graph Trans-former (CrystalFormer ( 52 )) and is additionally conditioned on the analytic full-range total 
+
+𝑁 tot = ∫ ∞−∞ 𝐷 (𝐸 ) 𝑑𝐸 , which is fixed by the number of included bands and the spin degeneracy. For a fixed DFT recipe this total is set by the composition and the band-count convention, so it is available even for candidate materials lacking a computed eDOS (such as those in the prospective discovery pool). Because 𝑁 win is extensive —it scales with cell size and bands count, spanning more than three orders of magnitude across the benchmark (Table S2)—regressing it directly is poorly conditioned. The oracle instead predicts the intensive ratio 𝑅 := 𝑁 win /𝑁 tot , the size-normalized fraction of the total states that fall in the window, and recovers the absolute scale as 𝑁 win = 𝑅 · 𝑁 tot .Targets are the in-window states counts integrated from the DFT reference spectra of the eDOS benchmark (Section S4), with an outlier filter clipping 𝑅 at 1 .0. The ratio is tightly concentrated (mean 0 .567, interdecile range 0 .368–0 .805; Table S2). 
+
+Accuracy. Table S3 reports held-out accuracy. The oracle predicts the intensive ratio to 𝑅 2 =
+
+0.921 (MAE 0 .031, MAPE 5 .9%); after rescaling by the analytic full-range total, the recovered absolute count 𝑁 win attains 𝑅 2 = 0.982 (MAE 3 .58 states); this higher 𝑅 2 largely reflects the exact, high-dynamic-range 𝑁 tot factor, which carries most of the variance of 𝑁 win , so the intensive-ratio 
+
+𝑅 2 = 0.921 and the scale-free MAPE of 5 .9% (identical for 𝑅 and 𝑁 win ) are the more informative measures of predictive skill. Accuracy is marginally higher for metals (gap =0, 𝑅 2 = 0.989) than for gapped materials ( 𝑅 2 = 0.971), consistent with the additional near-𝐸 𝐹 band-edge structure in the latter. This ∼6% scale error is small relative to the shape-fidelity gains of the two-stage model and leaves the conservation guarantees of Theorem 7 intact: rescaling a normalized density by a positive scalar preserves nonnegativity and reproduces the assigned in-window mass exactly. 
+
+Table S2. Distribution of the absolute eDOS in-window states count 𝑁 win and the intensive ratio 𝑅 =
+
+𝑁 win /𝑁 tot across the eDOS benchmark, where 𝑁 tot = ∫ ∞−∞ 𝐷 𝑑𝐸 is the analytic full-range total (number of included bands times spin degeneracy). 𝑁 win is extensive (it scales with cell size and bands count); 𝑅 is the size-normalized quantity the oracle regresses. The upper tail of 𝑅 is clipped at 1 .0 by the outlier filter. Quantity Mean Median Std Min P10 P90 Max 
+
+𝑁 win 65.7 51.0 51.6 0.46 18.4 130.5 740.3 
+
+𝑅 = 𝑁 win /𝑁 tot 0.567 0.535 0.186 0.060 0.368 0.805 1.00 
+
+Table S3. Held-out accuracy of the eDOS states-count oracle. The oracle regresses the intensive ratio 
+
+𝑅 = 𝑁 win /𝑁 tot and recovers the absolute count 𝑁 win = 𝑅 · 𝑁 tot by rescaling with the analytic full-range total 
+
+𝑁 tot . The bottom rows stratify the recovered 𝑁 win by metallic (gap =0) versus gapped materials. RMSE, root-mean-square error; MAPE, mean absolute percentage error. Target MAE RMSE 𝑅 2 MAPE 
+
+𝑅 0.0309 0.0515 0.921 5.9% 
+
+𝑁 win 3.58 6.90 0.982 5.9% 
+
+𝑁 win , metals (gap =0) 2.95 5.71 0.989 5.2% 
+
+𝑁 win , gapped 4.37 8.14 0.971 6.9% 
+
+48 S4.4 Baselines 
+
+We benchmark against representative methods for learning from periodic crystal structures and for predicting structured spectra. The baselines fall into three families: (i) crystal-graph structure encoders with regression heads, which embed a crystal graph into a global representation and then regress the eDOS pointwise; (ii) interatomic-potential architectures repurposed for spectrum output, which produce node-level features used for force/energy prediction in their original setting and which we adapt with a regression head over the same fixed energy grid; and (iii) crystal-to-sequence predictors, which model the eDOS as an ordered sequence over energy bins. 
+
+Adapting Baselines to DOS Prediction. The structure-encoder and interatomic-potential base-lines were originally developed for scalar or per-atom regression targets (e.g., formation energy, atomic energies and forces) rather than for full spectra. To adapt each of them to DOS prediction, we leave the published backbone architecture unchanged and attach a single regression head on top of its pooled, crystal-level embedding: the head is a multilayer perceptron that maps the pooled embedding to the 𝐿 values of the spectrum on the fixed grid used throughout this work ( 𝐿 = 128 energy bins for eDOS over [− 4, 4] eV; 𝐿 = 51 frequency bins for phDOS over [0, 1000 ] cm −1). No other modification is made to the backbones. All such baselines are trained and evaluated on the same structures, preprocessing pipeline, and train/validation/test splits as DeepDOSReasoner, so that differences in the reported metrics reflect the choice of structural representation and decoding pathway rather than differences in data or grid. The crystal-to-sequence baselines (Mat2Spec, DOSTransformer) natively decode the spectrum over energy bins in their original formulations and therefore use their own spectrum decoders rather than an added regression head. 
+
+Structure Encoders with Regression Head. 
+
+1. E3NN (E(3)-equivariant neural networks) (28 ). E3NN is a general framework for building neural networks that are equivariant to 3D Euclidean transformations (rotations/translations, and in some settings reflections), using spherical harmonics and tensor products to ensure features transform predictably under coordinate changes. This inductive bias is well matched to atomistic systems where absolute orientation should not affect predictions. In our bench-marking, E3NN represents the family of geometric equivariant message-passing / tensor-field models commonly used for 3D materials learning, which encode local atomic environments in an equivariant manner and then pool to a crystal-level representation before regression. 2. MEGNet (materials graph network with set-to-set readout) (10 ). MEGNet is a universal graph network for molecules and crystals that augments a CGCNN-style message-passing backbone with state-level features (e.g., composition or external conditions) and a set-to-set graph-level readout. The state inputs and learned graph pooling allow MEGNet to capture global features and aggregate node information into a robust crystal-level embedding, making it a strong representative of the “encoder + global readout + regression head” family in our comparison. 3. GATGNN (graph attention GNN with global attention) (29 ). GATGNN is a crystal graph neural network designed for inorganic materials property prediction. It stacks multiple (augmented) graph-attention layers for message passing and includes a global attention 49 mechanism to aggregate node features into a graph-level embedding. Compared to vanilla MPNNs, its core distinction is the attention-based weighting of neighbor contributions and the explicit global attention readout, aimed at improving expressivity and long-range information integration. 
+
+Interatomic Potentials with Spectrum Head. 
+
+1. NequIP (E(3)-equivariant interatomic potential) (30 ). NequIP is an E(3)-equivariant message-passing interatomic potential that uses tensor-product message functions over irre-ducible representations of the rotation group. Originally designed for accurate, data-efficient energy and force prediction, we repurpose it for eDOS prediction by attaching a regression head over a fixed energy grid to the pooled equivariant features. 2. M3GNet (universal materials graph network with three-body terms) (31 ). M3GNet is a universal interatomic potential that augments MEGNet-style two-body message passing with three-body geometric terms, enabling broad coverage of the periodic table for ener-gy/force/stress prediction. We use the same pooled crystal representation with a spectrum-prediction head and train it under the same protocol as the other spectrum baselines. 3. MACE (higher-order equivariant message passing) (32 ). MACE constructs many-body equivariant features by hierarchically composing tensor products, achieving high accuracy on energy/force benchmarks. We initialize MACE from a pretrained interatomic-potential checkpoint and adapt it to eDOS prediction by pooling its node features into a crystal representation and regressing the spectrum from this pooled embedding. 4. EquiformerV2 (scalable equivariant Transformer) (33 ). EquiformerV2 is a Transformer-style equivariant network that scales to higher-degree irreducible representations through efficient tensor-product operations and improved attention. In its native setting it is used for energy/force prediction; we adapt it for eDOS prediction by attaching a spectrum-regression head, and it is the strongest structure-encoder/interatomic-potential baseline on the primary eDOS and phDOS prediction benchmarks in our experiments. 
+
+Crystal-to-Spectrum Predictors. 
+
+1. Mat2Spec (probabilistic embedding with contrastive learning for spectra) (14 ). Mat2Spec is a materials-to-spectrum framework introduced for predicting spectral properties such as electronic/phonon DOS. It frames spectrum prediction through probabilistic embed-dings and uses contrastive learning to learn representations that support accurate spectrum inference; the work demonstrates utility for tasks such as identifying gaps and screening candidates with follow-up ab initio validation. In our comparisons, Mat2Spec serves as a canonical baseline that treats DOS prediction as a dedicated spectrum-learning problem rather than a generic scalar property regression. 2. DOSTransformer (prompt-guided multi-modal Transformer) (15 ). DOSTransformer explicitly models the fact that DOS values depend on both the crystal structure and the energy coordinate. It integrates heterogeneous inputs from the material and from energy 50 levels using a multi-modal Transformer with cross-attention/self-attention, and introduces crystal-system prompts to guide learning of interactions that are shared across (and within) crystal systems. This makes it a strong baseline for directly predicting the DOS sequence over energy bins, rather than predicting a single pooled target. 
+
+Summary. Structure-encoder baselines (E3NN, MEGNet, GATGNN) primarily test whether im-proved crystal representations and inductive biases (equivariance, set-level readout, attention-based message passing) suffice for accurate eDOS regression after pooling. Interatomic-potential base-lines (NequIP, M3GNet, MACE, EquiformerV2) ask whether atomistic representations originally trained for force/energy prediction transfer to spectrum output when re-attached to a fixed-grid regression head. Crystal-to-sequence baselines (Mat2Spec, DOSTransformer) more directly ad-dress the functional/sequence nature of eDOS, with architectures or objectives designed around predicting structured spectra across energy. All baselines are trained and evaluated on the same structures, preprocessing pipeline, and data splits as DeepDOSReasoner; differences in reported numbers therefore primarily reflect the choice of representation and decoding pathway rather than differences in data. 
+
+S4.5 Evaluation Metrics 
+
+We evaluate performance using task-specific metrics tailored to (i) eDOS prediction, (ii) valence-band (VB) gap identification, and (iii) element-resolved contribution ranking. 
+
+• eDOS prediction (spectrum regression). Let ˆ 𝑦 (𝐸 ) denote the predicted eDOS and 𝑦 (𝐸 ) the DFT ground truth, discretized on 𝐿 energy bins {𝐸 𝑖 }𝐿 𝑖 =1 with values ˆ 𝑦 𝑖 and 𝑦 𝑖 ; the pointwise metrics below (MAE, MSE, 𝑅 2) are computed on the original (un-normalized) scale. We report 
+
+– Mean Absolute Error (MAE): MAE = 1
+
+𝐿 
+
+> 𝐿
+
+∑︁ 
+
+> 𝑖 =1
+
+| ˆ𝑦 𝑖 − 𝑦 𝑖 |.
+
+– Mean Squared Error (MSE): MSE = 1
+
+𝐿 
+
+> 𝐿
+
+∑︁ 
+
+> 𝑖 =1
+
+( ˆ𝑦 𝑖 − 𝑦 𝑖 )2.
+
+– Coefficient of determination ( 𝑅 2): 
+
+𝑅 2 = 1 −
+
+Í𝑖 ( ˆ𝑦 𝑖 − 𝑦 𝑖 )2
+
+Í𝑖 (𝑦 𝑖 − ¯𝑦 )2 ,
+
+where ¯ 𝑦 denotes the mean of the ground-truth spectrum. 
+
+– Wasserstein distance (WD): to capture distributional and shape differences between spectra, we first normalize the predicted and reference spectra to unit mass and linearly 51 rescale the spectral axis to the unit interval, 𝑢 = (𝐸 −𝑎 )/( 𝑏 −𝑎 ) ∈ [ 0, 1]. With 𝐹 (𝑢 ) and 
+
+𝐹 ★(𝑢 ) denoting the cumulative distributions of the normalized predicted and reference spectra, each ranging in [0, 1], we compute the 1-D Wasserstein-1 distance WD =
+
+∫ 10
+
+|𝐹 (𝑢 ) − 𝐹 ★(𝑢 )| 𝑑𝑢, 
+
+implemented on the discrete grid. WD is therefore dimensionless: a value of 𝑤 
+
+corresponds to optimally transporting the unit spectral mass across a fraction 𝑤 of the analysis window. WD is computed on the normalized spectra and the normalized axis so that the two cumulative distributions share unit total mass, whereas MAE, MSE, and 
+
+𝑅 2 above use the original un-normalized scale. 
+
+– Peak-restricted MAE (van Hove singularities near band edges): to assess fidelity to the sharp critical-point features that dominate near-edge optical processes and effective carrier behavior, we evaluate MAE only at the energy bins corresponding to van Hove singularities adjacent to the VBM and CBM. The peak bins are extracted from the DFT ground-truth spectrum (never from any model prediction), as follows. For each test material we first locate, on the DFT-derived eDOS, the valence-band maximum (VBM) and conduction-band minimum (CBM) that bound the fundamental gap, taken as the highest occupied and lowest unoccupied energies at which the density rises above a small fraction of its surrounding magnitude (for gapless or metallic systems both edges coincide with the Fermi level at 𝐸 = 0). We then place a fixed-width energy window immediately adjacent to each edge, extending into the valence band below the VBM and into the conduction band above the CBM, and within each window detect the local maxima of the DFT eDOS by standard discrete peak finding. The dominant peak on each side, i.e., the van Hove singularity nearest that band edge, contributes its bin index to the peak-index set P. The same DFT-derived P is then applied to every method, so that differences in MAE peak reflect only how faithfully each predicted spectrum reproduces the amplitude and location of these band-edge singularities. The peak-restricted MAE is then MAE peak = 1
+
+|P | ∑︁ 𝑖 ∈P 
+
+| ˆ𝑦 𝑖 − 𝑦 𝑖 |,
+
+averaged across the test set. Because P excludes the low-DOS regions where pointwise errors are small almost by construction, MAE peak is a substantially more stringent test of peak placement and amplitude than the unrestricted MAE above. 
+
+• VB-gap identification (per-material binary classification). To evaluate whether a model correctly identifies materials that exhibit a valence-band gap, we cast the task as a per-material binary classification problem: a material is labeled positive if its eDOS satisfies the four-criterion VB-gap rule of the main text (density below 0 .9 state/eV across a contiguous window at least 1 eV wide whose high-energy edge lies in [− 1.5, −0.25 ] eV) and negative otherwise. Each model’s predicted labels, obtained by applying the same rule to its predicted spectrum, are compared against the DFT-derived ground-truth labels. We report 52 – Precision: Precision = TP TP +FP .
+
+– Recall: Recall = TP TP +FN .
+
+– F1 score: F1 = 2 · Precision · Recall Precision + Recall .
+
+– Matthews correlation coefficient (MCC): MCC = TP · TN − FP · FN √︁ 
+
+(TP + FP )( TP + FN )( TN + FP )( TN + FN ) ,
+
+which is robust to the strong class imbalance of this task, where positive (VB-gap) materials are only ∼5% of the set. 
+
+• Element-Resolved Contribution Ranking. For evaluating element-resolved (pDOS-style) contributions, we assess both discrete identification and ranking consistency of element-level contributors, obtained by averaging the source-attention weights over atoms of the same element within each crystal. We report 
+
+– Overall accuracy: agreement between the full predicted and ground-truth element rankings, computed as the rank-biased overlap (RBO) ( 64 ), a top-weighted ranking-similarity measure that ranges from 0 (entirely discordant orderings) to 1 (identical orderings) and weights agreement among the highest-ranked contributors most heavily. 
+
+– Top-1 accuracy: whether the highest-ranked predicted element matches the ground-truth top contributor. 
+
+– Spearman’s rank correlation ( 𝜌 ) ( 65 ): 
+
+𝜌 = 1 − 6 Í𝑖 (𝑟 𝑖 − 𝑟 ★𝑖 )2
+
+𝑛 (𝑛 2 − 1) ,
+
+where 𝑟 𝑖 and 𝑟 ★𝑖 denote the predicted and ground-truth ranks of element 𝑖 and 𝑛 is the number of distinct elements in the crystal, measuring how well the relative ordering of contributions is preserved. The rank correlation is evaluated on crystals with 𝑛 ≥ 2distinct elements (unary compositions, whose ranking is trivial, are excluded), and tied contribution scores are assigned their average rank; with ties handled this way, 𝜌 
+
+is computed as the Pearson correlation between the predicted and ground-truth rank vectors, to which the closed form above reduces when no ties are present. 
+
+S4.6 Computational Cost 
+
+We assess the computational efficiency of our proposed framework on a server equipped with a single NVIDIA H100 GPU (80GB) and Intel Xeon Platinum 8462Y+. The implementation is based on PyTorch and PyTorch Geometric libraries. Table S4 summarizes the computational budget for both Structure-Aware Spectrum Decoding and Mass-Conserving Iterative Refinement. 53 Table S4. Computational cost and hardware specifications, reported for both the primary (full) eDOS benchmark and the stable-only subset. The per-crystal encoding and decoding times are single-sample module latencies (forward and backward pass, one crystal at a time), reported to show how the budget splits between the encoder and the decoder. The per-epoch wall-clock times are measured under the training configuration of Table S1 (batch size 128), where crystals are processed in parallel on the GPU. The two sets of figures are therefore measured under different batching and do not multiply: the per-epoch time is an order of magnitude below the per-crystal latency times the number of training structures. The single-crystal inference latency quoted in the main text ( ∼10 .5 ms, forward pass only) is likewise lower than the per-crystal training figures here. Protocol Metric Full set Stable-only 
+
+Hardware Specifications 
+
+GPU Specification 1 × NVIDIA H100 (80GB) CPU Specification Intel Xeon Platinum 8462Y+ 
+
+Stage I: Encoder + Decoder Training 
+
+Encoding Time / Crystal (ms) 4.39 4.75 Decoding Time / Crystal (ms) 8.64 10.93 Train Time / Epoch (min) 1.43 0.82 
+
+Stage II: MCIR Training 
+
+Train Time / Epoch (min) 3.72 1.43 
+
+# S5 Additional Experimental Results 
+
+S5.1 Element-Resolved Contributions of eDOS 
+
+To probe DeepDOSReasoner’s ability to recover element-resolved contributions from source atten-tion, we average the source-attention weights over atoms of the same element within each crystal to obtain a per-element contribution score and rank the elements accordingly. We evaluate this ranking against the DFT-derived element-resolved contributions to the valence-band eDOS in the energy window [− 0.5, 0] eV, reporting overall ranking accuracy, top-1 accuracy, and Spearman 𝜌 
+
+under two protocols (the full set and the stable-only subset); the full-set comparison is summarized in main-text Figure 5(c). Because the model is trained only on the total eDOS and never sees element-resolved labels, any agreement with the DFT decomposition is an emergent property of structure-aware decoding rather than a fitted attribution. Across both protocols, DeepDOSReasoner consistently outperforms a random-ordering base-line. Under the full-set protocol, DeepDOSReasoner attains Acc. = 0.4026 and Spearman 
+
+𝜌 = 0.4283, well above the corresponding random values (Acc. = 0.2215, 𝜌 = 0.0025), indicating that the learned attention weights are aligned with ground-truth element-resolved contributions rather than producing chance orderings. Similar gains are observed under the stable-only protocol, where DeepDOSReasoner reaches Acc. = 0.4167 and 𝜌 = 0.5159 versus the random baseline’s 54 !" !# $ # "$%&DE# E) G+,-./M1O1GM3G4R STG8V:./G4R .;8<=T>.?8=1@ .AO1#-BGC .+,-?8OTMa<8EG8 .+GGB+,-cGOM<TG8 EB!E#ED"d" 
+
+!" !# $ # "$%&$ &% #$ DE)G+,-./.D-MD1O 34DRST+,D1O +8RV:4;+<R:.= +>/.#G?D@ +E)G<R/4-AVRBDR +EDD?E)GCD/-V4DR B?!&a%E 
+
+!" !# $ # "$%#&"DE)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!%$ 
+
+!" !# $ # "$%#&"DE)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!%$E"c$% 
+
+!" !# $ # "$%#&"DE)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!%E$$ 
+
+!" !# $ # "$#"%&D$ E)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!DD&"E%% 
+
+!" !# $ # "$"%&# &D E)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!#%#"$ 
+
+!" !# $ # "$%#&"DE)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!&E$ 
+
+!" !# $ # "$#"%&D$ E)G+,-./M/E.1EO3 4REST8,-EO3 ,VS:;R<,=S;/> ,?M/#+@EA ,)G+=SMR.B:SCES ,)EE@)G+aEM.:RES C@!D#D&Ecd 
+
+!" !# $ # "$%&$ &% #$ #% DE)G+,-./.D-MD1O 34DRST+,D1O +8RV:4;+<R:.= +>/.#G?D@ +E)G<R/4-AVRBDR +EDD?E)GCD/-V4DR B?!%a&$#" 
+
+!" !# $ # "$%&# &D #" E$ )G+,-./M1M)/O)34 RS)T8V-.)34 -:T;<S=->T<M? -@1M#,A)B -G+,>T1S/C;Ta)T -G))AG+,E)1/;S)T aA!&$cdd&D 
+
+!" !# $ # "$%&" #& #D E) G+,-./M1O1GM3G4R STG8V:./G4R .;8<=T>.?8=1@ .AO1#-BGC .+,-?8OTMa<8EG8 .+GGB+,-cGOM<TG8 EB!D%))   
+
+> As Sb 3Au MgSn AlN HgC ThB 6CSO CdS SmYS 2
+> CsK 2Sb CaCO 3KNaTe
+
+Fig. S1. Additional eDOS visualization examples extending main-text Figure 2(b). Predicted DeepDOSRea-soner spectra (pink) are shown alongside DFT ground truth (grey) and the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer) for twelve representative materials drawn from the eDOS test set, with the corresponding crystal structure inset in each panel. 
+
+Acc. = 0.2208 and 𝜌 = 0.0251, reflecting faithful recovery of relative atomic importance. Notably, the Top-1 accuracy under the stable-only protocol (0.7042 vs. 0.3875 for random ordering) suggests that the model reliably identifies the dominant atomic contributor to the valence-band eDOS. Since the model is never supervised with element-resolved labels, these results indicate that hierarchical source attention induces a meaningful internal decomposition of the total eDOS, implicitly capturing atom-level contributions as an emergent property of structure-aware decoding. This provides evidence that DeepDOSReasoner not only predicts accurate spectra, but also learns physically interpretable structure–spectrum relationships beyond its training objective. 
+
+Composition–Oxidation-State Chemistry Heuristic. As a stronger, trained-model-free refer-ence than random ordering, we also evaluate a chemistry heuristic that ranks element contributions near 𝐸 𝐹 from composition and a guessed oxidation state alone, with no learned parameters and no structural input. The heuristic encodes the established frontier-orbital picture of bonding in ex-tended structures, in which the states near the Fermi level are often dominated by the energetically frontier valence shells of the constituent ions—most prominently the partially filled 𝑑 / 𝑓 bands of open-shell transition metals and lanthanides—in the spirit of the Hammer–Nørskov 𝑑 -band frame-work ( 38, 66 ) and of the frontier-orbital analysis of solids ( 67 ). Concretely, for each material we 55 ! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DRa!# 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DRaEc& 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DRaaa% 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR#aE$ 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DRaE"% 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR&"&!$ 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DRa##a 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR&!!a 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR$aEE 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR"&aE 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR%&aE 
+
+! "!! #!! $!! !%&"D(FG+,-./M/1.O34 R% ST819:1;3<,-34 R% S,=8>:;?,@8:/( ,AM/&+D13 ,FG+@8M;.B>8418 ,F11DFG+C1M.>;18 4DR##% 
+
+K2S3 SrCl 2
+
+BaTeO 3
+
+FeAs 2
+
+CaMg(CO 3)2
+
+AlAs KHfCuS 3 Cs 2TiS 3
+
+Sb 2Ir AIN RbHgF 3 CdTe Fig. S2. Additional phDOS visualization examples extending main-text Figure 2(c). Predicted DeepDOS-Reasoner phonon spectra (pink) are shown alongside DFT ground truth (grey) and the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer) for twelve representative materials drawn from the held-out phDOS test set ( 𝑛 = 152), with the corresponding crystal structure inset in each panel. Frequencies are reported on the original cm −1 axis. 
+
+56 proceed in five steps: 1. Composition. The element set and per-element stoichiometric counts are read from the chemical formula alone. 2. Oxidation-state assignment. Each element is assigned a formal oxidation state using 
+
+pymatgen ’s composition-based guesser (Composition.oxi_state_guesses() ) (53 ), which ranks charge-balanced assignments by oxidation-state statistics derived from the Inorganic Crystal Structure Database, rooted in bond-valence analysis ( 68 ); if no charge-balanced assignment is found, every element falls back to the neutral state (oxidation state 0). Mixed-valence compositions yield fractional average oxidation states, which we round to the nearest integer before the configuration lookup. 3. Valence configuration. The resulting ion’s valence configuration, i.e., the subshells outside its noble-gas core, is read off the ion’s electronic structure as tabulated by pymatgen (53 )(e.g., Fe 3+ → 3𝑑 5, Er 3+ → 4 𝑓 11 ); 1 for the rare ions whose configuration is not tabulated, we fall back to the neutral atom’s configuration. This configuration serves only as a formal electron-counting proxy and is not intended to represent the actual orbital occupations in the solid. 4. Frontier score. The ion is scored by the frontier character of its valence subshells. Each orbital type carries a base weight reflecting how strongly it typically contributes to the density of states near 𝐸 𝐹 (𝑤 𝑑 = 𝑤 𝑓 = 1.0, 𝑤 𝑝 = 0.5, 𝑤 𝑠 = 0.15). A partially filled subshell of occupancy occ and capacity cap contributes 𝑤  1 + min (occ , cap − occ ), peaking near half-filling, whereas a completely filled subshell contributes only a small residual 0 .5 𝑤 ; the ion’s frontier score sums these contributions over its valence subshells. The weights were fixed a priori from qualitative chemical considerations and were not fit or selected using the test labels. The net effect matches chemical intuition: partially filled 𝑑 / 𝑓 shells (open-shell transition metals and lanthanides) score high, filled 𝑑 10 ions (e.g., Cd 2+, Tl 3+) receive a small residual, partially filled 𝑝 shells score moderately, and closed-shell cations (e.g., Li +, Mg 2+)and closed-shell anions (e.g., O 2−, 2 𝑝 6) receive only small residual scores. 5. Ranking. Elements are ranked by their frontier scores, restricted to the element set of the DFT reference decomposition so that the predicted and ground-truth rankings cover identical items. Ties in the frontier score—common among closed-shell species—are broken uniformly at random, and we report metrics averaged over 100 random tie-breakings. The resulting ranking is evaluated with the same metrics as the source-attention rankings (Section S4.5). Under this protocol, the heuristic attains overall accuracy 0 .325, top-1 accuracy 0 .442, and Spearman 𝜌 = 0.222 on the full eDOS test set. This sits well above random ordering (0 .222 / 0 .361 / 0 .003)—confirming that frontier-orbital chemistry alone already captures part of the near-𝐸 𝐹 element ordering—but well below DeepDOSReasoner (0 .403 / 0 .624 / 0 .428), indicat-ing that the source-attention decomposition learns structure-dependent contributions beyond what a composition-only chemical rule provides. The three methods are compared in main-text Figure 5(c).      
+
+> 1We use pymatgen ≥2024.6, in which Species.electronic_structure accounts for the oxidation state.
+
+57 S5.2 Visualization of Predicted Spectra 
+
+This section provides qualitative evidence that complements the aggregate metrics in the main text. Fig. S1 extends the eDOS examples of main-text Figure 2(b) to a larger panel of twelve representative materials, showing DeepDOSReasoner predictions alongside DFT ground truth and the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer). Fig. S2 provides the analogous panel for phDOS, extending main-text Figure 2(c) across twelve materials drawn from the held-out phDOS test set. Across these visualizations, DeepDOSReasoner consistently better reproduces two physically salient aspects of the spectrum: (i) the band edges/band gap region for eDOS (and the acoustic onset/optical peak structure for phDOS) and (ii) sharp van Hove singularities. First, in materials with a pronounced gap or steep band onsets, DeepDOSReasoner more faithfully captures the location and sharpness of the valence- and conduction-band edges, yielding a cleaner low-DOS region between them; visually, this appears as a closer match to the ground-truth curve near the onset/offset points, with less spurious “leakage” of density into the gap compared with competing methods that either smear the edges or introduce artificial shoulders in the forbidden region. Second, our curves better preserve the positions and relative magnitudes of prominent peaks, the van Hove singularities that encode critical-point structure in the band/phonon dispersion. In several panels, baseline models either broaden these peaks (over-smoothing), shift them along the energy/frequency axis (misalignment), or create extra oscillatory peaks (overfitting artifacts). In contrast, our predictions more often place the dominant singularities at the correct energies/frequencies and maintain their sharp, high-contrast profiles, leading to a closer qualitative match to the DFT lineshape in peak-dominated regions.    
+
+> Fig. S3. DeepDOSReasoner prediction error versus material complexity on the eDOS test set ( 𝑛 =3,756). The first two columns are boxplots of MAE and WD as a function of the number of distinct elements (𝑁 elements ); the last two columns are hexbin density plots of MAE and WD against the number of atomic sites in the unit cell ( 𝑁 sites ), with the colorbar reporting per-bin count on a log scale.
+
+S5.3 Robustness and Error Decomposition 
+
+To probe where DeepDOSReasoner’s residual error concentrates and to test whether the model’s accuracy is uniform across materials or driven by a particular subset of the test set, we report four complementary loss-decomposition analyses on the same 𝑛 = 3,756 eDOS test materials used in the eDOS evaluation of the main text. Fig. S3 examines the dependence on material complexity , Fig. S4 on training-set similarity , Fig. S5 on material subclass , and Fig. S6 on the 
+
+Fourier composition of the eDOS . Taken together, the four panels show that DeepDOSReasoner’s 58 Fig. S4. DeepDOSReasoner prediction error versus training-set similarity on the eDOS test set. The first two columns are hexbin density plots of MAE and WD against the number of training compositions sharing the test material’s chemical system ( 𝑁 CompSetsInTrain ); the last two columns are the analogous plots against the number of training entries sharing the test material’s space group ( 𝑁 SpacegroupsInTrain ). Lower-similarity bins retain a comparable error distribution, indicating that the model does not concentrate its accuracy on training-set neighborhoods. 
+
+residual error is not concentrated on a single regime: errors grow gently with material complexity, depend weakly on training-set similarity once a modest amount of in-distribution context is present, distribute broadly across material subclasses, and correlate most strongly with the relative weight of intermediate-frequency spectral structure rather than with the smooth spectral envelope. Fig. S3 examines how DeepDOSReasoner’s prediction error scales with material complexity, measured by the number of distinct elements ( 𝑁 elements , left two columns) and the number of atomic sites in the unit cell ( 𝑁 sites , right two columns). Both MAE and WD trend mildly upward with 
+
+𝑁 elements from 𝑁 elements = 1 to 𝑁 elements = 6, consistent with the larger combinatorial space of element-projected contributions that the decoder must resolve in compositionally complex mate-rials, but the absolute spread within each 𝑁 elements bin is comparable to the across-bin trend, so material complexity is not the dominant driver of error. The hexbin plots against 𝑁 sites show a similar weak dependence and confirm that no narrow sites-count window concentrates the error. Fig. S4 examines whether DeepDOSReasoner’s prediction error depends on how similar a test material is to the training set, measured by the number of training compositions sharing its chemical system ( 𝑁 CompSetsInTrain ) and the number of training entries sharing its space group (𝑁 SpacegroupsInTrain ). MAE and WD decrease modestly as either similarity measure grows, but a substantial fraction of low-similarity test materials still attain low error, indicating that the model is not memorizing training-set neighborhoods. Fig. S5 examines how prediction error distributes across three test-set material subclasses: ternary compounds composed of three non-rare-earth elements (top row), ternary compounds of the form O + two non-rare-earth elements (middle row), and cubic structures with space group 225 (𝐹𝑚 ¯3𝑚 , bottom row). For each subclass we partition the eDOS test set into quintiles of the corresponding error metric (MAE or WD), and report the count of subclass members in each quintile. A subclass whose count is uniform across quintiles contributes proportionally to the error distribution; a count that skews toward low quintiles ( 𝑄 1, 𝑄 2) indicates that the subclass is systematically easier than average. DeepDOSReasoner shows the clearest such skew for the space-group-225 subclass, where over 60% of subclass members fall in the two lowest MAE quintiles (and roughly half in the two lowest WD quintiles), consistent with the higher symmetry of cubic structures simplifying both the atomic-context inputs to the decoder and the resulting eDOS geometry. The two ternary subclasses are distributed more broadly across quintiles, with a modest concentration in the higher MAE quintiles for the O + two non-rare-earth case, indicating that 59 Fig. S5. Distribution of DeepDOSReasoner test-set members across error quintiles for three material subclasses. Rows correspond to ternary compounds with three non-rare-earth elements (top), ternary compounds of the form O + two non-rare-earth elements (middle), and cubic structures with space group 225 (bottom). Columns show MAE quintiles (left, blue) and WD quintiles (right, orange); quintile edges are computed on the full eDOS test set and shown below each axis. A subclass that concentrates in 𝑄 1–𝑄 2 is systematically easier than the test-set average. 
+
+60 Fig. S6. DeepDOSReasoner prediction error versus the relative Fourier composition of the DFT-derived eDOS. The frequency axis of the discrete Fourier transform of each target spectrum (on the 128-bin energy grid) is partitioned into five equal bands 𝑓 1, . . . , 𝑓 5 from low frequency (left) to high frequency (right). For each band, we plot per-material MAE (top row, blue) and WD (bottom row, orange) against the relative mean FFT intensity in that band; the Pearson correlation between the relative-intensity proxy and the error metric (𝑟 MAE for the top row, 𝑟 WD for the bottom row) is reported in each panel. The intermediate-frequency bands show the strongest positive correlation with MAE, the smooth lowest-frequency band the weakest, and WD correlations remain low in every band. 
+
+oxygen-containing ternaries are slightly harder than the test-set average. Fig. S6 decomposes prediction error against the spectral composition of the target eDOS. For each test material we compute the discrete Fourier transform of the DFT-derived spectrum on the 128-bin grid, partition the resulting frequency axis into five equal bands 𝑓 1, . . . , 𝑓 5, and report, for each band, the relative mean FFT intensity of that band (x-axis) against the per-material MAE (top row) or WD (bottom row). The Pearson correlation between the relative-intensity proxy and the error metric is reported in each panel ( 𝑟 MAE and 𝑟 WD ). MAE correlates most strongly with the relative weight of the intermediate-frequency bands ( 𝑓 3, 𝑟 MAE =0.53; 𝑓 4, 𝑟 MAE =0.49), more weakly with the sharpest band ( 𝑓 5, 𝑟 MAE =0.37), and only marginally with the smooth lowest-frequency band ( 𝑓 1, 𝑟 MAE =0.12): spectra dominated by a smooth envelope are comparatively easy pointwise, whereas spectra carrying substantial oscillatory peak-and-edge structure at intermediate frequencies are the hardest, exactly the band-edge and critical-point regime that the mass-conserving reasoning stage (see Methods of the main text) is designed to address. WD correlations are uniformly lower across bands ( ≤ 0.25), consistent with WD being sensitive to global mass placement rather than to amplitudes in any single frequency band. 
+
+S5.4 Per-Method Effects of Metastable Supervision 
+
+The main-text stable-only control restricts both training and test to the 14 ,055 thermodynamically stable (on-hull) Materials Project entries, holding preprocessing, architecture, training, and eval-uation fixed so that any change relative to the full set is attributable to the removal of metastable structures. This subsection reports the full per-method results and visualizes the same numerical comparison from two complementary angles. Table S7 reports per-method performance under the stable-only protocol. DeepDOSReasoner 61 attains the best result on all four metrics ( 𝑅 2 = 0.674, MAE = 2.809, MSE = 41 .476, WD 
+
+= 0.197); relative to the strongest stable-only baseline per metric, this is a 6 .3% 𝑅 2 improvement over EquiformerV2 (0 .634), a 4 .0% MAE reduction (vs. EquiformerV2, 2 .925), a 10 .7% MSE reduction (vs. EquiformerV2, 46 .445), and a 10 .0% WD reduction (vs. MEGNet, 0 .219). The end-to-end ranking is largely preserved relative to the full set: DeepDOSReasoner first, EquiformerV2 the strongest structure-encoder/interatomic-potential baseline, M3GNet and MEGNet next, then DOSTransformer and Mat2Spec, E3NN/GATGNN/NequIP just behind, and MACE last, so the architectural advantages are not artifacts of training-set composition. A per-method comparison against the full-set results (main-text Table 1) reveals an asym-metry across metrics. On 𝑅 2, MAE, and MSE — the metrics tied to absolute spectral fidelity — every method degrades under stable-only training: 𝑅 2 drops by 0 .6–6 .4% (MACE worst at 
+
+−6.4%, M3GNet most robust at −0.6%, EquiformerV2 −1.7%, DOSTransformer −4.0%, Deep-DOSReasoner −2.5%); MAE rises by 8 .5–14 .3% ( +9.4% for DeepDOSReasoner, +12 .3% for EquiformerV2, +14 .3% for MACE); and MSE rises by 4 .6–27 .4% (DeepDOSReasoner +8.7%, DOSTransformer +10 .9%, MACE collapsing by +27 .4%). The unanimous direction of degra-dation across structurally diverse architectures rules out the interpretation that metastable en-tries inject method-specific noise; the metastable subset instead behaves as additional supervi-sion for the structure-to-spectrum map, and the cost of removing it is largest for the architec-tures whose representations rely most on data abundance. Wasserstein distance behaves differ-ently: five baselines improve under stable-only — MEGNet (0 .251 → 0.219, −12 .7%), M3GNet (0 .250 → 0.225, −10 .0%), Mat2Spec (0 .234 → 0.225, −3.8%), NequIP (0 .271 → 0.263, −3.0%), and EquiformerV2 (0 .230 → 0.226, −1.7%) — while the other five worsen, consistent with stable-only test spectra being intrinsically simpler in global geometry; even within this mixed regime DeepDOSReasoner remains best on WD (0 .197, a 10 .0% margin over MEGNet). Two patterns pull this together. MACE shows the largest absolute degradation on every metric (MSE +27 .4%, WD 
+
++30 .6%), consistent with its interatomic-potential pretraining transferring to spectrum regression only with abundant, chemically diverse data; and DeepDOSReasoner’s MAE advantage over the second-best method grows between protocols, from 0 .038 on the full set (1 .5% relative) to 0 .116 on stable-only (4 .0% relative) — the only metric whose inter-method gap widens when metastable supervision is removed — indicating that source-attentive decoding and mass-conserving refine-ment together preserve per-bin accuracy under data scarcity better than any pooled-embedding baseline. The element-resolved evaluation under the stable-only protocol (Section S5.1) shows that the emergent atom-to-energy decomposition also transfers to this regime, with rank-correlation gains over random ordering at least as large as in the full-set evaluation. Fig. S7 isolates the effect of metastable training data on DeepDOSReasoner alone, showing the four metrics normalized to the stable-only protocol ( = 1): training and evaluating on the full set improves 𝑅 2 by 2 .5%, MAE by 9 .4%, MSE by 8 .7%, and WD by 3 .1%. The MAE and MSE gains are the largest, consistent with metastable structures providing a richer per-bin supervision signal that disproportionately benefits absolute spectral fidelity. Fig. S8 extends the comparison to all ten methods evaluated in the main text. Each cell reports the relative advantage of the full-set protocol over the stable-only protocol on the indicated metric, expressed as a percentage of the stable-only value: positive cells mean the method performs better with metastable training data (i.e., degrades under stable-only), and hatched negative cells mean it improves under stable-only. Two patterns visible in the main text are reproduced here: (i) all methods degrade on 𝑅 2/MAE/MSE under stable-only, with MACE degrading the most (21 .5% on 62 1.00 1.02 1.04 1.06 1.08 1.10 1.12  
+
+> Normalized performance
+> R2
+> MAE MSE WD
+> +2.5% +9.4% +8.7% +3.1% Fig. S7. DeepDOSReasoner gains from training and evaluating with metastable structures, expressed as the relative improvement of full-set performance (orange) over the stable-only baseline (grey, normalized to 1) on each of the four eDOS metrics ( 𝑅 2, MAE, MSE, WD; higher-is-better convention applied to each). MAE and MSE improve the most, consistent with the metastable subset acting as additional per-bin supervision.
+
+MSE and 23 .4% on WD in this normalization, corresponding to the +27 .4% and +30 .6% increases relative to the full-set values quoted in the main text); and (ii) five baselines (M3GNet, MEGNet, Mat2Spec, EquiformerV2, NequIP) actually improve on WD under stable-only (hatched cells), while DeepDOSReasoner and four others worsen. The heatmap layout makes it visually immediate that DeepDOSReasoner is among the methods whose stable-only WD performance shifts in the more challenging direction, despite remaining the best WD performer in absolute terms (Table S7). 
+
+S5.5 Ablation Study 
+
+Table S5 reports the full numerical results of the ablation study summarized in the main-text empirical-analyses section (and visualized in main-text Figure 5(b)). The full model (DDR) is compared to two ablated variants: DDR-NR removes the constraint-preserving physical reasoning stage and uses only the Stage I structure-aware decoder, while DDR-NDNR additionally replaces the source-attention decoder with a global-embedding regression head. Both architectural com-ponents contribute across the four eDOS metrics, with the constraint-preserving refinement the larger contributor on MAE, MSE, and WD (most pronounced on WD) and the two components contributing about equally on 𝑅 2.In detail, removing constraint-preserving physical reasoning (DDR-NR) degrades all four met-rics: 𝑅 2 falls from 0 .691 to 0 .668 ( −3.3%), MAE rises from 2 .567 to 2 .701 ( +5.2%), MSE from 38 .142 to 40 .668 ( +6.6%), and WD from 0 .191 to 0 .221 ( +15 .7%). The disproportionate WD degradation is consistent with the role of mass-conserving refinement: WD is most sensitive to misplaced spectral mass, and removing the continuity-equation refinement leaves the residual peak-misalignment and gap-leakage errors that Stage II is designed to transport away. Further removing source-attentive decoding (DDR-NDNR) degrades every metric again, with 𝑅 2 falling to 0 .645, MAE to 2 .710, MSE to 42 .415 ( +11 .2% relative to the full model), and WD to 0 .243 ( +27 .2% relative to the full model). Comparing the two gaps, mass-conserving refinement (DDR → DDR-63 R2 MAE MSE WD 
+
+> E3NN MEGNet GATGNN NequIP M3GNet MACE EquiformerV2 Mat2Spec DOSTransformer DeepDOSReasoner
+
+Full set vs. stable-only relative change (%)                               
+
+> 2.8 10.1 7.9 2.2 1.3 8.5 6.1 -14.6 3.5 12.0 8.0 2.9 2.2 11.3 7.1 -3.0 0.6 7.9 4.4 -11.1 6.9 12.5 21.5 23.4 1.7 10.9 5.2 -1.8 3.1 8.5 8.2 -4.0 4.2 11.1 9.8 0.4 2.5 8.6 8.0 3.0
+> 0510 15 20 %
+
+Fig. S8. Per-method change in eDOS performance between the full-set and stable-only protocols. Each cell reports the relative advantage of the full-set protocol on the indicated metric, expressed as a percentage of the stable-only value: positive cells indicate that the method degrades when metastable training structures are removed, and hatched negative cells indicate that it improves under stable-only. The heatmap reproduces the numerical comparisons of Section S5.4 and complements the all-method ranking reported in Table S7. 
+
+64 NR) is the larger contributor on MAE, MSE, and WD — accounting for essentially all of the MAE degradation and the majority of the MSE and WD degradation, with its largest single relative effect on WD ( +15 .7%) — while source-attentive decoding (DDR-NR → DDR-NDNR) accounts for about half of the 𝑅 2 degradation and a substantial share of MSE and WD while leaving MAE almost unchanged, consistent with its role in supplying the structure-to-spectrum signal that the refinement stage then sharpens. Notably, even the most ablated variant (DDR-NDNR, 𝑅 2=0.645) ties the strongest baseline in main-text Table 1 (EquiformerV2, 𝑅 2=0.645), so adding each compo-nent in turn moves the model from the top of the baseline envelope into a regime that no baseline reaches.        
+
+> Table S5. Ablation study on eDOS prediction. We report mean ±one standard deviation over five independent runs. Darkly shaded cells denote the best results and lightly shaded cells denote the second best. Abbreviations: DDR = DeepDOSReasoner; NR = without constraint-preserving physical reasoning; NDNR = without both structure-aware spectrum decoding and constraint-preserving physical reasoning.
+
+Method 𝑅 2 ↑ MAE ↓ MSE ↓ WD ↓
+
+DDR 0.691 ±0.004 2.567 ±0.002 38.142 ±0.253 0.191 ±0.005 
+
+DDR-NR 0.668 ±0.002 2.701 ±0.039 40.668 ±0.282 0.221 ±0.015 
+
+DDR-NDNR 0.645 ±0.003 2.710 ±0.024 42.415 ±0.227 0.243 ±0.018 
+
+S5.6 Prospective VB-Gap Discovery: Candidate Screening 
+
+This section details the candidate-screening protocol for the prospective VB-gap discovery experi-ment described in the main text, in which 100 nonmagnetic Materials Project entries lacking a DFT eDOS—the 50 top-ranked candidates of DeepDOSReasoner together with the 50 top-ranked candi-dates of Mat2Spec from the same 8 ,106-material pool, with no overlap between the two lists—are validated by new DFT calculations and used to score every method against identical labels (per-method results in main-text Table 4). Candidate screening is performed by ranking: each of the two models orders the full pool by a gap-likeness score, defined as the minimum of its predicted eDOS over a fixed ∼1 eV window immediately below the valence-band maximum—bins 47–64 of the 128-bin energy grid, spanning −1.04 eV to +0.03 eV, the region in which a VB gap’s high-energy edge would sit. The lower this minimum, the closer the predicted spectrum dips to zero somewhere in the candidate gap region, i.e., the more gap-like the prediction; the pool is sorted in ascending order of this score, and each model contributes its 50 lowest-scoring (most gap-like) entries to the evaluation set. This ranking score is used only to assemble the candidate set; all reported metrics are instead obtained by applying the four-criterion classification rule below to each method’s predicted spectra on the fixed 100-candidate set. VB gaps are detected with the same four-criterion rule as the in-distribution identification task of the main text (density below 0 .9 state/eV across a contiguous window at least 1 eV wide whose high-energy edge lies in [− 1.5, −0.25 ] eV), applied identically to the DFT reference spectra, which define the ground-truth labels, and to every method’s predicted spectra; under this rule the 100-material evaluation set contains 44 genuine VB-gap materials (25 65 from the DeepDOSReasoner-screened half and 19 from the Mat2Spec-screened half). The accom-panying visualization (main-text Figure 3) shows representative flagged candidates alongside their DFT validations. The full per-method precision, recall, F1, and MCC on this set, together with the head-to-head interpretation, are reported in the main text (Table 4).    
+
+> Table S6. eDOS-center ( ¯ 𝜀 ) prediction accuracy on the held-out eDOS test set, comparing all methods. We report mean absolute error (MAE), root-mean-square error (RMSE), median absolute error (MedAE), and the 90th-percentile absolute error (P 90 |𝑒 |), all in eV, together with the coefficient of determination 𝑅 2. These values are single-run point estimates rather than means over the five independent runs used for the main benchmark tables. Darkly shaded cells indicate the best result and lightly shaded cells the second best.
+
+Method MAE (eV) ↓ RMSE (eV) ↓ MedAE (eV) ↓ P90 |𝑒 | (eV) ↓ 𝑅 2 ↑
+
+E3NN 0.198 0.337 0.112 0.462 0.862 MEGNet 0.174 0.307 0.096 0.403 0.886 GATGNN 0.193 0.334 0.110 0.438 0.864 NequIP 0.189 0.331 0.106 0.434 0.867 M3GNet 0.170 0.301 0.097 0.389 0.890 MACE 0.268 0.418 0.179 0.567 0.787 EquiformerV2 0.169 0.306 0.089 0.401 0.886 Mat2Spec 0.170 0.298 0.103 0.373 0.892 DOSTransformer 0.166 0.281 0.101 0.370 0.904 DeepDOSReasoner 0.138 0.255 0.083 0.292 0.921 
+
+S5.7 eDOS-Center Prediction Across the Benchmark 
+
+The high-entropy-alloy case study (main text) uses the eDOS center ¯ 𝜀 , the first energy moment of the eDOS, as a scalar descriptor of catalytic activity. To establish that DeepDOSReasoner predicts this descriptor reliably—and hence that its ¯ 𝜀 estimate for the high-entropy alloy can be trusted—we evaluate ¯ 𝜀 prediction on the held-out eDOS test set for every method. For each test material we compute ¯ 𝜀 from the predicted and the DFT-derived eDOS by the same numerical integral, and summarize the resulting error distribution with the mean absolute error (MAE), root-mean-square error (RMSE), median absolute error (MedAE), the 90th-percentile absolute error (P 90 |𝑒 |), all in eV, and the coefficient of determination 𝑅 2 (Table S6). DeepDOSReasoner is the most accurate method on every metric (MAE 0 .138 eV, RMSE 0 .255, MedAE 0 .083, P 90 |𝑒 | 0.292, 𝑅 2 = 0.921), ahead of the strongest crystal-to-sequence baseline (DOSTransformer, MAE 0 .166, 𝑅 2 = 0.904) and the strongest structure-encoder/interatomic-potential baselines (EquiformerV2 and M3GNet). The low MAE and high 𝑅 2 confirm that the model places spectral mass correctly across the full energy window, the property on which ¯ 𝜀 
+
+depends, and motivate its use as a catalytic-activity descriptor predictor in the HEA case study of the main text. 66 S5.8 Peak-Restricted MAE on van Hove Singularities 
+
+Sharp peaks at critical points of the band structure (van Hove singularities) carry disproportionate physical weight: they encode the topology of the bands and amplify electronic responses such as superconducting transition temperatures, optical absorption strengths, and density-of-states-driven instabilities, and the peaks immediately adjacent to the VBM and CBM control near-edge optical processes and effective carrier behavior. They are also the spectral features most easily blurred by pointwise regression, so a model whose aggregate metrics are competitive can still under-resolve them. To probe peak fidelity directly, we extract the van Hove singularities adjacent to the VBM and CBM of each test material from the DFT ground truth (extraction procedure in Section S4.5) and report the mean absolute error of each method’s predicted spectrum restricted to those peak bins; the summary appears in main-text Figure 5(d). DeepDOSReasoner attains the lowest peak-restricted MAE on this evaluation, 15 .95, improving 4.3% over the next-best method (Mat2Spec, 16 .66), 9 .1% over DOSTransformer (17 .55), and 29 .4% over the median baseline. The ordering separates cleanly into three groups: the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer) sit closest to DeepDOSReasoner; the structure encoders and interatomic potentials cluster in the 22–27 range (M3GNet 22 .52, NequIP 22 .55, MACE 22 .58, E3NN 23 .12, MEGNet 23 .88, GATGNN 26 .66); and EquiformerV2, the strongest baseline on aggregate eDOS 𝑅 2 (main-text Table 1), becomes the worst on peak MAE, at 33 .47. This last contrast is mechanistically informative: a method can achieve high aggregate 𝑅 2 by getting the broad envelope approximately right while compressing peak amplitudes, whereas the mass-conserving reasoning stage cannot lower its loss by thinning peaks — under the continuity equation it can only transport mass onto the peaks where DFT places it. The peak-MAE ranking is therefore a direct mechanism-level check on the constraint-preserving refinement, consistent with the WD and MSE rankings of main-text Table 1, both of which also reward correct peak placement. Source attention contributes the complementary axis: by grounding each energy bin in the atom-level embeddings whose orbital character drives the local critical-point structure, it supplies the spectral coordinates onto which the reasoning stage deposits mass. 
+
+S5.9 Data-Scaling Behavior 
+
+Sample efficiency is a practical concern in DOS prediction because the per-material cost of obtaining high-quality DFT eDOS supervision is large and scales unfavorably with system size, so reducing the training data needed to reach a target accuracy directly reduces the compute budget for training-data curation. We probe this by sub-sampling the full training set at three fractions (25%, 50%, and 75%) and re-training DeepDOSReasoner and the two crystal-to-sequence baselines (Mat2Spec, DOSTransformer) from scratch on each subset, evaluating on the same held-out test set used in the main eDOS benchmark; the curves are shown in main-text Figure 5(a). DeepDOSReasoner is consistently more sample-efficient than the baselines: at each training fraction it gives the best 𝑅 2, MAE, MSE, and WD among the methods plotted. All methods improve as the training set grows, but the separation between DeepDOSReasoner and the baseline envelope is already established at 25% and does not close as the training set expands, indicating that the architecture is extracting useful structure–spectrum signal in the low-data regime rather than merely benefiting from data abundance. The separation is largest on MSE and WD, the two metrics that most directly reward sharp band-edge placement and correct distributional alignment, 67 Table S7. eDOS prediction performance under the stable-only protocol (training and test restricted to thermodynamically stable structures, energy above hull = 0). We report mean ± one standard deviation over five independent runs. Darkly shaded cells indicate the best results and lightly shaded cells indicate the second best. 
+
+Model 𝑅 2 ↑ MAE ↓ MSE ↓ WD ↓
+
+E3NN 0.598 ±0.002 3.131 ±0.002 51.073 ±0.256 0.276 ±0.001 
+
+MEGNet 0.631 ±0.003 2.964 ±0.001 46.874 ±0.276 0.219 ±0.003 
+
+GATGNN 0.597 ±0.005 3.212 ±0.001 51.207 ±0.398 0.279 ±0.001 
+
+NequIP 0.602 ±0.005 3.164 ±0.002 50.493 ±0.334 0.263 ±0.002 
+
+M3GNet 0.633 ±0.002 2.933 ±0.004 46.528 ±0.296 0.225 ±0.003 
+
+MACE 0.538 ±0.004 3.526 ±0.002 58.641 ±0.331 0.337 ±0.001 
+
+EquiformerV2 0.634 ±0.001 2.925 ±0.003 46.445 ±0.468 0.226 ±0.001 
+
+Mat2Spec 0.613 ±0.001 3.045 ±0.001 49.129 ±0.582 0.225 ±0.001 
+
+DOSTransformer 0.616 ±0.001 3.022 ±0.001 48.801 ±0.435 0.224 ±0.001 
+
+DeepDOSReasoner 0.674 ±0.001 2.809 ±0.001 41.476 ±0.016 0.197 ±0.001 
+
+mirroring the full-data ranking and indicating that source-attentive decoding and mass-conserving refinement contribute to spectral geometry from the smallest training fraction onward. In practical terms, DeepDOSReasoner trained on 25% of the data already lies inside the spread of baselines trained on the full set on several metrics, so the model can be deployed on smaller domain-specific spectrum benchmarks (e.g. a chalcogenide-focused eDOS subset, or the small phDOS benchmark) without sacrificing the architectural advantages established on the full benchmark. 68

@@ -1,0 +1,3052 @@
+A
+c
+c
+e
+s
+t
+u
+d
+e
+R
+u
+i
+q
+i
+D
+1
+K
+u
+a
+n
+g
+2
+S
+c
+h
+o
+o
+l
+*
+C
+o
+r
+r
+e
+s
+A
+b
+s
+t
+r
+C
+o
+n
+v
+e
+n
+e
+x
+p
+l
+o
+r
+a
+s
+t
+u
+d
+e
+n
+t
+s
+t
+u
+d
+e
+n
+t
+r
+e
+p
+l
+a
+c
+e
+s
+r
+e
+p
+r
+e
+s
+e
+n
+b
+e
+l
+l
+i
+n
+g
+u
+p
+d
+a
+t
+e
+A
+l
+2
+O
+3
+(
+o
+r
+g
+a
+n
+i
+c
+r
+e
+f
+e
+r
+e
+n
+c
+2
+.
+6
+–
+5
+.
+1
+b
+r
+o
+a
+d
+a
+r
+e
+l
+i
+a
+b
+l
+e
+I
+n
+t
+r
+o
+d
+M
+o
+l
+e
+c
+u
+h
+a
+v
+i
+o
+u
+r
+(
+D
+F
+T
+)
+-
+c
+a
+l
+c
+u
+l
+a
+t
+l
+e
+a
+r
+n
+i
+n
+g
+s
+c
+a
+l
+e
+s
+w
+l
+e
+s
+s
+r
+e
+q
+a
+n
+d
+D
+F
+A
+c
+t
+i
+c
+o
+n
+fi
+g
+u
+t
+r
+a
+i
+n
+i
+n
+g
+a
+c
+c
+u
+r
+a
+c
+D
+F
+T
+r
+e
+i
+n
+f
+e
+r
+e
+n
+c
+l
+a
+t
+i
+o
+n
+s
+.
+t
+r
+a
+i
+n
+f
+a
+arXiv:2611.30229v1  [physics.chem-ph]  23 Nov 2026
+
+
+on the same DFT references, distillation can improve predictive accuracy, dynamical stability and
+physical-property prediction 11,16,18.
+Conventional two-stage distillation first adapts a teacher through configuration exploration and
+only then uses it to supervise a student, leaving the initial exploration to the computationally ex-
+pensive teacher. To reduce this cost, Zhang et al. introduced a one-shot high-temperature MACE-
+MD exploration strategy for solid-state electrolytes, followed by distillation from MACE to NEP
+11. However, single-pass exploration may fail to capture configurations relevant to specific target
+properties, as reported for sulfur-vacancy migration in MoS2 and solvated phenol 19, as well as a
+choline chloride–citric acid solution containing Co2+ and Li+ 20. Lian and Pasquarello subsequently
+incorporated student-driven active learning into the second stage of MACE-to-DeepMD distillation,
+using the adapted MACE model to label configurations explored by the DeepMD student 21. Taken
+together, these efforts leave a structural limitation of two-stage distillation unresolved: an initial
+teacher must still be established before the student can contribute to exploration, leaving the first
+stage dependent on the more computationally expensive teacher model.
+Beyond exploration costs, distillation requires assessing teacher-label accuracy because teacher
+errors can affect student accuracy 16,22. For example, Gardner et al. observed unphysical reaction
+products in distilled-student simulations of an SN2 reaction, which they attributed to the teacher’s in-
+accurate description of high-energy configurations 16. Uncertainty-aware model distillation (UAMD)
+uses a heterogeneous ensemble of unchanged pretrained teachers to assess uncertainty, applying
+DFT labels to selected high-uncertainty configurations and teacher labels to the remainder 22. This
+reliability-based routing reduces DFT labelling requirements. Building on this approach, we further
+investigate whether adding the same selected DFT references to the teacher training set and updating
+the teacher can improve student accuracy more effectively than directly replacing the corresponding
+teacher-generated labels in the student training set.
+Here, we propose distillation-driven teacher–student co-evolution (DICE), an active-learning dis-
+tillation workflow coupling fast student-driven configuration exploration with alternating student
+and teacher updates. Our representation-based support-assessment algorithm routes high-support
+configurations to teacher labelling to expand the student training set, while selected low-support
+configurations undergo DFT calculations to expand the teacher training set and update the teacher.
+OMat24-pretrained DPA4-Neo and DPA4C-Nano provide the starting points for teacher and student
+fine-tuning, respectively 23–25.
+We develop compact potentials for Al2O3, yttria-stabilised zirconia (YSZ) and MIL-120(Al) us-
+ing 140, 195 and 494 target DFT reference configurations, respectively (Supplementary Tables 1–3).
+For equivalent exploration workloads, total recorded student-driven exploration times per system
+are only approximately 2.6–5.1% of the corresponding teacher-driven estimates (Supplementary Ta-
+ble 4). The resulting potentials predict structural, energetic and dynamical properties consistently
+with DFT calculations and experiments. DICE thus brings compact-model acceleration into contin-
+uing potential development and, through teacher adaptation, extends the benefit of selected DFT
+references to additional student-training configurations.
+2
+
+
+Results
+Overview of the DICE workflow
+DICE uses a fast student to drive configuration exploration and alternates student and teacher
+updates within a single workflow (Fig. 1). Within each iteration, the teacher remains unchanged
+while student training, configuration exploration and support-guided routing repeat in cycles indexed
+r0, r1, r2, . . . . DIRECT-selected high-support configurations receive teacher labels to expand the
+student training set, and the updated student undertakes the next exploration cycle; low-support
+configurations accumulate in a DFT-labelling candidate pool. At teacher updates, DFT calculations
+on selected candidates expand the teacher training set. The updated teacher and rebuilt support
+estimator are then used in the next iteration. This routing uses our representation-based support-
+assessment algorithm, which fits Gaussian mixture models (GMMs) to atomic representations from
+the teacher training set and requires a single teacher. Two design choices underpin this workflow:
+using selective DFT feedback to update the teacher and using single-teacher support assessment to
+select configurations for teacher labelling.
+Teacher-driven
+exploration
+Selective DFT
+Teacher
+training
+Teacher
+Frozen teacher
+Configuration
+exploration
+Teacher-
+labelled
+data
+Student
+training
+Conventional distillation
+Teacher
+training
+Teacher
+Support-
+guided
+routing
+High support
+Low support
+Teacher-
+labelled
+data
+Student
+training
+Student-driven
+exploration
+Selective DFT
+Within one iteration
+r0, r1, …
+Update teacher
+DICE
+Teacher-driven
+exploration (high cost)
+Student-driven
+exploration (low cost)
+Selective DFT
+Other components
+Fig. 1. Conventional distillation and the DICE workflow. Top, teacher-driven exploration and selective DFT
+establish a teacher, which is then frozen for student supervision. Bottom, DICE uses student-driven exploration:
+DIRECT-selected high-support configurations receive teacher labels to expand the student training set; selective
+DFT feedback from low-support configurations expands the teacher training set and updates the teacher.
+Updating the teacher with DFT data outperforms replacing selected labels
+We first use controlled experiments to examine whether teacher-generated labels yield students as
+accurate as those trained on DFT labels and, when a gap arises, how additional DFT data can more
+effectively improve student accuracy. The experiments use DFT-labelled crystalline γ-Smrčok and
+3
+
+
+liquid–amorphous Al2O3 datasets containing 516 and 423 configurations 26,27. We fine-tune pretrained
+DPA4-Neo on ten γ-Smrčok references to obtain the initial teacher T0, then randomly select sixty
+configurations from the remaining γ-Smrčok pool or the liquid–amorphous dataset and combine them
+with the initial ten. Students are fine-tuned on these seventy training configurations with T0 or DFT
+labels, the latter denoted DFT-70. All student routes start from the same pretrained DPA4C-Nano
+model, use identical fine-tuning settings and are evaluated on common held-out configurations within
+each repeat.
+On γ-Smrčok, students trained on T0 labels closely match DFT-70, whereas on liquid–amorphous
+configurations their errors are markedly higher (Fig. 2a; Supplementary Fig. 1c,d). This differ-
+ence corresponds to T0’s lower force errors on γ-Smrčok and higher errors on liquid–amorphous
+configurations (Fig. 2b), showing how teacher-label errors affect student accuracy relative to fully
+DFT-labelled training.
+0
+1
+2
+Upper-tail error difference
+from DFT-70 (eV Å
+)
+−1
+γ-Smrčok
+0.01
+0.10
+1.00
+Highest-error fraction (%)
+0
+1
+2
+Upper-tail error difference
+from DFT-70 (eV Å
+)
+−1
+Liquid–amorphous
+T0
+10 -Smrčok
+γ
+references
+TR
++10 -Smrčok
+γ
+references
+TR
++10 liquid–amorphous
+references
+0.00
+0.05
+0.10
+Force-component RMSE
+(eV Å
+)
+−1
+0.060
+0.057
+0.063
+0.096
+0.096
+0.045
+a
+b
+T0
+Hybrid
+TR
+DFT-20
+DFT-70
+γ-Smrčok (506)
+Liquid–amorphous (423)
+Fig. 2. Updating the teacher with additional DFT references more effectively improves student
+supervision. a, Differences in students’ upper-tail force errors (route minus DFT-70) on held-out γ-Smrčok (upper)
+and liquid–amorphous (lower) configurations. Curves show mean paired differences across five configuration-selection
+repeats; tails average errors within the indicated highest-error fraction. Routes use initial (T0) or updated (TR)
+teacher labels, teacher labels replaced by DFT labels for ten queried configurations (Hybrid), or twenty or seventy
+DFT references (DFT-20 or DFT-70). b, Teacher force-component RMSE on the remaining γ-Smrčok pool (506;
+excluding the initial ten references) and the full liquid–amorphous pool (423), including newly queried
+configurations. Bars show means; points show five updated teachers; T0 is evaluated once.
+To narrow the liquid–amorphous student accuracy gap from DFT-70, we randomly select ten of
+the sixty additions in each group as new DFT references. Drawing on UAMD 22, Hybrid replaces
+labels on these ten configurations with DFT labels and retains T0 labels on the other sixty, including
+the initial ten. With the seventy training configurations unchanged, Hybrid lowers overall student
+error but retains a clear gap from DFT-70 (Fig. 2a; Supplementary Fig. 1c,d).
+Using the same new DFT references to update the teacher improves student accuracy more
+effectively. We combine them with the initial ten, fine-tune TR from the same pretrained DPA4-Neo
+model and relabel all seventy training configurations. On held-out liquid–amorphous configurations,
+4
+
+
+updating the teacher with the same additional DFT references narrows the gap in mean student force-
+component RMSE relative to DFT-70 from approximately 7.5% for Hybrid to 0.2% (Supplementary
+Fig. 1c,d). The upper-tail error comparison likewise shows the advantage of teacher updating (Fig.
+2a). In contrast, DFT-20, fine-tuned only on the same twenty DFT references, has higher errors,
+showing that extra teacher-labelled configurations further improve student accuracy under the same
+DFT budget (Fig. 2a).
+Teacher updates improve predictions on queried and unqueried configurations. In the liquid–
+amorphous experiments, updating the teacher reduces overall error across the seventy student-
+training configurations and improves predictions on the fifty unqueried additions and the held-out
+configurations (Supplementary Fig. 1a,b). Additional DFT references thus provide more accurate
+labels for further student-training configurations through teacher updates.
+Reliable distillation should yield students as accurate as those trained entirely on DFT labels
+for the same configurations under identical fine-tuning settings. When teacher-label errors create
+a student accuracy gap relative to this benchmark, using additional DFT references to update the
+teacher is more effective than replacing the corresponding labels and extends their benefit beyond
+directly queried configurations.
+Support-guided routing enables reliable teacher labelling
+The preceding experiments show that differences in teacher-label quality across configurations affect
+student accuracy. Expanding the student training set with teacher labels therefore requires identi-
+fying configurations that can receive reliable teacher labels. We assess whether routed supervision
+maintains student accuracy while expanding the training set, using students trained entirely on DFT
+labels for the same geometries as controls.
+We first examine query-by-committee (QBC) 28 in the γ-Smrčok and liquid–amorphous Al2O3
+pools. Four teachers are fine-tuned from the same pretrained DPA4-Neo model on the initial ten
+γ-Smrčok references with different random seeds. The relationship between maximum atomic force
+disagreement σ and the prediction error of the labelling teacher T0 differs markedly between the
+pools: liquid–amorphous configurations exhibit large errors even at low σ (Fig. 3a,b). QBC accepts
+configurations for teacher labelling when σ does not exceed the threshold. Following the lower force-
+disagreement threshold used for active-learning selection in previous Al2O3 work 29, we test 0.08 eV
+Å−1 and the stricter thresholds of 0.05 and 0.03 eV Å−1. Defining high error as per-configuration
+force-component RMSE > 0.05 eV Å−1, even the strictest threshold accepts a set containing 27.8%
+high-error liquid–amorphous configurations, compared with 0.67% in γ-Smrčok (Supplementary Fig.
+2a,b). The same σ threshold therefore yields markedly different teacher-label quality.
+This difference in label quality is also reflected in student accuracy. We randomly select fifty
+accepted configurations, using all when fewer are available, combine them with the initial ten refer-
+ences and compare T0 and DFT labels on the same training geometries. Student accuracy is similar
+between label sources in γ-Smrčok, whereas students trained on teacher labels have higher errors
+in the liquid–amorphous comparisons at all three thresholds (Supplementary Fig. 2c,d), with the
+99th percentile (P99) of per-atom force-error magnitudes averaging 7.8–15.0% above the matched
+controls trained entirely on DFT labels (Fig. 3c). A QBC threshold suitable for one distribution
+can therefore accept label errors that impair student accuracy in another. Previous studies use DFT
+reference labels to calibrate the relationship between committee disagreement and prediction error
+5
+
+
+0.01
+0.05
+0.10
+Maximum atomic force
+disagreement,
+(eV Å
+)
+σ
+−1
+0.0
+0.1
+0.2
+0.3
+Force-component RMSE
+(eV Å
+)
+−1
+T0
+0.01
+0.05
+0.10
+Maximum atomic force
+disagreement,
+(eV Å
+)
+σ
+−1
+0.0
+0.1
+0.2
+0.3
+Force-component RMSE
+(eV Å
+)
+−1
+T0
+0.05
+0.1
+0.2
+0.5
+1
+0.0
+0.1
+0.2
+0.3
+T0
+0.05
+0.1
+0.2
+0.5
+1
+Support score, p
+0.0
+0.1
+0.2
+0.3
+T1
+0.05
+0.1
+0.2
+0.5
+1
+0.0
+0.1
+0.2
+0.3
+T0
+0.05
+0.1
+0.2
+0.5
+1
+Support score, p
+0.0
+0.1
+0.2
+0.3
+T1
+−10
+0
+10
+20
+Relative P99
+difference (%)
+0.03
+0.05
+0.08
+T0
+T1
+0.03
+0.05
+0.08
+T0
+T1
+γ-Smrčok
+Liquid–amorphous
+QBC
+σ (eV Å
+)
+−1
+QBC
+σ (eV Å
+)
+−1
+GMM
+p > 0.1
+GMM
+p > 0.1
+0.005
+0.01
+0.02
+0.05
+0.10
+0.30
+Force-component RMSE
+(eV Å
+)
+−1
+Force-component RMSE
+(eV Å
+)
+−1
+a
+QBC, -Smrčok
+γ
+b
+QBC, Liquid–amorphous
+d
+GMM, -Smrčok
+γ
+e
+GMM, Liquid–amorphous
+c
+Teacher force-component RMSE (eV Å
+; log scale)
+−1
+Fig. 3. Support-guided routing selects configurations for reliable teacher labelling. a,b, QBC force
+disagreement versus initial-teacher force-component RMSE in γ-Smrčok (a) and liquid–amorphous (b) pools. c,
+Percentage differences in the P99 of per-atom force-error magnitudes for students trained on teacher labels relative
+to students trained entirely on DFT labels, using identical training geometries (mean ± sample SD, five repeats).
+d,e, Support score p versus teacher RMSE in the same pools before (top, T0) and after (bottom, T1) updating;
+updated-teacher scatters show the first configuration-selection repeat. Colours in a,b,d,e show RMSE; vertical and
+horizontal lines mark routing thresholds and the 0.05 eV Å−1 error criterion.
+6
+
+
+30,31. Applying such methods to determine an acceptance threshold for a target distribution requires
+reference-label preparation and calibration analysis, introducing hidden development costs.
+Motivated by systematic comparisons showing good GMM performance in out-of-distribution
+detection 32, we develop a GMM-based support-assessment algorithm. GMMs describe the atomic-
+representation distribution of the teacher training data 33. Candidate nonconformity scores quantify
+unfamiliarity in the lowest-support atomic environments; ranking them against scores of teacher
+training configurations defines the configuration support score p. A given p threshold has the same
+tail interpretation across reference distributions, with the corresponding score boundary determined
+by the teacher training distribution before candidate DFT errors are available. We use 0.1 as the
+support threshold, accepting configurations with p > 0.1 for teacher labelling and sending those with
+p ≤0.1 to the DFT-labelling candidate pool. With the initial ten references, the minimum p is
+1/11, so p ≤0.1 identifies candidates whose nonconformity scores exceed those of all teacher training
+configurations (Fig. 3d,e).
+We test this rule in both pools using the initial teacher T0 and the updated teacher T1, with
+0.1 as the support threshold throughout.
+In each pool, ten low-support DFT references expand
+the teacher training set to fine-tune T1 from the same pretrained DPA4-Neo model. After support
+reassessment, we randomly add up to fifty accepted configurations; T1 relabels the expanded student
+training set, including the new references. With T0, no accepted γ-Smrčok configuration is high-
+error; only five liquid–amorphous configurations are accepted, one exceeding the error threshold. The
+corresponding fractions in both pools are below those at all tested QBC thresholds. After teacher
+updating, accepted-set high-error fractions average 5.5% and 5.9%, respectively (Supplementary Fig.
+2a,b). Matched-geometry student comparisons further assess how the selected teacher labels affect
+student accuracy. Across all four comparisons, covering both configuration distributions before and
+after teacher updating, students trained on teacher labels achieve accuracy close to that of students
+trained entirely on DFT labels, with mean relative P99 differences of −1.1% to +0.1% (Fig. 3c). The
+same support threshold thus selects effective supervision across distributions and teacher updates.
+Meanwhile, the algorithm requires a single teacher, avoiding the additional cost of training and
+evaluating a committee. Rebuilding the support estimator after teacher updating allows continued
+selection of configurations for teacher labelling using a threshold with the same statistical interpreta-
+tion. Based on this selection performance, explicit threshold basis and single-teacher cost advantage,
+we adopt the GMM-based support-assessment algorithm for configuration routing in DICE, selecting
+configurations for teacher labelling and directing low-support configurations to the DFT-labelling
+candidate pool.
+Teacher labels improve student accuracy without additional DFT
+Applying support-guided routing during DICE development for Al2O3 reveals a striking contrast.
+The teacher is fine-tuned on 140 crystal-origin target DFT references, yet approximately 99% of
+prescreened candidates submitted to support assessment during subsequent student-driven crystal-
+heating and low-density melt–cool exploration satisfy the high-support criterion p > 0.1.
+These 140 references accumulate during DICE development. Starting from twenty initial refer-
+ences, NVT exploration at 100–2000 K uses crystals and configurations generated by lattice strain
+or random atomic displacements as starting structures. Each selective DFT feedback update adds
+twenty references to expand the teacher training set and update the teacher, reaching 140 references
+by iteration 6. Within this iteration, the teacher remains unchanged while 380 DIRECT-selected
+7
+
+
+high-support liquid–amorphous configurations receive teacher labels and progressively enter the stu-
+dent training set.
+Structural analysis shows that these accepted additions extend the structural coverage of the
+student training set. Mean oxygen–oxygen partial structure factors for the teacher and pre-expansion
+student training sets exhibit pronounced sharp peaks, whereas the 380 additions show broader peaks
+resembling those of an independent 120-configuration liquid–amorphous test set (Fig. 4a). Oxygen-
+network bond-orientational order and normalised reciprocal-space peak intensity further show that
+the two existing training sets mainly occupy more ordered regions, whereas the additions extend into
+the less ordered region populated by the test set and include intermediate configurations connecting
+the more and less ordered regions (Fig. 4b).
+Independent testing further shows that fine-tuning on crystal-origin target DFT references
+improves teacher predictions for liquid–amorphous configurations.
+On the independent 120-
+configuration test set, the fine-tuned teacher’s overall force-component RMSE is approximately 32%
+lower than that of the pretrained model (Fig. 4c). On the high-support subset of this same test set
+satisfying p > 0.1, the fine-tuned teacher’s force-component RMSE is 0.0467 eV Å−1, showing that
+support-guided routing identifies teacher supervision with low prediction errors.
+These teacher labels further improve student accuracy without additional target DFT references.
+With student training settings unchanged, the 380 configurations selected during r2–r9 progressively
+enter training in r3–r10 within iteration 6. Force-component RMSE on the same independent test
+set remains nearly constant over r0–r2, then decreases as teacher-labelled configurations are added,
+reaching a reduction of approximately 16% at r10 relative to r2. After r10, further training additions
+are predominantly crystalline, and liquid–amorphous test error remains nearly constant through r27
+(Fig. 4d).
+Local-environment analysis provides a structural interpretation of this teacher generalisation and
+the high-support assignments. For Al and O atomic environments separately, representations ex-
+tracted by the fine-tuned teacher are used to construct joint t-SNE projections of the teacher train-
+ing and liquid–amorphous test sets. Within each element-specific projection, the distributions of
+the teacher training and test sets differ overall but partially overlap (Fig. 4e). AlO4, AlO5 and
+AlO6 examples selected using a common geometric matching rule and rigidly aligned further reveal
+geometrically similar local coordination environments across the datasets (Fig. 4f). Both teacher
+predictions and support assessment use local atomic representations; these connections across phases
+are consistent with the observed teacher generalisation and high support. Through support-guided
+routing, DICE translates this generalisation into effective student-training data, allowing existing
+DFT references to support learning across a broader range of configurations.
+8
+
+
+1
+2
+4
+6
+8
+10
+Scattering vector,
+(Å
+)
+q
+−1
+0
+1
+2
+3
+4
+S
+q
+OO( )
+0.0
+0.5
+1.0
+0.0
+0.3
+0.6
+0.0
+0.5
+1.0
+0.0
+0.3
+0.6
+Pretrained
+teacher
+Fine-tuned
+teacher
+0.00
+0.02
+0.04
+0.06
+0.08
+Force-component RMSE
+(eV Å
+)
+−1
+0.0740
+0.0506
+r0
+r3
+r10
+r15
+r20
+r27
+Cycle index
+0.17
+0.18
+0.19
+0.20
+0.21
+Force-component RMSE
+(eV Å
+)
+−1
+−100
+0
+100
+−100
+0
+100
+t-SNE 2
+−100
+0
+100
+0.00
+0.25
+0.50
+1.00
+a
+b
+c
+d
+e
+f
+Normalised peak intensity
+Bond-orientational order, ⟨̄
+⟩
+q6
+Al atomic environments
+O atomic environments
+t-SNE 1
+Neighbourhood mixing
+AlO4
+AlO5
+AlO6
+Teacher training set
+Student training set
+Test set
+Added configurations
+Liquid–amorphous data added
+Teacher training set
+Test set
+Al
+O
+Fig. 4. Support-guided routing improves student accuracy without additional DFT references. a,b,
+Oxygen–oxygen partial structure factors and structural-order metrics for the teacher training set (140),
+pre-expansion student training set (940; r2), added configurations (380) and test set (120); grey points show all
+datasets. c, Overall force-component RMSEs of pretrained and fine-tuned teachers on the same test set. d, Student
+force-component RMSE across r0–r27 of iteration 6; shading marks additions during r3–r10. e, Joint t-SNE
+projections of teacher representations for Al-centred (left) and O-centred (right) environments from the teacher
+training and test sets. Each point represents one atomic environment; colours show source-normalised neighbourhood
+mixing (0, single-source; 1, balanced; square-root colour normalisation). f, Rigidly aligned AlO4, AlO5 and AlO6
+environments from teacher training (coloured) and test (grey) sets; translucent faces show coordination polyhedra.
+9
+
+
+DICE distillation outperforms direct fine-tuning
+We apply DICE to potential development for Al2O3, YSZ and MIL-120(Al).
+Iterative learning
+in Al2O3 shows the accuracy gains from teacher-labelled configurations during development.
+To
+evaluate how this expanded supervision improves the final potentials, we compare the final students
+obtained through DICE development in all three systems with students directly fine-tuned on the
+same target DFT references. Both routes start from the same pretrained DPA4C-Nano model and
+use identical fine-tuning settings. Al2O3, YSZ and MIL-120(Al) use 140, 195 and 494 target DFT
+reference configurations, respectively; teacher labelling expands the DICE student training sets to
+2580, 4272 and 6041 configurations, approximately 12–22 times the corresponding DFT reference
+counts.
+Compared with directly fine-tuned students, DICE-distilled students reduce independent-test
+force-component RMSE by 47.6%, 21.9% and 18.8% for Al2O3, YSZ and MIL-120(Al), respectively,
+with both the central and higher-error regions of the per-configuration error distributions shifting
+towards lower errors (Fig. 5a; Supplementary Figs. 3–5). In YSZ, the fractions of O, Zr and Y
+atomic-force vector errors above 0.30 eV Å−1 decrease by approximately 52–88% (Fig. 5b).
+Improved accuracy on independent configurations is accompanied by greater dynamical stability.
+In MD tests of Al2O3 at 2400 K, 10YSZ (nominally 10 mol% Y2O3) at 1800 K and the MIL-120(Al)
+framework at 500 K, all directly fine-tuned students exhibit dynamical instability, whereas all DICE-
+distilled students stably complete 1 ns simulations (Supplementary Table 5).
+Beyond prediction accuracy and dynamical stability, we further compare the accuracy of physical-
+property predictions from DICE-distilled and directly fine-tuned students. On matched α-Al2O3
+displacement configurations, the DICE-distilled student reduces the mean absolute phonon-frequency
+error against DFT by approximately 79% relative to the directly fine-tuned student (Fig. 5c). For
+MIL-120(Al), on the same DFT pathway configurations, the DICE-distilled student more accurately
+reproduces the energy profiles of the nine hydroxyl-rearrangement pathways and the relative endpoint
+energies of the representative C→B pathway (Fig. 5d; Supplementary Fig. 6). Minima fitted from
+energy–volume curves for six MIL-120(Al) framework configurations further show that the DICE-
+distilled student preserves the complete DFT relative-energy ordering, whereas the directly fine-tuned
+student changes the ordering of some intermediate-energy configurations (Fig. 5e; Supplementary
+Fig. 7). These comparisons show that expanding the student training set with teacher labels makes
+more effective use of the same DFT references, yielding more reliable compact potentials than direct
+fine-tuning.
+10
+
+
+Γ
+M
+K
+Γ
+A
+L
+H
+A
+Wave vector
+0
+10
+20
+Frequency (THz)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Normalised image index
+0
+100
+Relative energy (meV cell−1)
+A
+B
+C
+D
+E
+F
+Framework configuration
+0
+200
+400
+Relative energy (meV cell−1)
+DFT
+Directly fine-tuned student
+DICE-distilled student
+b
+c
+d
+e
+0.0
+0.2
+0.4
+0.6
+Force-component RMSE
+(eV Å
+)
+−1
+Al O
+2
+3
+0.0
+0.1
+0.2
+YSZ
+0.000
+0.025
+0.050
+0.075
+MIL-120(Al)
+Directly fine-tuned student
+DICE-distilled student
+a
+O
+Zr
+Y
+0
+10
+20
+30
+High-error
+observations (%)
+5.5
+30.3
+7.8
+1.1
+14.5
+0.9
+Directly fine-tuned student
+DICE-distilled student
+Fig. 5. Practical benefits of expanded supervision over direct fine-tuning. a, Per-configuration
+force-component RMSE distributions for directly fine-tuned and DICE-distilled students in Al2O3, YSZ and
+MIL-120(Al); white circles and lines show medians and interquartile ranges. b, YSZ element-resolved fractions of
+atom–configuration observations with per-atom force-error magnitudes > 0.30 eV Å−1; error bars show 95% paired
+structural-cluster bootstrap confidence intervals. c, α-Al2O3 phonon dispersions on matched displacement
+geometries. d, MIL-120(Al) C→B hydroxyl-rearrangement energy profiles on common DFT geometries, with each
+method’s initial-image energy as zero. e, EOS-fitted minimum energies of six framework configurations after
+internal-coordinate relaxation, with each method’s configuration-A minimum as zero.
+11
+
+
+DICE potentials reproduce material properties and accelerate exploration
+We further assess the physical-property predictions of the three final DICE student potentials across
+different structures, compositions, temperatures and pressures against DFT calculations and exper-
+iments, and evaluate exploration efficiency using MD benchmarks and actual development records.
+The same Al2O3 student potential describes crystalline, liquid and solid–liquid coexistence be-
+haviour, with complementary crystal-relaxation and phonon comparisons in Supplementary Figs.
+8,9. It reproduces the energy–volume curves and relative energies of five polymorphs, with fitted
+equilibrium volumes differing from DFT by less than 0.4% (Fig. 6a). At 2400 K, simulated X-ray
+and neutron total correlation functions of liquid Al2O3 reproduce the main experimental peak po-
+sitions and subsequent oscillations 34 (Fig. 6b). In solid–liquid coexistence simulations, the mean
+interface velocity approaches zero near 2340 K, giving a melting-temperature estimate close to the
+experimental reference of 2327 ± 6 K 35 (Supplementary Fig. 10).
+The YSZ student potential predicts a non-monotonic dependence of oxygen tracer diffusivity on
+yttria content, with higher values at intermediate dopant concentrations followed by a decrease with
+further doping, in qualitative agreement with the experimental composition trend 36 (Supplementary
+Fig. 11). Conductivities estimated through the Nernst–Einstein relation for 8YSZ (nominally 8 mol%
+Y2O3) and 10YSZ reproduce the temperature dependence and order of magnitude of experimental
+DC conductivities at nearby compositions over 1200–1500 K 37 (Fig. 6c).
+For MIL-120(Al),
+we use the final DICE student potential to optimise nine hydroxyl-
+rearrangement pathways with the climbing-image nudged elastic band (CI-NEB) method, keeping
+the DFT endpoints and cells fixed. The resulting forward and reverse barriers agree well with DFT
+(Supplementary Fig.
+12).
+This extends energy comparisons on matched DFT configurations to
+potential-optimised pathways. The same student potential is also used to simulate CO2 adsorption
+in flexible MIL-120(Al) at 298–318 K and 0.01–1 bar. Uptake increases with pressure and decreases
+with temperature, consistent with the overall trends of published experimental Langmuir fits 38
+(Fig. 6d).
+The compact student architecture also offers substantial advantages in computational speed and
+accessible system size. Across all three systems’ common size ranges, single-trajectory NVT bench-
+marks show substantially lower time per MD step for the student than the teacher (Fig. 6e). Student
+step times remain near 0.4 ms for small cells before increasing with size. On the same GPU, the
+student completes the Al2O3 benchmark at approximately 7.9 million atoms, whereas the teacher’s
+largest successful system contains 3840 atoms.
+This speed advantage also translates into shorter configuration-exploration times during devel-
+opment. For matched exploration workloads contributing to the final training sets, the per-system
+totals of recorded student time are reduced to approximately 2.6–5.1% of the corresponding teacher
+estimates from measured execution rates and task overheads (Fig. 6f; Supplementary Note 1).
+Despite substantial differences in chemical composition, local bonding environments and target
+properties, DICE yields compact student potentials that reliably reproduce key DFT results and
+experimental trends across all three systems while substantially reducing configuration-exploration
+times.
+These results demonstrate the framework’s applicability across materials systems and its
+ability to combine reliable potentials with efficient exploration.
+12
+
+
+8.0
+8.5
+9.0
+9.5
+10.0
+Volume (Å atom
+)
+3
+−1
+0
+20
+40
+60
+80
+100
+E
+E
+−
+(meV atom
+)
+α, ref
+−1
+0
+1
+2
+3
+G r( )
+X-ray
+2
+4
+6
+8
+10
+r (Å)
+0
+1
+2
+3
+G r( )
+Neutron
+1500
+1400
+1300
+1200
+T (K)
+0.05
+0.1
+0.2
+0.4
+σ (S cm
+)
+−1
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+CO pressure (bar)
+2
+0
+1
+2
+3
+4
+CO uptake (mmol g
+)
+2
+−1
+101
+103
+105
+107
+Number of atoms
+100
+101
+102
+103
+Time per MD step (ms)
+≈200×
+Al O
+2
+3
+YSZ
+MIL-120(Al)
+0
+100
+200
+300
+Exploration time (h)
+7.79
+6.79
+11.83
+304.14
+202.13
+229.82
+a
+b
+c
+d
+e
+f
+DICE
+DFT
+α
+δ-JP50s1
+γ-Digne
+κ
+θ
+DICE
+Experiment
+DICE
+Experiment
+298 K
+308 K
+318 K
+Al O
+2
+3
+YSZ
+MIL-120(Al)
+OOM
+Teacher
+Student
+Teacher
+Student
+DICE
+Experiment
+8YSZ
+10YSZ
+Fig. 6. Material properties and configuration-exploration efficiency of DICE compact potentials. a,
+Equations of state for five Al2O3 polymorphs, with each method’s α-phase energy at the reference volume as zero. b,
+Liquid Al2O3 X-ray and neutron total correlation functions at 2400 K versus experiment 34. c, 8YSZ and 10YSZ
+conductivities versus experimental DC data at nearby compositions 37 (open points). d, CO2 adsorption in flexible
+MIL-120(Al) versus experimental Langmuir fits 38 (dashed curves). b–d show means and sample SDs across three
+trajectories, four independent structural preparations and three stochastic repeats, respectively. e, MD-step times
+versus atom count for the DPA4-Neo teacher and DPA4C-Nano student on one NVIDIA RTX 4090 GPU; points and
+bars show medians and interquartile ranges across five post-warm-up timing blocks, and crosses mark first tested
+out-of-memory sizes. f, Total recorded student exploration times per system versus corresponding teacher estimates
+from measured execution rates and task overheads for matched development workloads.
+13
+
+
+Discussion
+DICE changes the division of work between teachers and students during potential development,
+extending compact-model acceleration from final deployment to training-data acquisition. Compared
+with two-stage distillation that adapts the teacher before training students, DICE assigns exploration
+to a continually learning student and alternates teacher adaptation with student training within the
+same workflow.
+Applications to Al2O3, YSZ and MIL-120(Al) demonstrate lower configuration-
+exploration costs alongside reliable compact student potentials.
+This workflow uses both new DFT information and knowledge already learned by the teacher.
+Teacher updates improve predictions on unqueried configurations, allowing the same DFT references
+to contribute to student training through more teacher labels. Existing reliable teacher predictions
+offer a complementary source of training data, improving student accuracy without additional target
+DFT references. Support-guided routing selects configurations for labelling by the current teacher
+and supplies low-support candidates for DFT labelling for subsequent teacher updates, making both
+supervision sources available during continuing exploration. Single-teacher support assessment avoids
+committee training and evaluation costs and is well suited to continuing teacher updates.
+Support-guided routing depends on the teacher representations’ ability to distinguish relevant
+chemical environments and on the reference data used for comparison. Here, empirical support is
+defined relative to teacher training data, giving thresholds on p a clear statistical interpretation
+relative to the reference distribution; support is reassessed after teacher updates. The threshold
+separates configurations for teacher labelling from candidates for DFT labelling. We evaluate the
+resulting supervision against students trained entirely on DFT labels for matched training geometries,
+assessing whether expanding the training set maintains student accuracy.
+Statistics of representations from pretraining data, combined with complementary reliability-
+assessment methods 22,32, could identify more teacher predictions usable for student training. With
+appropriate training, labelling and representation interfaces, this workflow could extend to other
+teacher–student combinations.
+Overall, DICE combines fast student exploration, selective DFT
+feedback and continuing teacher adaptation in a compact-potential development workflow integrat-
+ing configuration-exploration efficiency, DFT data efficiency and supervision quality for complex
+materials.
+Methods
+DICE workflow and support assessment
+Student-explored candidates undergo pair-distance checks and joint DIRECT preselection 39,40 before
+support assessment. After support assessment, DIRECT selects up to the configured quota of high-
+support configurations per input system and cycle for teacher labelling and addition to the student
+training set. The support estimator is rebuilt after each teacher update for the next iteration.
+Support is calculated from 96-dimensional atomic representations extracted from the teacher’s
+fitting network. Representations are standardised separately by element and reduced using principal
+component analysis (PCA), retaining 99% of the variance with at most 32 components. An eight-
+component full-covariance Gaussian mixture model (GMM) is fitted separately for each element using
+scikit-learn 33,41. For atom i, the negative log fitted density defines ℓi, and the atomic support score
+πi is calculated by empirical ranking against reference atoms of the same element:
+14
+
+
+ℓi = −ln ρZi(zi),
+πi =
+1 + P
+j∈RZi 1(ℓj ≥ℓi)
+|RZi| + 1
+.
+(1)
+Here, zi is the reduced representation of atom i, ρZi is the fitted probability density for its element,
+and RZi is the set of reference atoms of that element. The indicator 1(A) equals one when condition
+A holds and zero otherwise.
+For a configuration containing N atoms, the k = ⌈0.05N⌉atoms with the lowest support are
+selected. Their mean negative log support defines a nonconformity score s, which is converted to the
+configuration support score p by empirical ranking against reference configurations:
+s = −1
+k
+X
+i∈I
+ln πi,
+p = 1 + P
+r∈R 1(sr ≥s)
+|R| + 1
+.
+(2)
+Here, I indexes the selected atoms and R is the teacher training set. Routing uses a support
+threshold of 0.1: configurations with p > 0.1 are classified as suitable for reliable teacher labelling,
+whereas those with p ≤0.1 require further feedback and enter the DFT-labelling candidate pool.
+Model training and DFT calculations
+Teachers and students are fine-tuned from OMat24-pretrained DPA4-Neo and DPA4C-Nano, respec-
+tively 23–25, using DeePMD-kit 42 with a 6 Å cutoff. Teachers use low-rank adaptation (LoRA) 43,
+with both rank and scaling factor set to 16. Training uses the HybridMuon optimiser and mean
+absolute error (MAE) losses for energy, forces and virial.
+DICE-distilled students and directly fine-tuned students start from the same pretrained DPA4C-
+Nano model and use identical fine-tuning settings. DICE-distilled students use training datasets
+expanded through teacher labelling, whereas directly fine-tuned students use the target DFT refer-
+ences acquired during development. Final student potentials for all three systems are fine-tuned for
+500,000 steps. Final teachers for Al2O3, YSZ and MIL-120(Al) are fine-tuned for 25,000, 40,000 and
+40,000 steps, respectively.
+Teachers in the controlled experiments are fine-tuned for 5,000 steps.
+First-principles calculations are performed using the Vienna Ab initio Simulation Package (VASP)
+44, with electron–ion interactions treated using the projector augmented-wave (PAW) method 45,46.
+Al2O3 and YSZ use the PBEsol exchange–correlation functional 47, with plane-wave cutoffs of 600
+and 800 eV, respectively. Calculations for the 40-atom MIL-120(Al) framework cell (P40) use PBE
+with the D3 dispersion correction 48,49 and a 1,000 eV cutoff.
+Al2O3 uses Γ-centred k-point meshes generated with KSPACING = 0.15 Å−1. YSZ uses a 2×2×2
+Monkhorst–Pack mesh 50, and MIL-120(Al) P40 uses a Γ-centred 5 × 5 × 6 mesh.
+Model evaluation and structural analysis
+Controlled teacher-feedback experiments use the DFT-labelled γ-Smrčok and liquid–amorphous
+Al2O3 datasets of Zhang et al. 26,27, containing 516 and 423 configurations, respectively. A common
+initial teacher T0 is fine-tuned from the pretrained DPA4-Neo model on ten γ-Smrčok references.
+In each of five configuration-selection repeats, sixty configurations are drawn randomly from the
+remaining γ-Smrčok pool or the liquid–amorphous pool and combined with the initial ten to define
+seventy common student-training geometries.
+15
+
+
+The T0 and DFT-70 routes use teacher and DFT labels, respectively, on all seventy geometries.
+Ten of the sixty additions are selected randomly for DFT feedback. Hybrid replaces their labels with
+DFT labels while retaining T0 labels on the other sixty geometries, including the initial ten. The
+teacher-update route fine-tunes TR from the same pretrained DPA4-Neo model on the initial ten and
+these ten new DFT references, then uses TR to relabel all seventy geometries. DFT-20 trains the
+student only on the twenty DFT references. All routes start from the same pretrained DPA4C-Nano
+model, use identical fine-tuning settings and share the evaluation set after excluding student-training
+configurations. Teacher errors are evaluated separately on all seventy training geometries, the fifty
+additions excluded from teacher adaptation, and the held-out set.
+For QBC screening, the committee comprises T0 and three additional teachers fine-tuned from the
+same pretrained DPA4-Neo model on the same initial ten γ-Smrčok configurations for 5,000 steps.
+Model and data-sampling random seeds differ between members. Configuration disagreement σ is
+the maximum, across atoms, of the root-mean-square deviation of the four teacher force vectors from
+their mean. Configurations with σ at or below the tested threshold of 0.03, 0.05 or 0.08 eV Å−1
+are accepted for teacher labelling; the remainder require further feedback. Each student comparison
+combines the initial ten geometries with fifty randomly selected accepted configurations, using either
+T0 or DFT labels on the same sixty geometries.
+Initial-teacher GMM comparisons combine the ten original references with fifty accepted γ-Smrčok
+configurations or all five accepted liquid–amorphous configurations, giving sixty and fifteen student-
+training geometries, respectively. In each pool, ten selected low-support DFT references supplement
+the initial ten to fine-tune T1 from the same pretrained DPA4-Neo model. Support is reassessed, fifty
+additional accepted configurations are selected, and T1 relabels the expanded student set, including
+the ten new DFT references. The resulting sets contain 120 and seventy-five configurations, respec-
+tively. Newly selected configurations are drawn randomly without replacement and exclude those
+already in student training. Students trained on teacher labels are compared with students trained
+entirely on DFT labels using identical training geometries.
+For routing diagnostics, a configuration is positive when its teacher force-component RMSE ex-
+ceeds 0.05 eV Å−1. A positive configuration accepted for teacher labelling is a false negative (FN),
+whereas an accepted configuration at or below the error threshold is a true negative (TN). The
+fraction of high-error configurations among those accepted for teacher labelling is FN/(TN+FN).
+Independent test sets for the final student potentials contain 200 Al2O3, 330 YSZ and 300 MIL-
+120(Al) configurations without overlap with training data. All models are evaluated on the same
+test geometries. Energy errors use per-atom residuals without additional energy offsets, and force-
+component root-mean-square error (RMSE) pools all Cartesian components. The per-atom force-
+error magnitude is the Euclidean norm of the difference between predicted and DFT forces. Upper-tail
+force errors are calculated by ranking all atom–configuration observations by per-atom force-error
+magnitude and averaging over the specified highest-error fraction.
+Controlled comparisons use five repeats: five training seeds on fixed geometries for the initial 15-
+configuration GMM comparison, and five configuration-selection repeats for the other comparisons.
+Results are summarised as the mean and sample standard deviation. Differences in student upper-tail
+force errors relative to the matched control trained entirely on DFT labels are calculated within each
+repeat before averaging across repeats. Within each repeat, the relative P99 difference is calculated
+as the difference between the P99 values for students trained on teacher and DFT labels, divided by
+the latter and multiplied by 100.
+16
+
+
+Paired comparisons of YSZ per-atom force-error magnitudes use 42 source-structure clusters as the
+bootstrap resampling units. Observations within each cluster are sampled together, and identical
+cluster draws are used for both models to preserve the correspondence between test structures.
+Element-resolved high-error fractions are recalculated for 1,000 bootstrap resamples, with the 2.5th
+and 97.5th percentiles defining the 95% confidence intervals.
+For the comparisons in Fig. 4a,b, the oxygen–oxygen partial structure factor is evaluated at
+reciprocal-lattice vectors G of each periodic cell:
+SOO(G) =
+1
+NO
+
+X
+j∈O
+exp(iG · rj)
+
+2
+.
+(3)
+Here, NO is the number of oxygen atoms and rj an oxygen position. Radial averaging uses a
+Gaussian kernel of standard deviation 0.08 Å−1 over 1–10 Å−1 at 0.005 Å−1 spacing, with equal con-
+figuration weights within each dataset. Oxygen-network bond-orientational order uses the neighbour-
+averaged ¯q6 parameter 51 with the twelve nearest oxygen neighbours; ⟨¯q6⟩is its mean over oxygen
+atoms in each configuration. The normalised reciprocal-space peak intensity is
+IO =
+max
+1.5≤|G|<5 Å−1
+SOO(G)
+NO
+.
+(4)
+For Al- and O-centred environments separately, the fine-tuned teacher representations of the
+teacher training set and liquid–amorphous test set undergo joint standardisation, PCA reduction
+and t-SNE projection 52. Within radius 8 t-SNE units of environment i, neighbours from each source
+are counted and divided by that source’s total number of environments, excluding i from both the
+neighbour count and its source total. Let ui be the teacher contribution divided by the sum of both
+source-normalised contributions. Neighbourhood mixing is
+Mi = 4ui(1 −ui).
+(5)
+Values of Mi = 0 and Mi = 1 indicate single-source neighbourhoods and equal source-normalised
+contributions, respectively.
+Local Al–O environments are identified by periodic coordination analysis in the Atomic Simu-
+lation Environment (ASE) 53, including a central Al and all O neighbours within 2.8 Å. Examples
+are selected from the eighty test configurations with both oxygen-network order metrics below the
+teacher-training minima. Within each Al coordination class, all teacher–test environment pairs are
+compared after superposing Al centres; O-position RMSD is minimised over O-site permutations and
+proper rotations. The minimum-RMSD pair is selected and rendered using VESTA 54.
+Atomistic simulations and physical-property calculations
+Molecular dynamics simulations use LAMMPS 55. Crystalline Al2O3 equations of state are obtained
+by internal-coordinate relaxation of five polymorphs at different volumes and Birch–Murnaghan
+fitting 56. Phonon dispersions are calculated using Phonopy 57,58. The α-Al2O3 phonon comparison
+between directly fine-tuned and DICE-distilled students uses a 120-atom cell and seven displacement
+configurations supplied by NIMS 59. Model phonon modes are matched to DFT modes by eigenvector
+overlap. Frequency-error statistics include modes with DFT frequencies above 0.5 THz, while full
+dispersion plots retain all branches.
+17
+
+
+Liquid Al2O3 structure is evaluated using three 1,920-atom NPT trajectories simulated for 200
+ps at 2400 K and zero pressure. X-ray and neutron total correlation functions are calculated and
+compared with experiment 34. Solid–liquid coexistence simulations use a 23,040-atom system at 2330–
+2350 K and zero pressure in NPT, with three 1 ns trajectories with different initial velocities per
+temperature. The first 100 ps of each coexistence trajectory are discarded before interface-velocity
+analysis.
+YSZ simulations cover five compositions from 5.8 to 14.3 mol% Y2O3 in cells containing 256
+cations. Four independent structural preparations per composition are simulated for 5 ns in NVT at
+1200–1600 K. Oxygen tracer diffusivity D∗
+O is obtained by linear fitting of the oxygen mean-squared
+displacement (MSD) over lag times of 100–200 ps after removing the net translation of the cation
+sublattice. Conductivity is estimated using the Nernst–Einstein relation 60:
+σNE = NO(2e)2D∗
+O
+V kBT
+.
+(6)
+Here, NO is the number of oxygen ions and V is the cell volume. Calculated values are compared
+with digitised experimental DC conductivity at nearby compositions 37, using interpolation in the
+original plotting coordinates without temperature extrapolation.
+Relative energies of the six MIL-120(Al) framework configurations with different hydroxyl orien-
+tations are obtained from the minima of equation-of-state fits to their energy–volume curves 61. Nine
+hydroxyl-rearrangement pathways are evaluated on common DFT geometries and on climbing-image
+nudged elastic band (CI-NEB) paths optimised using the compact potential, with the latter retaining
+fixed DFT endpoints and cells 62–64. DICE CI-NEB optimisation uses a final climbing-image force
+threshold of 0.03 eV Å−1.
+CO2 adsorption uses a flexible 160-atom MIL-120(Al) framework and fixed-cell hybrid grand-
+canonical Monte Carlo–molecular dynamics (GCMC–MD) simulations at 298, 308 and 318 K and
+0.01–1 bar. The MD timestep is 0.5 fs, with one randomly selected CO2 insertion or deletion attempt
+every five MD steps. Three 500 ps stochastic repeats are performed for each temperature–pressure
+condition. Adsorption is averaged over 100–500 ps and compared with published experimental Lang-
+muir fits 38.
+Variability in liquid total correlation functions and adsorption results is reported as the sample
+standard deviation across three trajectories and three stochastic repeats, respectively. Conductivity
+variability is reported as the sample standard deviation across four independently prepared structures.
+Supplementary Note 5 gives the auxiliary phonon, coexistence, diffusivity, thermal-expansion
+(Supplementary Fig. 13) and pathway procedures.
+Computational performance and exploration costs
+Computational efficiency is benchmarked using the pretrained DPA4-Neo teacher and DPA4C-Nano
+student on a single NVIDIA RTX 4090 GPU. Single-trajectory NVT simulations at 300 K use
+periodic α-Al2O3, 8YSZ and MIL-120(Al) empty-framework cells of different sizes. Time per step
+includes model computation and neighbour handling during MD integration and is summarised by
+the median and interquartile range across five consecutive post-warm-up timing intervals. System
+size is increased until the first out-of-memory event.
+Configuration-exploration costs are calculated from the actual exploration records associated with
+the final training datasets. Student time sums recorded elapsed times for the accepted exploration
+18
+
+
+task blocks. Teacher time combines measured aggregate execution rates and task overheads for the
+same workload, retaining the corresponding teacher, native configuration-generation operations and
+output settings. Estimated teacher time for system s is:
+bTteacher,s =
+X
+b∈s
+X
+m
+ 
+Wb,m
+rteacher
+b,m
++ Hteacher
+b,m
+!
+.
+(7)
+Here, Wb,m is the observed work in block b and mode m, rteacher
+b,m
+is the measured aggregate teacher
+execution rate, and Hteacher
+b,m
+includes startup, exit, MD-subprocess overheads, preparation and result
+validation.
+Detailed timing measurements and workload accounting are provided in Supplementary Note 1.
+Data availability
+The training and test datasets, trained models and numerical source data supporting this study are
+available at https://doi.org/10.5281/zenodo.2445670665.
+Code availability
+The DICE implementation and the analysis and figure-reproduction code are available at https://
+github.com/NanaKk0/DICE and https://github.com/NanaKk0/DICE-paper, respectively. Archived
+versions are available at https://doi.org/10.5281/zenodo.2445670665.
+References
+1. Unke, O. T. et al. Machine learning force fields. Chem. Rev. 121, 10142–10186 (2021).
+2. Behler, J. & Parrinello, M. Generalized neural-network representation of high-dimensional potential-
+energy surfaces. Phys. Rev. Lett. 98, 146401 (2007).
+3. Zhang, L., Han, J., Wang, H., Car, R. & E, W. Deep potential molecular dynamics: a scalable model
+with the accuracy of quantum mechanics. Phys. Rev. Lett. 120, 143001 (2018).
+4. Podryabinkin, E. V. & Shapeev, A. V. Active learning of linearly parametrized interatomic potentials.
+Comput. Mater. Sci. 140, 171–180 (2017).
+5. Zhang, L., Lin, D.-Y., Wang, H., Car, R. & E, W. Active learning of uniformly accurate interatomic
+potentials for materials simulation. Phys. Rev. Mater. 3, 023804 (2019).
+6. Vandermause, J. et al. On-the-fly active learning of interpretable Bayesian force fields for atomistic rare
+events. npj Comput. Mater. 6, 20 (2020).
+7. Zhang, D. et al. DPA-2: a large atomic model as a multi-task learner. npj Comput. Mater. 10, 293
+(2024).
+8. Batatia, I. et al. A foundation model for atomistic materials chemistry. J. Chem. Phys. 163, 184110
+(2025).
+9. Radova, M., Stark, W. G., Allen, C. S., Maurer, R. J. & Bartók, A. P. Fine-tuning foundation models
+of materials interatomic potentials with frozen transfer learning. npj Comput. Mater. 11, 237 (2025).
+10. Wang, R., Gao, Y., Wu, H. & Zhong, Z. Pre-training, fine-tuning, and distillation (PFD): automatically
+generating machine learning force fields from universal models. Phys. Rev. Mater. 9, 113802 (2025).
+11. Zhang, W. et al. Constructing machine learning interatomic potentials with minimum amount of ab
+initio data. npj Comput. Mater. 12, 174 (2026).
+19
+
+
+12. Hinton, G., Vinyals, O. & Dean, J. Distilling the knowledge in a neural network. Preprint at https:
+//arxiv.org/abs/1503.02531 (2015).
+13. Ekström Kelvinius, F., Georgiev, D., Toshev, A. & Gasteiger, J. Accelerating molecular graph neural
+networks via knowledge distillation. Adv. Neural Inf. Process. Syst. 36, 25761–25792 (2023).
+14. Amin, I., Raja, S. & Krishnapriyan, A. S. Towards fast, specialized machine learning force fields: dis-
+tilling foundation models via energy Hessians. In The Thirteenth International Conference on Learning
+Representations https://openreview.net/forum?id=1durmugh3I (2025).
+15. Lim, H., Choung, S., Moon, J. & Han, J. W. Angular relational knowledge distillation of machine
+learning interatomic potentials for scalable catalyst exploration. npj Comput. Mater. 12, 193 (2026).
+16. Gardner, J. L. A. et al. Distillation of atomistic foundation models across architectures and chemical
+domains. Preprint at https://arxiv.org/abs/2506.10956 (2025).
+17. Li, W. et al. LightPFP: a lightweight route to ab initio accuracy at scale. Preprint at https://arxiv.org/
+abs/2510.23064 (2025).
+18. Chen, S., O’Neill, N., Shi, B. X. & Kapil, V. Distilling first-principles accuracy into compact machine
+learning potentials for condensed-phase chemistry. J. Chem. Theory Comput. 22, 10928–10942 (2026).
+19. Hänseroth, J., Flötotto, A. & Dreßler, C. Universal interatomic potentials as configuration-space genera-
+tors for one-shot and iterative fine-tuning of ab initio-accurate material-specific models. J. Phys. Chem.
+Lett. 17, 10349–10361 (2026).
+20. Wong, N. H. & Yang, J. H. Bias in universal machine-learned interatomic potentials and its effects on
+fine-tuning. J. Chem. Theory Comput. 22, 6820–6834 (2026).
+21. Lian, X. & Pasquarello, A. Data-efficient and fast machine learning molecular dynamics through inte-
+grated active learning and knowledge distillation. J. Chem. Theory Comput. 22, 8730–8739 (2026).
+22. Liu, K. et al. Heterogeneous ensemble enables a universal uncertainty metric for atomistic foundation
+models. npj Comput. Mater. 12, 34 (2026).
+23. Li, T. et al. DPA4: pushing the accuracy-cost frontier of interatomic potentials with EMFA SO(2)
+convolution. Preprint at https://arxiv.org/abs/2606.02419 (2026).
+24. Li, T., Xue, J., Zhang, L., Zhang, D. & Wang, H. Universal machine-learning molecular dynamics at the
+speed of empirical potentials. Preprint at https://arxiv.org/abs/2608.19041 (2026).
+25. Barros-Luque, L. et al. The Open Materials 2024 (OMat24) inorganic materials dataset and models.
+Nat. Comput. Sci. 6, 642–652 (2026).
+26. Zhang, L. et al. Exploring the energy landscape of aluminas through machine learning interatomic
+potential. Phys. Rev. Mater. 9, 023801 (2025).
+27. Zhang, L. et al. Research data for “Exploring the energy landscape of aluminas through machine learning
+interatomic potential”. Zenodo https://doi.org/10.5281/zenodo.13850687 (2024).
+28. Smith, J. S., Nebgen, B., Lubbers, N., Isayev, O. & Roitberg, A. E. Less is more: sampling chemical
+space with active learning. J. Chem. Phys. 148, 241733 (2018).
+29. Yu, Z., Xu, J., Patra, A., Shetty, S., Hohl, D. & Car, R. From bulk to surface: structure and dynamics
+of amorphous alumina from deep potential molecular dynamics. Acta Mater. 318, 122611 (2026).
+30. Cezar, H. M. et al. Learning atomic forces from uncertainty-calibrated adversarial attacks. npj Comput.
+Mater. 11, 200 (2025).
+31. Bidoggia, D., Manko, N., Peressi, M. & Marrazzo, A. AiiDA-TrainsPot: towards automated training of
+neural-network interatomic potentials. Digit. Discov. 5, 2292–2309 (2026).
+32. Tan, A. R., Urata, S., Goldman, S., Dietschreit, J. C. B. & Gómez-Bombarelli, R. Single-model uncer-
+tainty quantification in neural network potentials does not consistently outperform model ensembles. npj
+Comput. Mater. 9, 225 (2023).
+20
+
+
+33. Zhu, A., Batzner, S., Musaelian, A. & Kozinsky, B. Fast uncertainty estimates in deep learning inter-
+atomic potentials. J. Chem. Phys. 158, 164111 (2023).
+34. Skinner, L. B. et al. Joint diffraction and modeling approach to the structure of liquid alumina. Phys.
+Rev. B 87, 024201 (2013).
+35. Schneider, S. J. Cooperative determination of the melting point of alumina. Pure Appl. Chem. 21,
+115–122 (1970).
+36. Kilo, M., Argirusis, C., Borchardt, G. & Jackson, R. A. Oxygen diffusion in yttria stabilised zirconia—
+experimental results and molecular dynamics calculations. Phys. Chem. Chem. Phys. 5, 2219–2224
+(2003).
+37. Weller, M. et al. Oxygen mobility in yttria-doped zirconia studied by internal friction, electrical conduc-
+tivity and tracer diffusion experiments. Solid State Ionics 175, 409–413 (2004).
+38. Chen, B. et al. A scalable robust microporous Al-MOF for post-combustion carbon capture. Adv. Sci.
+11, 2401070 (2024).
+39. Qi, J., Ko, T. W., Wood, B. C., Pham, T. A. & Ong, S. P. Robust training of machine learning
+interatomic potentials with dimensionality reduction and stratified sampling. npj Comput. Mater. 10,
+43 (2024).
+40. Liu, Z. et al. DP-EVA: data-efficient fine-tuning framework via maximizing pretrained knowledge of large
+atomistic models for developing domain-specific machine-learning interatomic potentials. Clean Energy
+10, 103–116 (2026).
+41. Pedregosa, F. et al. Scikit-learn: machine learning in Python. J. Mach. Learn. Res. 12, 2825–2830 (2011).
+42. Zeng, J. et al. DeePMD-kit v3: a multiple-backend framework for machine learning potentials. J. Chem.
+Theory Comput. 21, 4375–4385 (2025).
+43. Hu, E. J. et al. LoRA: low-rank adaptation of large language models. In International Conference on
+Learning Representations https://openreview.net/forum?id=nZeVKeeFYf9 (2022).
+44. Kresse, G. & Furthmüller, J. Efficient iterative schemes for ab initio total-energy calculations using a
+plane-wave basis set. Phys. Rev. B 54, 11169–11186 (1996).
+45. Blöchl, P. E. Projector augmented-wave method. Phys. Rev. B 50, 17953–17979 (1994).
+46. Kresse, G. & Joubert, D. From ultrasoft pseudopotentials to the projector augmented-wave method.
+Phys. Rev. B 59, 1758–1775 (1999).
+47. Perdew, J. P. et al. Restoring the density-gradient expansion for exchange in solids and surfaces. Phys.
+Rev. Lett. 100, 136406 (2008).
+48. Perdew, J. P., Burke, K. & Ernzerhof, M. Generalized gradient approximation made simple. Phys. Rev.
+Lett. 77, 3865–3868 (1996).
+49. Grimme, S., Antony, J., Ehrlich, S. & Krieg, H. A consistent and accurate ab initio parametrization of
+density functional dispersion correction (DFT-D) for the 94 elements H-Pu. J. Chem. Phys. 132, 154104
+(2010).
+50. Monkhorst, H. J. & Pack, J. D. Special points for Brillouin-zone integrations. Phys. Rev. B 13, 5188–5192
+(1976).
+51. Lechner, W. & Dellago, C. Accurate determination of crystal structures based on averaged local bond
+order parameters. J. Chem. Phys. 129, 114707 (2008).
+52. van der Maaten, L. & Hinton, G. Visualizing data using t-SNE. J. Mach. Learn. Res. 9, 2579–2605
+(2008).
+53. Hjorth Larsen, A. et al. The atomic simulation environment—a Python library for working with atoms.
+J. Phys.: Condens. Matter 29, 273002 (2017).
+21
+
+
+54. Momma, K. & Izumi, F. VESTA 3 for three-dimensional visualization of crystal, volumetric and mor-
+phology data. J. Appl. Crystallogr. 44, 1272–1276 (2011).
+55. Thompson, A. P. et al. LAMMPS - a flexible simulation tool for particle-based materials modeling at
+the atomic, meso, and continuum scales. Comput. Phys. Commun. 271, 108171 (2022).
+56. Birch, F. Finite elastic strain of cubic crystals. Phys. Rev. 71, 809–824 (1947).
+57. Togo, A., Chaput, L., Tadano, T. & Tanaka, I. Implementation strategies in phonopy and phono3py. J.
+Phys.: Condens. Matter 35, 353001 (2023).
+58. Togo, A. First-principles phonon calculations with Phonopy and Phono3py. J. Phys. Soc. Jpn. 92, 012001
+(2023).
+59. Togo, A. Ab-initio phonon calculation for Al2O3 / R-3c (167) / materials id 1143. NIMS Materials Data
+Repository https://mdr.nims.go.jp/datasets/085cd23e-52cd-43fa-8d44-27371dcc82d5 (2023).
+60. Marcolongo, A. & Marzari, N. Ionic correlations and failure of Nernst-Einstein relation in solid-state
+electrolytes. Phys. Rev. Mater. 1, 025402 (2017).
+61. Fan, D., Oliveira, F. L., Bonakala, S., Wahiduzzaman, M. & Maurin, G. Decoding local framework
+dynamics in the ultra-small pore MOF MIL-120(Al) CO2 adsorbent using machine-learning potential.
+Nat. Commun. 17, 3235 (2026).
+62. Henkelman, G., Uberuaga, B. P. & Jónsson, H. A climbing image nudged elastic band method for finding
+saddle points and minimum energy paths. J. Chem. Phys. 113, 9901–9904 (2000).
+63. Henkelman, G. & Jónsson, H. Improved tangent estimate in the nudged elastic band method for finding
+minimum energy paths and saddle points. J. Chem. Phys. 113, 9978–9985 (2000).
+64. Bitzek, E., Koskinen, P., Gähler, F., Moseler, M. & Gumbsch, P. Structural relaxation made simple.
+Phys. Rev. Lett. 97, 170201 (2006).
+65. Dong, R., Huang, H., Hu, Y. & Zeng, G. DICE: research data, models and reproduction code for student-
+driven interatomic potential development. Zenodo https://doi.org/10.5281/zenodo.24456706 (2026).
+Acknowledgements
+Calculations were performed using the IBM Blade cluster at the High Performance Computing Center
+(HPCC) of Nanjing University. We also acknowledge computational resources provided by the Open
+Source Supercomputing Center of S-A-I. We thank Tiancheng Li (Peking University, and AI for
+Science Institute) for helpful discussions.
+Funding
+This work was supported by the National Key R&D Program of China (No. 2025YFE0107600) and
+the Fundamental Research Funds for the Central Universities (0211/14380232).
+Author contributions
+R.D. developed the support-guided routing method and DICE software, designed and conducted
+the computational experiments, analysed the data and drafted the manuscript. H.H. conceived the
+overall DICE framework and contributed to methodological development. Y.H. contributed data and
+advised on DFT calculations. G.Z. supervised the research and guided manuscript preparation.
+Competing interests
+The authors declare no competing interests.
+22
+
+
+Supplementary Information
+Accelerating interatomic potential development through student-driven exploration
+and reliability-aware distillation
+Ruiqi Dong1, Haotian Huang1,2, Yubin Hu1, Guixiang Zeng1*
+1Kuang Yaming Honors School, Nanjing University, Nanjing 210023, China
+2School of Chemistry, Nanjing University, Nanjing 210023, China
+*Correspondence: gxzeng@nju.edu.cn
+Contents
+Supplementary Note 1 | Development data and exploration costs
+Supplementary Note 2 | Controlled teacher-feedback experiments
+Supplementary Note 3 | QBC and support-guided routing
+Supplementary Note 4 | DICE distillation versus direct fine-tuning
+Supplementary Note 5 | Validation of physical properties
+S1
+
+
+Supplementary Note 1 | Development data and exploration costs
+S1.1 Configuration-exploration cost accounting
+Teacher timings are measured on one RTX 4090 GPU for each combination of configuration-
+generation method,
+chemical system,
+atom-count range and output cadence,
+retaining the
+corresponding teacher and native operations. Concurrency maximises aggregate throughput, up to
+the number of tasks available in each block. Three independent fresh-process runs provide execution
+rates and startup/exit overheads; medians are used.
+Startup includes model loading and the first GPU evaluation. Startup counts follow concurrent
+task batches, with persistent FIRE workers initialised once per block and GCMC–MD subprocess
+overheads counted per MD segment. Preparation and result-validation times are recovered from the
+corresponding historical block logs.
+Work is counted as MD steps, relaxation force evaluations or Widom insertion proposals, including
+model energy evaluations. Hybrid GCMC–MD counts Monte Carlo attempts plus five times the MD-
+step count. Recorded student times are allocated among modes using native-timing weights.
+S2
+
+
+Supplementary Table 1 | Al2O3 development stages contributing to the final training set.
+Stage
+Initial configurations
+Exploration conditions
+Run length
+New
+teacher-
+labelled
+configu-
+rations
+New
+DFT
+reference
+configu-
+rations
+Initial crystal
+references
+(iteration 0)
+Crystal structures and
+strain/displacement
+variants
+DFT references
+—
+0
+20
+Low-temperature
+crystal exploration
+(iteration 0–2)
+Crystal seeds and
+strain/displacement
+variants, 80/160 atoms
+NVT; 100, 300 K
+0.1 ps
+240
+40
+Extended crystal
+exploration
+(iteration 2–6)
+Crystal seeds and strain/
+displacement variants;
+30/80/160 atoms
+NVT; 500, 1000, 1500, 2000 K
+0.1 ps
+560
+80
+Crystal-heating
+exploration
+(iteration 6 r2–r6)
+Crystal seeds, 160 atoms NVT ramps: 300 →2600/3200/
+3800/4200 K; hold at target
+50 ps
+230
+0
+Low-density
+melt–cool
+exploration
+(iteration 6 r7–r9)
+Low-density seeds, 160
+atoms
+300 →3000 K; densification to
+3.5 then 4.1 g cm−3; slow
+cooling or quench/anneal
+350/360 ps
+150
+0
+Crystal temperature/
+pressure expansion
+(iteration 6 r10–r12)
+Crystal seeds, 160 atoms NPT; 100–2000 K; 0, 5, 20 GPa 20/30/40 ps
+240
+0
+Thermoelastic
+crystal expansion
+(iteration 6 r13–r15)
+Strained α seeds, 80
+atoms
+NVT; 300, 600, 900, 1200, 1500,
+1800, 2000 K
+20/30/40 ps
+240
+0
+Long-wavelength
+displacement
+relaxation
+(iteration 6 r16–r17)
+Displaced α seeds, 120
+atoms
+Fixed-cell FIRE 1; force
+criterion 0.02 eV Å−1
+≤400 optimiser
+steps
+160
+0
+Displaced-crystal
+dynamics
+(iteration 6 r18–r21)
+Unstrained/strained α
+seeds, 120 atoms
+NVT; 300, 500, 700 K; also
+1100 K for unstrained seeds
+50 ps
+320
+0
+Longitudinal/
+transverse relaxation
+(iteration 6 r22–r23)
+Displaced α seeds, 240/
+360 atoms
+Fixed-cell FIRE; force criterion
+0.01 eV Å−1
+≤400 optimiser
+steps
+100
+0
+Strain-coupled
+crystal dynamics
+(iteration 6 r24–r27)
+Pure/coupled-strain α
+seeds, 240 atoms
+NVT; 100, 300, 500 K
+50 ps
+200
+0
+Total
+2,440
+140
+In Supplementary Tables 1–3, teacher-labelled counts refer to DIRECT-selected high-support additions retained in the final
+student training sets; DFT references are counted separately. Run lengths are specified per task. In iteration 6, 7,949 of 8,000
+prescreened candidates in r2–r9 satisfied p > 0.1; DIRECT retained forty configurations per cycle in r2–r3 and fifty in r4–r9,
+yielding 380 additions. Al2O3 crystal seed pools include lattice-strained structures and random atomic displacements with
+standard deviations of 0.02, 0.05 and 0.10 Å. The final Al2O3 student training set contains 2,580 configurations.
+S3
+
+
+Supplementary Table 2 | YSZ development stages contributing to the final training set.
+Stage
+Initial configurations
+Exploration conditions
+Run length
+New
+teacher-
+labelled
+configu-
+rations
+New
+DFT
+reference
+configu-
+rations
+Initial bulk
+references
+(iteration 0)
+YSZ bulk reference
+structures
+DFT references
+—
+0
+15
+Initial temperature
+exploration
+(iteration 0–2)
+YSZ cells, 64/79/92
+atoms
+NPT; 300, 1200, 1800 K; 1 bar
+20 ps
+180
+45
+Auxiliary dimer
+references
+(iteration 3)
+Six pair types; three
+separations each
+DFT references
+—
+0
+18
+Extended
+temperature
+exploration
+(iteration 3–4)
+YSZ cells, 64/79/92
+atoms
+NPT; 300, 1200, 1800 K; 1 bar
+50/75/100 ps
+240
+30
+Longer NPT
+trajectories
+(iteration 5 r0–r3)
+YSZ cells, 64/79/92
+atoms
+NPT; 300, 1200, 1800 K; 1 bar
+100/150/200 ps
+480
+0
+Intermediate-
+temperature
+expansion
+(iteration 5 r4–r7)
+YSZ cells, 64/79/92
+atoms
+NPT; 600, 900, 1500 K; 1 bar
+50/100/150/200 ps 360
+0
+Fixed-volume
+expansion
+(iteration 5 r8–r11)
+YSZ cells; volumes 0.97/
+1.03 of prepared cells
+NVT; 600, 1200 K
+50/100/150/200 ps 480
+0
+Temperature-
+programmed
+exploration
+(iteration 5 r12–r19)
+YSZ cells, 64/79/92
+atoms
+NPT; 1800 →1200 →300 K; 1
+bar
+500 ps
+720
+0
+Short-range dimer
+extension
+(iteration 6)
+Six pair types; two
+shorter separations each
+DFT references
+—
+0
+12
+High-temperature
+expansion
+(iteration 6–7)
+YSZ cells, 64/79/92
+atoms
+NPT; 2100, 2400, 2700 K; 1 bar 25/50/75/100/
+150/200 ps
+540
+15
+Compressed-cell
+feedback
+(iteration 7–9)
+YSZ cells at 0.80
+prepared volume
+NVT; 2700 K
+10/20/40 ps
+447
+45
+Longer
+compressed-cell
+dynamics
+(iteration 10 r0–r2)
+YSZ cells at 0.80
+prepared volume
+NVT; 2700 K
+50/100/150 ps
+270
+15
+Final compressed-cell
+expansion
+(iteration 11 r0–r3)
+YSZ cells at 0.80
+prepared volume
+NVT; 2700 K
+200 ps
+360
+0
+Total
+4,077
+195
+Final student training set: 4,272 configurations.
+S4
+
+
+Supplementary Table 3 | MIL-120(Al) development stages contributing to the final training set.
+Stage
+Initial configurations
+Exploration conditions
+Run length
+New
+teacher-
+labelled
+configu-
+rations
+New
+DFT
+reference
+configu-
+rations
+Initial framework
+references
+(iteration 0)
+Framework/guest
+reference structures
+DFT references
+—
+0
+30
+Framework/guest
+temperature
+exploration
+(iteration 0–9)
+A–F frameworks; 40
+atoms + 0/1/2 CO2
+NVT; 100, 300, 500, 800 K
+10 →200 ps
+1,016
+280
+Empty-framework
+feedback
+(iteration 10–12)
+A–F empty frameworks,
+40 atoms
+NVT; 100, 300, 500, 800 K
+200 ps
+180
+40
+Larger-cell dynamics
+(iteration 12 r2–r7)
+160-atom frameworks +
+0/4/8 CO2
+NVT; 100, 300, 500, 800 K
+initially; 300, 500 K for longer
+runs
+10/30/50/100/
+150/200 ps
+540
+0
+Strained-framework
+relaxation
+(iteration 13 r0–r1)
+A–F strained
+frameworks + 0/1/2
+CO2
+Fixed-cell FIRE; force criterion
+0.02 eV Å−1
+≤2,000 optimiser
+steps
+346
+0
+Relaxed-framework
+short dynamics
+(iteration 13 r2–r4)
+Relaxed framework/
+guest structures
+NVT; 100, 300, 500 K
+5 ps
+540
+0
+Hydroxyl-orientation
+expansion
+(iteration 13 r5–r7)
+Perturbed A–F empty
+frameworks
+Fixed-cell FIRE; force criterion
+0.02 eV Å−1
+≤2,000 optimiser
+steps
+360
+0
+Isolated-molecule
+references
+(iteration 14)
+20 isolated CO2
+geometries
+DFT references
+—
+0
+20
+Adsorption-contact
+relaxation
+(iteration 14 r0–r2)
+40-atom frameworks +
+1/2 CO2
+Fixed-cell FIRE; force criterion
+0.02 eV Å−1
+≤2,000 optimiser
+steps
+360
+0
+Variable-loading
+exploration
+(iteration 14 r3–r7)
+160-atom frameworks;
+variable CO2 loading
+GCMC–MD (NVT MD
+segments); 300, 500 K; 0.01,
+0.05, 0.1, 0.5, 1 bar
+4/8 ps MD;
+40,000/80,000 MC
+attempts
+885
+0
+Isolated-atom
+references
+(iteration 15)
+Al, C, H and O atoms
+DFT references
+—
+0
+4
+Larger-framework
+insertion exploration
+(iteration 15 r0–r1)
+A–F empty frameworks,
+160 atoms
+Widom 2 CO2 proposals
+10,000 proposals
+per host
+240
+0
+Small-framework
+insertion feedback
+(iteration 15–19)
+A–F empty frameworks,
+40 atoms
+Widom CO2 proposals
+10,000 proposals
+per host
+1,080
+120
+Total
+5,547
+494
+Final student training set: 6,041 configurations.
+S5
+
+
+Supplementary Table 4 | Configuration-exploration costs by system and configuration-generation method.
+System
+Configuration-generation method
+Recorded student
+time (h)
+Estimated teacher
+time (h)
+Al2O3
+NVT
+3.79
+63.67
+Al2O3
+Temperature-programmed NVT
+1.18
+75.37
+Al2O3
+Temperature/cell-programmed NVT
+0.44
+22.04
+Al2O3
+NPT
+2.36
+143.04
+Al2O3
+Fixed-cell FIRE relaxation
+0.03
+0.02
+Al2O3
+System total
+7.79
+304.14
+YSZ
+NVT
+1.89
+64.53
+YSZ
+NPT
+3.06
+84.82
+YSZ
+Temperature-programmed NPT
+1.84
+52.77
+YSZ
+System total
+6.79
+202.13
+MIL-120(Al)
+NVT
+6.41
+141.96
+MIL-120(Al)
+Fixed-cell FIRE relaxation
+0.38
+0.22
+MIL-120(Al)
+Widom insertion
+0.85
+1.56
+MIL-120(Al)
+GCMC–MD
+4.19
+86.09
+MIL-120(Al)
+System total
+11.83
+229.82
+Times are summed over atom-count and output-cadence modes within each configuration-generation method. Student entries
+retain historical execution settings; teacher entries use the selected parallel configurations. System totals are calculated before
+rounding.
+S6
+
+
+Supplementary Note 2 | Controlled teacher-feedback experiments
+All 70
+Unqueried 50
+Held-out set
+0.03
+0.05
+0.07
+0.09
+0.11
+Teacher force-component RMSE
+(eV Å
+)
+−1
+γ-Smrčok
+T0
+TR
+T0
+Hybrid
+TR
+DFT-20
+DFT-70
+0.15
+0.18
+0.21
+0.24
+0.27
+Student force-component RMSE
+(eV Å
+)
+−1
+γ-Smrčok
+All 70
+Unqueried 50
+Held-out set
+0.03
+0.05
+0.07
+0.09
+0.11
+Teacher force-component RMSE
+(eV Å
+)
+−1
+Liquid–amorphous
+T0
+TR
+T0
+Hybrid
+TR
+DFT-20
+DFT-70
+0.15
+0.18
+0.21
+0.24
+0.27
+Student force-component RMSE
+(eV Å
+)
+−1
+Liquid–amorphous
+a
+c
+b
+d
+Supplementary Fig. 1 | Teacher and student force errors in the controlled experiments. a,b, Initial (T0)
+and updated (TR) teacher force-component RMSE on seventy student-training geometries, fifty additions excluded
+from teacher adaptation, and held-out configurations. c,d, Held-out student RMSE. Columns show γ-Smrčok (446
+held-out configurations) and liquid–amorphous Al2O3 (363). Bars and error bars show means and sample SDs across
+five configuration-selection repeats.
+S7
+
+
+Supplementary Note 3 | QBC and support-guided routing
+0.03
+0.05
+0.08
+T0
+T1
+0
+20
+40
+60
+80
+High-error fraction
+in accepted set (%)
+QBC
+GMM
+0
+γ-Smrčok
+0.03
+0.05
+0.08
+T0
+T1
+−0.01
+0
+0.01
+0.02
+Student force-component
+RMSE difference (eV Å−1)
+QBC
+GMM
+γ-Smrčok
+0.03
+0.05
+0.08
+T0
+T1
+0
+20
+40
+60
+80
+High-error fraction
+in accepted set (%)
+QBC
+GMM
+Liquid–amorphous
+0.03
+0.05
+0.08
+T0
+T1
+−0.01
+0
+0.01
+0.02
+Student force-component
+RMSE difference (eV Å−1)
+QBC
+GMM
+Liquid–amorphous
+a
+c
+b
+d
+Supplementary Fig. 2 | Configuration selection for teacher labelling and student accuracy. a,b,
+High-error fractions among configurations accepted for teacher labelling by QBC (T0; σ thresholds in eV Å−1) and
+GMM (T0/T1; p > 0.1). High error denotes configuration force-component RMSE > 0.05 eV Å−1. c,d, Held-out
+student RMSE differences (students trained on teacher labels minus students trained entirely on DFT labels;
+identical training geometries). Columns show γ-Smrčok and liquid–amorphous Al2O3. Bars and error bars show
+means and sample SDs across five repeats; initial routing is evaluated once. T1 routing excludes the ten newly
+queried DFT configurations.
+S8
+
+
+Supplementary Note 4 | DICE distillation versus direct fine-tuning
+Supplementary Table 5 | Dynamical stability of the final student potentials.
+System
+Simulation conditions
+Directly fine-tuned
+student
+DICE-distilled student
+Al2O3
+Liquid; 1,920 atoms; 2400 K; NPT
+Dynamical instability at 0.22
+ps
+Stable through 1 ns
+10YSZ
+640 atoms; 1800 K; NPT
+Dynamical instability at 0.3
+ps
+Stable through 1 ns
+MIL-120(Al)
+Empty framework; 160 atoms; 500 K;
+NVT
+Dynamical instability at 593
+ps
+Stable through 1 ns
+The prescribed duration is 1 ns. Timesteps are 1 fs for Al2O3 and YSZ and 0.5 fs for MIL-120(Al). The earliest recorded
+instability time is determined from the last stored frame.
+S9
+
+
+−500
+0
+500
+1000
+DFT energy (meV atom−1)
+−500
+−250
+0
+250
+500
+750
+1000
+1250
+Predicted energy (meV atom−1)
+RMSE = 12.9833
+−500
+0
+500
+1000
+DFT energy (meV atom−1)
+−500
+−250
+0
+250
+500
+750
+1000
+1250
+Predicted energy (meV atom−1)
+RMSE = 6.3473
+−20
+−10
+0
+10
+20
+DFT force component (eV Å−1)
+−20
+−10
+0
+10
+20
+Predicted force component (eV Å−1)
+RMSE = 0.2459
+−20
+−10
+0
+10
+20
+DFT force component (eV Å−1)
+−20
+−10
+0
+10
+20
+Predicted force component (eV Å−1)
+RMSE = 0.1289
+a
+b
+c
+d
+Directly fine-tuned student
+DICE-distilled student
+Supplementary Fig. 3 | Al2O3 energy and force parity. a,b, Per-atom energies; c,d, Cartesian force
+components for directly fine-tuned (a,c) and DICE-distilled (b,d) students on 200 Al2O3 test configurations.
+Energies subtract the common DFT mean; dashed lines indicate equality.
+S10
+
+
+−100
+−50
+0
+50
+100
+DFT energy (meV atom−1)
+−100
+−50
+0
+50
+100
+Predicted energy (meV atom−1)
+RMSE = 2.1416
+−100
+−50
+0
+50
+100
+DFT energy (meV atom−1)
+−100
+−50
+0
+50
+100
+Predicted energy (meV atom−1)
+RMSE = 1.4622
+−5
+0
+5
+DFT force component (eV Å−1)
+−8
+−6
+−4
+−2
+0
+2
+4
+6
+8
+Predicted force component (eV Å−1)
+RMSE = 0.1228
+−5
+0
+5
+DFT force component (eV Å−1)
+−8
+−6
+−4
+−2
+0
+2
+4
+6
+8
+Predicted force component (eV Å−1)
+RMSE = 0.0960
+a
+b
+c
+d
+Directly fine-tuned student
+DICE-distilled student
+Supplementary Fig. 4 | YSZ energy and force parity. a,b, Per-atom energies; c,d, Cartesian force
+components for directly fine-tuned (a,c) and DICE-distilled (b,d) students on 330 YSZ test configurations. Energies
+subtract the common composition-specific DFT mean.
+S11
+
+
+−10
+0
+10
+DFT energy (meV atom−1)
+−10
+−5
+0
+5
+10
+15
+Predicted energy (meV atom−1)
+RMSE = 1.1668
+−10
+0
+10
+DFT energy (meV atom−1)
+−10
+−5
+0
+5
+10
+15
+Predicted energy (meV atom−1)
+RMSE = 1.0844
+−4
+−2
+0
+2
+4
+DFT force component (eV Å−1)
+−4
+−2
+0
+2
+4
+Predicted force component (eV Å−1)
+RMSE = 0.0562
+−4
+−2
+0
+2
+4
+DFT force component (eV Å−1)
+−4
+−2
+0
+2
+4
+Predicted force component (eV Å−1)
+RMSE = 0.0456
+a
+b
+c
+d
+Directly fine-tuned student
+DICE-distilled student
+Supplementary Fig. 5 | MIL-120(Al) energy and force parity. a,b, Per-atom energies; c,d, Cartesian force
+components for directly fine-tuned (a,c) and DICE-distilled (b,d) students on 300 MIL-120(Al) test configurations
+with 40-atom frameworks. Energies subtract the common DFT mean.
+S12
+
+
+0.0
+0.5
+1.0
+Normalised image index
+0
+50
+100
+150
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+−200
+−100
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+−100
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+−100
+0
+100
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+−200
+−100
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+0
+100
+200
+Relative energy (meV cell−1)
+0.0
+0.5
+1.0
+Normalised image index
+0
+100
+Relative energy (meV cell−1)
+C → B
+F → E
+D → C
+B → A
+C → A
+E → B
+B → C (alternate cell)
+C → D (alternate cell)
+C → A (alternate cell)
+DFT
+Directly fine-tuned student
+DICE-distilled student
+a
+b
+c
+d
+e
+f
+g
+h
+i
+Supplementary Fig. 6 | MIL-120(Al) hydroxyl-rearrangement paths on common DFT geometries.
+DFT and both students evaluated on identical geometries for nine empty-framework paths 3. Each method’s
+initial-image energy is zero; “alternate cell” denotes an alternative fixed cell.
+S13
+
+
+480
+500
+520
+540
+Volume (Å )
+3
+0
+100
+200
+300
+Relative energy
+(meV cell
+)
+−1
+500
+520
+540
+Volume (Å )
+3
+100
+200
+300
+400
+Relative energy
+(meV cell
+)
+−1
+500
+520
+540
+Volume (Å )
+3
+100
+200
+300
+Relative energy
+(meV cell
+)
+−1
+500
+520
+540
+Volume (Å )
+3
+200
+300
+400
+Relative energy
+(meV cell
+)
+−1
+500
+520
+540
+Volume (Å )
+3
+300
+400
+500
+Relative energy
+(meV cell
+)
+−1
+500
+520
+540
+560
+Volume (Å )
+3
+400
+500
+600
+700
+Relative energy
+(meV cell
+)
+−1
+Configuration A
+Configuration B
+Configuration C
+Configuration D
+Configuration E
+Configuration F
+DFT
+Directly fine-tuned student
+DICE-distilled student
+a
+b
+c
+d
+e
+f
+Supplementary Fig. 7 | Equations of state for six MIL-120(Al) framework configurations. a–f,
+Configurations A–F 3 evaluated on common DFT geometries; each method uses its A-configuration energy at volume
+ratio 1.0 as zero.
+S14
+
+
+Supplementary Note 5 | Validation of physical properties
+S5.1 Al2O3 relaxation and phonon calculations
+For the supplementary equilibrium comparison, eleven Al2O3 prototypes are fully relaxed indepen-
+dently with PBEsol DFT and the DICE-distilled student; each method uses its relaxed α-phase
+energy as zero.
+Reference cells and displacement geometries for α-, κ- and θ-Al2O3 use NIMS PhononDB records
+mp-1143, mp-2254 and mp-7048, respectively. All models use identical displacement geometries and
+force-constant processing, without non-analytical corrections.
+S5.2 Solid–liquid coexistence analysis
+Uncertainty in the mean interface velocity is estimated by hierarchical bootstrap resampling of tra-
+jectory replicates and contiguous time blocks within each trajectory.
+S5.3 YSZ diffusion and thermal-expansion analysis
+Lattice parameters and thermal expansion of nominal 8YSZ and 10YSZ are calculated by NPT
+heating at 0.1 K ps−1 using fluorite cells containing 864 cations, with exact yttria contents of 8.000
+and 10.064 mol%, respectively. The equivalent cubic lattice parameter is a = (V/216)1/3. Linear
+expansion coefficients are obtained by equal-weight fits of 10 K-bin mean ln(V 1/3) against measured
+temperature.
+Normalised diffusivity ratios and their pointwise 95% confidence intervals are obtained from 10,000
+bootstrap resamples of complete structural preparations, recalculating each condition mean and the
+5.8YSZ denominator at the same temperature.
+S5.4 MIL-120(Al) pathway optimisation
+Each path contains eleven images. Path optimisation uses the improved-tangent formulation and
+fast inertial relaxation engine (FIRE).
+S15
+
+
+0
+200
+400
+600
+Relative energy (meV f.u.−1)
+α
+θ
+κ
+δ-JP50s1
+δ-JP50s2
+δ-JP8bs1
+δ-JP8bs2
+γ-Digne
+γ-Pinto
+γ-Ouyang
+γ-P06
+44
+46
+48
+Volume (Å3 f.u.−1)
+a
+b
+DFT
+DICE-distilled student
+Supplementary Fig. 8 | Relaxed energies and volumes of eleven Al2O3 prototypes. a,b, Relative energies
+and equilibrium volumes from independent full relaxations with PBEsol DFT and the DICE-distilled student,
+expressed per formula unit. Each method’s relaxed α-phase energy is zero.
+S16
+
+
+Γ
+M
+K
+Γ
+A
+L
+H
+A
+L
+M
+K
+H
+Wave vector
+0
+10
+20
+Frequency (THz)
+α
+Γ
+X
+S
+Y
+Γ
+Z
+U
+R
+T
+Z
+Y
+T
+U
+X
+S
+R
+Wave vector
+0
+10
+20
+Frequency (THz)
+κ
+Γ
+Y
+H
+C
+E
+M1
+A
+X
+H1
+M
+D
+Z
+Y
+D
+Wave vector
+0
+10
+20
+Frequency (THz)
+θ
+a
+b
+c
+DFT
+DICE-distilled student
+Supplementary Fig. 9 | Phonon dispersions of α-, κ- and θ-Al2O3. a–c, DFT and DICE phonon dispersions
+for α-, κ- and θ-Al2O3, respectively, using identical reference cells and displacement geometries.
+S17
+
+
+2330
+2340
+2350
+Temperature (K)
+−0.6
+−0.4
+−0.2
+0.0
+0.2
+0.4
+0.6
+Interface velocity (m s
+)
+−1
+0
+500
+1000
+Time (ps)
+0.40
+0.45
+0.50
+Solid-fraction proxy
+Repeat 1
+Repeat 2
+Repeat 3
+2330 K
+2340 K
+2350 K
+a
+b
+Supplementary Fig. 10 | Interface velocities and finite-time coexistence histories. a, Mean interface
+velocities and 95% hierarchical trajectory/block bootstrap intervals from three 1 ns trajectories per temperature;
+positive velocity indicates solid growth. b, Solid-fraction-proxy histories at 2330, 2340 and 2350 K; colours indicate
+temperature and line styles identify trajectories.
+S18
+
+
+5.8
+8
+10
+12
+14.3
+Y O content (mol%)
+2
+3
+0.6
+0.7
+0.8
+0.9
+1.0
+1.1
+1.2
+Normalised oxygen tracer diffusivity
+1200 K
+1300 K
+1400 K
+1500 K
+1600 K
+Supplementary Fig. 11 | Composition dependence of normalised oxygen tracer diffusivity. Oxygen
+tracer diffusivities at 1200–1600 K, normalised by the 5.8YSZ mean at each temperature. Points show ratios of
+means from four independent structural preparations; error bars show pointwise 95% bootstrap confidence intervals
+with complete preparations as resampling units.
+S19
+
+
+0.0
+0.5
+1.0
+0
+80
+160
+C → B
+0.0
+0.5
+1.0
+−300
+−150
+0
+150
+F → E
+0.0
+0.5
+1.0
+−100
+0
+100
+200
+D → C
+0.0
+0.5
+1.0
+−100
+0
+100
+200
+B → A
+0.0
+0.5
+1.0
+−80
+0
+80
+160
+C → A
+0.0
+0.5
+1.0
+−200
+0
+200
+E → B
+0.0
+0.5
+1.0
+Normalised path length
+0
+100
+200
+B → C
+(alternate cell)
+0.0
+0.5
+1.0
+Normalised path length
+0
+100
+200
+300
+C → D
+(alternate cell)
+0.0
+0.5
+1.0
+Normalised path length
+−100
+0
+100
+200
+C → A
+(alternate cell)
+a
+b
+c
+d
+e
+f
+g
+h
+i
+Relative energy (meV cell−1)
+DFT
+DICE-distilled student
+Supplementary Fig. 12 | Model-optimised hydroxyl-rearrangement pathways in MIL-120(Al). Nine
+CI-NEB paths optimised independently with DFT and the DICE-distilled student, with fixed DFT endpoints and
+cells. Each path uses its initial-image energy as zero and cumulative minimum-image displacement normalised by its
+total length.
+S20
+
+
+400
+600
+800
+1000
+Temperature (K)
+5.14
+5.15
+5.16
+5.17
+5.18
+5.19
+5.20
+Cubic lattice parameter,
+(Å)
+a
+8YSZ:
+= (11.72 ± 0.14) × 10
+K
+α
+−6
+−1
+10YSZ:
+= (11.78 ± 0.08) × 10
+K
+α
+−6
+−1
+8YSZ
+10YSZ
+Supplementary Fig. 13 | Lattice parameters and thermal expansion of YSZ. Equivalent cubic lattice
+parameters during NPT heating. Thin curves show three independent preparations; thick curves and shading show
+means and sample SDs. Annotated expansion coefficients are fitted over 303.15–1173.15 K and summarised as mean
+± sample SD across preparations. Experimental TMA coefficients over the same interval are 10.31 × 10−6 and 10.38
+× 10−6 K−1 for 8YSZ and 10YSZ, respectively 4,5.
+S21
+
+
+Supplementary References
+1. Bitzek, E., Koskinen, P., Gähler, F., Moseler, M. & Gumbsch, P. Structural relaxation made simple.
+Phys. Rev. Lett. 97, 170201 (2006).
+2. Widom, B. Some topics in the theory of fluids. J. Chem. Phys. 39, 2808–2812 (1963).
+3. Fan, D., Oliveira, F. L., Bonakala, S., Wahiduzzaman, M. & Maurin, G. Decoding local framework
+dynamics in the ultra-small pore MOF MIL-120(Al) CO2 adsorbent using machine-learning potential.
+Nat. Commun. 17, 3235 (2026).
+4. Gao, P. et al. Thermal expansion and elastic moduli of electrolyte materials for high and intermediate
+temperature solid oxide fuel cell. Solid State Ionics 300, 1–9 (2017).
+5. Gao, P. Anelastic relaxation and phase transformations in doped binary oxides. PhD thesis, Texas A&M
+University (2016).
+S22

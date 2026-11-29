@@ -1,0 +1,970 @@
+Title: A general-purpose electron density model for molecular chemistry
+
+URL Source: https://arxiv.org/pdf/2611.34732v1
+
+Published Time: Thu, 26 Nov 2026 03:40:53 GMT
+
+Number of Pages: 26
+
+Markdown Content:
+# A general-purpose electron density model for molecular chemistry 
+
+Paolo Pegolo, Joseph W. Abbott, and Michele Ceriotti a) 
+
+Laboratory of Computational Science and Modeling, Institut des Mat´ eriaux, ´Ecole Polytechnique F´ ed´ erale de Lausanne, 1015 Lausanne, Switzerland 
+
+(Dated: 26 November 2026) 
+
+Universal machine-learning potentials predict molecular structure and stability at the accuracy of quantum mechanics, for a fraction of the cost. Properties derived instead from knowledge of the electronic structure give profound insights into chemical reactivity, but are not accessible with the same ease or transferability. We train PET-rho-OMol25, a model of the ground-state electron density and spin polarization of molecular systems on four million OMol25 structures in multiple charge and spin states. The model makes predictions for entire proteins in a few seconds on a single GPU, and enables estimation of important diagnostics of molecular structure and reactivity, such as vibrational Stark measurements, halogen σ-holes, hydrogen-bond basicities and core-level shifts, as well as spin density for redox chemistry and magnetism. PET-rho-OMol25 has an accuracy close to density-functional theory, with its least reliable predictions flagged by its built-in uncertainty estimator, for most properties and classes of compounds. It can be used as a drop-in replacement for electronic-structure calculations of the density, making insightful analyses available for larger and more complex structures. The ground-state electron density determines all prop-erties of an electronic system 1, including the electrostatic potential (ESP) that influences how a molecule is sol-vated, binds to other molecules and takes part in cataly-sis 2,3 . These processes often involve thousands of atoms, as in an enzyme or a solvated complex, sizes for which even density-functional theory (DFT), one of the most affordable first-principles routes to the density, becomes impractical. Machine-learning (ML) models trained on DFT data of small structures instead predict the den-sity with an accuracy close to that of their reference, at a cost that grows linearly with the number of atoms 4–9 .ML models of atomic multipoles give the ESP at a similar cost 10,11 , but not its short-range part, where the charge clouds of neighboring molecules overlap. These models are often trained on a single class of sys-tems, such as bulk materials and interfaces 9,12–22 or gas-phase organic molecules and their complexes 5,8,23,24 , so that a new model must be trained on new DFT data for each new class of chemistry (SI, Table S1). The OMol25 dataset 25 provides around four million DFT den-sities (its ‘4M’ split) that cover most of molecular chem-istry, including charged systems and molecules with dif-ferent spin multiplicities. Training on a dataset of this size requires a model that is both expressive and fast. The point-edge transformer (PET) 26 is an unconstrained graph neural network that learns rotational equivariance from data augmented with rotations 27 instead of impos-ing it, which makes it flexible and cheap to evaluate. We recently showed that it gives a convenient balance of speed, accuracy, and memory footprint for the density and other tensorial properties 28 . Here, we train PET on OMol25 to obtain a general-purpose model of the elec-tron density for molecules in the charge and spin states covered in the dataset, with an estimate of the error of 
+
+> a) Electronic mail: michele.ceriotti@epfl.ch
+
+each prediction that needs no reference calculation. We compare its error with the lowest error that its basis al-lows, test it on four electrostatic observables that can be compared with experiment, and identify where it fails and whether its error estimate flags those failures. OMol25 contains over 100 million ωB97M-V/def2-TZVPD 30–32 calculations of systems with up to 350 atoms and covering 83 elements, from small organic molecules to biomolecular fragments, electrolytes and metal complexes 25 . Its 4M split (3,986,754 structures) includes the full DFT output, from which we take the electron and spin densities. To keep the model’s target atom-centered, it is convenient to expand the density on a localized atomic basis, as in the resolution-of-the-identity (RI) approximation 33 . This is well-suited for an atom-istic model based on local features, since these models can be trained on small systems and applied to larger ones, from large complexes to the condensed phase 4,6,8,28,34,35 .As atomic orbitals, we choose the def2-universal-jfit 
+
+auxiliary basis, optimized to fit the Coulomb energy of any def2 orbital basis for the elements from H to Rn 36 .With a few tens of functions per atom (e.g., 49 for carbon, 89 for iron), this basis compactly describes the density for all the elements of OMol25. The fit uses the Coulomb metric at fixed electron count, which minimizes the elec-trostatic self-energy of the fitting error 37 . Any auxiliary basis is incomplete, so even the best fit does not exactly represent the full DFT density. A model trained on the fitted coefficients can at best reproduce the fitted den-sity, so the error of the fit against DFT (the ‘RI floor’) is, in the Coulomb metric, the lowest error the model can reach. We introduce PET-rho-OMol25 (from here on referred to as PET-rho), a general-purpose model for the electron (and spin) density of molecular systems (Fig. 1a). Be-cause OMol25 contains charged and open-shell systems, the total charge and the spin multiplicity enter PET-rho as global embeddings 25,38 , so the same geometry can be arXiv:2611.34732v1 [physics.chem-ph] 25 Nov 2026 2a) Electron and spin densities with PET-rho                 
+
+> {Zi,ri}, Q,Mtokens edge-to-edge attention node features edge features charge and spin embedding backbone features
+> λ
+> 01234{cnλμ }
+> ρ(r)
+> m(r)
+> c) Linear scaling to protein size
+> b) Accuracy against DFT
+> message passing 10 110 210 310 410 5
+> atoms
+> 10 −2
+> 10 0
+> 10 2
+> wall time (s)
+> DFT, ∝ N2.4
+> ESP, 10 4points, ∝ N0.98
+> electron density, ∝ N1.01
+> 30 50 100 density  ρ
+> me atom −1  RI fl oor PET-rho
+> small organics organic reactions biomolecules electrolytes scaled separations metal complexes metal reactivity electrolyte redox, reactivity
+> 0.5 12510 20 potential  VS
+> kcal mol −1  e−1
+
+FIG. 1. Architecture, accuracy, and cost of PET-rho. (a) The PET-rho backbone produces node and edge features, with the charge Q and multiplicity M embedding summed with the former. The backbone features map to the coefficients of the electron density ρ and spin density m. (b) Error against DFT for eight OMol25 subsets (Table S3): integrated density error per atom and root-mean-square ESP error on the 0.001 a.u. isodensity surface (39,845 structures). Violins show the central 90% of structures for PET-rho (blue) and for the fitted density, the RI floor (grey), with medians as dark lines. Dashed lines mark the medians over all test struc-tures. (c) Wall time on one NVIDIA GH200 (mean of three repeats), with the ESP on the molecular surface in the insets (red negative, blue positive). DFT is ωB97M-V/def2-TZVPD in GPU4PySCF 29 with density fitting of Coulomb and ex-change, from setup to convergence of the self-consistent field (SCF); small systems are batched for PET-rho. 
+
+evaluated in any charge and spin state covered in the training set (Computational Methods). The predicted coefficients are then shifted by the smallest change, in the Coulomb metric, that gives the density the exact num-ber of electrons and the spin density the exact number of unpaired electrons 7, so that the net charge of every pre-dicted density, and hence its long-range ESP, is exact. In Fig. 1b, we compare the error of both PET-rho and the RI floor against DFT, for eight OMol25 sub-sets (SI, Table S3). Since the floor is the lowest error the model can reach, the distance between the two distribu-tions shows the share of the error that comes from the model. Over all 39,845 test structures, the median of the integrated absolute density error of PET-rho is 41 mil-lielectrons (me) per atom (1% of the electrons) against 40 me per atom for the fitted density, indicating that for a typical structure the error comes almost entirely from the basis. This is the case for small organic molecules, organic reactions, biomolecules and electrolytes, where PET-rho is as good as the RI floor both for the den-sity and for the ESP on the molecular isodensity surface (ρ = 0 .001 a.u.), which is within about 1 kcal mol −1 e−1
+
+of DFT. In the ‘metal reactivity’ and ‘electrolyte redox and reactivity’ subsets, instead, PET-rho stays above the floor, by 20–40% for the density and by a factor of three to eight for the ESP (Fig. 1b and SI, Sec. S3), indicat-ing that in these two subsets the accuracy is limited by the model itself. In every subset, including these two, the ESP of PET-rho is closer to DFT than that of the density of the semiempirical GFN2-xTB 39 , by a factor of about three in metal reactivity and of four to five in the others (SI, Sec. S8). Because the density is predicted from lo-cal features, the cost of a prediction grows linearly with the number of atoms, so that a whole protein assembly, the apoferritin 24-mer with nearly 80,000 atoms, takes 12 seconds on a single NVIDIA GH200 GPU. In the same wall time, DFT at this level of theory converges only for molecules more than three orders of magnitude smaller (Fig. 1c; SI, Sec. S1). To understand how useful such a model can be in practice, it is necessary to look at properties that de-pend on the density as a scalar field, going beyond what the integrated density error can indicate. We there-fore test PET-rho on four electrostatic properties that can be compared with experiment: the field an en-zyme exerts on its substrate, the σ-hole of halogen-bond donors, the hydrogen-bond basicity of acceptors, and the core-level shifts measured by X-ray photoelectron spec-troscopy (XPS) (Fig. 2). The first is computed on a system far too large for DFT, while the other three are computed on small molecules, for which DFT is also af-fordable. As cheaper alternatives to DFT that can serve as baseline, we compare with the point charges of a pro-tein force field for the enzyme and with the density and atomic charges of GFN2-xTB for the other properties. The catalytic effect of enzymes is partly determined by the electric field that they exert on the substrate 2,3 . In ketosteroid isomerase (KSI), this field can be measured on the C=O bond of the substrate through its vibra-tional Stark shift 40 . Across the wild-type enzyme and a series of mutants, in which single residues of the ac-tive site are replaced, the measured field correlates with the activation free energy of the reaction 40 . Comput-3ing this field from DFT is out of reach, since it depends on the charge density of thousands of atoms and must be thermodynamically sampled to be compared with ex-periment. We therefore sample the KSI dimer bound to the steroid 19-nortestosterone, for the wild type and five mutants, by machine-learning/molecular-mechanics (ML/MM) dynamics (Computational Methods), where residues within 10 ˚ A of the ligand are described by the PET-OMol-L interatomic potential 38 (also trained on OMol25), and the rest of the protein and the solvent by a force field. Simulating the whole system with an OMol25-trained potential would also be feasible 41 , but the ML/MM approach is more efficient at sampling the ligand region of interest (SI, Sec. S4). Along these trajec-tories, the field on the C=O bond is computed from the PET-rho density of the whole periodic cell, about 40,000 atoms of protein, water and ions, which takes about 10 s per frame on a GH200 GPU (SI, Sec. S4). In Fig. 2a, we plot the measured activation free en-ergy of each KSI variant 40 against the electric field, com-puted with the models or measured experimentally, and the line is a linear fit of the measured activation free energies against the measured fields. Over the five vari-ants of Fig. 2a, the field of PET-rho differs from the measured one by 10 MV cm −1 on average (4 MV cm −1
+
+without the Y16F variant, see the discussion below), and that of the point charges of the force field 42,43 on the same trajectories by 13 MV cm −1 (7 MV cm −1). Since both are evaluated on the same structures, this differ-ence comes from the electrostatics. To check the den-sity itself, we cut 36 clusters of the active site from earlier ML/MM runs with a smaller ML region, small enough for DFT (SI, Sec. S4). On these clusters, the field of PET-rho is within 1.6 MV cm −1 of DFT on av-erage, against 3.8 MV cm −1 for the point charges, and PET-rho also reproduces how Tyr16 and Asp103 are po-larized by the rest of the active site. Correcting the field of each variant by the mean difference between DFT and PET-rho on its clusters moves it by at most 2.4 MV cm −1
+
+(triangles in Fig. 2a). Computations for the Y16F variant (open symbols) do not agree with the experiments, with a field about 30 MV cm −1 too strong for both PET-rho and point charges. This discrepancy was also observed in the original experimental study, where point charges on the crystal structure accounted for only a third of the field lost with the Tyr16 hydroxyl 40 . For Y16F, as for the other variants, the cluster fields agree with DFT and the computed C=O frequencies follow the computed field, so the deviation likely comes from the sampled struc-ture (SI, Sec. S4). One possibility that would move the field closer to experiment is a different protonation state of Asp103, which has not been measured in Y16F. With Asp103 ionized (Asp103 − in Fig. 2a), the field of Y16F is 13 MV cm −1 weaker than measured, against 30 MV cm −1
+
+stronger with Asp103 neutral. Computing the p Ka of Asp103 in the enzyme, for example from the free-energy profile of the proton dissociation 44,45 , would test this hy-pothesis. In general, computed properties of enzymes −140 −100 −60                           
+
+> field on C=O (MV cm −1 )
+> 11 13 15
+> ΔG‡ (kcal mol −1 )
+> Asp103 −
+> Y16F Y16S WT D103N D103L
+> −0.8 0+0.8
+> experimental Hammett σp
+> 15 20 25 30 35
+> VS, max  (kcal mol −1 )
+> NMe 2
+> NO 2
+> r= 0.96
+> 0123
+> experimental p KBHX
+> −70 −50 −30
+> Vmin  (kcal mol −1 )
+> r= −0.93 44 acceptors
+> −4 048
+> experimental shift (eV)
+> −4 048
+> computed shift (eV)
+> CF 3
+> C=O OCH 2
+> CH 3
+> 60 molecules
+> 10 Å Tyr16 Asp103 19-NT
+> NMe 2OMe
+> 5 Å H
+> Cl CF 3NO 2
+> 2 Å nicotine 5% (10%) 95% (90%)
+> CH 3
+> OCH 2
+> C=O CF 3
+> 2 Å −2 0 246PET-rho shift (eV)
+> a) Field in an enzyme
+> b) σ-hole of iodobenzenes
+> c) Hydrogen-bond basicity
+> d) Core-level shifts
+> closer to the nucleus PET-rho DFT point charges experiment
+
+FIG. 2. Observables from the PET-rho density, with DFT and experiment. (a) Activation free energy of KSI variants against the field on the substrate C=O bond 40 , with DFT as the PET-rho field plus the mean DFT–PET-rho difference on active-site clusters of each variant; open symbols mark Y16F, for which the sampled structure is likely far from the experi-mental one (see text), and the open circle labelled Asp103 − is Y16F with Asp103 ionized, while D40N, in which the general base is removed, is omitted as in the original study 40 . (b) σ-hole maximum of para -X-iodobenzenes against the Hammett constant 46 . r denotes the Pearson correlation coefficient. (c) Lone-pair ESP minimum of hydrogen-bond acceptors against pKBHX 47 , and for nicotine the predicted (measured 48 ) share of complexes at each nitrogen. (d) Core-level shifts against experiment for 142 sites in 60 molecules, with one offset per element over all sites, and the carbons of ethyl trifluoroacetate colored by their shift. Renders show the ESP on the 0.001 a.u. isodensity surface (red negative; ±20 and ±40 kcal mol −1 in b and c); details in SI, Secs. S4–S7. 
+
+with OMol25-trained potentials can be similarly sensitive to the sampled structure, as shown for reaction barriers in chorismate mutase 41 , but this sensitivity also suggests that screening structural changes for experimental agree-4ment in the electrostatics becomes accessible with an ac-curate surrogate model of the density. Besides the field inside a protein, the ESP on the sur-face of a molecule indicates where and how strongly other molecules bind to it. A paradigmatic case is the halo-gen bond, which is often designed into drug candidates to bind them to their protein targets 49 . On a halogen bonded to carbon, the ESP is positive along the C–X bond and negative around it, so that the halogen binds an electron donor on the side opposite to the carbon 50,51 .This positive cap, the ‘ σ-hole’, cannot be described by a charge on the halogen, which can only give the same ESP in every direction. The strength of the σ-hole is com-monly tuned with substituents on an aromatic ring, as in the 20 para -X-iodobenzenes of Fig. 2b. With PET-rho, the σ-hole grows linearly with the Hammett constant of X, an experimental measure of how strongly X withdraws electrons 46,52 , from 16 to 30 kcal mol −1 between NMe 2
+
+and NO 2, and is 0.4 to 1.2 kcal mol −1 above DFT (SI, Sec. S5). The density and the atomic charges of GFN2-xTB follow the same trend, but their ESP on the cap of iodine is negative, so they predict no σ-hole and hence no halogen bond (SI, Sec. S8). From the ESP, we can also estimate which atom of a molecule accepts a hydrogen bond, and how strongly, through the minimum near each lone pair, Vmin 53,54 . A comprehensive measure of the acceptor strength is given by the p KBHX hydrogen-bond basicity scale 47 . Over 44 acceptors in seven families, from ethers to phosphine ox-ides, which we selected from a public compilation of mea-surements 55 , Vmin of PET-rho is within 0.5 kcal mol −1 of DFT on average. It correlates with p KBHX as well as the Vmin of DFT ( r = −0.93 and −0.94) and better than that of the GFN2-xTB density ( r = −0.77; Fig. 2c; SI, Secs. S6 and S8). For molecules with more than one acceptor, the fit of Vmin to p KBHX can be used to es-timate the share of hydrogen-bonded complexes at each site, as for nicotine, where a proton binds to the pyrroli-dine nitrogen (the more basic of the two) yet 90% of the hydrogen bonds with 4-fluorophenol form on the pyridine nitrogen 48 .Inside a molecule, the ESP at the nuclei is related to the binding energy of core electrons, which can be probed experimentally via XPS. The shift of this binding energy between atoms of the same element is used to identify their chemical environment, often by comparison with shifts computed for candidate structures, which can be done with machine-learning models 56,57 . It amounts to a few eV, for instance 7.5 eV between the CH 3 and CF 3
+
+carbons of ethyl trifluoroacetate (Fig. 2d). The CF 3 car-bon has fewer electrons around it than the CH 3 carbon, so the ESP at its nucleus is more positive and its core electrons are more strongly bound. Once a core electron is removed, the valence electrons relax towards the hole and lower the binding energy. In the equivalent-cores approximation, the hole acts on the valence electrons as one extra charge on the nucleus, so that the ionized atom can be replaced by a cation of the next element of the 1 Å                     
+
+> reproduced partial or failed Fe(H 2O) 2 + 6
+> ρQ−ρS
+> TTF
+> ρ0−ρ+
+> TCNE⋯BQ at 10 Å
+> ρ−−ρ0
+> (C 2H4Br 2)+3
+> ρ0−ρ+
+> PET-rho  DFT
+> FIG. 3. Change of the total density between two states at one geometry, from DFT (top) and PET-rho (bottom) in one plane per system, shown in the render above each col-umn: Fe(H 2O) 2+ 6from singlet to quintet, the tetrathiaful-valene (TTF) cation, the anion of TCNE and benzoquinone (BQ) 10 ˚ A apart, and the cation of three 1,2-dibromoethane molecules; subscripts S and Q denote the singlet and quintet, and 0, + and −the neutral, cationic and anionic states. Color scales span ±the 99.5th percentile of the absolute DFT map (red positive, blue negative): from left to right, 0.61, 0.0085, 0.011 and 0.0074 e bohr −3. Dots mark atoms within 0.9 ˚ A of the plane.
+
+periodic table 58 . The shift of the binding energy is then given by the mean of the ESP at the nucleus in the neu-tral molecule and in this cation 59 , with both densities predicted by PET-rho. The auxiliary basis describes the density close to the nuclei only roughly, but the core den-sity is nearly the same at all sites of an element. Replac-ing a DFT density by its fit on this basis changes the C1s shifts by at most 0.07 eV (SI, Sec. S7). Since only shifts are computed in this approximation, we align the bind-ing energies of each element with experiment through one constant, fitted over all its sites, as in the potential mod-els of core-level shifts 60 . Over 142 sites in 60 molecules, PET-rho is then within 0.24 eV of gas-phase experiment on average. In the same approximation, DFT is within 0.17 eV, while with the density of GFN2-xTB the error is 1.9 eV (SI, Sec. S8). The largest errors of PET-rho, up to 2.6 eV, come from equivalent-core cations far from the structures of OMol25, such as NO + for the carbon of CO and CH 3CO + for the nitrogen of acetonitrile. At the nuclei of the neutral molecules, the ESP of PET-rho is within 0.10 eV of DFT at every site (SI, Sec. S7). As we show below, these cations are also flagged by the un-certainty estimate of the model. The systems for which we tested these four observ-ables are closed-shell and belong to the subsets in which PET-rho reaches the RI floor. The two other subsets, metal reactivity and electrolyte redox and reactivity, con-sist largely of open-shell structures along reaction paths or in oxidized and reduced states, which are also the 5hardest for interatomic potentials trained on OMol25 25 .These structures are difficult for DFT as well, and in fact for some of them the reference calculations converge only slowly and, depending on the initial guess, can end in different solutions (SI, Sec. S2). This means that the reference density is less well defined than for a closed-shell molecule. For these structures, PET-rho is about as far from the reference as the solutions are from each other, so part of its lost accuracy in these subsets likely comes from the reference rather than from the model. Integrated errors such as those of Fig. 1 do not show whether spin density localizes at the correct molecular site, which is often the determining factor for redox chem-istry or magnetism. We therefore assess the change of the total density between two charge or spin states at one geometry, which shows where the added, removed or rearranged electrons go (Fig. 3). Within a molecule, the charge and spin distribution from PET-rho is consis-tent with DFT (except for the negative spin populations produced by spin polarization, which are recovered at about a third of their magnitude; see SI, Sec. S9). When the model has to choose where to place charge between molecules, however, it often fails. With tetracyanoethy-lene (TCNE) and benzoquinone 10 ˚ A apart, the excess electron of the anion is placed entirely on TCNE—the stronger acceptor—within DFT, whereas with PET-rho only 0.62 e end up on TCNE, while the rest is spread over benzoquinone. Similarly, in the cation of three 1,2-dibromoethane molecules, the hole should sit on one molecule, whereas with PET-rho it is spread over all three, even though the training set contains other ge-ometries of this cation (SI, Sec. S9). The placement likely fails because the charge and the multiplicity enter as a single global embedding, added to the node features of every atom, so that separate molecules receive the same information about the presence of an excess electron, ir-respective of their electron affinities. Given that, at inference, the DFT reference is not available, it is useful to know how reliable the predic-tions of the model are. The last-layer prediction rigidity (LLPR) 61,62 formalism provides an estimate of the model uncertainty from a second-order (Laplace) approximation of the loss as a function of the last linear layer 63 , which can also be cast as the spread of a shallow, last-layer ensemble. This spread is wider for structures that the model sees as unlike its training set 61 . We sample 32 last layers from this approximate posterior, with the covari-ance expressed in the Coulomb metric of the auxiliary basis, and rescale the deviations of each block of element 
+
+Z and angular momentum λ by a factor fitted on the validation set (Computational Methods). The predicted error of a structure is the integrated absolute deviation of the member densities from the PET-rho density, aver-aged over the ensemble, and is directly comparable with the observed error against the fitted density. The bands in Fig. 4 are the empirical 68, 95 and 99.7% intervals (1, 2, and 3 σ) of the ratio between observed and pre-dicted errors on the validation set. Most test structures 10 0 10 1 10 2 10 3           
+
+> predicted error (me per atom)
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> observed error (me per atom)  1:1 1σ
+> 2σ
+> 3σ
+> 10 010 110 210 3
+> predicted
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> observed
+> 10 010 110 210 3
+> predicted
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> observed
+> 12345
+> HOMO–LUMO gap (eV)
+> a) LLPR b) LLPR by gap c) gap-corrected
+> small organics organic reactions biomolecules electrolytes scaled separations metal complexes metal reactivity electrolyte redox, reactivity
+
+FIG. 4. Integrated absolute error of the PET-rho electron density per atom, against the density fitted to DFT, for the 39,845 test structures, compared with the error predicted by the last-layer prediction rigidity (LLPR) ensemble (Compu-tational Methods). (a) Colored by chemistry subset as in Fig. 1. (b) The same structures colored by HOMO–LUMO gap. (c) As (b), with the LLPR estimate multiplied by the median ratio of observed to predicted error of the validation structures of similar predicted gap. Axes of (b) and (c) are the same as (a). Solid lines: observed equal to predicted; dashed, dotted and fine dotted lines: bands around it with the widths of the 1 σ, 2 σ and 3 σ quantiles of observed/predicted on the validation set, before (a, b) and after (c) the gap correction. Other scalings are compared in Fig. S2. 
+
+lie within the 2 σ band (Fig. 4a), but a minority lies above it, mostly in the ‘electrolyte redox and reactivity’ and ‘metal reactivity’ subsets, where the error is underesti-mated by about a factor of two. Coloring the points by their HOMO–LUMO gap shows that these are mostly structures with a small gap (Fig. 4b). Their density likely depends strongly on the occupation of the fron-tier orbitals, yet their last-layer features need not be un-common with respect to the training set, so their LLPR uncertainty remains small. The LLPR estimate can be used as a flag, e.g., by plac-ing the predicted error of a new structure among those of the test set and flagging it above the 90th percentile. The KSI clusters, the iodobenzenes and the hydrogen-bond acceptors of Fig. 2 all fall at or below the 52nd percentile of the test set, in line with their small differences from DFT. Flagged structures appear only in the core-level benchmark, among them all the equivalent-core cations with neon (rare in OMol25), and in fact the 33 sites whose molecule or cation is flagged have a mean error against experiment of 0.49 eV, against 0.16 eV for the other 109 (SI, Sec. S10). To correct the overconfidence at small gap, we train an additional head on the frozen PET-rho backbone to predict the gap via extremal pooling 64 , and rescale the LLPR estimate by the median ratio of ob-served to predicted error of validation structures with a 6similar predicted gap 65 . For the test structures with gaps below 2 eV, this ratio drops from 1.8 to 1.1 (Fig. 4c; SI, Sec. S10). No such correction is possible for the charge placed between molecules in Fig. 3: since the charge en-ters PET-rho as a global embedding, the features of each fragment carry no information on where it goes, and the predicted error of these systems stays in the bulk of the test set. In summary, we have presented PET-rho-OMol25, a model of the electron (and spin) density of molecules trained on about four million structures of OMol25 in all their charge and spin states. On most of the cov-ered chemistry, the model-predicted coefficients match DFT densities as well as the reference ones, at a lin-ear cost in the number of atoms. Computing the den-sity of an 80,000-atom system takes only a few seconds on one GH200 GPU, making ab initio-quality electro-static properties accessible on systems far beyond the reach of DFT. We compared electrostatic properties com-puted from this density with four experimental observ-ables: the field on the substrate of KSI along ML/MM trajectories, the σ-holes of 20 iodobenzenes against their Hammett constants, the hydrogen-bond basicity p KBHX 
+
+of 44 acceptors, and core-level binding energies measured by XPS. For KSI, the field is marginally closer to exper-iment than that of the point charges of a protein force field on the same trajectories. For the other three, where quantum chemistry is affordable, the agreement is close to that obtained with the DFT density, and better than with the density of GFN2-xTB. The model comes with a built-in uncertainty estimate from an LLPR ensemble, which flags the structures with the largest errors and, once rescaled with a predicted HOMO–LUMO gap, also covers the small-gap structures of metal and electrolyte chemistry. Placement of an ex-cess electron or hole that can localize on more than one site, however, remains a limitation, because the charge enters the model as a single global embedding, and the uncertainty estimate does not flag it. The same limi-tation may affect interatomic potentials that are condi-tioned on the total charge in the same way, whose treat-ment of charge transfer remains largely untested 41 . Plac-ing the charge correctly without system-specific fitting requires a model in which the charge responds to the en-vironment, for instance through charge equilibration 66 ,which we leave to future work. 
+
+> COMPUTATIONAL METHODS
+
+a. Data. The total and spin density matrices of OMol25 were fitted on the def2-universal-jfit auxil-iary basis in the Coulomb metric 37 , with the number of electrons (of unpaired electrons) fixed. The fitted coeffi-cients are the training targets. The 4M split of OMol25 was divided into training, validation and test sets in a 98:1:1 ratio, stratified by subset. The split is random by structure, so other geometries of a test structure can ap-pear in the training set. The density error of a structure, R |ρpred − ρref | dr, was evaluated on a PySCF integration grid against the fitted density and against the DFT den-sity, and is reported per atom (in SI, Sec. S2, also per electron). 
+
+b. Model. PET is a transformer-based graph-neural network 26,38 . The densities are predicted mapping the input geometry, atom types, and total charge/spin val-ues to the target coefficients via the PET backbone fol-lowed by per-angular-channel nonlinear heads and atom-type-conditioned linear readout layers 28 . Equivariance of the coefficients is learned via on-the-fly data augmen-tation (i.e., each training structure is randomly rotated and/or inverted at every epoch 26,27 ). The total charge and the spin multiplicity enter as a global embedding added to the features of every atom at each message-passing layer 38 . PET-rho was pretrained on the coeffi-cients of the total density, fine-tuned on the Coulomb self-energy of its error, and finally trained jointly on the total and spin densities. At inference, the coefficients are shifted by the smallest change, in the Coulomb metric, that restores the number of electrons of the density and the number of unpaired electrons of the spin density. It was trained with metatrain 67 on 64 GH200 GPUs in about 11,000 GPU-hours; architecture, hyperparameters and training stages are given in SI, Sec. S1. 
+
+c. Error estimates. The weight deviations of each block of element Z and angular momentum λ are Gaus-sian, with covariance equal to the inverse of the regular-ized covariance of the last-layer features of the training atoms of element Z. Each member is normalized, and the members are recentered on the prediction. The fac-tors are fitted so that, over the validation structures, the predicted Coulomb self-energy of the error matches the observed one in the median, by least squares on the loga-rithm of their ratio, with a weak penalty that draws the factors of each element towards a common value. De-tails, the gap head and the gap correction are given in SI, Sec. S10. 
+
+d. Reference calculations. DFT references out-side OMol25 are ωB97M-V/def2-TZVPD calculations with density fitting in PySCF and GPU4PySCF 29,68 
+
+(ORCA 69 for the KSI clusters), unrestricted for open-shell systems. The ESP and fields of a predicted den-sity were computed from the coefficients with analytic Coulomb integrals of the auxiliary functions. Unless stated otherwise, geometries were built from SMILES with RDKit (ETKDG 70 and MMFF94 71 ) and relaxed with the PET-OMol-L interatomic potential 38 .
+
+e. Observables. In KSI, variants were built from PDB 5KP4 72 with 19-nortestosterone and sampled at 300 K by ML/MM dynamics with mechanical embed-ding in OpenMM. In Y16S, two waters were placed in the cavity left by Tyr16, as in a crystal structure of the Y16S/D40N mutant 73 . The rest of the protein, the sol-vent and the interaction between the two regions were described by ff14SB 74 and TIP3P 43 , with hydrogen link atoms at the peptide bonds cut by the ML region. The 7field on the C=O bond was computed from the density predicted for the whole periodic cell except the ligand, normalized to the total charge of the cell. The mea-sured C=O frequencies were converted into fields with the quadratic calibration of the vibrational Stark exper-iment 40 . The σ-hole is the maximum of the ESP on the 0.001 a.u. isosurface of the predicted density on the cap of iodine. For hydrogen-bond basicity, Vmin is the min-imum of the ESP within 2 ˚ A of the acceptor atom, and pKBHX values were taken from a public compilation of measurements 55 . The share of complexes at each site of a bifunctional base follows from the p KBHX that each Vmin 
+
+predicts through the linear fit. Core-electron binding en-ergies were estimated from the ESP at the nucleus of the neutral molecule and of its equivalent-core cation 58 , av-eraged over the two 59 . One offset per element was fitted over its sites, and the binding energies were compared with gas-phase measurements 75,76 (SI, Sec. S7). 
+
+f. Density maps. For the maps of Fig. 3 and SI Fig. S1, the organic radicals were built from SMILES and relaxed as doublets with PET-OMol-L, and Fe(H 2O) 2+ 6
+
+was built with ideal octahedral angles. The dibro-moethane cluster and the acetaldehyde–formic acid cation are OMol25 test structures, with their OMol25 density matrices as references. The TCNE–benzoquinone anion was started from a guess with the electron on TCNE, since the default guess converges to a state 1.5 eV higher. Atomic populations are integrals over Becke cells 77 . Molecular renders were made with UCSF ChimeraX 78 .
+
+DATA AVAILABILITY STATEMENT 
+
+All data supporting this publication, as well as train-ing, analysis, and plotting scripts, are available in the Materials Cloud archive associated with this publication 
+
+[Reference to be included upon publication] . The OMol25 dataset is available from the respective developers. 
+
+ACKNOWLEDGMENTS 
+
+P.P. acknowledges support from Novartis Pharma AG through the Early Impact Fund (EIF), agreement No. 6480068733. J.W.A. and M.C. acknowledge support from the European Research Council (ERC) under the European Union’s Horizon 2020 research and innovation programme (grant agreement No. 101001890, FIAMMA). M.C. acknowledges support from the Swiss National Sci-ence Foundation (SNSF), project ID 200020 214879. The calculations were run at the Swiss National Supercom-puting Centre (CSCS), in part through the Swiss AI Ini-tiative, under project IDs lp161, lp140 and ab010, and on the EPFL HPC platform (SCITAS). AI tools have been used to assist with writing plot-ting and analysis scripts, and to improve the clarity and grammar of the manuscript. 
+
+> 1
+
+P. Hohenberg and W. Kohn, “Inhomogeneous electron gas,” Physical Review 136 , B864–B871 (1964). 
+
+> 2
+
+A. Warshel, P. K. Sharma, M. Kato, Y. Xiang, H. Liu, and M. H. M. Olsson, “Electrostatic basis for enzyme catalysis,” Chem. Rev. 106 , 3210–3235 (2006). 
+
+> 3
+
+S. D. Fried and S. G. Boxer, “Electric fields and enzyme cataly-sis,” Annu. Rev. Biochem. 86 , 387–415 (2017). 
+
+> 4
+
+A. Grisafi, A. Fabrizio, B. Meyer, D. M. Wilkins, C. Cormin-boeuf, and M. Ceriotti, “Transferable machine-learning model of the electron density,” ACS Central Science 5, 57–64 (2018). 
+
+> 5
+
+A. Fabrizio, A. Grisafi, B. Meyer, M. Ceriotti, and C. Cormin-boeuf, “Electron density learning of non-covalent systems,” Chemical Science 10 , 9424–9432 (2019). 
+
+> 6
+
+A. M. Lewis, A. Grisafi, M. Ceriotti, and M. Rossi, “Learning electron densities in the condensed phase,” Journal of Chemical Theory and Computation 17 , 7203–7214 (2021). 
+
+> 7
+
+K. R. Briling, A. Fabrizio, and C. Corminboeuf, “Impact of quantum-chemical metrics on the machine learning prediction of electron density,” The Journal of Chemical Physics 155 (2021), 10.1063/5.0055393. 
+
+> 8
+
+J. A. Rackers, L. Tecot, M. Geiger, and T. E. Smidt, “A recipe for cracking the quantum scaling limit with machine learned electron densities,” Machine Learning: Science and Technology 4, 015027 (2023). 
+
+> 9
+
+J. Elsborg, L. Thiede, A. Aspuru-Guzik, T. Vegge, and A. Bhowmik, “ELECTRA: A Cartesian network for 3D charge density prediction with floating orbitals,” https://doi.org/10.48550/arxiv.2503.08305 (2025). 
+
+> 10
+
+T. Bereau, D. Andrienko, and O. A. von Lilienfeld, “Transfer-able atomic multipole machine learning models for small organic molecules,” J. Chem. Theory Comput. 11 , 3225–3233 (2015). 
+
+> 11
+
+M. Th¨ urlemann, L. B¨ oselt, and S. Riniker, “Learning atomic mul-tipoles: Prediction of the electrostatic potential with equivariant graph neural networks,” J. Chem. Theory Comput. 18 , 1701– 1710 (2022). 
+
+> 12
+
+P. B. Jørgensen and A. Bhowmik, “Equivariant graph neu-ral networks for fast electron density estimation of molecules, liquids, and solids,” npj Computational Materials 8 (2022), 10.1038/s41524-022-00863-y. 
+
+> 13
+
+B. Focassio, M. Domina, U. Patil, A. Fazzio, and S. Sanvito, “Linear Jacobi–Legendre expansion of the charge density for ma-chine learning-accelerated electronic structure calculations,” npj Computational Materials 9, 87 (2023). 
+
+> 14
+
+T. Koker, K. Quigley, E. Taw, K. Tibbetts, and L. Li, “Higher-order equivariant neural networks for charge density predic-tion in materials,” npj Computational Materials 10 (2024), 10.1038/s41524-024-01343-1. 
+
+> 15
+
+A. Grisafi, A. Bussy, M. Salanne, and R. Vuilleumier, “Predicting the charge density response in metal electrodes,” Physical Review Materials 7, 125403 (2023). 
+
+> 16
+
+A. Grisafi and M. Salanne, “Accelerating QM/MM simulations of electrochemical interfaces through machine learning of electronic charge densities,” The Journal of Chemical Physics 161 , 024109 (2024). 
+
+> 17
+
+J. A. Ellis, L. Fiedler, G. A. Popoola, N. A. Modine, J. A. Stephens, A. P. Thompson, A. Cangi, and S. Rajamanickam, “Accelerating finite-temperature Kohn-Sham density functional theory with deep neural networks,” Phys. Rev. B 104 , 035120 (2021). 
+
+> 18
+
+L. Fiedler, N. A. Modine, S. Schmerler, D. J. Vogel, G. A. Popoola, A. P. Thompson, S. Rajamanickam, and A. Cangi, “Predicting electronic structures at any length scale with ma-chine learning,” npj Comput. Mater. 9, 115 (2023). 
+
+> 19
+
+X. Qin, T. Lv, and Z. Zhong, “EAC-Net: Predicting real-space charge density via equivariant atomic contributions,” Journal of Chemical Theory and Computation 22 , 4813–4821 (2026). 
+
+> 20
+
+X. Li, Z. Xin, H. Yu, Y. Zhong, L. Hong, X. Gong, and H. Xiang, “Efficient equivariant framework for universal charge density pre-diction,” Nature Machine Intelligence (2026), 10.1038/s42256-026-01326-5. 8
+
+> 21
+
+Y. Zeng, T. Lv, and Z. Zhong, “Neural-network so-lutions to real-space charge density and generalization,” https://doi.org/10.48550/arxiv.2609.14906 (2026). 
+
+> 22
+
+J. Elsborg, F. Ærtebjerg, L. Thiede, A. Aspuru-Guzik, T. Vegge, and A. Bhowmik, “Global plane waves from local gaussians: Periodic charge densities in a blink,” https://doi.org/10.48550/arxiv.2601.19966 (2026). 
+
+> 23
+
+F. Brockherde, L. Vogt, L. Li, M. E. Tuckerman, K. Burke, and K.-R. M¨ uller, “Bypassing the kohn-sham equations with machine learning,” Nature Communications 8 (2017), 10.1038/s41467-017-00839-3. 
+
+> 24
+
+B. Cuevas-Zuvir´ ıa and L. F. Pacios, “Machine learning of analyti-cal electron density in large molecules through message-passing,” J. Chem. Inf. Model. 61 , 2658–2666 (2021). 
+
+> 25
+
+D. S. Levine, M. Shuaibi, E. W. C. Spotte-Smith, M. G. Taylor, M. R. Hasyim, K. Michel, I. Batatia, G. Cs´ anyi, M. Dzamba, P. Eastman, et al. , “The Open Molecules 2025 (OMol25) dataset, evaluations, and models,” arXiv preprint arXiv:2505.08762 (2025). 
+
+> 26
+
+S. N. Pozdnyakov and M. Ceriotti, “Smooth, exact rota-tional symmetrization for deep learning on point clouds,” https://doi.org/10.48550/arxiv.2305.19302 (2023). 
+
+> 27
+
+M. Domina, J. W. Abbott, P. Pegolo, F. Bigi, and M. Ceri-otti, “How unconstrained machine-learning models learn physical symmetries,” https://doi.org/10.48550/arxiv.2603.24638 (2026). 
+
+> 28
+
+J. W. Abbott, P. Pegolo, P. Febrer, M. Domina, S. Saade, M. Kellner, F. Bigi, P. Loche, and M. Ceriotti, “Un-constrained learning of equivariant atomistic properties,” https://doi.org/10.48550/arxiv.2610.31183 (2026). 
+
+> 29
+
+R. Li, Q. Sun, X. Zhang, and G. K.-L. Chan, “Introducing GPU acceleration into the Python-based simulations of chem-istry framework,” J. Phys. Chem. A 129 , 1459–1468 (2025). 
+
+> 30
+
+N. Mardirossian and M. Head-Gordon, “ ωB97M-V: A combi-natorially optimized, range-separated hybrid, meta-GGA den-sity functional with VV10 nonlocal correlation,” The Journal of Chemical Physics 144 , 214110 (2016). 
+
+> 31
+
+F. Weigend and R. Ahlrichs, “Balanced basis sets of split valence, triple zeta valence and quadruple zeta valence quality for H to Rn: Design and assessment of accuracy,” Physical Chemistry Chemical Physics 7, 3297 (2005). 
+
+> 32
+
+D. Rappoport and F. Furche, “Property-optimized Gaussian ba-sis sets for molecular response calculations,” The Journal of Chemical Physics 133 , 134105 (2010). 
+
+> 33
+
+O. Vahtras, J. Alml¨ of, and M. Feyereisen, “Integral approxi-mations for LCAO-SCF calculations,” Chemical Physics Letters 
+
+213 , 514–518 (1993). 
+
+> 34
+
+A. Grisafi, A. M. Lewis, M. Rossi, and M. Ceriotti, “Electronic-structure properties from atom-centered predictions of the elec-tron density,” Journal of Chemical Theory and Computation 19 ,4451–4460 (2022). 
+
+> 35
+
+Z. Liu, Y. Ni, Z. Pu, Q. Sun, S. Liu, and W. Yan, “Towards a transferable acceleration method for density functional theory,” https://doi.org/10.48550/arxiv.2509.25724 (2025). 
+
+> 36
+
+F. Weigend, “Accurate coulomb-fitting basis sets for h to rn,” Physical Chemistry Chemical Physics 8, 1057 (2006). 
+
+> 37
+
+J. L. Whitten, “Coulombic potential energy integrals and ap-proximations,” The Journal of Chemical Physics 58 , 4496–4501 (1973). 
+
+> 38
+
+F. Bigi, P. Pegolo, A. Mazitov, J. Schmidt, and M. Ceriotti, “Pushing the limits of unconstrained machine-learned inter-atomic potentials,” Machine Learning: Science and Technology 
+
+7, 035051 (2026). 
+
+> 39
+
+C. Bannwarth, S. Ehlert, and S. Grimme, “GFN2-xTB—an accu-rate and broadly parametrized self-consistent tight-binding quan-tum chemical method with multipole electrostatics and density-dependent dispersion contributions,” Journal of Chemical The-ory and Computation 15 , 1652–1671 (2019). 
+
+> 40
+
+S. D. Fried, S. Bagchi, and S. G. Boxer, “Extreme electric fields power catalysis in the active site of ketosteroid isomerase,” Sci-ence 346 , 1510–1514 (2014). 
+
+> 41
+
+M. Gao, A. Shayesteh Zadeh, A. Seal, S. Dasetty, S. K. Achar, M. Dzamba, B. K. Miller, L. D. Jacobson, C. L. Zitnick, B. M. Wood, Z. W. Ulissi, D. S. Levine, and A. L. Ferguson, “Quantum-accurate atomistic modeling of enzyme catalysis using a machine learned potential,” arXiv preprint arXiv:2609.09293 (2026). 
+
+> 42
+
+W. D. Cornell, P. Cieplak, C. I. Bayly, I. R. Gould, K. M. Merz, D. M. Ferguson, D. C. Spellmeyer, T. Fox, J. W. Caldwell, and P. A. Kollman, “A second generation force field for the simulation of proteins, nucleic acids, and organic molecules,” Journal of the American Chemical Society 117 , 5179–5197 (1995). 
+
+> 43
+
+W. L. Jorgensen, J. Chandrasekhar, J. D. Madura, R. W. Impey, and M. L. Klein, “Comparison of simple potential functions for simulating liquid water,” The Journal of Chemical Physics 79 ,926–935 (1983). 
+
+> 44
+
+Q. Xu, S. Liu, C. Malosso, P. Loche, and M. Ceri-otti, “Quantitative modeling of acid-base equilibria,” https://doi.org/10.48550/arxiv.2610.13265 (2026). 
+
+> 45
+
+A. Kabylda, F. N. Br¨ unig, M. Gallegos, J. T. Frank, E. Moer-man, O. T. Unke, S. Chmiela, K.-R. M¨ uller, and A. Tkatchenko, “SO3LR Tauri: Generally applicable force fields for reac-tive (bio)molecular simulations covering the periodic table,” https://doi.org/10.48550/arxiv.2611.06237 (2026). 
+
+> 46
+
+C. Hansch, A. Leo, and R. W. Taft, “A survey of hammett sub-stituent constants and resonance and field parameters,” Chemical Reviews 91 , 165–195 (1991). 
+
+> 47
+
+C. Laurence, K. A. Brameld, J. Graton, J.-Y. Le Questel, and E. Renault, “The pK BHX database: Toward a better understand-ing of hydrogen-bond basicity for medicinal chemists,” J. Med. Chem. 52 , 4073–4086 (2009). 
+
+> 48
+
+J. Graton, M. Berthelot, J.-F. Gal, C. Laurence, J. Lebreton, J.-Y. Le Questel, P.-C. Maria, and R. Robins, “The nicotinic phar-macophore: Thermodynamics of the hydrogen-bonding complex-ation of nicotine, nornicotine, and models,” J. Org. Chem. 68 ,8208–8221 (2003). 
+
+> 49
+
+R. Wilcken, M. O. Zimmermann, A. Lange, A. C. Joerger, and F. M. Boeckler, “Principles and applications of halogen bonding in medicinal chemistry and chemical biology,” Journal of Medic-inal Chemistry 56 , 1363–1388 (2013). 
+
+> 50
+
+T. Clark, M. Hennemann, J. S. Murray, and P. Politzer, “Halogen bonding: the σ-hole,” Journal of Molecular Modeling 13 , 291– 296 (2007). 
+
+> 51
+
+P. Politzer, J. S. Murray, and T. Clark, “Halogen bonding and other σ-hole interactions: a perspective,” Physical Chemistry Chemical Physics 15 , 11178 (2013). 
+
+> 52
+
+L. P. Hammett, “The effect of structure upon the reactions of or-ganic compounds. Benzene derivatives,” Journal of the American Chemical Society 59 , 96–103 (1937). 
+
+> 53
+
+P. W. Kenny, “Prediction of hydrogen bond basicity from com-puted molecular electrostatic properties: implications for com-parative molecular field analysis,” Journal of the Chemical Soci-ety, Perkin Transactions 2 , 199 (1994). 
+
+> 54
+
+P. W. Kenny, C. A. Montanari, I. M. Prokopczyk, J. F. R. Ribeiro, and G. R. Sartori, “Hydrogen bond basicity prediction for medicinal chemistry design,” J. Med. Chem. 59 , 4278–4288 (2016). 
+
+> 55
+
+P. Kenny, “Hydrogen bond basicity data: text file with mea-sured pK BHX values, isomeric SMILES strings and literature ref-erences,” (2020). 
+
+> 56
+
+Z. El-Machachi, D. Frantzov, A. Nijamudheen, T. Zarrouk, M. A. Caro, and V. L. Deringer, “Accelerated first-principles explo-ration of structure and reactivity in graphene oxide,” Angew. Chem. Int. Ed. 63 , e202410088 (2024). 
+
+> 57
+
+M. A. Hernandez Bertran, D. Tisi, F. Grasselli, M. Ceriotti, E. Molinari, and D. Prezzi, “Tracking the lithiation state of Li xSi from machine-learned XPS binding energies,” npj Com-put. Mater. (2026), 10.1038/s41524-026-02302-8. 
+
+> 58
+
+W. L. Jolly and D. N. Hendrickson, “Thermodynamic interpreta-tion of chemical shifts in core-electron binding energies,” J. Am. Chem. Soc. 92 , 1863–1871 (1970). 9
+
+> 59
+
+D. W. Davis and D. A. Shirley, “A relaxation correction to core-level binding-energy shifts in small molecules,” Chemical Physics Letters 15 , 185–190 (1972). 
+
+> 60
+
+U. Gelius, “Binding energies and chemical shifts in ESCA,” Phys-ica Scripta 9, 133–147 (1974). 
+
+> 61
+
+F. Bigi, S. Chong, M. Ceriotti, and F. Grasselli, “A prediction rigidity formalism for low-cost uncertainties in trained neural net-works,” Machine Learning: Science and Technology 5, 045018 (2024). 
+
+> 62
+
+S. Chong, F. Bigi, F. Grasselli, P. Loche, M. Kellner, and M. Ce-riotti, “Prediction rigidities for data-driven chemistry,” Faraday Discuss. 256 , 322–344 (2025). 
+
+> 63
+
+D. J. C. MacKay, “A practical bayesian framework for backprop-agation networks,” Neural Computation 4, 448–472 (1992). 
+
+> 64
+
+C. Malosso, W. B. How, G. D´ ıaz Mir´ on, A. Hassanali, and M. Ce-riotti, “Transferable machine learning of excited-state dynamics with extremal pooling,” (2026), arXiv:2606.16859. 
+
+> 65
+
+L. Guan, “Localized conformal prediction: a generalized infer-ence framework for conformal prediction,” Biometrika 110 , 33– 50 (2023). 
+
+> 66
+
+T. W. Ko, J. A. Finkler, S. Goedecker, and J. Behler, “A fourth-generation high-dimensional neural network potential with accu-rate electrostatics including non-local charge transfer,” Nature Communications 12 , 398 (2021). 
+
+> 67
+
+F. Bigi, J. W. Abbott, P. Loche, A. Mazitov, D. Tisi, M. F. Langer, A. Goscinski, P. Pegolo, S. Chong, R. Goswami, P. Febrer, S. Chorna, M. Kellner, M. Ceriotti, and G. Fraux, “¡tt¿metatensor¡/tt¿ and ¡tt¿metatomic¡/tt¿ : Foundational li-braries for interoperable atomistic machine learning,” The Jour-nal of Chemical Physics 164 (2026), 10.1063/5.0304911. 
+
+> 68
+
+Q. Sun, X. Zhang, S. Banerjee, P. Bao, M. Barbry, N. S. Blunt, N. A. Bogdanov, G. H. Booth, J. Chen, Z.-H. Cui, et al. , “Recent developments in the PySCF program package,” J. Chem. Phys. 
+
+153 , 024109 (2020). 
+
+> 69
+
+F. Neese, “Software update: The ORCA program system— version 6.0,” WIREs Computational Molecular Science 15 ,e70019 (2025). 
+
+> 70
+
+S. Riniker and G. A. Landrum, “Better informed distance geom-etry: Using what we know to improve conformation generation,” Journal of Chemical Information and Modeling 55 , 2562–2574 (2015). 
+
+> 71
+
+T. A. Halgren, “Merck molecular force field. I. Basis, form, scope, parameterization, and performance of MMFF94,” Jour-nal of Computational Chemistry 17 , 490–519 (1996). 
+
+> 72
+
+Y. Wu and S. G. Boxer, “A critical test of the electrostatic contribution to catalysis with noncanonical amino acids in ke-tosteroid isomerase,” Journal of the American Chemical Society 
+
+138 , 11890–11895 (2016). 
+
+> 73
+
+D. A. Kraut, P. A. Sigala, T. D. Fenn, and D. Herschlag, “Dis-secting the paradoxical effects of hydrogen bond mutations in the ketosteroid isomerase oxyanion hole,” Proc. Natl. Acad. Sci. U.S.A. 107 , 1960–1965 (2010). 
+
+> 74
+
+J. A. Maier, C. Martinez, K. Kasavajhala, L. Wickstrom, K. E. Hauser, and C. Simmerling, “ff14SB: Improving the accuracy of protein side chain and backbone parameters from ff99SB,” Jour-nal of Chemical Theory and Computation 11 , 3696–3713 (2015). 
+
+> 75
+
+W. L. Jolly, K. D. Bomben, and C. J. Eyermann, “Core-electron binding energies for gaseous atoms and molecules,” At. Data Nucl. Data Tables 31 , 433–493 (1984). 
+
+> 76
+
+D. Golze, L. Keller, and P. Rinke, “Accurate absolute and relative core-level binding energies from GW,” J. Phys. Chem. Lett. 11 ,1840–1847 (2020). 
+
+> 77
+
+A. D. Becke, “A multicenter numerical integration scheme for polyatomic molecules,” The Journal of Chemical Physics 88 ,2547–2553 (1988). 
+
+> 78
+
+E. C. Meng, T. D. Goddard, E. F. Pettersen, G. S. Couch, Z. J. Pearson, J. H. Morris, and T. E. Ferrin, “UCSF ChimeraX: Tools for structure building and analysis,” Protein Sci. 32 , e4792 (2023). 
+
+> 79
+
+Z. Qiao, A. S. Christensen, M. Welborn, F. R. Manby, A. Anand-kumar, and T. F. Miller, “Informing geometric deep learning with electronic interactions to accelerate quantum chemistry,” Proceedings of the National Academy of Sciences 119 (2022), 10.1073/pnas.2205221119. 
+
+> 80
+
+X. Fu, A. Rosen, K. Bystrom, R. Wang, A. Musaelian, B. Kozin-sky, T. Smidt, and T. Jaakkola, “A recipe for charge density prediction,” https://doi.org/10.48550/arxiv.2405.19276 (2024). 
+
+> 81
+
+D. Wing, M. Bogojeski, S. Goger, K.-R. M¨ uller, and A. Tkatchenko, “Accurate and transferable intermolecular po-tential based on machine-learned molecular electron density,” (2026), arXiv:2608.20753. 
+
+> 82
+
+L. D. Thornburg, F. H´ enot, D. P. Bash, D. C. Hawkinson, S. D. Bartel, and R. M. Pollack, “Electrophilic assistance by Asp-99 of 3-oxo-δ5-steroid isomerase,” Biochemistry 37 , 10499–10506 (1998). 
+
+> 83
+
+J. Graton, Basicit´ e des amines et de nicotines : liaison hy-drog` ene et protonation , Ph.D. thesis, Universit´ e de Nantes (2001). 
+
+> 84
+
+O. Travnikova, K. J. Børve, M. Patanen, J. S¨ oderstr¨ om, C. Miron, L. J. Sæthre, N. M˚ artensson, and S. Svensson, “The ESCA molecule—historical remarks and new results,” J. Electron Spectrosc. Relat. Phenom. 185 , 191–197 (2012). 
+
+> 85
+
+O. Plekan, V. Feyer, R. Richter, M. Coreno, M. de Simone, K. C. Prince, A. B. Trofimov, E. V. Gromov, I. L. Zaytseva, and J. Schirmer, “A theoretical and experimental study of the near edge X-ray absorption fine structure (NEXAFS) and X-ray photoelectron spectra (XPS) of nucleobases: Thymine and ade-nine,” Chem. Phys. 347 , 360–375 (2008). 
+
+> 86
+
+A. N. Angelopoulos and S. Bates, “Conformal prediction: A gen-tle introduction,” Foundations and Trends in Machine Learning 
+
+16 , 494–591 (2023). 10 
+
+## Supplementary Material 
+
+A general-purpose electron density model for molecular chemistry 
+
+S1. MODELS AND TRAINING 
+
+a. Earlier models. Table S1 lists earlier ML models of the electron density with the data they were trained on. Their reported errors are not listed, because they refer to different densities (the valence density on a grid or the fitted density) and to different test sets. 
+
+TABLE S1. ML models of the electron density, with their training data, the chemistry it covers, the representation of the predicted density and whether a per-structure uncertainty estimate (UQ) is reported. Model Training data (structures) Chemistry Representation UQ ML-HK 23 MD snapshots of single molecules (up to 2,000 each; PBE) H2O, benzene, ethane, malonaldehyde; one model per molecule Fourier basis no SA-GPR 5 BFDb side-chain dimers (2,291; 
+
+ωB97X-D/cc-pVQZ) H, C, N, O; neutral and charged atom-centered basis no DeepDFT 12 QM9 (123,835) H, C, N, O, F; neutral, closed-shell grid no OrbNet-Equi 79 QM9 as above a grid no ChargE3Net 14 QM9 (123,835); Materials Project (106,171) molecules; inorganic crystals grid no eSCN 80 QM9 (123,835) as above grid no ELECTRA 9 QM9 (123,835) as above floating Gaussians no e3nn 8 water clusters H, O; neutral atom-centered basis no SALTED 6 metals, semiconductors, molecular crystals, ice periodic and molecular; neutral atom-centered basis no PET 28 SCFBench 35 (43,862; PBE/def2-SVP) H, C, N, O, F, P, S; up to 20 atoms atom-centered basis no EAC-Net 19 Materials Project (48,183) inorganic crystals grid no EdenGNN 20 Materials Project (51,000; PBE) non-magnetic crystals, 87 elements atom-centered basis (PAW) no AIDEN 21 crystals (140,646; PBE); QM9 (133,885) inorganic crystals, 94 elements; molecules as above grid no DenSNet 81 QM7-X (22,500 geometries of 250 molecules; PBE/aug-cc-pVDZ) H, C, N, O, S, Cl; neutral atom-centered Gaussians no PET-rho-OMol25 (this work) OMol25 (3,986,754; 
+
+ωB97M-V/def2-TZVPD) 83 elements; charged and open-shell; electron and spin density atom-centered basis LLPR 
+
+> aWith features from a semiempirical calculation as input. PET-rho-OMol25 is also called PET-rho in the main text.
+
+b. Targets. The 4M split of OMol25 25 (3,986,754 structures, 218.7 million atoms) was divided as in the Compu-tational Methods with random seed 0. The coefficients of each atom are grouped into blocks of angular momentum 
+
+λ, each holding the 2 λ + 1 components of every radial function of that λ (from 11 coefficients for H to 200 for the lanthanides). Before training, a composition baseline was subtracted from the targets and the result was divided by a fixed scale, both computed on the training set and frozen. The baseline is the mean of each λ = 0 coefficient over the atoms of each element (zero for the spin density), and the scale is the root mean square of each radial function of each block and element after the baseline is removed, so that all coefficients enter the loss with similar magnitudes. The spin density of restricted calculations is zero by construction and is excluded from the spin loss. Unrestricted singlets are kept, with a loss that is invariant to a global change of sign of m: their spin density is broken-symmetry, and the two solutions with opposite signs of m are degenerate, so the sign of the reference is arbitrary. 
+
+c. Architecture. PET-rho-OMol25 is a point-edge transformer (PET) 26 as implemented in metatrain 67 . PET keeps a feature vector (token) on every directed pair of atoms within the cutoff and updates it at each message-passing layer with a transformer over the pairs of the central atom, in which the attention weights are damped by a smooth cutoff function. The architecture imposes no rotational symmetry, and the model learns the equivariance of the coefficients from training on structures rotated and inverted at random at every step. We use an adaptive cutoff that 11 keeps about 24 neighbors per atom, within at most 8 ˚ A, which makes the number of neighbors more uniform than a fixed cutoff, in particular in sparse structures such as separated molecules. After the last message-passing layer, each block of each target has its own nonlinear head for the atom features and for the pair features, and the pair outputs are summed over neighbors, weighted by the cutoff function. A linear readout per element maps the head outputs to the coefficients of that block, so that the coefficients of an element are linear in the last-layer features, which the error estimates of Sec. S10 use. The total charge Q and spin multiplicity M enter as a learned per-system embedding added to the features of every atom at each message-passing layer 38 . The two targets, the total and the spin density, share the backbone and have separate heads. Hyperparameters are given in Table S2.                                  
+
+> TABLE S2. Hyperparameters and training stages of PET-rho-OMol25: adaptive cutoff with about 24 neighbors within 8 ˚ A, Bump cutoff function (width 0.5 ˚ A), 8 attention heads, per-block heads, linear readout per element, charge and spin embedding (charges up to ±10, multiplicities up to 11), Adam, gradient-norm clip 1.0, learning rate with linear warmup and cosine decay.
+> dPET /dnode /dff 512/1024/1024 Message-passing ×attention layers 3×3Head width (atom/pair) 1024/512 Parameters 145 M Atoms per batch and GPU 3000
+> 1. Pretraining: MSE of the coefficients
+> Epochs, peak LR 300, 7 ×10 −5
+> GH200 GPU-hours 8,200
+> 2. Fine-tuning: Coulomb self-energy of the error, two consecutive runs (peak LR of the first)
+> Epochs, peak LR 70, 7 ×10 −6
+> GH200 GPU-hours 2,000
+> 3. Spin heads on the frozen backbone, unrestricted calculations
+> Epochs, peak LR 30, 1 ×10 −4
+> GH200 GPU-hours 230
+> 4. Joint fine-tuning: total and spin Coulomb losses
+> Epochs, peak LR 17, 1 .75 ×10 −6
+> Spin loss weight 0.045 GH200 GPU-hours 650 Total GH200 GPU-hours 11,000
+
+d. Training. PET-rho-OMol25 was trained in four stages (Table S2). It was first pretrained on the mean squared error of the scaled coefficients of the total density, a loss that is cheap to evaluate and well conditioned. It was then fine-tuned on the Coulomb self-energy of the error density ∆ ρ = ρref − ρpred ,
+
+EH[∆ ρ] = 12
+
+Z Z ∆ρ(r) ∆ ρ(r′)
+
+|r − r′| dr dr′, (S1) which is the metric in which the targets were fitted. Spin heads were trained next on the frozen backbone, so that they could not degrade the total density, on the unrestricted calculations only. Finally, all parameters were fine-tuned on the weighted sum of the Coulomb losses of the total and spin densities. For each stage, the exported model is the one with the lowest validation loss. Every stage ran on 16 nodes with four GH200 GPUs each, on the Alps system at CSCS. The cost in Table S2 is the time per epoch of each stage with the current version of metatrain , measured on the same 64 GPUs, times the number of epochs: about 11,000 GPU-hours, of which pretraining takes about three quarters. 
+
+e. Inference. All results use the normalization of the Computational Methods unless stated otherwise. For the spin density it also removes the spurious spin of closed shells: on the closed-shell singlet of Fe(H 2O) 2+ 6 the raw spin head integrates to 0.44 e ( R |m| = 0 .67 e) instead of zero, so that a spin map of a closed-shell structure vanishes only once it is constrained to 2 S = 0. The DFT timings of Fig. 1c of the main text are ωB97M-V/def2-TZVPD single points in GPU4PySCF with density fitting, default grids and convergence thresholds and the minao initial guess, on the neutral closed-shell structures. They are timed from the construction of the molecule to the convergence of the SCF (means of three repeats for runs under 10 min, one run above). The potential on 10 4 points takes longer than the prediction at every size. 12 
+
+S2. TEST-SET EVALUATION 
+
+a. Error measures. The density error of a structure is R |ρpred − ρref | dr, evaluated on a PySCF integration grid (level 3) against two references: the DFT density from the density matrix, and the fitted density that the model learns. The error of the fitted density against DFT is the ‘RI floor’ of each structure. The main text reports this error per atom; here we also divide it by the number of electrons Nel , which gives the normalized mean absolute error (NMAE) used in earlier work on molecular densities. Per electron, the many core electrons of heavy atoms, which are easy to predict, dilute the error, so per atom the structures with heavy elements are compared on the same footing as organic ones. Over the 39,845 test structures, the median error of PET-rho-OMol25 against DFT is 41 me per atom and 1.01% per electron, against 40 me per atom and 0.97% for the fitted density. The spin-density NMAE is R |mpred −mref | dr/ R |mref | dr, normalized by the total unsigned spin of the reference instead of Nel , since m integrates to 2 S and not to the number of electrons. The 20 noble-gas test structures (clusters of noble-gas atoms with water) are reported separately: the fit differs from DFT by an NMAE of 1.26% and PET-rho-OMol25 by 1.27% (medians); the statistics below cover the other 39,845 test structures. On every test structure, the number of electrons integrated on the grid is within 0.012 e of the exact one. Table S3 gives the NMAE by subset and source. 
+
+TABLE S3. NMAE (%) by source of the OMol25 structures, in the subsets of Fig. 1b of the main text: median and 90th percentile (P90) against DFT of the fitted density (Fit) and of PET-rho-OMol25 (L), and median of PET-rho-OMol25 against the fitted density.                                                                                                                                                                                                            
+
+> Against DFT Against Fit Subset Source nFit Fit P90 LL P90 Lsmall organics Orbnet Denali 511 0.92 1.01 0.92 1.01 0.11 SPICE 444 0.95 1.20 0.96 1.21 0.10 GEOM 1998 0.97 1.07 0.97 1.08 0.10 torsion profiles 42 1.00 1.04 1.00 1.05 0.09 ANI-2x 2156 1.00 1.19 1.02 1.20 0.15 ANI-1xbb 7372 0.97 1.20 1.02 1.30 0.22 organic reactions reaction mechanisms 526 0.91 1.02 0.93 1.07 0.14 Transition1x 2137 1.08 1.20 1.10 1.22 0.17 open-shell RGD1 753 1.16 1.28 1.20 1.35 0.22 biomolecules nucleic acids 649 0.92 0.99 0.92 0.99 0.10 PDB pockets 201 0.97 1.02 0.97 1.02 0.11 PDB fragments 1860 0.98 1.04 0.99 1.04 0.10 protein cores 354 1.02 1.07 1.03 1.07 0.08 protein interfaces 450 1.03 1.07 1.03 1.07 0.09 ML protein interfaces 619 1.02 1.07 1.03 1.14 0.09 solvated protein 3823 1.27 1.47 1.30 1.56 0.12 electrolytes electrolytes 4976 0.96 1.16 0.99 1.19 0.10 electrolyte clusters 142 1.05 1.23 1.06 1.24 0.11 ML electrolytes 516 1.05 1.22 1.07 1.24 0.10 path-integral MD 187 1.09 1.48 1.09 1.47 0.12 droplets 187 1.20 1.46 1.21 1.46 0.12 scaled separations electrolyte separations 308 0.94 1.16 1.04 1.35 0.28 scaled separations 532 1.07 1.31 1.13 1.45 0.10 metal complexes metal complexes 5374 0.84 0.94 0.88 1.03 0.18 recomputed 76 0.85 0.96 0.89 1.07 0.20 ML metal complexes 776 0.85 0.96 0.92 1.21 0.21 low-spin 129 0.84 0.96 0.94 1.11 0.30 metal hydrides 34 0.85 0.96 1.02 1.28 0.46 metal reactivity metal reactivity 1582 0.94 1.08 1.15 1.62 0.50 electrolyte redox, electrolyte reactivity 670 0.81 1.04 1.16 2.45 0.66 reactivity electrolyte redox 461 1.01 1.33 1.27 1.83 0.46
+
+b. Training against test error. We evaluated PET-rho-OMol25 against the fitted density on 150 random training structures per subset (60 open-shell structures per subset for the spin density) and compared the medians with those of the test set. Each subset mixes sources with different errors, so the training structures were weighted to give each source the same share as among the test structures of its subset (Table S4). The training error of the density is about 60% of the test error for metal reactivity and for electrolyte redox and reactivity, with a larger gap for open-shell (51–58%) than for closed-shell structures (81%), and agrees with the test error within 10% elsewhere. The spin-density 13 error of PET-rho-OMol25 on training structures is 71–108% of the test error.                                      
+
+> TABLE S4. Median error against the fitted density on training (weighted) and test structures: density NMAE (%) and, for open-shell structures, spin-density NMAE (%) of PET-rho-OMol25.
+> ρm
+> Subset train test train test small organics 0.18 0.18 37 43 organic reactions 0.17 0.17 47 55 biomolecules 0.10 0.10 43 45 electrolytes 0.11 0.11 27 33 scaled separations 0.17 0.19 47 67 metal complexes 0.17 0.19 58 53 metal reactivity 0.32 0.50 45 62 electrolyte redox, reactivity 0.31 0.57 57 71
+
+c. Several SCF solutions. A training label that the model reproduces but cannot predict for a new structure would explain part of the gap between training and test error, so we checked whether the reference of slowly converging open shells is unique. We selected 30 open-shell test structures of metal reactivity, electrolytes, biomolecules and organic reactions whose reference SCF took more than 150 cycles, and 10 open-shell controls that took at most 30. For each, we ran unrestricted ωB97M-V/def2-TZVPD calculations in GPU4PySCF from five initial guesses (the reference density matrix, MINAO, the superposition of atomic densities, extended H¨ uckel and the core Hamiltonian), with at most 150 or 300 cycles, and merged converged solutions within 10 −5 Eh in energy and 10 −5 in Coulomb distance ∆c⊤J ∆c, where ∆ c is the difference of their fitted coefficients and J the Coulomb metric of the auxiliary basis. The controls converge from at least three guesses to the reference solution, and PET-rho-OMol25 lies on it. Of the 30 slow structures, 8 reach no converged solution within the cycle limit. Of the other 22, 16 have two or more solutions, and 8 have a solution more than 1 m Eh below the reference, by up to 48 m Eh. PET-rho-OMol25 is closer to another solution than to the reference for 10 of the 22 structures, but its distance to the closest solution remains 4 to 200 times the median per-atom error on training open-shell structures. For the 16 structures with two or more solutions, the distance of PET-rho-OMol25 from the reference is comparable to the largest distance between two solutions (median ratio 1.0, from 0.1 to 1.4). The training open-shell structures whose SCF took more than 150 cycles have the same median per-atom error as the others, so their labels are fitted as well.  
+
+> S3. ELECTROSTATIC POTENTIAL
+
+The median root-mean-square error (RMSE) of the surface ESP of PET-rho-OMol25 is 2.9 times that of the fitted density in metal reactivity, 4.3 times in electrolyte reactivity and 8.3 times in electrolyte redox, against 1.0–1.4 times in the subsets of small organics, biomolecules and electrolytes (Table S5). The ESP was evaluated on 1,500 random points of the ρ = 0 .001 a.u. isosurface of the DFT density for all 39,845 test structures. The DFT potential was computed exactly from the density matrix with GPU4PySCF, and the potentials of the fitted and predicted densities with libcint in double precision. Over all structures, the median RMSE against DFT is 0.83 kcal mol −1 e−1 for the fitted density and 1.04 kcal mol −1 e−1 for PET-rho-OMol25. 14 
+
+TABLE S5. Median RMSE of the electrostatic potential on the molecular surface against DFT (kcal mol −1 e−1) by OMol25 subset and source, for the fitted density (Fit) and PET-rho-OMol25 (L).                                                                                                           
+
+> Subset Source nFit Lsmall organics Orbnet Denali 511 0.76 0.85 SPICE 444 0.81 0.89 GEOM 1998 0.83 0.95 torsion profiles 42 0.89 0.96 ANI-2x 2156 0.66 0.80 ANI-1xbb 7372 0.73 1.05 organic reactions reaction mechanisms 526 0.80 1.08 Transition1x 2137 0.83 0.94 open-shell RGD1 753 0.96 1.13 biomolecules nucleic acids 649 0.65 0.82 PDB pockets 201 0.91 1.07 PDB fragments 1860 0.91 1.01 protein cores 354 0.97 1.02 protein interfaces 450 0.96 1.01 ML protein interfaces 619 0.96 1.05 solvated protein 3823 0.98 1.07 electrolytes electrolytes 4976 0.82 0.99 electrolyte clusters 142 0.96 1.10 ML electrolytes 516 0.97 1.06 path-integral MD 187 0.87 1.00 droplets 187 0.98 1.05 scaled separations electrolyte separations 308 0.81 1.59 scaled separations 532 0.90 1.18 metal complexes metal complexes 5374 0.81 1.20 recomputed 76 0.76 1.30 ML metal complexes 776 0.78 1.46 low-spin 129 0.81 1.70 metal hydrides 34 0.82 3.33 metal reactivity metal reactivity 1582 0.89 2.61 electrolyte redox, electrolyte reactivity 670 0.58 2.50 reactivity electrolyte redox 461 0.91 7.56
+
+S4. KETOSTEROID ISOMERASE 
+
+a. Preparation and equilibration. Variants were built from PDB 5KP4 with 19-nortestosterone (19-NT). In Y16S, two waters were added in the cavity left by the Tyr16 side chain, one at the position of its hydroxyl O and one 2.75 ˚ Afrom it towards the former ring, as in the crystal structure of Y16S/D40N 73 . Hydrogens were added with OpenMM at pH 7.0, with Asp103 neutral in both chains except in the variant with deprotonated Asp103, and the hydroxyl hydrogens of the residues that donate hydrogen bonds to the ligand were turned towards its carbonyl. The protein was described with ff14SB 74 , the ligand with OpenFF Sage 2.2.1 and AM1-BCC charges, and the system was solvated in TIP3P water 43 with 1 nm of padding and 0.15 M NaCl, with hydrogen mass repartitioning. After minimization, the system was heated from 30 to 300 K in 200 ps at constant volume with the heavy atoms of the protein and the ligand restrained to their positions (1000 kJ mol −1 nm −2), and equilibrated at constant pressure for 250 ps at each of the restraint constants 1000, 100, 10 and 0 kJ mol −1 nm −2. A 10 ns constant-pressure run with a 4 fs time step followed, with flat-bottom restraints that keep the ligand O between 2.5 and 3.5 ˚ A from the Tyr16 hydroxyl O, between 3.5 and 4.5 ˚ A from the Asp40 carboxylate O and between 5.5 and 6.5 ˚ A from the Asp103 C α, and the 12 starting frames of the ML/MM runs were selected from it for a crystal-like hydrogen-bond geometry. 
+
+b. ML/MM dynamics. Production runs used ML/MM dynamics in OpenMM with mechanical embedding: the residues with a heavy atom within 10 ˚ A of 19-NT in the starting frame are described by PET-OMol-L 38 as a machine-learned potential, and the rest by the force field, which also gives the interaction between the two regions. Bonds that cross the boundary were cut at the peptide bonds and capped with hydrogen link atoms, the force-field terms inside the region were removed, and the potential was evaluated on the region and its caps without periodic images. Each variant was run as 12 trajectories of 100 ps at 300 K, with a Langevin thermostat (friction 1 ps −1) and a 2 fs time step, without restraints. In every variant, a few protons of surface salt bridges of chain B, 10–16 ˚ A from the ligand, transfer within the ML region, likely an artifact of mechanical embedding, in which the solvent does not screen 15 the charges of the ML region. Counted as unit charges, they change the shifts from the wild type (WT) by at most 2 MV cm −1, and by 7 MV cm −1 in Y16F with Asp103 ionized. The radius of the region was chosen by convergence: the field of WT changes by 2 MV cm −1 between 8 and 10 ˚ A, against 8 MV cm −1 between 6 and 10 ˚ A. 
+
+c. Field. The field on the C=O was computed every 1 ps from the density predicted for the whole periodic cell without the ligand (protein, waters and ions, about 40,000 atoms), and averaged from 20 to 100 ps of each trajectory. The electron count of the cell is fixed by a single normalization, which shifts only the s-function coefficients, because the Coulomb metric does not scale to the cell, and changes the field by less than 0.2 MV cm −1. Each prediction takes about 10 s on one GH200 GPU; one frame of 7,680 (WT, seed 4, 63 ps) exceeded the GPU memory and was skipped. As a check, the field was also computed from the density of each chain predicted separately, with the waters whose O is within 6 ˚ A of any ligand atom added to chain B, and from the remaining waters and ions as point charges (partitioned field). For the neutral variants, the partitioned field is within 3.5 MV cm −1 of that of the whole cell, and the shifts from WT agree within 3 MV cm −1. With Asp103 ionized, the partitioned field is 5 MV cm −1 stronger, because Na +
+
+ions enter the active site and act as point charges on a density predicted without them. The decompositions into residue terms below use the partitioned field. The field is projected on the unit vector from C to O, along which it is negative in the enzyme, and the shift of a variant is its field minus that of WT, so that a positive shift is a weaker field. Fields were compared with the experimental frequencies converted with the quadratic calibration of the vibrational Stark experiment 40 (Table S6). Over the variants of Fig. 2a of the main text (WT, D103N, D103L, Y16S and Y16F), the mean absolute difference between the computed field, the median over the 12 seeds, and the experimental field is 9.6 MV cm −1 for the density and 12.5 MV cm −1 for the point charges (9.3 and 11.7 MV cm −1 with D40N), and 4.4 and 6.8 MV cm −1 without Y16F. The experimental fields of these variants span 71 MV cm −1, from −129 (WT) to 
+
+−58 MV cm −1 (Y16F). The DFT points of Fig. 2a of the main text are the field of PET-rho-OMol25 of each variant plus the mean of DFT minus PET-rho-OMol25 over the active-site clusters of that variant, described below.                                                      
+
+> TABLE S6. Field on the C=O bond (MV cm −1): experiment and median over 12 seeds ±standard error, and in parentheses the shift relative to WT (positive is a weaker field). Variant Experiment Density Point charges WT −129 .0−135 .5±1.6−139 .8±1.2D103N −121 .5 (7.5) −120 .1±1.3 (15.4) −123 .8±1.2 (16.0) D40N −122 .2 (6.8) −114 .2±0.9 (21.2) −114 .4±0.8 (25.4) Y16S −90 .3 (38.7) −97 .2±2.5 (38.2) −102 .3±2.4 (37.4) Y16S, no cavity water −86 .5±1.9 (49.0) −88 .1±2.0 (51.7) D103L −86 .6 (42.4) −89 .4±3.5 (46.1) −88 .6±3.4 (51.2) Y16F −57 .8 (71.2) −88 .1±2.7 (47.4) −93 .0±2.7 (46.8)
+
+d. Density against DFT. To separate the error of the density from that of the sampling, we compared the field of PET-rho-OMol25 with DFT ( ωB97M-V/def2-TZVPD, ORCA 6.1.1 69 , RIJCOSX) on pieces of the active site cut from the trajectories. On isolated residues and waters, the two agree within 0.4 MV cm −1 for charged residues and waters, and within 7% for the fragment that contains Tyr16. The 36 active-site clusters (53–72 atoms) were cut from one frame of each of six seeds per variant of earlier runs with a 6 ˚ A region (WT, D103N, D103L, Y16S without cavity water, Y16F, and Y16F with Asp103 deprotonated). They contain the side chains of residues 16, 32, 40, 57 and 103 of chain B (cut at C α–C β and capped with H) and the waters with O within 4 ˚ A of the ligand O, without the ligand. The point charges are those of the force field for the same atoms, with each cap H carrying the remaining charge of its residue. Against DFT, the mean absolute error of the total field is 1.6 MV cm −1 (maximum 8.7) for the density and 3.8 MV cm −1 (maximum 12.7) for the point charges, and 2.2 and 3.7 MV cm −1 for the shift from WT. Per variant, the mean absolute error of the density is at most 3.0 MV cm −1, and the mean difference that corrects the field in Fig. 2a of the main text at most 2.4 MV cm −1.Point charges lack by construction the part of the field that comes from the mutual polarization of fragments. With the density, the cooperative part of the Tyr16 and Asp103 terms in the clusters (their field inside the cluster minus their field alone) is within 0.9 MV cm −1 of DFT in every variant. 
+
+e. Tyr16 mutants. In Y16S, the water at the position of the Tyr16 hydroxyl is within 3.5 ˚ A of the ligand O for 70–90% of the run in 8 of the 12 seeds, and for less than half in the other 4. With the cavity waters, the field of the density is 11 MV cm −1 stronger than without them, and the two are within 7 and 4 MV cm −1 of experiment (Table S6). Y16F deviates most from the rate–field line in Fig. 2a of the main text: its field is too strong by 30 MV cm −1 for the density and 35 MV cm −1 for the point charges, and its shift from WT, a weakening of the field, is about 24 MV cm −1
+
+smaller than measured with both. Since the cluster fields of Y16F are within 2 MV cm −1 of DFT on average, this deviation comes from the sampled structures and not from the density. A larger ML region does not remove it: with 6 ˚ A, the field of Y16F is 9.5 MV cm −1 weaker and that of WT 8 MV cm −1. The experiment shows the same anomaly: 16 point charges on the crystal structure give 30 MV cm −1 for the Tyr16 hydroxyl, against the 84 MV cm −1 that its removal costs in the measurement 40 .
+
+f. Consistency checks for Y16F. Harmonic normal modes of 19-NT were computed with PET-OMol-L in clusters of the residues and waters within 7 ˚ A of the ligand O, on one frame of each seed. In WT, D103N, D103L and Y16S, the C=O stretch follows the field computed on the same frame with a slope of 0.78 cm −1 per MV cm −1 (r = 0 .75), close to that of the experimental calibration, and the residual of Y16F from this line (+6 ± 4 cm −1) is comparable to those of these variants. Starting Y16F from the crystal structure of apo Y16F (PDB 1EA2), or with and without a water hydrogen-bonded to the C=O, changes its median field by at most 4 MV cm −1. With Asp103 ionized, the field of Y16F is −45 MV cm −1, 13 MV cm −1 weaker than measured. This state would require the p Ka of Asp103 to fall by more than two units from WT; that of the equivalent Asp99 in the free KSI of C. testosteroni is above 8.5 82 .The protonation state of Asp103 in Y16F has not been measured, and a free-energy calculation of its p Ka in the enzyme 44,45 would show which of the two states the enzyme adopts.  
+
+> S5. σ-HOLE OF IODOBENZENES
+
+Geometries were built from SMILES with RDKit (ETKDG and MMFF) and relaxed with PET-OMol-L to a max-imum force of 10 −3 eV ˚ A−1. The ρ = 0 .001 a.u. isosurface of the predicted density was obtained by marching cubes on a grid of 0.15 ˚ A, and each vertex was moved onto the exact isosurface by one Newton step along the gradient of the density. The ESP of the predicted density was evaluated on these points. The σ-hole maximum VS, max is the largest ESP on the cap of iodine, the points within 2.6 ˚ A of the iodine nucleus and within 30 ◦ of the C–I axis. The 
+
+σp values are from a standard compilation 46 . For all 20 molecules, the ESP of the ωB97M-V/def2-TZVPD density and of its Coulomb fit on def2-universal-jfit was evaluated on the same points. VS, max of PET-rho-OMol25 is higher than that of the DFT density by 0.81 kcal mol −1 on average and by 0.41 to 1.18 kcal mol −1 (Table S7). About 0.5 kcal mol −1 of this difference is already in the fitted density, which lies 0.46 to 0.54 kcal mol −1 above the DFT density for every molecule, so that PET-rho-OMol25 differs from the fit by 0.35 kcal mol −1 on average and by at most 0.71 kcal mol −1, for X = NHMe. Against the fit, PET-rho-OMol25 is higher by 0.3 to 0.7 kcal mol −1 for the donors and alkyl groups and within 0.3 kcal mol −1 for the halogens and the strongest acceptors. Against σp, the slope is 8.4 ± 0.6 kcal mol −1 for PET-rho-OMol25 and 8 .8 ± 0.6 kcal mol −1 for DFT and for its fit, with r = 0 .96 for all three.                                                                                    
+
+> TABLE S7. σ-hole maximum VS, max (kcal mol −1) of para -X-iodobenzenes from PET-rho-OMol25, from the DFT density and from its fit on def2-universal-jfit , with the Hammett constant σp46 .XσpPET-rho-OMol25 DFT Fit XσpPET-rho-OMol25 DFT Fit NMe 2−0.83 15.54 14.45 14.92 F0.06 22.71 21.94 22.45 NHMe −0.70 16.00 14.82 15.29 I0.18 23.37 22.95 23.47 NH 2−0.66 16.70 15.72 16.18 Cl 0.23 23.50 22.88 23.38 OH −0.37 19.20 18.43 18.92 Br 0.23 23.81 23.13 23.66 OMe −0.27 18.33 17.46 17.95 CHO 0.42 25.87 25.16 25.68 Me −0.17 18.87 17.83 18.30 COOMe 0.45 23.44 22.63 23.13 Et −0.15 18.88 17.82 18.29 COMe 0.50 24.31 23.40 23.91 H0.00 20.07 19.10 19.58 CF 30.54 26.05 25.53 26.04 SMe 0.00 21.76 20.78 21.28 CN 0.66 28.65 28.21 28.74 NHCOMe 0.00 19.64 18.59 19.08 NO 20.78 29.52 29.11 29.65
+> S6. HYDROGEN-BOND BASICITY
+
+a. Data and geometries. We selected 44 neutral acceptors in seven common families (10 carbonyls, 6 ethers and alcohols, 7 pyridines and azoles, 5 nitriles, 5 amines, 5 sulfoxides, 6 phosphoryl compounds) from a public compilation of measured p KBHX values 55 , which gives the primary reference of each measurement against 4-fluorophenol in CCl 4.Table S8 lists the acceptors with their measured and computed values. Geometries were generated with RDKit (ETKDG, lowest of 20 MMFF conformers) and relaxed with PET-OMol-L to a maximum force of 10 −3 eV ˚ A−1.
+
+b. Method. The ESP was evaluated on spherical shells from 0.9 to 2.0 ˚ A around the acceptor atom, keeping the points closer to the acceptor than to any other nucleus, and its lowest value was refined by a Nelder–Mead minimization to give Vmin . DFT references were computed at the same geometries with ωB97M-V/def2-TZVPD in GPU4PySCF, for the full density and for its Coulomb fit on def2-universal-jfit .17 
+
+TABLE S8. Hydrogen-bond acceptors: measured p KBHX from a public compilation 55 , which gives the primary reference of each value, and Vmin (kcal mol −1) of PET-rho-OMol25 and of the full DFT density. 
+
+Family Acceptor pKBHX Vmin PET-rho-OMol25 Vmin DFT carbonyl acetone 1.18 −48 .2 −48 .7cyclohexanone 1.39 −49 .8 −50 .6acetaldehyde 0.65 −44 .8 −44 .8benzaldehyde 0.78 −45 .8 −45 .61,1,1-trifluoropropan-2-one −0.06 −33 .6 −33 .7
+
+N,N -dimethylformamide 2.10 −57 .0 −57 .2
+
+N,N -dimethylacetamide 2.44 −58 .8 −59 .31-methylpyrrolidin-2-one 2.38 −59 .4 −59 .7methyl acetate 1.00 −45 .9 −46 .4ethyl acetate 1.07 −46 .3 −46 .9ether, alcohol tetrahydrofuran 1.28 −49 .0 −49 .4ethoxyethane 1.01 −45 .9 −46 .7oxetane 1.36 −48 .9 −49 .3methanol 0.82 −46 .2 −46 .0ethanol 1.02 −47 .0 −47 .12,2,2-trifluoroethanol −0.28 −33 .4 −33 .0pyridine, azole pyridine 1.86 −57 .9 −57 .8
+
+N,N -dimethylpyridin-4-amine 2.80 −67 .3 −67 .23-chloropyridine 1.31 −51 .4 −51 .22,6-difluoropyridine 0.14 −41 .8 −41 .41-methylimidazole 2.72 −68 .0 −67 .81-methylpyrazole 1.84 −56 .4 −56 .8oxazole 1.30 −52 .9 −52 .7nitrile acetonitrile 0.91 −50 .2 −50 .3benzonitrile 0.80 −49 .1 −49 .52-chloroacetonitrile 0.39 −42 .3 −42 .4dimethylcyanamide 1.56 −55 .8 −56 .12,2-dimethylpropanenitrile 0.99 −51 .6 −52 .3amine N,N -dimethylmethanamine 2.13 −57 .1 −56 .2
+
+N,N -diethylethanamine 1.98 −57 .1 −56 .7quinuclidine 2.71 −62 .1 −61 .1pyrrolidine 2.59 −62 .7 −62 .22,2,2-trifluoroethanamine 0.67 −47 .0 −46 .0sulfoxide methylsulfinylmethane 2.54 −56 .1 −56 .9thiolane 1-oxide 2.46 −57 .5 −58 .6methylsulfinylbenzene 2.24 −54 .3 −54 .9benzenesulfinylbenzene 2.04 −52 .9 −53 .21-chloro-4-(4-chlorophenyl)sulfinylbenzene 1.68 −47 .4 −47 .4phosphoryl dimethylphosphorylmethane 3.53 −64 .4 −65 .91-diethylphosphorylethane 3.66 −66 .1 −66 .9[chloro(phenyl)phosphoryl]benzene 2.20 −55 .1 −55 .3dichlorophosphorylbenzene 1.28 −46 .0 −46 .5phosphoryl chloride 0.56 −36 .3 −36 .8triethyl phosphate 2.68 −55 .4 −56 .6
+
+c. Results. Vmin of PET-rho-OMol25 differs from that of the fitted DFT density by 0.49 kcal mol −1 on average (at most 1.4) and from that of the full DFT density by 0.47 kcal mol −1 (at most 1.5). Against p KBHX , the linear fit over all 44 acceptors gives r = −0.93 and an RMSE of 0.34 for PET-rho-OMol25, against −0.94 and 0.32 for DFT; within each family, |r| ≥ 0.96 and the RMSE is at most 0.17 for all three densities. The residuals of the pooled fit are offsets between families, nearly the same for PET-rho-OMol25 and DFT: +0 .5 for phosphoryl compounds, +0 .4for sulfoxides, −0.4 for nitriles and −0.4 for pyridines and azoles ( −0.3 for DFT). 
+
+d. Bifunctional bases. The p KBHX of each site was predicted from its Vmin , and the share of the 1:1 complexes at site i was taken as Ki/ P 
+
+> j
+
+Kj . Each base was computed in a single conformer, the lowest of 20 MMFF conformers relaxed with PET-OMol-L , as for the 44 acceptors. Table S9 compares the predictions with the 12 bases for which we found a measured split, from FTIR in CCl 4 against 4-fluorophenol 48,83 . With the pooled fit, the major site is right in 9 of 12. The three misses are aminopropionitriles, in which the amine is the major site: the pooled line overestimates the p KBHX of nitriles by about 0.4, so it puts the major site on the nitrile. 18                                              
+
+> TABLE S9. Share of hydrogen-bonded complexes at the major measured site of bifunctional bases: measured 48,83 and predicted from the PET-rho-OMol25 Vmin with the pooled fit. Base Major site Measured Predicted nicotine pyridine N 0.90 0.95 nornicotine pyridine N 0.80 0.93 2-methoxyethylamine amine N 0.94 0.98 3-methoxypropylamine amine N 0.92 0.97 morpholine amine N 0.83 0.89
+> N-methylmorpholine amine N 0.77 0.80 bis(2-methoxyethyl)amine amine N 0.95 0.89
+> N-methylaminoacetonitrile nitrile N 0.58 0.69
+> N, N -dimethylaminoacetonitrile nitrile N 0.55 0.80 3-aminopropionitrile amine N 0.81 0.46
+> N-methylaminopropionitrile amine N 0.73 0.46
+> N, N -dimethylaminopropionitrile amine N 0.64 0.16
+> S7. CORE-LEVEL SHIFTS
+
+a. Method. The potential at nucleus I, excluding its own charge, is 
+
+VI = X 
+
+> J̸=I
+
+ZJ
+
+|RJ − RI | −
+
+Z ρ(r)
+
+|r − RI | dr, (S2) which for the predicted density is a sum of two-center Coulomb integrals between the auxiliary functions and a point charge at RI . In the equivalent-cores approximation 58 , the final state of the ionization of a 1s electron of atom 
+
+I is represented by the molecule in which I is replaced by the element with ZI + 1, with total charge +1. The transition-potential estimate of the binding-energy shift of site I with respect to a reference is ∆EI = 12
+
+h
+
+∆V (0)  
+
+> I
+
++ ∆ V (Z+1) 
+
+> I
+
+i
+
++ cZI , (S3) where V (0)  
+
+> I
+
+and V (Z+1)  
+
+> I
+
+are computed on the neutral molecule and on the equivalent-core cation at the same geometry, and cZI is one offset per element, equal to the mean difference between computed and measured binding energies of that element. The initial-state estimate uses ∆ V (0)  
+
+> I
+
+alone. To check that the auxiliary basis does not limit the shifts, we computed PBE0/def2-TZVPD densities of six molecules and compared the potential at the carbon nuclei from the density matrix with that from its Coulomb-metric fit on def2-universal-jfit : the fit changes the C1s shifts by at most 0.07 eV. 
+
+b. Data and geometries. Experimental vertical 1s binding energies of 142 sites (75 C, 22 N, 39 O, 6 F) in 60 closed-shell molecules containing H, C, N, O and F were collected from an earlier compilation 75 as quoted in the CORE65 benchmark 76 , from the UT gas-phase XPS database and from two synchrotron studies 84,85 . The UT database cites the original measurement of each value. Table S10 lists the molecules, the elements measured in each and the source of the values. Where several values exist, high-resolution measurements were preferred. Unresolved peaks of inequivalent atoms were assigned to one representative site. Geometries were generated with RDKit (ETKDG and MMFF) and relaxed with PET-OMol-L to a maximum force of 0.01 eV ˚ A−1. DFT densities were computed with PySCF and GPU4PySCF with density fitting at the ωB97M-V/def2-TZVPD level. 
+
+c. Results. Table S11 gives the errors of the initial-state and transition-potential estimates by element. With these offsets, the initial-state shifts of PET-rho-OMol25 are within 0.10 eV of DFT at every site. The largest errors are the C1s of CO (equivalent core NO +, 2.6 eV), the N1s of acetonitrile (CH 3CO +), the O1s of formaldehyde, the F1s of HF (NeH +) and the other F1s sites, whose equivalent cores contain Ne +. OMol25 contains neon only as neutral atoms in clusters with water and other noble gases, so a bonded Ne + is outside the training set. 19 
+
+TABLE S10. Molecules of the core-level benchmark, with the elements of the measured 1s sites (number of sites in parenthe-ses) and the source of the binding energies. C: CORE65 76 ; U: UT gas-phase XPS database ( https://github.com/UT-XPS/ gas-phase-database ), a compilation that cites the original measurement of each value; T: synchrotron study of ethyl trifluo-roacetate 84 ; P: synchrotron study of thymine 85 .                                                                                                                                                   
+
+> Molecule Sites Source Molecule Sites Source ethyl trifluoroacetate C (4), O (2) U, T 1,1-difluoroethene C (2) Umethane CChydrogen cyanide C, N Cethane CCacetonitrile C (2), N Cethene CCmethylamine C, N C, U ethyne CCtrimethylamine NCcarbon monoxide C, O Cformamide C, N, O Ucarbon dioxide C, O Cacetamide NUtetrafluoromethane C, F CN,N-dimethylformamide C, N, O Ufluoromethane C, F CN,N-dimethylacetamide NUtrifluoromethane C, F Curea C, N, O Cdifluoromethane CUglycine C (2), N, O (2) C hydrogen fluoride FUnitrous oxide N (2), O Uwater OCbenzene CCammonia NCpyridine NCmethanol C, O Cpyrrole C (2), N C, U ethanol C (2), O Uaniline NCdimethyl ether C, O Cnitrobenzene C (2), N, O Cformaldehyde C, O Cphenylacetylene C (4) Cacetaldehyde CUfluorobenzene C, F Uacetone C (2), O C(trifluoromethyl)benzene C, F Uformic acid C, O (2) Cacetophenone C, O Uacetic acid C (2), O (2) C benzophenone C, O Umethyl formate C (2), O (2) C, U fluorenone C, O Umethyl acetate C (3), O (2) U anthrone C, O Uethyl acetate C (3), O (2) U diphenyl carbonate OUethyl fluoroacetate C (4), O (2) U 1,8-bis(dimethylamino)naphthalene N U3,3,3-trifluoropropanoic acid C (3), O (2) U 1-naphthylamine NUtrifluoromethyl formate C (2), O (2) U N,N-diethylaniline NU1,1,1-trifluoroethane C (2) Uquinuclidine NUfluoroethane C (2) Uthymine C (3), N, O P
+
+TABLE S11. Mean absolute error (eV) of core-level shifts against experiment, with one offset per element, from the DFT density and from PET-rho-OMol25. C (75) N (22) O (39) F (6) all (142) Initial state, DFT 0.46 0.59 0.40 0.41 0.46 Initial state, PET-rho-OMol25 0.46 0.60 0.40 0.41 0.46 Transition potential, DFT 0.16 0.22 0.14 0.26 0.17 Transition potential, PET-rho-OMol25 0.21 0.37 0.14 0.73 0.24 
+
+S8. COMPARISON WITH CHEAP METHODS 
+
+a. Baselines. We compared PET-rho-OMol25 with two approximations to the density or the potential that cost far less than DFT and are used for the same observables. The density of GFN2-xTB 39 , a self-consistent tight-binding method parametrized up to Rn that runs in seconds on these molecules, was built from the occupied orbitals in its molden output. GFN2-xTB describes only the valence electrons, so its ESP is that of this valence density and of nuclei that carry the valence charge. The Mulliken charges of GFN2-xTB give the cheapest atomistic model of the potential, a sum of point charges. 
+
+b. Protocol. Each baseline was evaluated with the protocol of the corresponding observable in the main text, with two differences. First, the σ-hole of the xTB density and charges is evaluated on the ρ = 0 .001 a.u. surface of the xTB density, in which points within 1 ˚ A of a heavy nucleus count as inside, to remove the inner contours of a density without core electrons. For the surface ESP of the test set, all methods are evaluated on the points of the DFT isosurface of Sec. S3. Second, the potential of point charges has no lone-pair minimum, so its Vmin is the lowest value on the search shell, which lies on its inner or outer boundary. For core-level shifts, the potential at the nucleus of the xTB density was used in the transition-potential form of Sec. S7, with the equivalent-core cation also computed with GFN2-xTB. For the test set, 40 random structures were drawn from each subset of Fig. 1b of the main text (320 20 in total), of which 4 GFN2-xTB calculations failed. 
+
+c. Surface ESP. The median RMSE of the surface ESP against DFT over the 320 structures (316 for xTB) is 1.16 kcal mol −1 e−1 for PET-rho-OMol25, 5.4 for the xTB density and 8.0 for the xTB charges (Table S12). PET-rho-OMol25 is 4.1 to 5.2 times closer to DFT than the xTB density in every subset except metal reactivity, where it is 2.7 times closer.                            
+
+> TABLE S12. Median RMSE of the surface ESP against DFT (kcal mol −1e−1) for 40 random test structures per subset of Fig. 1b of the main text. Subset PET-rho-OMol25 xTB density xTB charges small organics 0.96 4.52 7.50 organic reactions 0.97 4.01 7.99 biomolecules 1.03 4.49 7.09 electrolytes 0.99 5.15 6.27 scaled separations 1.27 5.40 7.91 metal complexes 1.30 6.47 7.48 metal reactivity 3.08 8.44 10.72 electrolyte redox, reactivity 2.26 10.97 14.83
+
+d. Observables. Both xTB baselines follow the Hammett trend of the σ-hole ( r = 0 .93 and 0.94), but on the cap of iodine their potential is negative, 29 to 37 kcal mol −1 below that of the DFT density for X = NH 2, H and NO 2,so neither has a σ-hole (Table S13). For hydrogen-bond basicity, Vmin correlates with p KBHX at r = −0.94 for DFT and −0.93 for PET-rho-OMol25, against −0.77 for the xTB density and −0.46 for the xTB charges. The Vmin of the xTB density is 42 kcal mol −1 too negative on average, against 0.47 kcal mol −1 for PET-rho-OMol25. On the major site of the bifunctional bases, however, the xTB density does as well as PET-rho-OMol25: it is right in 10 of 12, against 9 for PET-rho-OMol25. The share of complexes depends only on the difference between the two minima of one molecule, in which a common offset of the xTB density likely cancels. For core-level shifts, the xTB density in the transition-potential form gives 1.93 eV, against 0.24 eV for PET-rho-OMol25 and 0.17 eV for DFT.                                          
+
+> TABLE S13. Observables of Fig. 2b–d of the main text from DFT, PET-rho-OMol25 and the cheap baselines: correlation of the σ-hole maximum with σp(20 iodobenzenes) and its difference from the DFT density for X = NH 2, H and NO 2(kcal mol −1); correlation of Vmin with p KBHX (44 acceptors), its mean absolute difference from DFT (kcal mol −1) and the number of bifunc-tional bases (of 12) with the right major site; mean absolute error of core-level shifts against experiment (eV, 142 sites).
+> σ-hole Hydrogen-bond basicity Core levels
+> r∆VS, max rMAE Major site MAE DFT 0.96 –−0.94 ––0.17 PET-rho-OMol25 0.96 +0 .4 to +1 .0−0.93 0.47 90.24 xTB density 0.93 −37 to −35 −0.77 42 10 1.93 xTB charges 0.94 −30 to −29 −0.46 30 4–
+> S9. CHARGE AND SPIN CONDITIONING
+
+a. Same-geometry pairs. OMol25 contains 104 pairs of structures with identical geometry and different charge (4) or spin multiplicity (100) in which one structure is in the validation set; for all but one, the partner is in the training set, and the remaining partner is in the test set. For each pair, we compare the predicted difference density ∆ρ = ρB − ρA, with each density normalized to its electron count, with that of the fitted reference and report the relative error R |∆ρpred − ∆ρref |/ R |∆ρref | on a PySCF integration grid (level 3), which is 1 for a model that ignores the embedding (Table S14). A model that predicts one state and only rescales it to the electron count of the other gives 1 for spin pairs, where the counts are equal, and 1.64 for charge pairs. The relative error counts misplaced density twice, once where it is missing and once where it is in excess, so we also report the fraction of the added density that the model places where the reference places it, 
+
+f+ =
+
+R max[min(∆ ρpred , ∆ρref ), 0] dr
+
+R max(∆ ρref , 0) dr , (S4) 21 which is 1 when the predicted gain covers the reference gain everywhere, and the same fraction f− for the removed density, with −∆ρ in place of ∆ ρ. Here ∆ ρ is the density of the state with lower charge or higher multiplicity minus that of its partner. The medians of f+ (f−) are 0.81 (0.83) for spin pairs and 0.71 (0.37) for charge pairs. 
+
+TABLE S14. Relative error of the difference density between two states at the same geometry: median and interquartile range. pairs PET-rho-OMol25 spin 100 0.33 (0.21–0.53) charge 4 0.55 (0.48–0.63) 
+
+b. Separated molecules. For the anion of tetracyanoethylene (TCNE) and benzoquinone 10 ˚ A apart, the difference between the densities of the anion and of the neutral pair integrates to 0.62 e on TCNE over Becke cells with PET-rho-OMol25, against a whole electron in DFT. For the cation of three 1,2-dibromoethane molecules, the difference between the densities of the neutral cluster and of the cation integrates to 0.98 e on one molecule and 0.01 e on each of the other two in DFT, and to 0.25, 0.39 and 0.36 e with PET-rho-OMol25. 
+
+c. Spin populations. Over the 5,893 open-shell test structures with up to 100 atoms, the spin density of PET-rho-OMol25 integrated over Becke atoms is within 0.013 e of DFT on average, the sign is correct for 97% of the atoms that carry more than 0.02 e, and the moments of transition-metal atoms are within 4% (median). The negative populations produced by spin polarization are recovered at about a third of their magnitude, with the correct sign for two atoms in three, and the error is as large on training structures. They are correct in allyl, whereas for the central carbon of phenyl nitronyl nitroxide the prediction is −0.03 e, against −0.16 e in DFT (Fig. S1). On 244 open-shell test structures with 592 atoms below −0.02 e, Becke populations of the DFT spin density matrix, of the fitted spin density and of the prediction were computed on the same grid (level 3). The fit reproduces the negative DFT populations exactly (ratio 1.000, all signs correct), so the prediction has the same error against DFT as against the fit. The fraction recovered by PET-rho-OMol25 falls with the size of the population, from a median of 0.40 between −0.10 and −0.05 e to 0.06 below −0.10 e, where half of the signs are wrong. 1 Å   
+
+> reproduced partial or failed allyl
+> p-methyl-phenoxyl phenyl nitronyl nitroxide acetaldehyde⋯ formic acid +
+> PET-rho  DFT
+
+FIG. S1. Spin density of the allyl, p-methylphenoxyl and phenyl nitronyl nitroxide radicals and of an acetaldehyde–formic acid radical cation, from DFT (top) and PET-rho-OMol25 (bottom) in one plane per system, shown in the render above each column. Color scales span ± the 99.5th percentile of the absolute DFT map (red positive, blue negative): from left to right, 0.064, 0.041, 0.057 and 0.037 e bohr −3. Dots mark atoms within 0.9 ˚ A of the plane. 
+
+d. Training data. We searched the four million OMol25 structures for the bond graphs of the systems of Fig. 3 of the main text and of Fig. S1 at any geometry, as whole structures and as connected components of larger structures (Table S15). Two atoms are bonded when their distance is below 1.2 times the sum of their covalent radii. The Fe(H 2O) 2+ 6 singlet, the tetrathiafulvalene (TTF) cation, the TCNE–benzoquinone pair and the three radicals do not occur as whole structures in any split. The dibromoethane cluster and the acetaldehyde–formic acid cation are themselves test structures, and the training set contains other geometries of both in the same charge and multiplicity. 22 
+
+TABLE S15. OMol25 structures with the bond graph of the systems of Fig. 3 of the main text and of Fig. S1: whole structures in the same charge q and multiplicity 2 S + 1, by split, and connected components of larger training structures, in any state. System q, 2 S + 1 Train Val. Test Component Fe(H 2O) 2+ 6 2, 1 0 0 0 33 Fe(H 2O) 2+ 6 2, 5 29 0 1TTF 0, 1 6 0 0 0TTF + 1, 2 0 0 0TCNE–benzoquinone 0, 1 0 0 0 5, 6596 a
+
+TCNE–benzoquinone − −1, 2 0 0 0(C 2H4Br 2)3 0, 1 52 0 0 13584 b
+
+(C 2H4Br 2)+3 1, 2 16 0 1allyl 0, 2 0 0 0 908 
+
+p-methylphenoxyl 0, 2 0 0 0 303 phenyl nitronyl nitroxide 0, 2 0 0 0 0acetaldehyde–formic acid + 1, 2 12 1 1 0 
+
+> aTCNE and benzoquinone. b1,2-Dibromoethane.
+
+S10. ERROR ESTIMATES 
+
+a. Ensemble. The readout of PET-rho-OMol25 is linear: in each block of the coefficients of one angular momen-tum λ of one element Z, the coefficients of an atom are W f , where f holds the d = 1536 last-layer features of the atom (1024 from the atom head and 512 from the summed pair head) and W is the nout × d weight matrix of the block. In the last-layer prediction rigidity (LLPR) 61,62 , W is viewed as the solution of a linear regression on the training set, with precision matrix ΣZλ = F ⊤F + ς2I, ς2 = tr( F ⊤F )
+
+d N Z
+
+, (S5) where the rows of F are the features of the NZ training atoms of element Z and the regularizer ς2 is the mean squared feature. Member k of an ensemble of 32 perturbs the weights of each block by ∆Wk = L ε k Σ−1/2 
+
+> Zλ
+
+, (S6) where εk is an nout ×d matrix of independent standard normal numbers and LL ⊤ is the pseudo-inverse of the Coulomb metric of the coefficients of the block, so that the deviations are drawn in the Coulomb metric of the auxiliary basis, as in the loss. We sample an ensemble instead of propagating the covariance because the error we predict, the integral of |ρpred − ρref |, is nonlinear in the coefficients. The charge normalization removes from the coefficient deviation dk of each member its change of electron count, through the projector P d = d − u (S · d)/(S · u), where S holds the integrals of the auxiliary functions, u = J−1S and J is the Coulomb metric of the auxiliary basis. The mean deviation over the members is subtracted from each, so that the mean of the ensemble is the prediction itself. 
+
+b. Calibration. In the original LLPR, all deviations are multiplied by one factor α, chosen so that the spread of the ensemble matches the residuals on a validation set 61 . The scale of Σ −1
+
+> Zλ
+
+, however, depends on the regularizer ς2
+
+and on the training errors of the block, and both differ between elements and angular momenta, so that with a single factor the error of some chemistries is overestimated and that of others underestimated (paragraph Scalings below). We therefore scale the deviation of each group g = ( Z, λ ) of auxiliary functions by its own factor, 
+
+P dk = X
+
+> g
+
+P dkg −→ X
+
+> g
+
+αg P dkg , (S7) where Z is the atomic number, also for elements with an effective core potential. The factors are fitted on the Coulomb self-energy of the error, the quantity minimized in training, because it splits over the groups: the perturbations of different blocks are drawn independently, so the cross terms vanish on average and the expected Coulomb error of a structure is 
+
+ECpred = X
+
+> g
+
+α2 
+
+> g
+
+EC 
+
+> g
+
+, EC 
+
+> g
+
+=
+
+D 12 (P dkg )⊤J (P dkg )
+
+E
+
+> k
+
+. (S8) 23 Since ECpred is linear in the α2 
+
+> g
+
+, a single evaluation of the unscaled ensemble on the validation set, which gives the EC
+
+> g
+
+of every structure, suffices to fit all factors. With log α2 
+
+> Zλ
+
+= tZ + δZλ , the factors are fitted by minimizing 
+
+X
+
+> s
+
+log ECobs ,s − log ECpred ,s 
+
+2 + μδ
+
+X
+
+> Zλ
+
+δ2 
+
+> Zλ
+
++ μt
+
+X
+
+> Z
+
+(tZ − ¯t)2, (S9) where ECobs ,s = 12 e⊤ 
+
+> s
+
+Jes is the Coulomb error of structure s, es the difference between its reference and predicted coefficients, ¯ t the mean of the tZ over the elements, and μδ = μt = 0 .1. The penalties shrink each αZλ towards a common factor for its element and the element factors towards each other, so that blocks seen in few validation structures stay close to their element. The least-squares fit on the logarithm calibrates the median of the observed-to-predicted ratio and keeps the few structures with errors far above the prediction from dominating the scale, as they would in a fit of the squared errors themselves. A factor that multiplies a whole block of angular momentum λ
+
+preserves the equivariance of the prediction. 
+
+c. Predicted error. The predicted density error of a structure is the mean over the members, scaled by αZλ , of the error of the member density against the prediction, computed on the same grid as the observed one. Scaling a block by αg scales its deviation by αg , so the factors fitted on the Coulomb error apply to any error measure computed from the member densities. The observed and the predicted error are divided by the same number of atoms, so their ratio, and every coverage derived from it, is the same per atom and per electron. On the test set, predicted and observed errors rank-correlate at 0.91. 
+
+d. Bands. For a given structure, the NMAEs of the members agree to about 10%, while the observed NMAE scatters around the prediction by about a factor of two. The NMAE integrates many nearly independent directions of the Gaussian ensemble, so its spread over the members is small, whereas the actual errors are concentrated in a few chemically defined modes, such as a misplaced charge or spin. The ensemble therefore predicts the magnitude of the error but not its distribution, and the bands of Fig. 4 of the main text are not derived from a Gaussian as in the original LLPR 61 . They are the 0.135, 2.5, 16, 84, 97.5 and 99.865% quantiles of log(NMAE obs /NMAE pred ) on the validation set, shifted to zero median and drawn around the diagonal, labelled 1 σ, 2 σ and 3 σ after the Gaussian coverage they correspond to; for the density they contain 68, 95 and 99.7% of the test structures. 
+
+e. Scalings. Of the three scalings of the ensemble in Fig. S2, all fitted in the same way, the one with one factor per heaviest element of the structure underestimates the error of open shells (median ratio of observed to predicted NMAE 1.34, against 1.00 for closed shells). The rank correlation between predicted and observed errors is 0.77, against 0.91 with one factor per element and angular momentum, which also gives narrower bands. 10 −1 10 0 10 1             
+
+> predicted NMAE (%)
+> 10 −1
+> 10 0
+> 10 1
+> NMAE (%)
+> closed shell open shell
+> 10 −1 10 010 1
+> predicted NMAE (%)
+> 10 −1
+> 10 0
+> 10 1
+> NMAE (%)
+> closed shell open shell
+> 10 −1 10 010 1
+> predicted NMAE (%)
+> 10 −1
+> 10 0
+> 10 1
+> NMAE (%)
+> closed shell open shell
+> a) αper heaviest element b) αper element c) αper element and λ
+
+FIG. S2. Observed against predicted NMAE of PET-rho-OMol25 on the test set for three scalings of the ensemble, closed (grey) and open (blue) shells; lines and bands as in Fig. 4 of the main text. (a) One factor per heaviest element, (b) one factor per element and (c) one factor per element and λ, as in Fig. 4 of the main text. The bands are fitted on the validation set separately for each scaling. 
+
+f. Gap head. The head for the HOMO–LUMO gap was trained on the frozen backbone of PET-rho-OMol25. It predicts two scalars per atom, whose softmax-weighted maximum and minimum over the structure give the highest occupied and lowest unoccupied levels 64 ; their difference is the gap. The reference is the gap of OMol25 between the lowest unoccupied and the highest occupied orbital over both spin channels. Gaps below 2 eV are 1.6% of the training set, so the training set of the head contains all training structures with gaps below 4 eV (302,250), 150,000 random others and two more copies of those below 2 eV (576,472 samples in total); its validation set contains 20,000 random 24 
+
+TABLE S16. Classes of the predicted gap: number of validation and test structures, coverage (%) of the test structures by the global 95% band of the validation set and by the local 95% band of the gap calibration, and rank correlation and slope of log NMAE obs against log NMAE pred on the test set. Predicted gap (eV) val test global band local band rank corr. slope 
+
+< 1 157 153 52 85 0.74 0.79 1–2 447 434 79 92 0.67 0.78 2–3 959 976 80 94 0.62 0.80 3–4 1854 1785 84 94 0.67 0.81 
+
+> 4 36428 36497 96 94 0.92 1.01 
+
+validation structures and all those below 2 eV (20,356 in total, of which 11 are noble-gas structures). Only the two per-atom heads were trained (2.6 million parameters), for 40 epochs with a Huber loss ( δ = 0 .47 eV), keeping the epoch with the lowest validation loss. On the full test set (Fig. S3), the mean absolute error is 0.25 eV, 0.20 eV for closed-shell and 0.51 eV for open-shell structures, against 0.13 eV for the original model trained on a single system 64 .The error grows for small gaps, which the head overestimates (by 0.68 eV on average below 1 eV), and the open-shell gaps are compressed towards the mean. 0 2 4 6 8 10 12       
+
+> DFT gap (eV)
+> 0246810 12
+> predicted gap (eV)
+> a)
+> open shell closed shell 0246810 12
+> DFT gap (eV)
+> −0.5 0.0 0.5 1.0 1.5
+> error (eV)
+> b)
+> mean absolute mean signed
+
+FIG. S3. HOMO–LUMO gap predicted by the gap head on the frozen backbone of PET-rho-OMol25 for all 39,865 test structures, noble gases included, closed (grey) and open (blue) shells: (a) against the DFT gap; (b) mean absolute (filled, solid) and mean signed (open, dashed) error in bins of the DFT gap. 
+
+g. Gap calibration. The ratio NMAE obs /NMAE pred of the validation structures depends on the gap (Fig. S4): its median is about 2 below 1 eV, falls steadily up to about 4.5 eV and stays close to 1 above. Within a class of the predicted gap, the LLPR still orders the structures by their error, with slopes of log NMAE obs against log NMAE pred 
+
+of about 0.8 below 4 eV and 1.0 above (Table S16). The estimate is therefore mainly off by a factor that depends on the gap, and we correct it by that factor. For a structure with predicted gap g, the corrected estimate is the LLPR estimate times the median of NMAE obs /NMAE pred over the k = 200 validation structures whose predicted gap is closest to g, out of all 39,845. The 2.5 and 97.5% quantiles of the same ratios give a 95% band. This is the calibration of the bands of Fig. 4 of the main text, done locally in the gap, and a nearest-neighbor form of localized conformal prediction 65,86 . With a fixed number of neighbors, the window is narrow where gaps are common and wide where they are rare; negative predicted gaps are set to zero. The factor is 2.13 at 0.5 eV, 1.91 at 1 eV, 1.54 at 2 eV, 1.09 at 4 eV and 0.91–0.95 at 6–8 eV. For the 493 test structures with a DFT gap below 2 eV, the median of NMAE obs /NMAE pred falls from 1.82 to 1.06 with the correction (from 2.44 to 1.26 for the 95 below 1 eV), and the 95% band contains 89% of them, against 70% for the global band of the validation set. With the 95% band of each structure, the coverage of the classes of predicted gap below 4 eV rises from 52–84% to 85–94% (Table S16). Below 1 eV the band covers 85% of the 153 test structures, less than the nominal 95%: the gaps of the nearest neighbors of such a structure are mostly larger than its own, so the factor and the band are biased towards those of larger gaps. The validation set also served to fit the 25 0 2 4 6 8 10 
+
+> predicted gap (eV)
+> 110
+> observed / predicted error
+> 2.5–97.5% median
+
+FIG. S4. Ratio of observed to LLPR-predicted density NMAE of the 39,845 validation structures against the gap predicted by the gap head (grey), with the median (line) and the 2.5–97.5% quantiles (band) of the ratios of the 200 validation structures nearest in predicted gap. 
+
+factors αZλ and to select the epoch of the gap head, so its ratios are not strictly independent of the fit; the coverages above are therefore given on the test set, which was used for neither. 
+
+h. Systems of Figs. 2 and 3 and of Fig. S1. Table S17 compares the predicted density error with the error of each observable for all the systems of Fig. 2 of the main text with a DFT reference per structure. The KSI clusters, the hydrogen-bond acceptors and the iodobenzenes lie in the bulk of the test set (Fig. S5), where the predicted error does not rank the structures by the error of the observable. These errors likely depend on local details of the density that the error per atom does not resolve. Only the core-level structures reach beyond the 90th percentile: 33 of the 142 equivalent-core cations, of which the six with Ne in place of F lie above the 99th, and the molecules CO, N 2O and HCN, whose sites all have a flagged cation. The 33 flagged sites have a mean error against experiment of 0.49 eV, against 0.16 eV for the other 109, and include 8 of the 10 largest core-level errors. 
+
+TABLE S17. Predicted density error against the error of the observables of Fig. 2 of the main text: number of structures, number above the 90th percentile of the test set, highest percentile, Spearman correlation between predicted density error and absolute error of the observable, and mean absolute error of the observable for the quarter of structures with the largest predicted error and for the rest. Observables: field on the C=O bond of the 36 KSI active-site clusters and of their 144 sub-clusters without Tyr16, without Asp103, or with only one of the two (MV cm −1), Vmin of the acceptors and σ-hole maximum of the 20 iodobenzenes (kcal mol −1), and core-level shift, with the larger predicted error of the molecule and of the equivalent-core cation (eV). 
+
+n > P90 max pct. Spearman top 25% rest KSI clusters, vs DFT 180 0 52 0.08 1.2 1.4 acceptors, vs DFT 44 0 50 0.12 0.66 0.40 iodobenzenes, vs DFT 20 0 20 0.10 0.88 0.79 core-level sites, vs DFT 142 33 100 0.30 0.35 0.08 core-level sites, vs experiment 142 33 100 0.33 0.48 0.16 
+
+The structures of Figs. 3 and S1 in which charge or spin is misplaced between molecules are predicted below the 90th percentile. Their observed density error is beyond the 2 σ band for the TCNE–benzoquinone anion, the dibromoethane cation and the acetaldehyde–formic acid cation, whose fragments each resemble training structures: the ratio of observed to predicted error is 7.9, 8.9 and 17.0, against 1.6 for phenyl nitronyl nitroxide (PhNN) and 0.56–0.57 for the neutral partners of the two charged pairs. 26 10 0   
+
+> 10 1
+> 10 2
+> 10 3
+> density error (me per atom)
+> 10 010 110 210 3
+
+predicted density error (me per atom)   
+
+> iodobenzenes
+> XPS molecules
+> KSI clusters 10 110 210 3
+
+predicted spin error (me per atom) 
+
+> 10 1
+> 10 2
+> 10 3
+> spin error (me per atom)
+
+a) Electron density b) Spin density (open shell) 
+
+> Fig. 3 Fig. 3, failure other maps separated anion dimers iodobenzenes
+
+FIG. S5. Observed against LLPR-predicted error of PET-rho-OMol25 for the systems of Fig. 3 of the main text and Fig. S1, other spin maps, separated anion dimers and iodobenzenes, on the test set (grey) with the validation bands of Fig. 4: (a) density error per atom; (b) spin density error per atom of open-shell structures. Failures of Figs. 3 and S1 in red. Strip below (a): predicted error of the systems whose observed density error was not computed, with the median (solid) and 90th percentile (dashed) of the test set.

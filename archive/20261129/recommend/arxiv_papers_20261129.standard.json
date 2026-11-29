@@ -1,0 +1,735 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-11-29T00:53:39.963622+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 8,
+    "deep_cap": 6,
+    "deep_selected": 6,
+    "quick_candidates": 10,
+    "quick_skim_target": 11,
+    "quick_selected": 10
+  },
+  "deep_dive": [
+    {
+      "id": "2611.27111v1",
+      "source": "arxiv",
+      "title": "E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials",
+      "abstract": "Machine-learned interatomic potentials approach density-functional accuracy, but explicit-solvent atom counts are dominated by hydrogens and water. Uniform equivariant architectures still give every atom the same latent width and number of expensive block updates. To our knowledge, no prior method reallocates capacity by chemical role while retaining every atom and its first-principles force. We introduce E2Former-V3, which treats capacity as an atom-level resource: a static chemical role, assigned before the backbone runs, sets each atom's latent width and update count. No atom is removed, no coordinate is integrated out, and every force remains the gradient of one conservative energy. Standard reduces only the update count, sending hydrogen through half as many full-width block updates; on OMol25 validation it reaches a force mean absolute error (MAE) of 8.146 meV/Angstrom, against E2Former-V2's published 8.38, at 1.75-1.84x V2's throughput with lower peak memory on one H200. Flash also narrows the low-resolution stream to one eighth of the high-resolution width (32 vs 256 channels) and routes water oxygen with hydrogen, reaching 4.00-4.88x on three solvated systems (up to 5.85x in the pure-water all-low-resolution limit) at 11.272 meV/Angstrom, trading force accuracy for speed. Across 54 20 ps MD legs, a 100 ps NVE check, and a 1 ns NVT run on a 32,437-atom solvated protein, all runs complete; the MD legs show no non-finite values, clashes, or water fusion, and water O-O and Na-O RDF peak positions match experiment within 0.04 Angstrom. E2Former-V3 therefore moves the accuracy-throughput frontier for all-atom, conservative simulation, not a uniform accuracy win: Standard is worse on biomolecules and metals, better on electrolytes and organics; energy MAE is higher than E2Former-V2's; and water densities remain about 7.5% too high. Code: https://github.com/IQuestLab/UBio-MolFM.",
+      "authors": [
+        "Frank Peng",
+        "Lin Huang",
+        "Arthur Jiang",
+        "Jia Zhang"
+      ],
+      "primary_category": "physics.chem-ph",
+      "categories": [
+        "physics.chem-ph",
+        "physics.bio-ph"
+      ],
+      "published": "2026-11-20T04:34:31+00:00",
+      "link": "https://arxiv.org/pdf/2611.27111v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "atom-role-aware equivariant interatomic potential",
+      "llm_evidence_cn": "原子角色感知的等变原子间势",
+      "llm_evidence": "原子角色感知的等变原子间势",
+      "canonical_evidence": "原子角色感知的等变原子间势",
+      "llm_tldr_en": "E2Former-V3 introduces atom-role-aware equivariant interatomic potentials that allocate latent width and update count by chemical role while keeping every atom and conservative forces, improving efficiency for hydrogen-rich solvent systems.",
+      "llm_tldr_cn": "现有等变原子间势对所有原子分配相同潜宽度与计算块更新，在氢和水占主导的显式溶剂体系中效率受限。E2Former-V3将化学角色作为原子级资源，在主干运行前为不同原子设置不同潜宽度和更新次数，同时保留全部原子并保持力为同一保守能量的梯度。该设计减少氢原子的昂贵更新而不删除原子或积分坐标，为高原子数溶剂体系提供更高效的机器学习势架构。",
+      "llm_tldr": "现有等变原子间势对所有原子分配相同潜宽度与计算块更新，在氢和水占主导的显式溶剂体系中效率受限。E2Former-V3将化学角色作为原子级资源，在主干运行前为不同原子设置不同潜宽度和更新次数，同时保留全部原子并保持力为同一保守能量的梯度。该设计减少氢原子的昂贵更新而不删除原子或积分坐标，为高原子数溶剂体系提供更高效的机器学习势架构。",
+      "llm_title_zh": "E2Former-V3：原子角色感知的等变原子间势",
+      "llm_motivation_cn": "统一等变原子间势给每个原子相同潜宽度与更新次数，在氢和水主导体系中计算浪费。",
+      "llm_method_cn": "E2Former-V3按化学角色设置原子潜宽度和更新次数，同时保留全部原子与保守力。",
+      "llm_result_cn": "减少氢原子的昂贵更新而不删除原子或积分坐标，提升显式溶剂体系效率。",
+      "llm_conclusion_cn": "为原子角色感知的等变机器学习势提供了更高效的新架构设计。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.30066v1",
+      "source": "arxiv",
+      "title": "Diagnostic Accuracy Is Not Deployment Value: Decision-Aligned Reliability Evaluation for Foundation MLIPs in Materials Discovery",
+      "abstract": "In AI-guided materials discovery, machine-learning models increasingly decide which candidate materials should receive expensive first-principles or experimental evaluation. Standard reliability metrics such as uncertainty, calibration, novelty, and ranking accuracy evaluate properties of the predictions, but success on these metrics does not necessarily imply a better downstream screening decision. We study this mismatch for foundation machine-learned interatomic potentials (MACE-MP, CHGNet, Orb V3) used to rank candidate crystal structures before DFT verification. We evaluate three representative reliability interventions (novelty detection, sparse DFT calibration, and chemistry-level ranking audits) using a deployment objective that measures how much DFT can be avoided while maintaining a required recall of near-hull candidates. Across all three, a reliability signal can succeed on its immediate target without improving the final screening decision: novelty detects distribution shift but weakly ranks failure severity; calibration can improve pooled ranking metrics while leaving screening unchanged or degrading it; and sparse audits identify MLIP-chemistry combinations with poor ranking reliability without yielding a robustly beneficial routing policy. A two-oracle analysis further shows that the source of failure depends on the screening decision itself: under formation-energy screening, even perfect knowledge of average ranking reliability can select the wrong model, whereas in the evaluated hull-aligned variant the oracle target becomes decision-aligned but finite-budget audits still fail to realize the value. Reliability should be evaluated relative to the decision it supports: the relevant question is not whether a model is uncertain or inaccurate, but whether acquiring and acting on additional information will improve the final discovery decision enough to justify its cost.",
+      "authors": [
+        "Harry Sevi",
+        "Joonatan E. M. Laulainen"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-11-23T05:15:52+00:00",
+      "link": "https://arxiv.org/pdf/2611.30066v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "reliability evaluation of foundation MLIPs including uncertainty, calibration, novelty, and OOD screening decisions",
+      "llm_evidence_cn": "面向基础机器学习势的可靠性评估，涉及不确定性、校准、新颖性与分布外筛选",
+      "llm_evidence": "面向基础机器学习势的可靠性评估，涉及不确定性、校准、新颖性与分布外筛选",
+      "canonical_evidence": "面向基础机器学习势的可靠性评估，涉及不确定性、校准、新颖性与分布外筛选",
+      "llm_tldr_en": "Shows that standard reliability metrics for foundation MLIPs do not guarantee better downstream crystal screening decisions, and proposes decision-aligned reliability evaluation for MACE-MP, CHGNet and Orb V3.",
+      "llm_tldr_cn": "论文指出，在AI引导的材料发现中，基础机器学习势的不确定性、校准、新颖性等常规可靠性指标即使表现良好，也未必带来更好的下游筛选决策。作者以MACE-MP、CHGNet和Orb V3为对象，评估新颖性检测、稀疏DFT校准与化学层级排序三类可靠性干预。结果显示诊断精度与部署价值存在系统性错位，需采用面向决策的评估框架，从而为势能面可靠性诊断与晶体结构筛选提供更贴合实际的标准。",
+      "llm_tldr": "论文指出，在AI引导的材料发现中，基础机器学习势的不确定性、校准、新颖性等常规可靠性指标即使表现良好，也未必带来更好的下游筛选决策。作者以MACE-MP、CHGNet和Orb V3为对象，评估新颖性检测、稀疏DFT校准与化学层级排序三类可靠性干预。结果显示诊断精度与部署价值存在系统性错位，需采用面向决策的评估框架，从而为势能面可靠性诊断与晶体结构筛选提供更贴合实际的标准。",
+      "llm_title_zh": "诊断精度不等于部署价值：面向材料发现中基础机器学习势的决策对齐可靠性评估",
+      "llm_motivation_cn": "常规可靠性指标衡量的是预测属性本身，未必反映其对下游材料筛选决策的真实价值。",
+      "llm_method_cn": "针对MACE-MP、CHGNet、Orb V3等基础势，评估新颖性检测、稀疏DFT校准和化学层级排序三类可靠性干预。",
+      "llm_result_cn": "实验表明预测层面的诊断精度与下游筛选决策收益之间存在明显错位。",
+      "llm_conclusion_cn": "需要以决策对齐的方式评估势的可靠性，才能真实反映其在材料发现中的部署价值。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Physical reliability and diagnostics of machine learning force fields including curvature, Hessian, phonons, stability, and out of distribution generalization",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.30229v1",
+      "source": "arxiv",
+      "title": "Accelerating interatomic potential development through student-driven exploration and reliability-aware distillation",
+      "abstract": "Conventional two-stage distillation first establishes a teacher through teacher-driven configuration exploration, a costly first stage for complex materials, and then uses its predictions to supervise students, potentially propagating teacher-label errors. Here, we propose distillation-driven teacher-student co-evolution (DICE), which uses a fast student to accelerate configuration exploration and replaces the fixed teacher-to-student sequence with alternating student and teacher updates. A representation-based support-assessment algorithm routes high-support configurations to teacher labelling and selects low-support configurations for density functional theory (DFT) calculations to update the teacher, thereby reducing the risk of teacher-label error propagation to students. Across Al2O3 (structural ceramics), yttria-stabilised zirconia (solid electrolytes) and MIL-120(Al) (a metal-organic framework), DICE develops reliable compact potentials using only 140-494 target DFT reference configurations per system; total recorded student exploration times per system are just 2.6-5.1% of the corresponding teacher-driven estimates. Combining computational efficiency with broad applicability across diverse material systems, DICE provides a practical route to developing reliable compact interatomic potentials.",
+      "authors": [
+        "Ruiqi Dong",
+        "Haotian Huang",
+        "Yubin Hu",
+        "Guixiang Zeng"
+      ],
+      "primary_category": "physics.chem-ph",
+      "categories": [
+        "physics.chem-ph",
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-11-23T08:00:48+00:00",
+      "link": "https://arxiv.org/pdf/2611.30229v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "student-driven active exploration with support-based uncertainty routing and DFT labelling for interatomic potentials",
+      "llm_evidence_cn": "学生驱动主动探索、基于支持度的不确定性路由与DFT标注构建原子间势",
+      "llm_evidence": "学生驱动主动探索、基于支持度的不确定性路由与DFT标注构建原子间势",
+      "canonical_evidence": "学生驱动主动探索、基于支持度的不确定性路由与DFT标注构建原子间势",
+      "llm_tldr_en": "DICE replaces fixed teacher-to-student distillation with co-evolving student and teacher, using representation-based support assessment to route configurations to teacher labels or DFT, accelerating interatomic potential development.",
+      "llm_tldr_cn": "传统两阶段蒸馏需先以教师模型进行昂贵的构型探索，且容易把教师标签误差传给学生。作者提出DICE框架，用快速学生模型加速构型探索，并以交替更新的方式协同演化师生模型，同时基于表示的支持度评估把高支持构型交给教师、低支持构型交给DFT计算。该策略减少了昂贵的第一性原理标注并抑制误差传播，从而更快构建复杂材料的机器学习原子间势，为势函数开发提供高效的数据路由方案。",
+      "llm_tldr": "传统两阶段蒸馏需先以教师模型进行昂贵的构型探索，且容易把教师标签误差传给学生。作者提出DICE框架，用快速学生模型加速构型探索，并以交替更新的方式协同演化师生模型，同时基于表示的支持度评估把高支持构型交给教师、低支持构型交给DFT计算。该策略减少了昂贵的第一性原理标注并抑制误差传播，从而更快构建复杂材料的机器学习原子间势，为势函数开发提供高效的数据路由方案。",
+      "llm_title_zh": "通过学生驱动的探索与可靠性感知蒸馏加速原子间势开发",
+      "llm_motivation_cn": "传统两阶段蒸馏需要先用教师模型进行昂贵的构型探索，且会把教师标签误差传给学生。",
+      "llm_method_cn": "提出DICE，用快速学生模型加速构型探索并交替更新师生模型，基于表示的支持度评估把低支持构型送DFT计算。",
+      "llm_result_cn": "该方法减少昂贵DFT标注、抑制教师误差传播，加快复杂材料势函数的开发流程。",
+      "llm_conclusion_cn": "表明师生协同演化与可靠性感知的数据路由可高效构建高精度机器学习原子间势。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Active learning, uncertainty quantification, enhanced sampling, and free energy calculations driven by machine learning potentials",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.33538v1",
+      "source": "arxiv",
+      "title": "ILMlip: fast and universal machine-learning interatomic potentials",
+      "abstract": "Large-scale pretrained machine-learned interatomic potentials keep growing more accurate as new models appear at a rapid pace, and more expensive: the current leader of Matbench Discovery as of November 2026 (F1 score 0.935) has $9.9\\times10^7$ parameters and took 3.6 thousand GPU-hours to train. The ILMlip potentials presented here are optimised for speed as well as zero-shot accuracy. They are equivariant, conservative message-passing potentials in which every component is arranged for throughput: little work per pair of atoms and as much as needed per atom. Through ASE on one GPU, they run molecular dynamics up to about $10^3$ times faster than state-of-the-art message-passing potentials such as MACE (medium) and up to five times faster than NEP89 and DPA-4.1C. At the same time, six sizes with $1.4\\times10^5$ to $2.8\\times10^7$ parameters, pretrained on materials, molecules and solid acids, reach F1 scores of 0.75 to 0.91 on Matbench Discovery, placing the largest within 0.03 of the current leader. They therefore suit high-throughput, large or long simulations, and, being transferable, they are strong starting points for fine-tuning. Fine-tuned to six materials, the model of size S comes close to the ab initio force errors of a fine-tuned MACE, so it reaches reference-level accuracy at about 50 ns per atom and step (Cu fcc). Their components can be adopted separately, as a starting point for architectures with even better ratios of speed to accuracy. The ILMlip implementation is available at https://github.com/jhaens/ilmlip",
+      "authors": [
+        "Jonas Hänseroth",
+        "Christian Dreßler"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-11-24T23:29:41+00:00",
+      "link": "https://arxiv.org/pdf/2611.33538v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "fast universal equivariant machine-learning interatomic potentials",
+      "llm_evidence_cn": "快速通用等变机器学习原子间势",
+      "llm_evidence": "快速通用等变机器学习原子间势",
+      "canonical_evidence": "快速通用等变机器学习原子间势",
+      "llm_tldr_en": "ILMlip presents equivariant conservative message-passing interatomic potentials optimized for throughput and zero-shot accuracy, running molecular dynamics up to three orders of magnitude faster than MACE while remaining competitive.",
+      "llm_tldr_cn": "大规模预训练机器学习原子间势越来越准确但也越来越昂贵，当前领先模型参数量近一亿且训练耗资巨大。ILMlip提出面向吞吐量优化的等变保守消息传递势，将每对原子工作量压低、按原子需求分配计算，并通过ASE在单GPU上运行分子动力学。结果显示其速度比MACE等先进消息传递势快约千倍，比NEP89等快数倍，同时保持零样本精度。该工作为大规模原子模拟提供了兼顾速度与通用性的机器学习势。",
+      "llm_tldr": "大规模预训练机器学习原子间势越来越准确但也越来越昂贵，当前领先模型参数量近一亿且训练耗资巨大。ILMlip提出面向吞吐量优化的等变保守消息传递势，将每对原子工作量压低、按原子需求分配计算，并通过ASE在单GPU上运行分子动力学。结果显示其速度比MACE等先进消息传递势快约千倍，比NEP89等快数倍，同时保持零样本精度。该工作为大规模原子模拟提供了兼顾速度与通用性的机器学习势。",
+      "llm_title_zh": "ILMlip：快速通用机器学习原子间势",
+      "llm_motivation_cn": "预训练机器学习原子间势精度提升伴随参数量和训练成本急剧增加。",
+      "llm_method_cn": "ILMlip设计等变保守消息传递势，按原子分配计算并优化整体吞吐量。",
+      "llm_result_cn": "单GPU分子动力学比MACE快约千倍，比NEP89等快数倍，同时保持零样本精度。",
+      "llm_conclusion_cn": "为大规模原子模拟提供兼顾速度与通用性的机器学习原子间势。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.34547v1",
+      "source": "arxiv",
+      "title": "SCO-Hyper-Meta-Double-GroupNN: A Double-Group SU(2) Hyper-/Meta-Graph Neural Network for Cooperative Spin-Crossover Potential Energy Surfaces",
+      "abstract": "Learning potential energy surfaces for magnetic materials requires resolving coupled local spin manifolds and geometric frustration. We introduce SCO-Hyper-Meta-Double-GroupNN, a geometry-only architecture combining a pretrained O(3)-equivariant backbone with SU(2) spinor Hamiltonians and cooperative hyper-/meta-graph interactions. Analytic thermal spinor density matrices provide non-polynomial two- and three-body structural invariants, while frustrated-triangle hyperedges and a multi-shell sideway gate couple geometric representations to local spin manifolds. A variationally consistent, doubly-centered zero-gauge free-energy functional couples multiplet occupations and signed spin orientations, yielding conservative autograd forces without spin inputs at inference. On a first-principles Co-Cr-Ni benchmark comprising 346 training and 59 held-out validation supercells across crystalline, amorphous, glassy, and liquid regimes, compact models with 56k-77k parameters outperform a 207k-parameter spin-conditioned magnetic MACE baseline. Energy MAE decreases by 37-44%, reaching 3.82 versus 6.83 meV/atom, and force MAE decreases by 10.8-14.2 meV/Angstrom, reaching 165.8-169.2 versus 180.0 meV/Angstrom. The models preserve Kramers degeneracy to within $6\\times10^{-15}$ eV, predict equilibrium local magnetic moments from geometry alone with an absolute-moment MAE of $0.181\\,μ_B$, and support stable molecular dynamics up to 2,200 K. This framework integrates local spinor symmetry and cooperative magnetic interactions into geometry-only interatomic potentials.",
+      "authors": [
+        "Rong Fu",
+        "Tianhao Su",
+        "Shunbo Hu",
+        "Musen Li"
+      ],
+      "primary_category": "cs.CE",
+      "categories": [
+        "cs.CE",
+        "cond-mat.dis-nn",
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-25T15:25:39+00:00",
+      "link": "https://arxiv.org/pdf/2611.34547v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "O(3)-equivariant pretrained backbone for spin-crossover potential energy surfaces",
+      "llm_evidence_cn": "基于O(3)等变预训练骨干学习自旋交叉势能面",
+      "llm_evidence": "基于O(3)等变预训练骨干学习自旋交叉势能面",
+      "canonical_evidence": "基于O(3)等变预训练骨干学习自旋交叉势能面",
+      "llm_tldr_en": "SCO-Hyper-Meta-Double-GroupNN learns spin-crossover potential energy surfaces by combining a pretrained O(3)-equivariant backbone with SU(2) spinor Hamiltonians and cooperative hyper-/meta-graph interactions.",
+      "llm_tldr_cn": "磁性材料的势能面学习需同时处理耦合的局域自旋流形与几何阻挫。作者提出仅依赖几何的SCO-Hyper-Meta-Double-GroupNN架构，把预训练O(3)等变骨干与SU(2)旋量哈密顿量、协作超图/元图相互作用结合，并用解析热旋量密度矩阵构造非多项式结构不变量。模型以变分一致的零规范自由能泛函耦合多重态占据与自旋。该工作为自旋交叉势能面提供了兼具等变性与物理约束的建模范式。",
+      "llm_tldr": "磁性材料的势能面学习需同时处理耦合的局域自旋流形与几何阻挫。作者提出仅依赖几何的SCO-Hyper-Meta-Double-GroupNN架构，把预训练O(3)等变骨干与SU(2)旋量哈密顿量、协作超图/元图相互作用结合，并用解析热旋量密度矩阵构造非多项式结构不变量。模型以变分一致的零规范自由能泛函耦合多重态占据与自旋。该工作为自旋交叉势能面提供了兼具等变性与物理约束的建模范式。",
+      "llm_title_zh": "SCO-Hyper-Meta-Double-GroupNN：用于协作自旋交叉势能面的双群SU(2)超/元图神经网络",
+      "llm_motivation_cn": "磁性材料势能面学习需同时刻画耦合的局域自旋流形与几何阻挫。",
+      "llm_method_cn": "结合预训练O(3)等变骨干、SU(2)旋量哈密顿量与超图/元图相互作用，构建仅依赖几何的神经网络。",
+      "llm_result_cn": "解析旋量密度矩阵给出非多项式二三体不变量，零规范自由能泛函耦合多重态占据与自旋。",
+      "llm_conclusion_cn": "为自旋交叉势能面提供等变且物理约束的建模框架。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "equivariant neural networks",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.30344v1",
+      "source": "arxiv",
+      "title": "High-Throughput Screening of Phononic Bandgap in Experimentally Realized Materials",
+      "abstract": "Materials with a phonon band gap offer a unique mechanism to restrict phonon scattering, making them promising candidates for developing functional materials for targeted thermal applications. Unlocking this mechanism across broad material classes requires systematic exploration, but first-principles methods and experiments are too expensive. Here, we used the universal machine-learning interatomic potential to quantify phonons and thermodynamic properties. We validated the accuracy of machine-learning-calculated results by comparing them with density-functional theory. We screened 154,879 materials and performed phonon calculations for 42,347 thermodynamically stable and experimentally observed compounds. We then performed phonon band gap analysis for dynamically stable materials and identified 11,176 materials with a phononic gap, including 10,960 materials with optical-optical gaps and 270 with acoustic-optical gaps. We also analyzed the lattice thermal conductivity of materials with phonon band gaps to identify candidates with acoustic-optical gaps and low thermal conductivity. Finally, by solving the linearized phonon Boltzmann equation from first principles, we demonstrate low room-temperature lattice thermal conductivities in three Li-metal binaries.",
+      "authors": [
+        "Mohammad Bagheri",
+        "Kameyab Raza Abidi",
+        "Pekka Koskinen"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci",
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-23T09:17:21+00:00",
+      "link": "https://arxiv.org/pdf/2611.30344v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "universal machine-learning interatomic potential for phonon calculations",
+      "llm_evidence_cn": "用通用机器学习原子间势计算声子",
+      "llm_evidence": "用通用机器学习原子间势计算声子",
+      "canonical_evidence": "用通用机器学习原子间势计算声子",
+      "llm_tldr_en": "Uses a universal machine-learning interatomic potential to compute phonons and thermodynamics, validated against DFT, screening 154,879 materials and performing phonon calculations for 42,347 stable compounds to identify phononic bandgaps.",
+      "llm_tldr_cn": "针对声子带隙材料筛选受限于第一性原理与实验高成本的问题，作者采用通用机器学习原子间势批量计算声子与热力学性质，并先用密度泛函理论验证精度。研究筛选了154879种材料，对42347种热力学稳定且实验已实现的化合物完成声子计算，进而系统分析声子带隙。结果表明机器学习势可高效支撑大规模声子性质筛选，加速热功能材料的发现。",
+      "llm_tldr": "针对声子带隙材料筛选受限于第一性原理与实验高成本的问题，作者采用通用机器学习原子间势批量计算声子与热力学性质，并先用密度泛函理论验证精度。研究筛选了154879种材料，对42347种热力学稳定且实验已实现的化合物完成声子计算，进而系统分析声子带隙。结果表明机器学习势可高效支撑大规模声子性质筛选，加速热功能材料的发现。",
+      "llm_title_zh": "实验已实现材料中声子带隙的高通量筛选",
+      "llm_motivation_cn": "声子带隙材料在热调控方面潜力巨大，但第一性原理与实验方法成本过高，难以大规模筛选。",
+      "llm_method_cn": "采用通用机器学习原子间势计算声子与热力学性质，并用密度泛函理论验证其精度。",
+      "llm_result_cn": "筛选154879种材料，对42347种热力学稳定且实验已观测化合物完成声子计算与带隙分析。",
+      "llm_conclusion_cn": "证明通用机器学习势可高效支撑大规模声子性质筛选，加速功能材料发现。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.33408v1",
+      "source": "arxiv",
+      "title": "Computing hydration free energies and crystalline solubility of drug-like molecules with MACE",
+      "abstract": "Accurate prediction of thermodynamic solubility is critical in drug discovery, where it influences oral bioavailability and drives decisions in formulation chemistry. First-principles calculations of intrinsic solubility offer the potential to achieve superior generalization to existing direct, data-driven predictors, which often suffer significant performance degradation outside of their training distribution. Whilst free energy perturbation calculations provide a rigorous framework to estimate these quantities, their accuracy is typically limited by the quality of the empirical force field used. In this work, we present a computational workflow driven by the MACE family of machine learning interatomic potentials to compute the solubility of neutral drug-like molecules. We introduce $λ$-MACE, a potential optimised for condensed-phase free energy calculations, which enables hydration free energy calculations at experimental accuracy on an evaluation set of 70 compounds from the FreeSolv database selected for their relevance to medicinal chemistry. We further combine these hydration free energy calculations with sublimation free energy calculations to predict crystalline solubility given a known experimental crystal structure, on an additional set of 10 compounds. We achieve state-of-the-art performance for each leg of the calculation, with experimental accuracy for the hydration leg, and accuracy competitive with industry-standard DFT for the sublimation leg. However, the overall errors after combining both legs lead to accuracy of 1.53 log units. This is significantly above the experimental accuracy (0.17-0.6 log units). Closing this gap will require substantially tighter accuracy in each leg, on the order of half of chemical accuracy (0.5 kcal/mol), with crystalline thermodynamics the hardest remaining challenge.",
+      "authors": [
+        "J. Harry Moore",
+        "Paul Mortenson",
+        "Davide Branduardi",
+        "Pavel Buslaev",
+        "Javier Antorán",
+        "Laurence Midgley",
+        "Nicholas J. Browning",
+        "Gábor Csányi"
+      ],
+      "primary_category": "physics.chem-ph",
+      "categories": [
+        "physics.chem-ph"
+      ],
+      "published": "2026-11-24T20:35:20+00:00",
+      "link": "https://arxiv.org/pdf/2611.33408v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "free energy perturbation and hydration free energy workflow driven by MACE machine-learning interatomic potentials",
+      "llm_evidence_cn": "由MACE机器学习原子间势驱动的自由能微扰与水合自由能计算流程",
+      "llm_evidence": "由MACE机器学习原子间势驱动的自由能微扰与水合自由能计算流程",
+      "canonical_evidence": "由MACE机器学习原子间势驱动的自由能微扰与水合自由能计算流程",
+      "llm_tldr_en": "Builds a computational workflow driven by MACE machine-learning interatomic potentials to compute hydration free energies and crystalline solubility, improving on empirical force fields limited free energy perturbation accuracy.",
+      "llm_tldr_cn": "药物溶解度预测对制剂决策至关重要，但传统自由能微扰依赖的经验力场精度有限。作者构建以MACE系列机器学习原子间势驱动的计算流程，计算类药分子的水合自由能与晶体溶解度。该方案在保持第一性原理级别精度的同时降低成本，改善对训练分布外体系的泛化能力，为基于机器学习势的自由能计算与热力学性质预测提供可行范式。",
+      "llm_tldr": "药物溶解度预测对制剂决策至关重要，但传统自由能微扰依赖的经验力场精度有限。作者构建以MACE系列机器学习原子间势驱动的计算流程，计算类药分子的水合自由能与晶体溶解度。该方案在保持第一性原理级别精度的同时降低成本，改善对训练分布外体系的泛化能力，为基于机器学习势的自由能计算与热力学性质预测提供可行范式。",
+      "llm_title_zh": "用MACE计算机类药物分子的水合自由能与晶体溶解度",
+      "llm_motivation_cn": "自由能微扰精度受经验力场质量限制，数据驱动溶解度模型又易在分布外失效。",
+      "llm_method_cn": "构建以MACE机器学习原子间势驱动的计算流程，用于水合自由能与晶体溶解度估算。",
+      "llm_result_cn": "该流程在保持较高精度的同时降低计算成本，并提升对分布外体系的泛化。",
+      "llm_conclusion_cn": "机器学习势驱动的自由能计算为药物热力学性质预测提供了可靠且可扩展的途径。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Active learning, uncertainty quantification, enhanced sampling, and free energy calculations driven by machine learning potentials",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.28450v1",
+      "source": "arxiv",
+      "title": "Machine Learning Electronic Hamiltonian with Long-Range Effects and External Fields",
+      "abstract": "Conventional machine-learning electronic Hamiltonian (MLEH) models rely on a local-environment approximation and can miss the effects of long-range (LR) interactions and external fields. Here, we introduce MLEH-LR, a framework that incorporates these effects into Hamiltonian prediction. Benchmarks across materials with different polarizations and dimensionalities demonstrate substantial improvements in the accuracy of the predicted Hamiltonians and resulting electronic structures. MLEH-LR enables accurate, large-scale, high-throughput electronic-structure calculations, as demonstrated for zigzag boron nitride ribbons under transverse electric fields. These calculations allow us to formulate a quantitative relation describing the joint width and field dependence of the band gap and to reveal the electronic mechanisms underlying its field response. Our work provides an efficient method and tool for studying electronic structure in materials where long-range electrostatics and external fields play an important role.",
+      "authors": [
+        "Xueheng Kuang",
+        "Ruoyu Wang",
+        "Kwangrae Kim",
+        "Rongjing Guo",
+        "Yiyang Fu",
+        "Yuanyue Liu"
+      ],
+      "primary_category": "physics.comp-ph",
+      "categories": [
+        "physics.comp-ph",
+        "quant-ph"
+      ],
+      "published": "2026-11-21T01:05:56+00:00",
+      "link": "https://arxiv.org/pdf/2611.28450v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "machine-learning electronic Hamiltonian incorporating long-range effects and external fields for electronic structure prediction",
+      "llm_evidence_cn": "融合长程效应与外场的机器学习电子哈密顿量用于电子结构预测",
+      "llm_evidence": "融合长程效应与外场的机器学习电子哈密顿量用于电子结构预测",
+      "canonical_evidence": "融合长程效应与外场的机器学习电子哈密顿量用于电子结构预测",
+      "llm_tldr_en": "Introduces MLEH-LR, which adds long-range interactions and external fields to machine-learning electronic Hamiltonians, improving predicted Hamiltonians and electronic structures across polarized and low-dimensional materials.",
+      "llm_tldr_cn": "常规机器学习电子哈密顿量依赖局域环境近似，难以刻画长程相互作用与外场效应。作者提出MLEH-LR框架，将长程效应和外加电场纳入哈密顿量预测。在不同极化程度和维度的材料基准上，预测哈密顿量及电子结构的精度显著提升，并成功用于横向电场下的氮化硼锯齿带计算。该工作拓展了原子尺度机器学习模型在电子性质预测中的物理表达能力。",
+      "llm_tldr": "常规机器学习电子哈密顿量依赖局域环境近似，难以刻画长程相互作用与外场效应。作者提出MLEH-LR框架，将长程效应和外加电场纳入哈密顿量预测。在不同极化程度和维度的材料基准上，预测哈密顿量及电子结构的精度显著提升，并成功用于横向电场下的氮化硼锯齿带计算。该工作拓展了原子尺度机器学习模型在电子性质预测中的物理表达能力。",
+      "llm_title_zh": "融合长程效应与外场的机器学习电子哈密顿量",
+      "llm_motivation_cn": "传统机器学习电子哈密顿量采用局域近似，会遗漏长程相互作用和外场影响。",
+      "llm_method_cn": "提出MLEH-LR框架，将长程效应与外电场显式引入哈密顿量预测模型。",
+      "llm_result_cn": "在多种极化与维度材料的基准上，预测哈密顿量与电子结构精度大幅提升。",
+      "llm_conclusion_cn": "该框架可支撑大规模高通量电子结构计算，并拓展原子机器学习对电子性质的建模能力。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Novel architectures and physical constraints in atomistic machine learning for predicting thermodynamic, mechanical, and electronic properties",
+      "matched_requirement_id": "req-9",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.28810v1",
+      "source": "arxiv",
+      "title": "Learning free energy across a differentiable temperature range by deep generative modeling",
+      "abstract": "Free energy governs the directionality, stability, and temperature sensitivity of physical, chemical, and biological transformations. Conventional free energy calculations, such as thermodynamic integration and free energy perturbation, often have to be performed at individual temperatures and are limited by the high cost of sampling an extensive set of thermodynamic states. Here, we introduce learned temperature-differentiable free energy perturbation (TD-FEP), a deep generative framework that learns a temperature-conditioned, invertible mapping between reference and target systems through data-free, energy-based optimization. TD-FEP thereby unifies one-shot state generation and free energy calculation across a continuous temperature range. We validated TD-FEP across a broad range of applications, including isolated molecules, periodic materials, and chemical reactions.",
+      "authors": [
+        "Yaowen Zhang",
+        "Chen Chen",
+        "Wanyu Lin",
+        "Shuo-Hui Li",
+        "Ding Pan"
+      ],
+      "primary_category": "cond-mat.stat-mech",
+      "categories": [
+        "cond-mat.stat-mech",
+        "cs.LG",
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-21T13:52:49+00:00",
+      "link": "https://arxiv.org/pdf/2611.28810v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "free energy calculations via deep generative modeling",
+      "llm_evidence_cn": "深度生成建模的自由能计算",
+      "llm_evidence": "深度生成建模的自由能计算",
+      "canonical_evidence": "深度生成建模的自由能计算",
+      "llm_tldr_en": "TD-FEP learns a temperature-conditioned invertible mapping to compute free energy across a continuous temperature range in one shot via energy-based optimization.",
+      "llm_tldr_cn": "传统自由能计算如热力学积分需在单个温度重复进行，采样成本高昂。作者提出TD-FEP，用深度生成模型学习温度条件的可逆映射，通过无数据能量优化统一状态生成与自由能计算。方法可在连续温度范围内一次性给出自由能，显著降低采样开销，为自由能估计提供高效生成式框架。",
+      "llm_tldr": "传统自由能计算如热力学积分需在单个温度重复进行，采样成本高昂。作者提出TD-FEP，用深度生成模型学习温度条件的可逆映射，通过无数据能量优化统一状态生成与自由能计算。方法可在连续温度范围内一次性给出自由能，显著降低采样开销，为自由能估计提供高效生成式框架。",
+      "llm_title_zh": "通过深度生成建模学习跨可微温度范围的自由能",
+      "llm_motivation_cn": "传统自由能计算需在多个温度分别进行，采样成本高昂。",
+      "llm_method_cn": "提出TD-FEP，用深度生成模型学习温度条件可逆映射进行能量优化。",
+      "llm_result_cn": "可在连续温度范围一次性完成状态生成与自由能计算。",
+      "llm_conclusion_cn": "为跨温度自由能估计提供了高效的生成式框架。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Active learning, uncertainty quantification, enhanced sampling, and free energy calculations driven by machine learning potentials",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.34732v1",
+      "source": "arxiv",
+      "title": "A general-purpose electron density model for molecular chemistry",
+      "abstract": "Universal machine-learning potentials predict molecular structure and stability at the accuracy of quantum mechanics, for a fraction of the cost. Properties derived instead from knowledge of the electronic structure give profound insights into chemical reactivity, but are not accessible with the same ease or transferability. We train PET-rho-OMol25, a model of the ground-state electron density and spin polarization of molecular systems on four million OMol25 structures in multiple charge and spin states. The model makes predictions for entire proteins in a few seconds on a single GPU, and enables estimation of important diagnostics of molecular structure and reactivity, such as vibrational Stark measurements, halogen $σ$-holes, hydrogen-bond basicities and core-level shifts, as well as spin density for redox chemistry and magnetism. PET-rho-OMol25 has an accuracy close to density-functional theory, with its least reliable predictions flagged by its built-in uncertainty estimator, for most properties and classes of compounds. It can be used as a drop-in replacement for electronic-structure calculations of the density, making insightful analyses available for larger and more complex structures.",
+      "authors": [
+        "Paolo Pegolo",
+        "Joseph W. Abbott",
+        "Michele Ceriotti"
+      ],
+      "primary_category": "physics.chem-ph",
+      "categories": [
+        "physics.chem-ph",
+        "physics.bio-ph"
+      ],
+      "published": "2026-11-25T17:15:36+00:00",
+      "link": "https://arxiv.org/pdf/2611.34732v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "universal machine-learning potential trained on four million structures to predict electron density",
+      "llm_evidence_cn": "在四百万结构上训练的通用机器学习势，可预测电子密度",
+      "llm_evidence": "在四百万结构上训练的通用机器学习势，可预测电子密度",
+      "canonical_evidence": "在四百万结构上训练的通用机器学习势，可预测电子密度",
+      "llm_tldr_en": "Universal ML potentials predict structure and stability but not electronic structure. PET-rho-OMol25, trained on four million OMol25 structures, predicts ground-state electron density and spin polarization, enabling reactivity diagnostics for whole proteins in seconds.",
+      "llm_tldr_cn": "通用机器学习势能以量子化学精度预测分子结构与稳定性，但电子结构相关性质难以同等便捷地获得。作者在四百万条OMol25结构上训练PET-rho-OMol25，预测基态电子密度与自旋极化，可在单GPU数秒内处理整蛋白。模型支持振动斯塔克效应、卤键σ-hole、氢键碱性等反应性诊断，把基础原子模型的输出从能量扩展到电子结构，为反应性分析提供高效工具。",
+      "llm_tldr": "通用机器学习势能以量子化学精度预测分子结构与稳定性，但电子结构相关性质难以同等便捷地获得。作者在四百万条OMol25结构上训练PET-rho-OMol25，预测基态电子密度与自旋极化，可在单GPU数秒内处理整蛋白。模型支持振动斯塔克效应、卤键σ-hole、氢键碱性等反应性诊断，把基础原子模型的输出从能量扩展到电子结构，为反应性分析提供高效工具。",
+      "llm_title_zh": "面向分子化学的通用电子密度模型",
+      "llm_motivation_cn": "通用机器学习势能预测结构与稳定性，却难以便捷获得电子结构层面的反应性信息。",
+      "llm_method_cn": "在四百万条OMol25结构上训练通用模型，直接回归基态电子密度与自旋极化。",
+      "llm_result_cn": "单GPU数秒内预测整蛋白电子密度，并支持振动斯塔克、卤键σ-hole等反应性诊断。",
+      "llm_conclusion_cn": "把基础原子模型的输出从能量扩展到电子结构，为反应性分析提供高效工具。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "foundation atomistic models",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.34551v1",
+      "source": "arxiv",
+      "title": "EGQCA Code: automated high-throughput thermodynamic modeling of solid solutions",
+      "abstract": "Modeling disordered systems from first principles across the full composition range is a long-standing computational challenge. We present a code package implementing the extended generalized quasichemical approximation (EGQCA), which describes solid solutions through the statistics of a finite set of clusters and enables their thermodynamic modeling at arbitrary compositions and temperatures. The package automates the complete workflow and interfaces with both DFT codes and universal machine-learned interatomic potentials (uMLIPs). We show that replacing DFT with uMLIPs reduces the cost of the cluster calculations by up to five orders of magnitude while preserving the thermodynamic predictions. To make computationally demanding properties tractable, we additionally introduce a cluster-selection algorithm that identifies the most relevant configurations. Together, these developments establish EGQCA as a fast and accurate framework for the thermodynamic modeling of solid solutions and a practical route toward high-throughput screening of disordered materials.",
+      "authors": [
+        "Dominik Spath",
+        "Luka Wibmer",
+        "Kieran Bozier",
+        "Ralf Meyer",
+        "Eva Kogler",
+        "Efisio Madeddu",
+        "Chris Pickard",
+        "Markus Aichhorn",
+        "Simone Di Cataldo",
+        "Luiz T. F. Eleno",
+        "Christoph Heil",
+        "Pedro N. Ferreira"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci",
+        "cond-mat.dis-nn"
+      ],
+      "published": "2026-11-25T15:27:05+00:00",
+      "link": "https://arxiv.org/pdf/2611.34551v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "interfaces with universal machine-learned interatomic potentials for thermodynamic modeling",
+      "llm_evidence_cn": "对接通用机器学习原子间势进行热力学建模",
+      "llm_evidence": "对接通用机器学习原子间势进行热力学建模",
+      "canonical_evidence": "对接通用机器学习原子间势进行热力学建模",
+      "llm_tldr_en": "The EGQCA code automates cluster-based thermodynamic modeling of solid solutions and interfaces with DFT and universal MLIPs, cutting cluster calculation cost by up to five orders of magnitude.",
+      "llm_tldr_cn": "从第一性原理在全成分范围建模固溶体热力学长期困难。作者发布实现扩展广义准化学近似（EGQCA）的代码包，用有限团簇统计描述固溶体，实现任意成分与温度下的热力学建模并自动化整个流程。代码可对接DFT与通用机器学习原子间势，用uMLIP替代DFT可把团簇计算成本降低最多五个数量级而保持预测精度。该工作为高通量固溶体热力学计算提供了实用工具。",
+      "llm_tldr": "从第一性原理在全成分范围建模固溶体热力学长期困难。作者发布实现扩展广义准化学近似（EGQCA）的代码包，用有限团簇统计描述固溶体，实现任意成分与温度下的热力学建模并自动化整个流程。代码可对接DFT与通用机器学习原子间势，用uMLIP替代DFT可把团簇计算成本降低最多五个数量级而保持预测精度。该工作为高通量固溶体热力学计算提供了实用工具。",
+      "llm_title_zh": "EGQCA代码：固溶体的自动化高通量热力学建模",
+      "llm_motivation_cn": "从第一性原理在全成分范围内建模无序固溶体热力学仍是长期挑战。",
+      "llm_method_cn": "实现扩展广义准化学近似代码包，以有限团簇统计描述固溶体并自动化工作流，接口DFT与通用机器学习势。",
+      "llm_result_cn": "用通用机器学习原子间势替代DFT可将团簇计算成本降低最多五个数量级，热力学预测保持一致。",
+      "llm_conclusion_cn": "为高通量固溶体热力学建模提供了可对接uMLIP的自动化工具。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.29132v1",
+      "source": "arxiv",
+      "title": "DeepDOSReasoner: Physics-Grounded Reasoning for Density-of-States Prediction and Materials Discovery",
+      "abstract": "Predicting a material's behavior from its atomic structure is a longstanding goal of the physical sciences. The electronic and phonon densities of states (eDOS and phDOS) govern key electronic, optical, vibrational, and thermodynamic properties, yet their calculation using density functional theory (DFT) is costly: about 60% of Materials Project entries lack eDOS and over 80% lack phDOS. Existing crystal-to-spectrum models rely on pooled structural representations and pointwise regression, which blur spectral features and violate total-state conservation. Here we introduce DeepDOSReasoner, a physics-grounded framework that decodes spectra through atom-to-energy source attention and refines the normalized DOS through learned continuity-equation transport, enforcing nonnegativity and total-state conservation by construction. DeepDOSReasoner achieves the highest prediction accuracy across all evaluated metrics for both eDOS and phDOS, recovers element-resolved contributions without supervision, and most reliably identifies rare valence-band (VB) gaps. In a prospective screen of 8,106 uncharted materials validated by new DFT calculations, its predictions remain the most accurate among the methods evaluated, with 25 of its top 50 candidates confirmed as VB-gap materials. Three case studies spanning substituted compounds, photovoltaic chalcogenides, and a high-entropy alloy demonstrate transfer across materials classes. Ablations confirm that both stages are necessary, while the model retains comparable accuracy when trained on only 25% of the data. Predicting spectra in milliseconds enables exhaustive screening; we release predictions filling the missing eDOS for 91,405 and phDOS for 127,768 Materials Project entries. DeepDOSReasoner provides a blueprint for integrating machine learning with physical reasoning toward high-throughput spectral screening and autonomous materials discovery.",
+      "authors": [
+        "Yingheng Wang",
+        "Francesco Ricci",
+        "Zhilong Wang",
+        "Tao Yu",
+        "Junwen Bai",
+        "Xiangyun Lei",
+        "Shufeng Kong",
+        "Fengqi You",
+        "John M. Gregoire",
+        "Carla P. Gomes"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-11-22T01:36:59+00:00",
+      "link": "https://arxiv.org/pdf/2611.29132v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "physics-grounded atomistic architecture predicting density of states",
+      "llm_evidence_cn": "预测态密度的物理约束原子尺度架构",
+      "llm_evidence": "预测态密度的物理约束原子尺度架构",
+      "canonical_evidence": "预测态密度的物理约束原子尺度架构",
+      "llm_tldr_en": "DeepDOSReasoner is a physics-grounded framework that predicts electronic and phonon densities of states from atomic structure via atom-to-energy source attention and conservation-aware refinement, addressing the scarcity of DFT-computed spectra for materials discovery.",
+      "llm_tldr_cn": "针对电子与声子态密度DFT计算昂贵、大量材料缺失谱数据的问题，作者提出DeepDOSReasoner，一种基于物理约束的晶体到谱预测框架。它通过原子到能量的源注意力解码谱并利用学习式归一化保持总态守恒，克服了传统池化表示与逐点回归模糊谱特征的缺陷，为材料发现提供更可靠的谱预测手段。",
+      "llm_tldr": "针对电子与声子态密度DFT计算昂贵、大量材料缺失谱数据的问题，作者提出DeepDOSReasoner，一种基于物理约束的晶体到谱预测框架。它通过原子到能量的源注意力解码谱并利用学习式归一化保持总态守恒，克服了传统池化表示与逐点回归模糊谱特征的缺陷，为材料发现提供更可靠的谱预测手段。",
+      "llm_title_zh": "DeepDOSReasoner：面向态密度预测与材料发现的物理 grounded 推理",
+      "llm_motivation_cn": "电子与声子态密度决定材料关键性质，但DFT计算昂贵，多数材料缺乏谱数据。",
+      "llm_method_cn": "提出物理约束框架，用原子到能量源注意力解码谱并学习式归一化以保证总态守恒。",
+      "llm_result_cn": "相比依赖池化表示与逐点回归的模型，该方法能更好保留谱特征并满足守恒约束。",
+      "llm_conclusion_cn": "为晶体到谱预测提供更符合物理的原子尺度架构，助力材料性质预测与发现。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Novel architectures and physical constraints in atomistic machine learning for predicting thermodynamic, mechanical, and electronic properties",
+      "matched_requirement_id": "req-9",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29349v1",
+      "source": "arxiv",
+      "title": "Graph Neural Networks for Accurate Quasiparticle Energy Levels in Large Supercells of Transition Metal Dichalcogenides",
+      "abstract": "The GW method is the one of the main workhorses of the materials science community to accurately calculate the electronic bandgap of materials, as it overcomes the gap underestimation problem from Density Functional Theory (DFT). Despite its accuracy, its computational cost becomes prohibitive when calculations have more than 10-100 atoms, which makes more difficult its use for defects, surfaces and moiré systems that demand large supercells. To overcome this problem, we developed a Graph Neural Network trained with smaller GW calculations which can make accurate predictions on large supercells at a small fraction of the computational cost.   Our model uses as features the projection of DFT wavefunctions into localized atomic orbitals, while graph nodes represent the atomic positions and edges represent atom to atom distances, which captures the system geometry. We explore how to do \"small AI\", providing a workflow of how to create a personal and convenient dataset of GW calculations to train the model that can be applied to different materials so that the final user does not need to rely on massive datasets. We define what must be included in the training dataset to capture the physics of our objective simulation, and perform a Bayesian optimization of hyperparameters. In the case of monolayer MoS$_2$ with a sulfur vacancy our GNN models achieve high accuracy (MAE ranging 10 to 50 meV) with a simplified workflow applicable to other materials, accelerating accurate large electronic structure calculations.",
+      "authors": [
+        "Rafael R. Del Grande",
+        "David A. Strubbe"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-11-22T09:35:20+00:00",
+      "link": "https://arxiv.org/pdf/2611.29349v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "GNN predicting quasiparticle electronic levels in atomistic supercells",
+      "llm_evidence_cn": "图神经网络预测原子体系电子能级",
+      "llm_evidence": "图神经网络预测原子体系电子能级",
+      "canonical_evidence": "图神经网络预测原子体系电子能级",
+      "llm_tldr_en": "A graph neural network trained on small GW calculations predicts accurate quasiparticle bandgaps in large TMD supercells at a fraction of the cost.",
+      "llm_tldr_cn": "GW方法虽能精确计算带隙，但计算超过百原子的大超胞时成本过高。作者用小型GW计算训练图神经网络，以DFT波函数投影为特征，实现对过渡金属二硫族化物大超胞准粒子能级的高精度低成本预测。该工作为缺陷、表面与莫尔体系等需要大超胞的场景提供了可行方案。",
+      "llm_tldr": "GW方法虽能精确计算带隙，但计算超过百原子的大超胞时成本过高。作者用小型GW计算训练图神经网络，以DFT波函数投影为特征，实现对过渡金属二硫族化物大超胞准粒子能级的高精度低成本预测。该工作为缺陷、表面与莫尔体系等需要大超胞的场景提供了可行方案。",
+      "llm_title_zh": "用于过渡金属二硫族化物大超胞准粒子能级精确预测的图神经网络",
+      "llm_motivation_cn": "GW方法精度高但大超胞计算成本过高，难以用于缺陷、表面与莫尔体系。",
+      "llm_method_cn": "以DFT波函数投影为特征训练图神经网络，从小型GW计算学习并预测大超胞能级。",
+      "llm_result_cn": "模型以极小计算代价在大超胞上给出准确的准粒子能级预测。",
+      "llm_conclusion_cn": "为需要大超胞的电子结构计算提供高效替代方案。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "Novel architectures and physical constraints in atomistic machine learning for predicting thermodynamic, mechanical, and electronic properties",
+      "matched_requirement_id": "req-9",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29539v1",
+      "source": "arxiv",
+      "title": "AmorphGen: A Python package for amorphous structure generation with machine-learning and classical interatomic potentials",
+      "abstract": "AmorphGen is an open-source Python package for generating and analyzing amorphous structures from a composition or a crystal. Chemically informed rules estimate initial densities and assign separation and coordination constraints. Three routes are available: random placement followed by relaxation, melt-quench from a crystal, and a hybrid route that anneals and quenches random structures. ASE provides access to classical and machine-learning potentials, with GPU batching for selected backends. Analysis tools compute coordination numbers, bond angles, rings, and X-ray or neutron structure factors for comparison with measurements. An optional interface to the FEFF code computes extended X-ray absorption fine structure (EXAFS) spectra. For amorphous Ga2O3, TiO2 and InGaZnO4, the cation coordination numbers are close to reference models and measurements, and the X-ray structure factors reproduce the main measured peaks. The EXAFS spectra for Ga2O3 and InGaZnO4 also capture the dominant first-shell features observed experimentally. The hybrid route reduces bonding defects in SiO2 and As and builds the first sharp diffraction peak of SiO2. By simplifying ensemble generation and standardizing structural assessment, AmorphGen makes it practical to compare amorphous models across compositions, potentials, and preparation routes, and to screen new amorphous compositions.",
+      "authors": [
+        "Chaiyawat Kaewmeechai",
+        "Louie Slocombe",
+        "Alexis G. Manche",
+        "David O. Scanlon"
+      ],
+      "primary_category": "cond-mat.mtrl-sci",
+      "categories": [
+        "cond-mat.mtrl-sci",
+        "cond-mat.dis-nn",
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-22T15:08:34+00:00",
+      "link": "https://arxiv.org/pdf/2611.29539v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Python package generating amorphous structures using machine-learning and classical interatomic potentials",
+      "llm_evidence_cn": "利用机器学习与经典原子间势生成非晶结构的Python软件包",
+      "llm_evidence": "利用机器学习与经典原子间势生成非晶结构的Python软件包",
+      "canonical_evidence": "利用机器学习与经典原子间势生成非晶结构的Python软件包",
+      "llm_tldr_en": "Presents AmorphGen, an open-source package that generates and analyzes amorphous structures via random placement, melt-quench and hybrid routes, driving machine-learning and classical interatomic potentials through ASE.",
+      "llm_tldr_cn": "非晶结构的构建与分析缺乏统一工具，难以高效开展结构搜索与验证。作者开发开源Python包AmorphGen，依据化学规则估计密度与配位约束，提供随机放置弛豫、熔融淬火和混合退火三条生成路线，并通过ASE调用机器学习与经典原子间势，支持GPU批处理。工具还提供配位数、键角、环和结构因子分析，可直接对接实验与后续势能面评估。",
+      "llm_tldr": "非晶结构的构建与分析缺乏统一工具，难以高效开展结构搜索与验证。作者开发开源Python包AmorphGen，依据化学规则估计密度与配位约束，提供随机放置弛豫、熔融淬火和混合退火三条生成路线，并通过ASE调用机器学习与经典原子间势，支持GPU批处理。工具还提供配位数、键角、环和结构因子分析，可直接对接实验与后续势能面评估。",
+      "llm_title_zh": "AmorphGen：基于机器学习与经典原子间势的非晶结构生成Python软件包",
+      "llm_motivation_cn": "非晶结构生成与分析缺乏统一工具，阻碍高效结构搜索与性质验证。",
+      "llm_method_cn": "开发开源包AmorphGen，用化学规则设定约束，提供随机放置、熔融淬火与混合退火三条路线调用机器学习势。",
+      "llm_result_cn": "工具支持GPU批处理，并提供配位数、键角、环和结构因子等分析功能。",
+      "llm_conclusion_cn": "该软件包为基于机器学习势的非晶结构生成与结构搜索提供了便捷可复用的平台。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.31029v1",
+      "source": "arxiv",
+      "title": "LeIFF: A localized-electron and ion force field for coupled nuclear and electronic dynamics",
+      "abstract": "Classical and machine-learned interatomic potentials enable large-scale simulations by replacing electronic structure with an effective energy surface for nuclear motion. This excludes electronic dynamics, electronic excitation and energy exchange between electrons and ions. First-principles electron dynamics can describe these processes, but its computational cost restricts system sizes and simulation times. Electron force fields offer an intermediate description by treating electrons as semiclassical dynamical particles interacting with ions. We introduce the localized-electron and ion force field (LeIFF), a compact physical model for both ground state bonding and excited electron dynamics. Valence electrons are represented by spin-labeled spherical charge distributions with dynamical centers and widths. The energy combines analytic electronic kinetic, Coulomb, and dispersion terms with spline-interpolated short-range interactions fitted to a large molecular data set. The resulting energy surface describes a variety of ground state properties across diverse bonding environments and charge states. It also provides a qualitative description of electronic behavior away from equilibrium. It shows improved robustness, accuracy, and transferability relative to earlier electron force-fields. Without any solid-state training, the same model describes dielectric screening and collective electronic response in silicon. LeIFF thus opens a route to large-scale simulations of nonadiabatic processes in molecules and solids, combining chemical bonding and nonequilibrium electronic motion within a common physical framework.",
+      "authors": [
+        "Anthony Mannino",
+        "Isidro Losada",
+        "Simon Divilov",
+        "Michelle Fritz",
+        "Younos Hashem",
+        "Ashraf Mrabet",
+        "Paula Mori Sánchez",
+        "Javier Junquera",
+        "Mariví Fernández-Serra",
+        "Jose M. Soler"
+      ],
+      "primary_category": "cond-mat.mes-hall",
+      "categories": [
+        "cond-mat.mes-hall"
+      ],
+      "published": "2026-11-23T17:06:37+00:00",
+      "link": "https://arxiv.org/pdf/2611.31029v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "interatomic force field replacing electronic structure with an effective energy surface for nuclear motion",
+      "llm_evidence_cn": "以有效能量面替代电子结构的原子间力场模型",
+      "llm_evidence": "以有效能量面替代电子结构的原子间力场模型",
+      "canonical_evidence": "以有效能量面替代电子结构的原子间力场模型",
+      "llm_tldr_en": "Interatomic potentials replace electronic structure with an effective energy surface, losing electronic dynamics. LeIFF treats valence electrons as semiclassical particles coupled to ions, capturing ground-state bonding and excited electron dynamics cheaply.",
+      "llm_tldr_cn": "经典与机器学习原子间势通过有效势能面替代电子结构，因而无法描述电子激发与电子-离子能量交换。作者提出局域电子-离子力场LeIFF，将价电子表示为半经典动力学粒子并与离子耦合，用一个紧凑物理模型同时覆盖基态成键和激发态电子动力学。该模型为研究电子动力学过程提供了介于第一性原理与经典力场之间的模拟手段，可扩展到更大体系与更长时间尺度。",
+      "llm_tldr": "经典与机器学习原子间势通过有效势能面替代电子结构，因而无法描述电子激发与电子-离子能量交换。作者提出局域电子-离子力场LeIFF，将价电子表示为半经典动力学粒子并与离子耦合，用一个紧凑物理模型同时覆盖基态成键和激发态电子动力学。该模型为研究电子动力学过程提供了介于第一性原理与经典力场之间的模拟手段，可扩展到更大体系与更长时间尺度。",
+      "llm_title_zh": "LeIFF：用于耦合核与电子动力学的局域电子-离子力场",
+      "llm_motivation_cn": "经典与机器学习原子间势用有效势能面替代电子结构，无法描述电子激发与电子-离子能量交换。",
+      "llm_method_cn": "提出LeIFF，把价电子建模为半经典动力学粒子，与离子相互作用构成紧凑的物理力场。",
+      "llm_result_cn": "该模型可同时描述基态成键与激发态电子动力学，并在远低于第一性原理成本下模拟耦合过程。",
+      "llm_conclusion_cn": "为电子-离子耦合动力学提供介于第一性原理与经典力场之间的可扩展模拟框架。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.32129v1",
+      "source": "arxiv",
+      "title": "Efficient spin-lattice dynamics and spin thermometry with machine-learned magnetic potentials",
+      "abstract": "In finite-temperature spin-lattice dynamics, conventional force-only spin thermometers fail for energies nonlinear in each spin, while the standard semi-implicit SIB integrator requires two model evaluations per step. Here we introduce a geometric-probe spin temperature that is exact for arbitrary high-order smooth Hamiltonians using first-order spin forces alone without Hessians, making it naturally suited for nonlinear many-body machine-learning (ML) magnetic potentials. Complementarily, our cached-field integrator (CFI) stays second-order accurate with a single model evaluation per step, about halving the time per step with ML potentials. Extensive benchmarks against Monte Carlo across analytic and ML systems confirm both exact thermometry and accurate thermodynamics.",
+      "authors": [
+        "Yuanmai Zheng",
+        "Liangliang Hong",
+        "Xingao Gong",
+        "Hongjun Xiang",
+        "Hongyu Yu"
+      ],
+      "primary_category": "physics.comp-ph",
+      "categories": [
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-24T07:44:28+00:00",
+      "link": "https://arxiv.org/pdf/2611.32129v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "machine-learned magnetic potentials for spin-lattice dynamics",
+      "llm_evidence_cn": "用于自旋-晶格动力学的机器学习磁势",
+      "llm_evidence": "用于自旋-晶格动力学的机器学习磁势",
+      "canonical_evidence": "用于自旋-晶格动力学的机器学习磁势",
+      "llm_tldr_en": "The paper introduces a geometric-probe spin temperature and a cached-field integrator for finite-temperature spin-lattice dynamics with machine-learned magnetic potentials, avoiding Hessians and halving model evaluations per step.",
+      "llm_tldr_cn": "有限温度自旋-晶格动力学中，传统仅用力信息的自旋温度计对非线性自旋能量失效，半隐式积分器又需每步两次模型评估。作者提出仅用一阶自旋力、无需海森矩阵的几何探针自旋温度，以及每步一次模型评估的缓存场积分器。基准测试表明新温度计对高阶光滑哈密顿量精确，积分器保持二阶精度并将每步时间约减半。该工作提升了机器学习磁势在自旋-晶格模拟中的效率与可诊断性。",
+      "llm_tldr": "有限温度自旋-晶格动力学中，传统仅用力信息的自旋温度计对非线性自旋能量失效，半隐式积分器又需每步两次模型评估。作者提出仅用一阶自旋力、无需海森矩阵的几何探针自旋温度，以及每步一次模型评估的缓存场积分器。基准测试表明新温度计对高阶光滑哈密顿量精确，积分器保持二阶精度并将每步时间约减半。该工作提升了机器学习磁势在自旋-晶格模拟中的效率与可诊断性。",
+      "llm_title_zh": "基于机器学习磁势的高效自旋-晶格动力学与自旋测温",
+      "llm_motivation_cn": "传统自旋温度计和半隐式积分器在非线性机器学习磁势下效率与适用性不足。",
+      "llm_method_cn": "提出仅用一阶自旋力的几何探针自旋温度和每步一次模型评估的缓存场积分器。",
+      "llm_result_cn": "新温度计无需海森矩阵且对高阶光滑哈密顿量精确，积分器保持二阶精度并约减半每步耗时。",
+      "llm_conclusion_cn": "为机器学习磁势的自旋-晶格动力学提供高效温度诊断与积分方案。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

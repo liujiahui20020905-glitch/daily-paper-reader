@@ -1,0 +1,1534 @@
+High-Throughput Screening of Phononic Bandgap
+in Experimentally Realized Materials
+Mohammad Bagheri,
+,1, ∗Kameyab Raza Abidi,
+,1 and Pekka Koskinen,
+1, †
+1Nanoscience Center, Department of Physics, University of Jyv¨askyl¨a, 40014 Jyv¨askyl¨a, Finland
+(Dated: November 24, 2026)
+Materials with a phonon band gap offer a unique mechanism to restrict phonon scattering, mak-
+ing them promising candidates for developing functional materials for targeted thermal applications.
+Unlocking this mechanism across broad material classes requires systematic exploration, but first-
+principles methods and experiments are too expensive. Here, we used the universal machine-learning
+interatomic potential to quantify phonons and thermodynamic properties. We validated the accu-
+racy of machine-learning-calculated results by comparing them with density-functional theory. We
+screened 154,879 materials and performed phonon calculations for 42,347 thermodynamically sta-
+ble and experimentally observed compounds. We then performed phonon band gap analysis for
+dynamically stable materials and identified 11,176 materials with a phononic gap, including 10,960
+materials with optical-optical gaps and 270 with acoustic-optical gaps. We also analyzed the lattice
+thermal conductivity of materials with phonon band gaps to identify candidates with acoustic-optical
+gaps and low thermal conductivity. Finally, by solving the linearized phonon Boltzmann equation
+from first principles, we demonstrate low room-temperature lattice thermal conductivities in three
+Li-metal binaries.
+Keywords:
+phonon band gaps, thermal properties, machine-learning interatomic potentials, density-
+functional theory
+I.
+INTRODUCTION
+Lattice vibrations (phonons) in crystals govern the
+thermal and mechanical behavior of materials.
+When
+vibrational propagation is forbidden over a specific fre-
+quency range, a phonon band gap (PBG) emerges, alter-
+ing energy transport [1, 2]. In particular, an acoustic-
+optical (AO) PBG suppresses scattering channels be-
+tween acoustic and optical modes, providing an effective
+mechanism to tune lattice thermal conductivity [3, 4].
+As a result, materials with an AO PBG have wide ap-
+plications in thermoelectric materials, sensors, and radio
+frequency filters [5–9].
+Extensive research has focused on PBG engineering to
+tune vibrational, mechanical, and thermal properties via
+external strain, defect engineering, or chemical doping
+[10–14]. However, systematically exploring these config-
+urations experimentally remains challenging and costly.
+Computational screening is a natural alternative, yet
+calculating phonons from first-principles calculations for
+thousands of materials is computationally demanding.
+To overcome this bottleneck, universal machine-learning
+interatomic potentials (UMLIPs) have emerged as pow-
+erful tools that significantly accelerate simulations while
+maintaining density-functional theory (DFT)-level accu-
+racy [15–20].
+UMLIPs can reproduce accurate ener-
+gies, forces, and stresses of bulk materials. They have
+also been shown to reliably predict derivative properties,
+such as formation energies [21], defect formation energies
+[22, 23], phonon dispersion curves [24], and force con-
+∗mohammad.m.bagheri@jyu.fi
+† pekka.j.koskinen@jyu.fi
+stants [25]. By accurately capturing phonons, UMLIPs
+should enable PBG identification across materials.
+Therefore, in this article, we screened 154,879 materi-
+als from the Materials Project (MP) database [26] and
+used UMLIP to perform phonon calculations for exper-
+imentally observed compounds. First, we benchmarked
+ML-calculated PBGs and thermodynamic properties, in-
+cluding Helmholtz free energy, entropy, and constant-
+volume heat capacity (CV ), against DFT using an exist-
+ing phonon database [24, 27]. Among 42,347 calculated
+compounds, we identified 11,176 materials with PBG
+larger than 1 THz (≈4.14 meV), including 10,960 of
+optical-optical (OO) and 270 of AO. We also collected lat-
+tice thermal conductivity data for materials with PBGs
+from the AFLOW materials database [28] to identify
+candidates with AO gaps and low thermal conductiv-
+ity. Finally, we evaluate the lattice thermal conductiv-
+ity of three Li-metal binaries, LiPt, LiTl, and LiBi, as
+representative low AO gap materials, by solving the lin-
+earized phonon Boltzmann equation using third-order an-
+harmonic force constants, revealing how their structural
+and vibrational properties produce low thermal conduc-
+tivity at room temperature.
+II.
+METHODS
+A.
+Computational methods
+All density-functional theory calculations were per-
+formed using VASP (Vienna Ab initio Simulation Pack-
+age) software [29, 30], together with the projector-
+augmented wave method [31]. The plane wave cutoff was
+set to 520 eV. The Brillouin zone of the unit cell is sam-
+arXiv:2611.30344v1  [cond-mat.mtrl-sci]  23 Nov 2026
+
+
+2
+(a)
+RMSE: 0.68
+MAE: 0.34
+MgI2
+GaP
+(b)
+(c)
+(d)
+(e)
+(f)
+(g)
+(h)
+×103
+×103
+Si2Mg3H4O9
+GaP
+2.11 THz
+2.09 THz
+Si2Mg3H4O9
+79.70 THz
+79.89 THz
+1.60 THz
+1.75 THz
+MgI2
+FIG. 1.
+Comparison of machine-learning (ML) and density-functional theory (DFT) for materials in the
+Phonon database [24, 27]. (a) Comparing calculated phonon band gaps using ML (MatterSim) and DFT (PBE). The root-
+mean-square error (RMSE) and mean absolute error (MAE) are indicated. (b)–(d) Comparing phonon dispersion curves for
+GaP (mp-2490), MgI2 (mp-23205), and Si2Mg3H4O9 (mp-23764), respectively. Solid lines are DFT, and dashed lines are ML
+results. (e) Comparison of calculated thermal properties, including Helmholtz free energy (kJ/mol, blue), entropy (J/K/mol,
+yellow), and constant-volume heat capacity (CV ) at 300 K (J/K/mol, red), using ML and DFT. (f)–(h) Comparing calculated
+thermal properties for GaP, MgI2, and Si2Mg3H4O9, respectively.
+pled by a Γ-centered k-point mesh whose density is de-
+fined by Rk = 20, which in VASP determines the subdivi-
+sions N1, N2, and N3 along the reciprocal lattice vectors
+b1, b2, and b3, respectively, via Ni = max(1, Rk|bi| + 0.5)
+and rounded to an integer. The energy convergence cri-
+terion between consequential steps is set to 10−8 eV for
+the self-consistent loop and 10−6 eV for ionic relaxation.
+Structures were considered to be relaxed when no force
+exceeded 10−4 eV/˚A.
+The second-order and third-order force constants
+(FCs) are calculated by the finite displacement method,
+using a displacement of 0.01 ˚A. The second-order FCs in
+the harmonic approximation, thermodynamic properties
+including Helmholtz free energy, entropy, and constant-
+volume heat capacity (Cv), and the phonon calculations
+were done using the Phonopy package [32, 33].
+The
+third-order (anharmonic) FCs and the lattice thermal
+conductivity (κ) are calculated using the single-mode re-
+laxation time approximation (RTA) and the linearized
+phonon Boltzmann equation by the Phono3py package
+[34, 35]. The lattice thermal conductivity is reported as
+the directional average of the diagonal tensor components
+(κxx, κyy, and κzz).
+The supercell sizes used to determine the force con-
+stants were chosen to keep the number of atoms less than
+or equal to 150, while keeping the point groups of the
+Bravais lattices of the conventional unit cell and the su-
+percell the same. A q-mesh of 22 × 22 × 22 is used for
+the calculation of lattice thermal conductivity of Li-metal
+binaries.
+The machine-learning (ML) calculations were per-
+formed using MatterSim with pre-trained model v1.0.0−
+5M [36]. ASE [37] was used, with Python, to construct
+the calculation workflow. The FIRE [38] algorithm was
+used to relax materials to forces below 1 meV/˚A. The
+crystal structures and their properties were extracted us-
+ing MP-API [39] and Python materials genomics (Pymat-
+gen) [40].
+The lattice thermal conductivity values of materials
+with a phonon band gap were extracted from AFLOW
+[28] using the dedicated RESTful Application Program-
+ming Interface (API) [41].
+III.
+RESULTS AND DISCUSSION
+A.
+Benchmark and validation
+We first benchmark the UMLIP against DFT calcula-
+tions to verify the accuracy of the phonon dispersion and
+PBGs.
+Specifically, we employ MatterSim [36] as our
+ML calculator, as it has demonstrated reliable predic-
+tions of vibrational properties, including force constants
+and phonons [24, 25]. We used the recalculated version of
+the Phonon database [24, 27], including ≈10K materials
+originally calculated using the PBESol functional, with
+
+
+3
+Materials Project
+154 879
+natoms < 100
+146 339
+47 087
+Experimentally observed
+EHull < 0.2 eV/atom
+42 347
+Dynamically stable
+29 634
+PBG > 1 THz
+11 176
+H
+He
+Li
+Be
+B
+C
+N
+O
+F
+Ne
+Na
+Mg
+Al
+Si
+P
+S
+Cl
+Ar
+K
+Ca
+Sc
+Ti
+V
+Cr
+Mn
+Fe
+Co
+Ni
+Cu
+Zn
+Ga
+Ge
+As
+Se
+Br
+Kr
+Rb
+Sr
+Y
+Zr
+Nb
+Mo
+Tc
+Ru
+Rh
+Pd
+Ag
+Cd
+In
+Sn
+Sb
+Te
+I
+Xe
+Cs
+Ba
+La
+Ce
+Pr
+Nd
+Pm
+Sm
+Eu
+Gd
+Tb
+Dy
+Ho
+Er
+Tm
+Yb
+Lu
+Hf
+Ta
+W
+Re
+Os
+Ir
+Pt
+Au
+Hg
+Tl
+Pb
+Bi
+Po
+At
+Rn
+Ac
+Th
+Pa
+U
+Np
+Pu
+Am
+Cm
+Bk
+Cf
+Es
+Fm
+Md
+No
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+89
+90
+91
+92
+93
+94
+95
+96
+97
+98
+99
+100
+101
+102
+39.05
+7.00
+5.93
+7.29
+17.16
+18.51
+12.11
+10.09
+11.97
+8.08
+5.52
+4.26
+7.33
+7.05
+12.70
+11.89
+10.33
+4.66
+4.45
+8.47
+8.17
+8.82
+7.93
+7.55
+6.30
+8.46
+10.06
+5.11
+3.53
+7.65
+6.89
+10.36
+10.04
+7.71
+5.22
+4.55
+3.58
+5.86
+8.16
+5.06
+4.36
+4.45
+5.57
+8.12
+4.28
+6.45
+3.49
+3.70
+11.01
+3.70
+9.59
+6.24
+4.67
+4.62
+5.04
+4.04
+4.47
+5.41
+5.41
+5.14
+4.17
+5.54
+5.80
+5.30
+4.27
+6.35
+3.51
+4.08
+5.03
+6.28
+5.82
+3.91
+6.93
+5.41
+7.01
+4.92
+6.30
+3.56
+7.46
+4.53
+3.52
+4.77
+8.02
+4.11
+5
+10
+10
+15
+15
+20
+20 25
+25 30
+3035
+35
+Average phonon band gap (THz) 
+Phonon band gap (THz)
+OO
+AO
+(a)
+(c)
+H
+He
+Li
+Be
+B
+C
+N
+O
+F
+Ne
+Na
+Mg
+Al
+Si
+P
+S
+Cl
+Ar
+K
+Ca
+Sc
+Ti
+V
+Cr
+Mn
+Fe
+Co
+Ni
+Cu
+Zn
+Ga
+Ge
+As
+Se
+Br
+Kr
+Rb
+Sr
+Y
+Zr
+Nb
+Mo
+Tc
+Ru
+Rh
+Pd
+Ag
+Cd
+In
+Sn
+Sb
+Te
+I
+Xe
+Cs
+Ba
+La
+Ce
+Pr
+Nd
+Pm
+Sm
+Eu
+Gd
+Tb
+Dy
+Ho
+Er
+Tm
+Yb
+Lu
+Hf
+Ta
+W
+Re
+Os
+Ir
+Pt
+Au
+Hg
+Tl
+Pb
+Bi
+Po
+At
+Rn
+Ac
+Th
+Pa
+U
+Np
+Pu
+Am
+Cm
+Bk
+Cf
+Es
+Fm
+Md
+No
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+89
+90
+91
+92
+93
+94
+95
+96
+97
+98
+99
+100
+101
+102
+1004
+632
+172
+1462
+1080
+820
+3903
+537
+705
+432
+739
+1598
+1379
+1391
+640
+652
+441
+161
+214
+383
+320
+506
+704
+672
+690
+790
+279
+251
+533
+390
+560
+316
+390
+447
+284
+197
+260
+329
+29
+304
+304
+355
+279
+179
+198
+270
+214
+259
+274
+6
+537
+675
+327
+369
+278
+275
+240
+289
+217
+228
+250
+230
+250
+161
+91
+155
+124
+192
+202
+189
+168
+274
+350
+210
+144
+135
+134
+136
+3
+120
+8
+256
+65
+58
+Number of occurance
+10
+100
+500
+1500 3500
+(b)
+(d)
+FIG. 2.
+High-throughput calculations. (a) Screening procedure of the Materials Project (MP) database. The number
+of materials in each step is indicated. (b) Heatmap of the number of occurrences of periodic table elements in the screened
+dataset on a logarithmic scale. (c) Histogram of the number of phononic band gap materials in the dataset as a function of
+optical–optical (OO) and acoustic–optical (AO). (d) Heat map of the average phonon band gap of each element in the screened
+dataset.
+the PBE functional as the DFT reference for a fair com-
+parison. To ensure structural validity, we restricted our
+dataset to the 3558 materials common to both Matter-
+Sim and the Phonon database that are dynamically sta-
+ble (no imaginary frequencies > 0.1 THz). We performed
+phonon calculations and identified 2420 materials with a
+PBG, of which 2367 have an OO PBG and 48 have an
+AO PBG. The PBGs from ML are pretty close to the val-
+ues from DFT, especially for large PBG > 40 THz, with
+an overall root mean square error (RMSE) of 0.68 THz
+and a mean absolute error (MAE) of 0.34 THz, which is
+sufficient for PBG analysis (Fig. 1a).
+We note that all gap types were similar between ML
+and DFT, except for five materials (mp-23818, mp-
+10182, mp-7581, mp-567636, and mp-12558) (see Sup-
+plemental Material (SM) Fig. S1 [42]).
+Differences in
+phonon gap classification in the above materials arise be-
+cause full-Brillouin-zone gap detection depends strictly
+on global band envelopes, where minor ML frequency
+shifts (0.2 −0.4 THz) can artificially open, close, or re-
+order narrow band gaps. Filtering for gaps larger than
+1 THz [which is much larger than our minimum gap
+threshold (δgap)] eliminates false detections from model
+noise, which should be considered in selection rules.
+We selected three materials to demonstrate the phonon
+dispersion curves comparison: GaP (mp-2490) and MgI2
+(mp-23205), which are two well-known AO and OO PBG
+materials, and Si2Mg3H4O9 (mp-23764), which is a mate-
+rial with a very large PBG (> 79 THz). The calculated
+phonon dispersions and PBG for these materials show
+good agreement with previously reported literature val-
+ues [27, 43–46]. Although there may be some frequency
+shifts in ML modes, especially in optical bands, the PBGs
+are similar (Fig. 1b–d).
+High-fidelity phonon data enable a rigorous assessment
+of the thermal properties of materials in the benchmark
+dataset. Therefore, we calculated Helmholtz free energy,
+entropy, and constant-volume heat capacity (Cv) for the
+benchmark dataset. Comparing the ML data with DFT
+yielded very close results (Fig. 1e); in particular, the
+ML-predicted and DFT-calculated Cv are almost iden-
+tical, with an RMSE of 3.66 J/K/mol and an MAE of
+1.59 J/K/mol. The errors in predicted free energy are
+larger, with an RMSE of 9.94 kJ/mol and an MAE of
+4.81 kJ/mol. Similarly, entropy errors show an RMSE of
+28.50 J/K/mol and an MAE of 13.53 J/K/mol.
+
+
+4
+B.
+High-throughput calculations
+We proceed to perform phonon calculations and iden-
+tify materials with PBG in the MP database. We applied
+a screening criterion before starting the high-throughput
+calculations (Fig. 2a).
+We limited our study to ma-
+terials with fewer than 100 atoms in the conventional
+unit cell and to experimentally observed materials based
+on MP entries. We also removed materials with energy
+above convex hull (EHull) more than 0.2 eV/atom. Next,
+we performed phonon calculations for 42,347 materials
+and found that 29,634 are dynamically stable (no imag-
+inary frequencies > −0.1 THz).
+Finally, we analyzed
+the phonon band structures and identified materials with
+PBGs exceeding 1 THz (≈4.14 meV). The number of oc-
+currences of each element in 11,176 materials with PBGs
+shows that oxides are the most common, with an ≈35%
+share of materials in our dataset, followed by Si, B, S, P,
+and H (Fig. 2b). Notably, alkali and alkali-earth metals
+comprised a large group in our dataset.
+We identified 270 AO PBG materials, and more than
+98% of our dataset (10,960 materials) consists of OO
+PBG materials (Fig. 2c). Most PBGs are below 20 THz,
+and the maximum PBG is 23.92 THz for AO and
+120.59 THz for OO. As expected, the average PBG
+across elements in the periodic table reveals a pronounced
+dependence on atomic mass, where light elements ex-
+hibit significantly larger band gaps than heavier ele-
+ments (Fig. 2d). Hydrogen dominates the distribution,
+with a maximum of 39.05 THz, followed by first-row p-
+block elements such as nitrogen (18.51 THz) and car-
+bon (17.16 THz), driven by the large frequency separa-
+tion between lightweight optical vibrations and heavier
+or acoustic modes. In contrast, the average PBG reduces
+for lighter alkali and alkaline-earth metals (e.g., Na at
+11.97 THz and K at 11.89 THz), while the vast majority
+of d-block transition metals and post-transition metals
+fall into the lower regime below 6 THz (reaching min-
+ima such as Sb at 3.49 THz, Hf at 3.51 THz, and Ge at
+3.53 THz).
+C.
+Phonon band gap and thermal conductivity
+Here, we focus on the thermodynamic and lattice ther-
+mal conductivities of materials exhibiting PBGs.
+By
+cross-referencing MP and AFLOW entries via unique
+Inorganic Crystal Structure Database (ICSD) identifiers
+[47], we retrieved the room-temperature lattice thermal
+conductivity (κ) for 993 compounds across both AO and
+OO PBG systems (SM Tables S1 and S2 [42]). To eval-
+uate vibrational-mode population alongside heat trans-
+port, we also evaluated the molar heat capacity at con-
+stant volume (CV ) at 300 K.
+The room-temperature lattice thermal conductivities
+were extracted from the AFLOW materials database. In
+AFLOW, κ was computed using the Automatic GIBBS
+Library (AGL) coupled with the Automatic Elasticity
+LiBi
+LiAg
+LiHg
+SiC
+CV (J/K/mol-atom)
+(a)
+LiBi
+LiHg
+LiAg
+(b)
+FIG. 3.
+Room-temperature lattice thermal conduc-
+tivity (κ) correlations across AO PBG materials. (a)
+κ (extracted from AFLOW [28]) as a function of PBG. The
+values are color-coded based on average mass. Li-metal bi-
+nary candidates for further investigation are marked in red.
+(b) κ (extracted from AFLOW [28]) as a function of molar
+heat capacity (CV ) at 300 K, color-coded by PBG.
+Library (AEL)
+[48].
+While this model omits micro-
+scopic scattering details and lacks absolute quantitative
+accuracy, its strong correlation with experimental trends
+makes it an efficient screening descriptor. Promising can-
+didates can subsequently be modeled using full third-
+order anharmonic Boltzmann transport equation (BTE)
+simulations for quantitative accuracy.
+The impact of an AO PBG on κ depends on which
+phonon scattering channels are restricted or preserved by
+the dispersion, so materials exhibiting an AO PBG nat-
+urally occupy diverse thermal transport regimes. In AO
+PBG materials in our dataset, κ spans more than two or-
+ders of magnitude across moderate band gaps (< 5 THz).
+We identify prominent high-κ conductors, including SiC,
+MnB2, MoC, and BP, which benefit from small average
+atomic masses ( ¯
+M), stiff interatomic bonding, and high
+acoustic group velocities (Fig. 3a). Conversely, systems
+displaying exceptionally wide gaps (> 15 THz), such as
+
+
+5
+LiPt
+LiBi
+LiTl
+(a)
+(b)
+(c)
+(d)
+(e)
+(f)
+FIG. 4.
+Li–metal binaries. Phonon dispersion curves and phonon projected density of states of (a) LiPt (mp-11807), (b)
+LiBi (mp-22902), and (c) LiTl (mp-934). Bands are colored based on group velocities (|vg|). Phonon lifetimes of (d) LiPt, (e)
+LiBi, and (f) LiTl at 300 K. The color represents the phonon density. Brighter colors indicate higher phonon density (THz−1
+ps−1).
+actinide and lanthanide hydrides (AcH2, LaH2, PuH2,
+and ThH2), exhibit low lattice thermal conductivities
+(κ < 5). In these hydrides, the substantial gap is driven
+predominantly by the light hydrogen atom, which shifts
+optical branches to frequencies well above 20 THz while
+leaving the heavy-metal acoustic branches low-lying and
+densely scattered. The same trend holds for OO materi-
+als, while the low-PBG materials show a smaller κ than
+the AO materials (SM Fig. S2 [42]). This makes AO PBG
+more interesting for further studies.
+Comparing κ against CV (Fig. 3b) highlights a clear
+decoupling between equilibrium thermodynamic heat ca-
+pacity and non-equilibrium transport. High-gap hydrides
+and light-element ceramics display substantially reduced
+heat capacities (CV ∼12.5–15 J/K/mol-atom), reflecting
+the quantum freeze-out of high-frequency optical modes
+at 300 K. In contrast, most materials cluster near the
+classical Dulong–Petit limit (CV ≈3R ≈24.9 J/K/mol-
+atom), yet they span a broad conductivity spectrum.
+A similar distribution appears for OO materials (SM
+Fig. S2 [42]), although their low-PBG members gener-
+ally yield lower peak κ values than their AO counter-
+parts, making AO systems particularly versatile for ther-
+mal transport engineering.
+We can identify promising low-κ candidates by zoom-
+ing in around κ < 10 W m−1 K−1 (Fig. 3a), where
+most of the materials are governed by high-mass systems
+( ¯
+M > 100 amu/atom).
+Among them, we highlight a
+group of lithium–metal binaries (LiPt, LiPd, LiBi, LiTl,
+LiPb, LiHg, and LiAg). The extreme mass disparity be-
+tween light lithium (MLi ≈6.94 amu) and heavy p- and
+d-block partners (M ∼106 −209 amu) opens an AO gap
+while heavily depressing acoustic sound velocities. Con-
+sequently, these binary systems consistently show low
+thermal conductivities (κ < 7 W m−1 K−1, with sev-
+eral dipping below 2 W m−1 K−1), establishing them
+as ideal target systems for computationally demanding
+higher-order phonon scattering and detailed lattice ther-
+mal conductivity investigations.
+D.
+Origins of low thermal conductivity
+To uncover the mechanism behind the low thermal con-
+ductivity identified in the previous section, we performed
+lattice thermal conductivity calculations using DFT for
+three representative binary systems: LiPt (mp-11807),
+LiBi (mp-22902), and LiTl (mp-934).
+The calculated
+phonon dispersion curves and atom-projected density of
+states (DOS) show clear AO gaps across all three mate-
+rials (Figs. 4a–c). Because of the extreme atomic mass
+ratio, the vibrational spectrum is sharply partitioned:
+low-frequency acoustic modes below 2 −5 THz stem al-
+most entirely from the heavy metal atoms (Pt, Bi, Tl),
+whereas high-frequency optical branches are governed by
+Li atoms.
+The heavy-metal sublattice compresses the
+acoustic branches, producing very low sound velocities;
+in particular, acoustic group velocities in LiBi and LiTl
+
+
+6
+(a)
+(b)
+FIG. 5.
+Lattice
+thermal
+conductivity
+and
+mean
+free path accumulation of selected Li-metal bina-
+ries. (a) Normalized cumulative lattice thermal conductiv-
+ity (κaccum/κtotal) at 300 K plotted against phonon mean free
+path. The horizontal dotted line marks the 50% accumulation
+threshold. (b) Calculated lattice thermal conductivity (κ) as
+a function of temperature from 300 to 800 K.
+remain well below 2 km s−1 (see SM Fig. S3 [42] for
+more detail).
+Strong anharmonic scattering is evident
+across all branches, as demonstrated by the evaluated
+phonon lifetimes at 300 K (Figs. 4d–f). Mode lifetimes
+are strongly suppressed, with most falling below 1 ps and
+almost none exceeding 2 ps.
+This pronounced phase-
+space scattering, combined with flattened dispersions,
+keeps the phonon mean free paths short.
+Spectral decomposition of the cumulative thermal con-
+ductivity (κaccum/κtotal) reveals how heat is partitioned
+across the vibrational spectrum (SM Fig. S4 [42]). Across
+the AO gap, the curve flattens because no vibrational
+states are available to conduct heat. While heavy-metal
+acoustic phonons carry ≈60% of the heat, the optical Li
+branches contribute a considerable ≈35−40% of total κ
+across all three systems. Furthermore, cumulative track-
+ing against mean free path demonstrates that 50% of the
+heat is carried by phonons with mean free paths below
+2.8 nm in LiPt and below 1.8 nm in LiBi and LiTl, with
+over 90% accumulated below 8 nm (Fig. 5a).
+Consequently, the temperature-dependent lattice ther-
+mal conductivity (κ) confirms intrinsic low values across
+the entire temperature range (Fig. 5b).
+At 300 K, κ
+reaches 2.47 W m−1 K−1 for LiPt, 0.63 W m−1 K−1 for
+LiTl, and drops to an exceptionally low 0.33 W m−1 K−1
+for LiBi.
+With increasing temperature up to 800 K,
+κ follows typical 1/T Umklapp decay [49, 50], declin-
+ing to glass-like limits [51, 52] of 0.95 W m−1 K−1 in
+LiPt and below 0.25 W m−1 K−1 in both LiTl and LiBi.
+These nanoscopic mean free paths and glass-like thermal
+conductivities demonstrate that combining large mass-
+mismatch AO gaps with heavy-element acoustic suppres-
+sion provides a robust mechanism for designing crys-
+talline materials with low thermal conductivities for ther-
+moelectric and thermal-barrier applications.
+IV.
+CONCLUSIONS
+In conclusion, we demonstrated that MatterSim pre-
+dicts phonon band gaps (PBGs) and thermodynamic
+properties with first-principles-level accuracy.
+We per-
+formed phonon calculations for 42,347 thermodynami-
+cally stable and experimentally observed materials. We
+then analyzed PBGs for dynamically stable materials
+and identified 11,176 materials with a gap larger than
+1 THz, including 10,960 with optical-optical (OO) gaps
+and 270 with acoustic-optical (AO) gaps. We also stud-
+ied the lattice thermal conductivity of materials with
+PBGs and found candidates with AO and OO gaps with
+low thermal conductivity.
+Finally, by solving the lin-
+earized phonon Boltzmann equation from first principles,
+we demonstrate low room-temperature lattice thermal
+conductivities in three Li-metal binaries: LiPt, LiTl, and
+LiBi.
+Overall, our systematic computational approach
+maps an extensive library of PBG materials with tailored
+thermal conductivities, broadening their potential across
+functional applications.
+ACKNOWLEDGMENTS
+We acknowledge the Jane and Aatos Erkko Foundation
+for funding (project EcoMet). We also thank the Finnish
+Grid and Cloud Infrastructure (FGCI) and CSC—IT
+Center for Science for computational resources. We ac-
+knowledge the EuroHPC Joint Undertaking for award-
+ing this project access to the EuroHPC supercomputer
+LUMI, hosted by CSC (Finland) and the LUMI consor-
+tium through a EuroHPC Regular Access call.
+DATA AVAILABILITY
+All data supporting the findings have been deposited
+in a JSON database at https://doi.org/10.5281/
+zenodo.22868227.
+
+
+7
+APPENDICES
+APPENDIX A: PHONON BAND GAP
+DETECTION
+Phonon frequencies ω(qν) were obtained by diagonaliz-
+ing the dynamical matrix at each wave vector q, sampled
+on a Γ-centered uniform mesh of N1 × N2 × N3 points
+in the Brillouin zone.
+Here ν = 1, . . . , Nb indices the
+branches in ascending frequency order, Nb = 3s for a
+computational cell containing s atoms, and q runs over
+all mesh points.
+For each branch ν, the sampled fre-
+quency envelope is a closed interval as
+Iν =
+
+ωmin
+ν
+, ωmax
+ν
+
+,
+ωmin / max
+ν
+≡min /max
+q
+ω(qν).
+(1)
+To construct the covered spectral regions, the inter-
+val lower bounds are set to zero (ωmin
+ν
+→max(0, ωmin
+ν
+)),
+and any branch whose maximum frequency is ≤0 is dis-
+carded. The set of valid intervals {Iν} is sorted by their
+lower bounds, and any two consecutive intervals whose
+separation is smaller than a merging tolerance δm are
+fused into a single interval. This prevents numerical near-
+degeneracies at avoided crossings from producing spuri-
+ous gaps. A phonon gap is then defined as any frequency
+interval not covered by the merged intervals, provided
+its width exceeds a minimum threshold δgap. We apply
+the gap criterion directly to the branch envelopes on the
+reciprocal q-point mesh.
+Gaps are classified by the branches they separate. The
+nac (= 3) lowest branches are designated acoustic, and
+the remaining branches are optical. This assignment is
+validated at the Γ-point by requiring |ω(Γν)| ≤δΓ for all
+ν ≤nac and |ω(Γ, nac + 1)| > δΓ; structures failing this
+check are excluded from rigorous gap classification. The
+AO gap width is then
+∆ao = ωmin
+opt −ωmax
+ac
+,
+(2)
+where
+ωmax
+ac
+=
+maxq, ν≤nac ω(qν)
+is
+the
+up-
+per
+edge
+of
+the
+acoustic
+frequency
+range
+and
+ωmin
+opt
+= max
+ 0, minq, ν>nac ω(qν)
+
+is the lower edge
+of the optical frequency range; an AO gap is reported
+if ∆ao ≥δgap. OO gaps are located analogously from
+the merged envelopes of branches ν > nac.
+The nu-
+merical parameters used throughout are nac = 3 (fixed
+by translational invariance), the numerical tolerances
+δΓ
+=
+δimag
+=
+0.10 THz (set safely above typical
+acoustic sum rule residuals),
+the merging tolerance
+δm = 0.02 THz (accounting for finite-mesh artifacts),
+the minimum gap threshold δgap = 0.30 THz (ensuring
+robustness against mesh refinement and anharmonic
+broadening), and uniform mesh dimensions were set to
+Ni = 81 for structures with fewer than 40 atoms, and
+Ni = 41 otherwise.
+APPENDIX B: PHONON THERMODYNAMIC
+PROPERTIES
+Within the harmonic approximation, the vibrational
+contributions to the Helmholtz free energy, entropy, and
+heat capacity were computed from the phonon frequen-
+cies ω(qν), obtained by diagonalizing the dynamical ma-
+trix at each wave vector q [32, 33, 53]. The Helmholtz
+free energy per unit cell is given by
+F(T) = φ + 1
+2
+X
+qν
+ℏω(qν)
++ kBT
+X
+qν
+ln
+h
+1 −exp
+
+−ℏω(qν)
+kBT
+i
+,
+(3)
+where φ is the static-lattice electronic energy per unit
+cell, ω(qν) is the angular frequency of the phonon mode
+at wave vector q and branch index ν, ℏis the reduced
+Planck constant, kB is the Boltzmann constant, and T is
+the temperature. The summations run over all phonon
+modes sampled across the reciprocal q-point mesh in the
+first Brillouin zone.
+In Eq. (3), the second term rep-
+resents the temperature-independent zero-point energy,
+while the third term accounts for finite-temperature ther-
+mal excitations.
+The vibrational entropy, derived via S = −(∂F/∂T)V ,
+is expressed as
+S(T) = 1
+2T
+X
+qν
+ℏω(qν) coth
+ℏω(qν)
+2kBT
+
+−kB
+X
+qν
+ln
+h
+2 sinh
+ℏω(qν)
+2kBT
+i
+.
+(4)
+The heat capacity is calculated as
+CV (T) = kB
+X
+qν
+
+ℏω(qν)
+kBT
+2
+exp
+h
+ℏω(qν)
+kBT
+i
+n
+exp
+h
+ℏω(qν)
+kBT
+i
+−1
+o2 .
+(5)
+[1] U. Argaman, R. E. Abutbul, Y. Golan, and G. Makov,
+Phonon band gaps in the iv-vi monochalcogenides, Phys.
+Rev. B 100, 054104 (2019).
+[2] C. Arya, J. Trautvetter, J. M. Sojo-Gordillo, Y. Kaur,
+V. Zannier, A. Nigro, F. Beltram, T. Albrigi, A. Ruiz-
+Caridad, L. Sorba, R. Rurali, and I. Zardo, Phonon inter-
+ference effects in GaAs-GaP superlattice nanowires, ACS
+Nano 19, 42013 (2025).
+[3] L. Lindsay, D. A. Broido, and T. L. Reinecke, First-
+principles determination of ultrahigh thermal conductiv-
+ity of boron arsenide: A competitor for diamond?, Phys.
+Rev. Lett. 111, 025901 (2013).
+[4] B. Wei, X. Zhang, W. Li, J. Li, Y. Li, Q. Gao, J. Hong,
+C.-W. Nan, and Y.-H. Lin, Optical phonons on thermal
+
+
+8
+conduction in advanced materials, Appl. Phys. Rev. 12,
+011324 (2025).
+[5] X. Qian, J. Zhou, and G. Chen, Phonon-engineered ex-
+treme thermal conductivity materials, Nat. Mater. 20,
+1188–1202 (2021).
+[6] M. Sledzinska, B. Graczykowski, J. Maire, E. Chavez-
+Angel, C. M. Sotomayor-Torres, and F. Alzina, 2D
+phononic crystals: Progress and prospects in hypersound
+and thermal transport engineering, Adv. Funct. Mater.
+30, 1904434 (2020).
+[7] S.-D. Guo and B.-G. Liu, Ultrahigh lattice thermal con-
+ductivity in topological semimetal TaN caused by a
+large acoustic-optical gap, J. Phys.:Condens. Matter. 30,
+105701 (2018).
+[8] O. Florez, G. Arregui, M. Albrechtsen, R. C. Ng,
+J. Gomis-Bresco, S. Stobbe, C. M. Sotomayor-Torres,
+and P. D. Garc´ıa, Engineering nanoscale hypersonic
+phonon transport, Nat. Nanotechnol. 17, 947–951 (2022).
+[9] B. Liao, B. Qiu, J. Zhou, S. Huberman, K. Esfarjani,
+and G. Chen, Significant reduction of lattice thermal
+conductivity by the electron-phonon interaction in sili-
+con with high carrier concentrations: A first-principles
+study, Phys. Rev. Lett. 114, 115901 (2015).
+[10] A. Sgouros, M. M. Sigalas, G. Kalosakas, K. Papagelis,
+and N. I. Papanicolaou, Phononic band gap engineering
+in graphene, J. Appl. Phys. 112, 094307 (2012).
+[11] L. Yang, N. Yang, and B. Li, Extreme low thermal con-
+ductivity in nanoscale 3D Si phononic crystal with spher-
+ical pores, Nano Lett. 14, 1734 (2014).
+[12] J.-W. Jiang, Phonon bandgap engineering of strained
+monolayer MoS2, Nanoscale 6, 8326 (2014).
+[13] X. Yu and J. Hong, Absence of phonon gap driven ul-
+tralow lattice thermal conductivity in half-heusler Lu-
+NiBi, J. Mater. Chem. C 9, 12420 (2021).
+[14] M. Hong, Y. Wang, T. Feng, Q. Sun, S. Xu, S. Mat-
+sumura, S. T. Pantelides, J. Zou, and Z.-G. Chen, Strong
+phonon–phonon interactions securing extraordinary ther-
+moelectric Ge1–xSbxTe with Zn-alloying-induced band
+alignment, J. Am. Chem. Soc. 141, 1742 (2019).
+[15] V. L. Deringer, M. A. Caro, and G. Cs´anyi, Machine
+learning interatomic potentials as emerging tools for ma-
+terials science, Adv. Mater. 31, 1902765 (2019).
+[16] J. Behler, Four generations of high-dimensional neural
+network potentials, Chem. Rev. 121, 10037 (2021).
+[17] R. Jinnouchi and S. Minami, Machine learning force fields
+in electrochemistry: From fundamentals to applications,
+ACS Nano 19, 22600 (2025).
+[18] G. Benedini, A. Loew, M. Hellstrom, S. Botti, and
+M. A. L. Marques, Universal machine learning poten-
+tial for systems with reduced dimensionality, AI Sci. 1,
+025005 (2025).
+[19] M. O. Sauer, P. M. Lyngby, and K. S. Thygesen,
+Dispersion-corrected machine learning potentials for 2D
+van der waals materials, Phys. Rev. Mater. 9, 074007
+(2025).
+[20] M.
+Bagheri
+and
+P.
+Koskinen,
+Machine-learning-
+accelerated metallene stabilization from high-throughput
+sandwich
+modeling
+(2026),
+arXiv:2608.01779
+[cond-
+mat.mtrl-sci].
+[21] J. Riebesell, R. E. A. Goodall, P. Benner, Y. Chiang,
+B. Deng, G. Ceder, M. Asta, A. A. Lee, A. Jain, and
+K. A. Persson, A framework to evaluate machine learning
+crystal stability predictions, Nat. Mach. Intell. 7, 836–847
+(2025).
+[22] E. Berger, M. Bagheri, and H.-P. Komsa, Screening of
+material defects using universal machine-learning inter-
+atomic potentials, Small 21, e03956 (2025).
+[23] M. Bagheri and P. Koskinen, Lateral graphene-metallene
+interfaces at the nanoscale, Nanoscale 18, 188 (2026).
+[24] A. Loew, D. Sun, H.-C. Wang, S. Botti, and M. A. L.
+Marques, Universal machine learning interatomic poten-
+tials are ready for phonons, npj Comput. Mater. 11, 178
+(2025).
+[25] M. Bagheri, E. Berger, H.-P. Komsa, and P. Koskinen,
+Massive discovery of low-dimensional materials from uni-
+versal computational strategy, Chem. Mater. 38, 2395–
+(2026).
+[26] A. Jain, S. P. Ong, G. Hautier, W. Chen, W. D. Richards,
+S. Dacek, S. Cholia, D. Gunter, D. Skinner, G. Ceder,
+and K. a. Persson, The materials project: A materials
+genome approach to accelerating materials innovation,
+APL Mater. 1, 011002 (2013).
+[27] A. Togo and I. Tanaka, First principles phonon calcula-
+tions in materials science, Scr. Mater. 108, 1 (2015).
+[28] M. Esters, C. Oses, S. Divilov, H. Eckert, R. Friedrich,
+D. Hicks, M. J. Mehl, F. Rose, A. Smolyanyuk, A. Cal-
+zolari, X. Campilongo, C. Toher, and S. Curtarolo,
+aflow.org: A web ecosystem of databases, software and
+tools, Comput. Mater. Sci. 216, 111808 (2023).
+[29] G. Kresse and J. Furthm¨uller, Efficiency of ab-initio total
+energy calculations for metals and semiconductors using
+a plane-wave basis set, Comput. Mater. Sci. 6, 15 (1996).
+[30] G. Kresse and J. Furthm¨uller, Efficient iterative schemes
+for ab initio total-energy calculations using a plane-wave
+basis set, Phys. Rev. B 54, 11169 (1996).
+[31] P. E. Bl¨ochl, Projector augmented-wave method, Phys.
+Rev. B 50, 17953 (1994).
+[32] A. Togo, L. Chaput, T. Tadano, and I. Tanaka, Imple-
+mentation strategies in phonopy and phono3py, J. Phys.
+Condens. Matter 35, 353001 (2023).
+[33] A.
+Togo,
+First-principles
+phonon
+calculations
+with
+phonopy and phono3py, J. Phys. Soc. Jpn. 92, 012001
+(2023).
+[34] A. Togo, L. Chaput, and I. Tanaka, Distributions of
+phonon lifetimes in brillouin zones, Phys. Rev. B 91,
+094306 (2015).
+[35] A. Togo, L. Chaput, T. Tadano, and I. Tanaka, Imple-
+mentation strategies in phonopy and phono3py, J. Phys.
+Condens. Matter. 35, 353001 (2023).
+[36] H. Yang, C. Hu, Y. Zhou, X. Liu, Y. Shi, J. Li, G. Li,
+Z. Chen, S. Chen, C. Zeni, M. Horton, R. Pinsler,
+A. Fowler, D. Z¨ugner, T. Xie, J. Smith, L. Sun, Q. Wang,
+L. Kong, C. Liu, H. Hao, and Z. Lu, Mattersim: A deep
+learning atomistic model across elements, temperatures
+and pressures (2024), arXiv:2405.04967.
+[37] A. H. Larsen, J. J. Mortensen, J. Blomqvist, I. E.
+Castelli, R. Christensen, M. Du lak, J. Friis, M. N.
+Groves, B. Hammer, C. Hargus, E. D. Hermes, P. C.
+Jennings, P. B. Jensen, J. Kermode, J. R. Kitchin, E. L.
+Kolsbjerg, J. Kubal, K. Kaasbjerg, S. Lysgaard, J. B.
+Maronsson, T. Maxson, T. Olsen, L. Pastewka, A. Pe-
+terson, C. Rostgaard, J. Schiøtz, O. Sch¨utt, M. Strange,
+K. S. Thygesen, T. Vegge, L. Vilhelmsen, M. Walter,
+Z. Zeng, and K. W. Jacobsen, The atomic simulation en-
+vironment—a python library for working with atoms, J.
+Phys.:Condens. Matter. 29, 273002 (2017).
+[38] E. Bitzek, P. Koskinen, F. G¨ahler, M. Moseler, and
+P. Gumbsch, Structural relaxation made simple, Phys.
+
+
+9
+Rev. Lett. 97, 170201 (2006).
+[39] S. P. Ong, S. Cholia, A. Jain, M. Brafman, D. Gunter,
+G. Ceder, and K. A. Persson, The materials application
+programming interface (API): A simple, flexible and ef-
+ficient API for materials data based on representational
+state transfer (REST) principles, Comput. Mater. Sci.
+97, 209 (2015).
+[40] S. P. Ong,
+W. D. Richards,
+A. Jain,
+G. Hautier,
+M. Kocher, S. Cholia, D. Gunter, V. L. Chevrier, K. A.
+Persson, and G. Ceder, Python materials genomics (py-
+matgen): A robust, open-source python library for ma-
+terials analysis, Comput. Mater. Sci. 68, 314 (2013).
+[41] R. H. Taylor, F. Rose, C. Toher, O. Levy, K. Yang,
+M.
+Buongiorno
+Nardelli,
+and
+S.
+Curtarolo,
+A
+RESTful API for exchanging materials data in the
+AFLOWLIB.org consortium, Comput. Mater. Sci. 93,
+178 (2014).
+[42] See Supplemental Material at [URL here] for additional
+results on benchmarks; thermal conductivity and molar
+heat capacity of optical–optical phonon band gap mate-
+rial; list of materials with available thermal conductivity
+and their metadata; supplementary data for thermal con-
+ductivity results of Li-metal binaries.
+[43] H. Fu, V. Ozoli¸nˇs, and A. Zunger, Phonons in GaP quan-
+tum dots, Phys. Rev. B 59, 2881 (1999).
+[44] J. Zhu and U. Schwingenschl¨ogl, Structural and elec-
+tronic properties of silicene on MgX2 (X = Cl, Br, and
+I), ACS Appl. Mater. Interfaces 6, 11675 (2014).
+[45] C. Zhang, X. Jiang, X. Wang, X. Cao, L. Zhou, Y. Xing,
+and N. Xu, The effect of optical-acoustic phonon coupling
+on the thermal conductivity of 2D MgI2, Phys. Chem.
+Chem. Phys. 26, 22509 (2024).
+[46] M. Bagheri and H.-P. Komsa, High-throughput compu-
+tation of Raman spectra from first principles, Sci. Data
+10, 80 (2023).
+[47] D. Zagorac,
+H. M¨uller,
+S. Ruehl,
+J. Zagorac, and
+S. Rehme, Recent developments in the inorganic crys-
+tal structure database: theoretical crystal structure data
+and related features, J. Appl. Crystallogr. 52, 918 (2019).
+[48] C. Toher, C. Oses, J. J. Plata, D. Hicks, F. Rose,
+O. Levy, M. de Jong, M. Asta, M. Fornari, M. Buon-
+giorno
+Nardelli,
+and
+S.
+Curtarolo,
+Combining
+the
+AFLOW GIBBS and elastic libraries to efficiently and
+robustly screen thermomechanical properties of solids,
+Phys. Rev. Mater. 1, 015401 (2017).
+[49] D. A. Broido, M. Malorny, G. Birner, N. Mingo, and
+D. A. Stewart, Intrinsic lattice thermal conductivity of
+semiconductors from first principles, Appl. Phys. Lett.
+91, 231922 (2007).
+[50] L. Lindsay and D. A. Broido, Three-phonon phase space
+and lattice thermal conductivity in semiconductors, J.
+Phys. Condens. Matter. 20, 165209 (2008).
+[51] D. G. Cahill, S. K. Watson, and R. O. Pohl, Lower limit
+to the thermal conductivity of disordered crystals, Phys.
+Rev. B 46, 6131 (1992).
+[52] M. Simoncelli, N. Marzari, and F. Mauri, Unified theory
+of thermal transport in crystals and glasses, Nat. Phys.
+15, 809–813 (2019).
+[53] A. Togo, L. Chaput, I. Tanaka, and G. Hug, First-
+principles phonon calculations of thermal expansion in
+ti3sic2, ti3alc2, and ti3gec2, Phys. Rev. B 81, 174301
+(2010).

@@ -1,0 +1,3452 @@
+LeIFF: A localized-electron and ion force field for coupled
+nuclear and electronic dynamics
+Anthony Mannino1,2, Isidro Losada3, Simon Divilov7, Michelle Fritz3, Younos Hashem1,2, Ashraf
+Mrabet1, Paula Mori S´anchez4, Javier Junquera5, Mariv´ı Fern´andez-Serra1,2,*, and Jose M.
+Soler3,6,*
+1Physics and Astronomy Department, Stony Brook University, Stony Brook, New York 11794-3800, United States
+2Institute for Advanced Computational Science, Stony Brook University, Stony Brook, New York 11794-3800,
+United States
+3Dep. de F´ısica de la Materia Condensada, Univ. Aut´onoma de Madrid, 28049 Madrid, Spain
+4Dep. de Qu´ımica, Univ. Aut´onoma de Madrid, 28049 Madrid, Spain
+5Dep. de Ciencias de la Tierra y F´ısica de la Materia Condensada, Fac. de Ciencias, Univ. de Cantabria, 39005
+Santander, Spain
+6Inst. de F´ısica de la Materia Condensada (IFIMAC), Univ. Aut´onoma de Madrid, 28049 Madrid, Spain
+7Thomas Lord Department of Mechanical Engineering and Materials Science, Duke University, Durham, North
+Carolina, United States
+*jose.soler@uam.es; marivi.fernandez-serra@stonybrook.edu
+November 24, 2026
+Abstract
+Classical and machine-learned interatomic potentials enable large-scale simulations by re-
+placing electronic structure with an effective energy surface for nuclear motion. This excludes
+electronic dynamics, electronic excitation and energy exchange between electrons and ions.
+First-principles electron dynamics can describe these processes, but its computational cost re-
+stricts system sizes and simulation times. Electron force fields offer an intermediate description
+by treating electrons as semiclassical dynamical particles interacting with ions. We introduce
+the localized-electron and ion force field (LeIFF), a compact physical model for both ground-
+state bonding and excited electron dynamics. Valence electrons are represented by spin-labeled
+spherical charge distributions with dynamical centers and widths. The energy combines analytic
+electronic kinetic, Coulomb, and dispersion terms with spline-interpolated short-range interac-
+tions fitted to a large molecular data set. The resulting energy surface describes a variety of
+ground state properties across diverse bonding environments and charge states. It also pro-
+vides a qualitative description of electronic behavior away from equilibrium. It shows improved
+robustness, accuracy, and transferability relative to earlier electron force-fields. Without any
+solid-state training, the same model describes dielectric screening and collective electronic re-
+sponse in silicon. LeIFF thus opens a route to large-scale simulations of nonadiabatic processes
+in molecules and solids, combining chemical bonding and nonequilibrium electronic motion
+within a common physical framework.
+1
+Introduction
+First-principles
+electronic-structure
+methods
+provide a systematic description of bonding and
+electronic response, but their computational
+cost restricts the length and time scales accessi-
+ble to molecular dynamics [1, 2]. Classical force
+1
+arXiv:2611.31029v1  [cond-mat.mes-hall]  23 Nov 2026
+
+
+fields extend these scales by replacing the elec-
+tronic problem with effective interactions be-
+tween atoms [3, 4].
+Polarizable models, in-
+cluding induced-dipole and Drude-oscillator ap-
+proaches, describe electronic response through
+auxiliary variables, while charge-equilibration
+and reactive models permit changes in charge
+distribution or bonding [5–8]. These approaches
+capture important effects of electronic redis-
+tribution without representing individual elec-
+trons.
+Machine-learned
+interatomic
+potentials
+(MLIPs) replace fixed analytic forms with
+flexible representations fitted to electronic-
+structure data [9–12].
+They can reproduce
+potential-energy
+surfaces
+obtained
+from
+density-functional theory (DFT) with high ac-
+curacy within their training domain [13]. The
+distinction relevant here is between learning
+an effective nuclear potential-energy surface
+and constructing a model in which electronic
+coordinates themselves can move.
+The latter
+offers a direct route to coupling nuclear motion
+to an evolving, albeit approximate, electronic
+charge distribution.
+Explicit-electron models occupy an interme-
+diate position between atomistic force fields
+and electronic-structure methods. Su and God-
+dard’s electron force field (hereafter SG-eFF)
+represents
+individual
+electrons
+by
+floating
+Gaussian wave packets with dynamical centers
+and sizes [14, 15]. In its original formulation,
+the energy combines Gaussian-wave-packet ki-
+netic and electrostatic terms with an effective
+spin-dependent Pauli interaction [15].
+Appli-
+cations of SG-eFF included the equation of
+state and shock compression of warm dense
+hydrogen, as well as assessments of ground-
+state systems with covalent, ionic, multicen-
+ter, and metallic bonding [15].
+Later work
+addressed electronic effects during silicon frac-
+ture [16]. More broadly, wave-packet molecular
+dynamics uses restricted electronic wave func-
+tions to approximate nonadiabatic dynamics in
+quantum plasmas; the treatment of exchange
+and the choice of wave-packet shape are cen-
+tral approximations [17].
+Recent anisotropic
+wave-packet models illustrate the sensitivity
+of electronic structure and transport to the
+spherical-packet restriction [18]. Recent bench-
+marking of SG-eFF for water radiation chem-
+istry illustrates its ability to describe elec-
+tronic stopping and radiation-induced dynam-
+ics, while also highlighting limitations in molec-
+ular energetics and quantitative reaction pre-
+dictions [19]. These findings highlight the need
+to constrain and validate equilibrium chemistry
+and nonequilibrium electronic dynamics within
+a common framework.
+A complementary line of work develops
+semiclassical electrons for molecular chemistry.
+The LEWIS model uses independently mobile
+valence-electron pairs to describe water’s polar-
+ization, flexibility, and dissociation [20]; sub-
+sequent models and applications are reviewed
+by Bai et al. [21].
+Other approaches include
+eReaxFF, which incorporates explicit electrons
+into a reactive force-field framework [22], and
+C-GeM, which represents atomic cores and
+electronic shells by Gaussian charge distribu-
+tions [23].
+Cools-Ceuppens et al.
+intro-
+duced the electron machine-learning potential
+(eMLP), whose explicit electron-pair positions
+are connected to localized molecular orbitals
+or Wannier centers [24].
+That model demon-
+strates accurate electronic response properties
+for molecular and crystalline benchmarks.
+In
+its published molecular dynamics formulation,
+eMLP is restricted to the Born–Oppenheimer
+approximation: electron-pair positions are min-
+imized at each nuclear time step and remain
+at their instantaneous electronic energy mini-
+mum [24]. This treatment describes adiabatic
+electronic response but does not propagate in-
+dependent nonequilibrium electronic motion.
+We introduce the localized-electron and ion
+force field (LeIFF) [25, 26], designed to describe
+molecular chemistry and nonequilibrium elec-
+tronic dynamics within a common, physically
+grounded energy model. Like SG-eFF, LeIFF
+propagates individual spin-labeled electron cen-
+ters and widths together with the nuclei, al-
+lowing electronic motion away from its instan-
+taneous energy minimum and energy exchange
+2
+
+
+with nuclear motion.
+The distinction from SG-eFF lies in more
+flexible electron-electron and electron-ion inter-
+actions and in their optimization for a wide
+range of molecular properties: electron centers
+and widths are fitted to localized Boys [27] or-
+bital calculations, while molecular geometries,
+energetics and response properties are fitted to
+a large reference data set.
+LeIFF treats valence electrons explicitly and
+represents frozen-core ions for elements in the
+first three periods of the periodic table. Gaus-
+sian charge distributions determine the electro-
+static interactions, while spline functions de-
+scribe the width-dependent kinetic coefficient
+and the short-range core–electron and spin-
+dependent electron–electron potentials.
+To-
+gether with an explicit dispersion contribution,
+this representation allows a common functional
+form to accommodate different electron sizes,
+charge states, and bonding environments.
+Boys-localized orbitals [27] and maximally lo-
+calized Wannier functions (MLWFs) [28, 29]
+provide the electronic-structure interpretation
+of the electron centers and widths. In fitting,
+MLWF centers and spreads serve as explicit
+targets for electron positions and widths, an-
+choring the electronic configurations to first-
+principles reference data.
+We fit these elec-
+tronic targets jointly with molecular structures
+and energetics, polarizabilities, and vibrational
+and electronic normal-mode energies for 731
+atoms, molecules, and ions containing elements
+through argon.
+Together, these targets con-
+strain the preferred electronic configurations,
+the relative energies of molecular states, and the
+local response of the coupled nuclear–electronic
+energy landscape. This joint calibration seeks
+stable, chemically meaningful electronic config-
+urations and consistent nuclear and electronic
+forces across diverse chemistries within one pa-
+rameterization. Gradients of equilibrium prop-
+erties are evaluated through linear response at
+each relaxed geometry, capturing the effect of
+relaxation without differentiating through the
+geometry optimization or repeating it for each
+parameter perturbation.
+We test chemical transferability on QM9 [30]
+molecules without refitting the force-field in-
+teractions and examine collective electronic re-
+sponse in silicon without fitting to solid-state
+data. These tests probe the ability of a param-
+eterization developed from atoms, molecules,
+and ions to describe both molecular chemistry
+and nonequilibrium electronic motion in a solid.
+Section 2 presents the energy function and its
+spline representation. Section 3 describes ini-
+tialization, relaxation, and parameter optimiza-
+tion. Section 4 assesses molecular ground-state
+properties, compares LeIFF with SG-ECP, dis-
+cusses electronic normal modes, and tests trans-
+ferability to QM9 [30] and crystalline silicon.
+Section 5 summarizes the results and directions
+for further development.
+2
+The LeIFF Model
+2.1
+Dynamical
+variables
+and
+LeIFF functional form
+The complete set of dynamical variables for a
+system of NI nuclei and Ne electrons consists
+of the nuclear positions {RI}, the electron cen-
+ters {ri}, and the electron widths {wi}. The
+radial spread of our electrons is ⟨r2⟩= 3w2
+i ,
+providing a direct connection to the spread of
+Boys orbitals [27] and maximally localized Wan-
+nier functions [28]. Each electron also carries a
+fixed spin label σi ∈{↑, ↓}. The total energy
+Etot({RI}, {ri}, {wi}) governs the coupled evo-
+lution of nuclei and electrons. The nuclear po-
+sitions and electron centers are assigned masses
+MI and me, respectively, whereas each width
+coordinate is assigned an effective mass 3me.
+For a spherical Gaussian, the width describes an
+isotropic dilation in three spatial directions, giv-
+ing a width kinetic term 3me ˙w2
+i /2. This choice
+is consistent with Gaussian wave-packet dynam-
+ics [17].
+In the present model, all interactions are
+3
+
+
+pairwise. The total energy is
+E =
+X
+i
+cK(wi)
+w2
+i
++
+X
+I<J
+zIzJ
+rIJ
++
+X
+i<j
+1
+rij
+erf
+
+rij
+√
+2 wij
+
+−
+X
+I,j
+zI
+rIj
+erf
+ rIj
+√
+2 wj
+
++
+X
+i<j
+VvdW(rij, wi, wj)
++
+X
+Ij
+V cv
+ZI (rIj, wj)
++
+X
+i<j
+V vv
+σiσj(rij, wi, wj).
+(1)
+where uppercase and lowercase indices label
+ions and valence electrons, respectively, ZI and
+zI are the atomic number and the valence charge
+of atom I, rij = |ri −rj|, and wij =
+q
+w2
+i + w2
+j.
+Atomic units (ℏ= me = e = 4πε0 = 1) are used
+throughout.
+The first term is the kinetic self-energy of the
+independent electrons, and the w2 denominator
+captures its main width dependence. We allow
+an additional width dependence of the coeffi-
+cient cK(w), parameterized with a cubic spline
+interpolation.
+This dependence is discussed
+in Section S1 of the Supplementary Informa-
+tion (SI), and the fitted coefficient is shown in
+Fig. S1.
+Terms (2-4) are long-range electrostatic inter-
+actions between point-like ions, between local-
+ized electrons, and between ions and electrons,
+respectively. In these terms, we use Gaussian
+electron distributions that yield convenient an-
+alytic formulas.
+However, we are not assum-
+ing that our localized electrons have a Gaussian
+radial dependence because the short-range po-
+tentials V cv and V vv absorb corrections to the
+Gaussian shape.
+The fifth term is the van der Waals energy.
+The last two terms are short-range electron-
+ion and electron-electron interactions parame-
+terized with 2D and 3D cubic spline interpola-
+tions, respectively.
+2.2
+Van der Waals Interaction
+Though frequently treated with atom-atom po-
+tentials, van der Waals (vdW) interactions arise
+from electron-electron correlations.
+Indeed,
+they can be described as a change of zero-point
+energy of the electron vibrations [31, 32]. Then,
+the vdW attraction between two subsystems
+arises from the decrease of the (sum of) vibra-
+tion frequencies produced by their dipole-dipole
+electrostatic coupling. LeIFF offers a straight-
+forward implementation of this method, by con-
+structing and diagonalizing the dynamical ma-
+trix of all the electronic degrees of freedom and
+subtracting the sum of (the square root of) its
+diagonal terms from the sum of its eigenvalues.
+Although this approach accounts for many-
+body correlations,
+it requires an expensive
+O(N 3) diagonalization to calculate a relatively
+minor energy term. Therefore, we have also im-
+plemented an alternative treatment in Eq.(1) of
+the vdW energy with (valence) electron-electron
+pairwise potentials, neglecting the small effect
+of ion-core polarization.
+However, the −1/r6
+decay of the vdW potential does not allow to
+include it in our short range e-e potential and
+we use a specific term:
+EvdW(rij, wi, wj) = −1
+4
+X
+i<j
+D2
+ij
+ΩiΩj(Ωi + Ωj) (2)
+with Ωi = 1
+2
+p
+w−4
+i
++ w−4
+0 , w0 = 3 Bohr, D2
+ij =
+f(rij/wij)/w6
+ij, and
+f(x)
+=
+1
+x6
+
+6 erf2
+ x
+√
+2
+
+−4
+r
+2
+πe−x2/2 erf
+ x
+√
+2
+
+(x3 + 3x)
++ 2
+πe−x2(x6 + 4x4 + 6x2)
+
+.
+(3)
+For rij →∞and wij << w0, this reduces to
+−C6,ij/r6
+ij with C6,ij = 12w4
+i w4
+j/(w2
+i + w2
+j). A
+full derivation of Eq. (2) is given in Section S2
+of the SI.
+4
+
+
+2.3
+Short-range interactions
+In a cubic spline interpolation of a function
+f(x), we must specify n knots xi, i = 1, . . . , n,
+the endpoint derivatives f ′
+= df/dx at x1
+and xn, and the function value fi = f(xi) at
+each knot. The interpolating function is a cu-
+bic polynomial in each interval [xi, xi+1], whose
+coefficients enforce continuity of the function
+and its first two derivatives at each interior
+knot [33]. It can be written as
+f(x) = p0(x) +
+n
+X
+i=1
+fi pi(x)
+(4)
+where pi(x) is a piecewise cubic polynomial,
+with continuous value and first two derivatives,
+obeying pi(xj) = δij and p′
+i(x1) = p′
+i(xn) = 0.
+p0(x) is also a piecewise cubic polynomial obey-
+ing p0(xi) = 0 and the specified end derivatives
+for f(x). Alternatively, one may specify natu-
+ral endpoint conditions, f ′′(x) = 0, for one or
+both of x1 and/or xn, in which case p′′
+i (x) = 0
+at the endpoints. In our interpolations, either
+f ′(x) = 0 (when this is known by symmetry) or
+f ′′(x) = 0 at all endpoints, so that p0(x) = 0 in
+all cases. This representation provides analytic
+derivatives ∂kf(x)/∂xk and ∂f(x)/∂fi.
+A two-variable function f(x, y) can also be
+expanded as
+f(x, y) = p0(x) q0(y) +
+n1
+X
+i=1
+n2
+X
+j=1
+fij pi(x) qj(y)
+(5)
+where qj(y) are piecewise cubic polynomials in
+[y1, yn2]. This tensor-product construction ex-
+tends directly to three or more dimensions.
+The
+functions
+cK(w),
+V cv
+ZI (rIj, wj),
+and
+V vv
+σiσj(rij, wi, wj)
+are
+parameterized
+as
+1D,
+2D,
+and
+3D
+spline
+interpolations,
+respec-
+tively.
+To
+improve
+smoothness
+and
+in-
+terpolation
+ranges,
+the
+independent
+vari-
+ables
+are
+{log(w)},
+{rIj/wj, log(wj)},
+and
+{rij/wij, log(wij), log(wi/wj)} and the interpo-
+lated functions are cK, log(V cv
+Z ), and log(|V vv
+σσ′|).
+There are 18 functions V cv
+Z
+for Z = 1, ..., 18
+(first three periods of the periodic table) and
+0
+1
+2
+3
+4
+5
+6
+rij/wij
+−0.2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+Vvv
+σσ0 (Ha)
+σ = σ0
+σ = −σ0
+Figure 1: Short-range interaction potentials be-
+tween two valence electrons with wi = wj = 1
+Bohr. The parallel-spin interaction is positive
+due to Pauli repulsion, whereas the antiparallel-
+spin interaction is negative due to correlation
+effects, favoring electron pairing.
+two different functions V vv
+σσ′, for σ = σ′ (parallel
+spin) and σ = −σ′ (opposite spin). We use 6
+knots for cK, 5 × 5 knots for V cv
+Z , and 5 × 5 × 3
+knots for V vv
+σσ′ and the function values at the
+knots are our LeIFF optimization parameters
+(606 parameters in total).
+V vv
+σσ (parallel spins) is positive due to Pauli re-
+pulsion. V cv
+Z is also repulsive for Z > 2 because
+of the Pauli repulsion between the ion core and
+the valence electron. For Z = 1, 2 the interac-
+tion is negative for small r/w and positive after-
+wards because of the deviation of the electron
+shape from the Gaussian used in the electro-
+static term. In this case, we use sinh(V cv
+Z /Ec)
+with Ec = 10−2 Ha, rather than log(V cv
+Z ), as the
+interpolated function.
+V vv
+σσ′ is negative for σ = −σ′ (opposite spins)
+due to correlation effects. Figure S4 in the SI
+shows V cv
+Z (r/w) for Z = 1, . . . , 18 and w = 0.95
+Bohr (most w values are in the range 0.5 < w <
+1.5 Bohr). Figure 1 shows V vv
+σσ′ for parallel and
+antiparallel spins with wi = wj = 1 Bohr. No-
+tice that |V vv
+σσ′| is much larger for parallel than
+antiparallel spins. Thus, short-range correlation
+is much weaker than Pauli repulsion.
+5
+
+
+3
+Training Procedure
+3.1
+Loss Function
+The LeIFF parameters are the function values
+fi at the spline interpolation knots xi of func-
+tions cK, V cv
+Z , and V vv
+σσ′. They are optimized by
+minimizing a multi-target loss function
+L(f) =
+X
+I
+l(yI(f), σI) ,
+(6)
+where f = {fi} is the vector of all LeIFF pa-
+rameters and yI(f) is the residual of the I-th
+target. σI is the associated tolerance (not to
+be confused with the electron spins), with 1/σ2
+I
+playing the role of a weight assigned to the I-th
+term. The single-target loss (shown in Fig. S3
+in the SI) is
+l(y, σ) =
+(y/σ)2
+1 + |y/σ|/λ
+(7)
+with λ
+=
+5.
+This smooth robust loss is
+quadratic for |y|/σ ≪λ and asymptotically
+linear for |y|/σ
+≫
+λ.
+Its derivative ap-
+proaches a finite magnitude, reducing the in-
+fluence of extreme residuals. The quadratic-to-
+linear crossover follows the principle of robust
+estimation [34], although the rational form used
+here is distinct from the standard Huber loss.
+The training targets and regularization terms
+fall into four groups:
+1. Geometric
+properties:
+relaxed
+LeIFF
+atomic positions (compared with NIST
+CCCBDB
+B3LYP
+reference
+geome-
+tries [35]); electron positions and widths
+(compared with those of Boys-Wannier
+functions); deviations from reference elec-
+tronic symmetries; dipole and quadrupole
+moments.
+2. Energies and response properties: atom-
+ization energies; ionization energies; re-
+action energies (energy differences); iso-
+mer energy differences; vibrational frequen-
+cies; static molecular polarizabilities; and
+electronic normal-mode energies compared
+with QUEST excitation energies [36, 37].
+3. Forces at reference geometries:
+atomic
+LeIFF
+forces
+at
+the
+NIST
+CCCBDB
+B3LYP geometry [35] (compared with
+SIESTA/PBE forces calculated at that
+same geometry); LeIFF electronic forces
+at the Wannier-function positions and
+spreads (compared with zero).
+4. Regularization terms to enforce smooth-
+ness:
+yf[f] =
+n
+X
+i,j=1
+Z
+Ωf
+
+∂2f
+∂xi ∂xj
+2
+dnx
+(8)
+for each n-dimensional spline-interpolated
+function f over its interpolation domain
+Ωf.
+The DFT reference calculations use the SIESTA
+code [38, 39] with the Perdew–Burke–Ernzerhof
+(PBE) exchange–correlation functional [40] and
+a double-zeta polarized basis set.
+3.2
+Initialization of electronic de-
+grees of freedom
+Like most force fields, LeIFF has multiple local
+minima as a function of the electron positions
+and widths. Although a good initialization does
+not guarantee convergence to the global min-
+imum, physically motivated initial electronic
+configurations are important for both training
+and simulation.
+We construct initial configu-
+rations from Lewis–Linnett rules [41, 42] and
+valence-shell electron-pair repulsion (VSEPR)
+theory [43].
+To set the Lewis structure for given charge,
+spin, and atomic positions, we first identify two
+types of possible electron sites: 1) bonding sites
+between pairs of atoms separated by less than
+the sum of their covalent radii plus a distance
+tolerance; 2) lone electron sites on each atom.
+The electron occupations of these sites are de-
+termined by minimizing a loss function that pe-
+nalizes deviations from: 1) filled atomic valence
+shells (octet and spin-resolved quartet rules);
+2) atomic formal charges; and 3) uniform elec-
+tron distributions among equivalent sites. This
+6
+
+
+is done while conserving the total number of
+valence electrons for each spin orientation.
+The site occupations with lowest loss values
+define the most likely Lewis–Linnett configura-
+tions. For each configuration, the electron posi-
+tions are determined according to a generaliza-
+tion of VSEPR rules [44] to open shells for spin-
+polarized systems. Electron widths are assigned
+using empirical relations depending on bond
+length, bond order, and atomic electronegativi-
+ties.
+These Lewis–Linnett-VSEPR electron sites
+serve as initial projectors for MLWF calcula-
+tions using the Wannier90 code
+[45].
+The
+Lewis-Linnet configuration leading to the most
+localized Wannier functions is finally selected
+and the converged Wannier centers and spreads
+provide the first-principles electronic training
+data for LeIFF. The LeIFF localized-electron
+configurations for four representative small
+molecules are shown in Fig. 2.
+3.3
+Molecular Relaxation
+Equilibrium-property targets are evaluated at
+relaxed geometries, which depend on the cur-
+rent LeIFF parameters.
+Force targets are in-
+stead evaluated at the specified reference ge-
+ometries.
+Equilibrium configurations are ob-
+tained by minimizing the total energy with
+respect to all molecular degrees of freedom
+(atomic positions {RI}, electron centers {ri},
+and electron widths {wi}) using the Newton–
+Raphson method [46],
+xk+1 = xk −H−1(xk) ∇E(xk),
+(9)
+where x = {RI, ri, wi} and H is the Hessian
+matrix, Hij = ∂2E/∂xi/∂xj.
+First and sec-
+ond derivatives are calculated analytically from
+Eqs. (1), (2), and (5).
+In general, the relaxed LeIFF geometry may
+be rotated with respect to the reference one.
+Therefore, comparison requires alignment with
+respect to translations and rotations. We alter-
+nate optimization of the rotation angles with
+matching of equivalent particles using the Hun-
+garian assignment algorithm [47, 48].
+Figure 2: LeIFF localized electrons for four rep-
+resentative molecules at their relaxed geome-
+tries:
+H2, CH, H2O, and C2H4.
+Nuclei are
+shown as small spheres colored by element and
+connected by bonds, and localized valence elec-
+trons as translucent spheres.
+Red and blue
+denote opposite spins; coincident opposite-spin
+electrons are represented by a single purple
+sphere.
+Sphere centers and radii correspond
+to the LeIFF electron positions and widths wi,
+respectively. Each molecule is scaled indepen-
+dently to fill its panel, and nuclear radii are
+schematic.
+7
+
+
+3.4
+Linear Response Gradients
+Because the equilibrium geometry x depends
+implicitly on the LeIFF parameters fα, comput-
+ing ∂L/∂fα requires the response of the relaxed
+geometry to parameter changes.
+Differentiat-
+ing the equilibrium condition ∂E/∂xi = 0 with
+respect to fα and applying the chain rule yields
+∂xi
+∂fα
+= −
+X
+j
+H−1
+ij
+∂2E
+∂xj ∂fα
+,
+(10)
+where H is the Hessian evaluated at the relaxed
+geometry. In the implementation, H−1 denotes
+a numerically regularized pseudoinverse, so that
+translational and rotational zero modes do not
+produce a singular response [49].
+This local
+response assumes a stable stationary configu-
+ration and a fixed retained Hessian subspace;
+it does not describe discontinuous switches be-
+tween minima.
+Parameter gradients of any
+equilibrium property y(x(f), f) then follow as
+dy
+dfα
+= ∂y
+∂fα
+−
+X
+ij
+∂y
+∂xi
+H−1
+ij
+∂2E
+∂xj ∂fα
+.
+(11)
+Here ∂2E/(∂xj∂fα) can be computed analyti-
+cally from Eqs. (4) and (5).
+Parameter gradients of polarizabilities and
+vibrational
+frequencies
+require
+derivatives
+up
+to
+third
+order,
+∂3E/(∂xi∂xj∂xk)
+and
+∂3E/(∂xi∂xj∂fα), also computed analytically.
+For alignment-dependent targets, the coordi-
+nate response is additionally multiplied by the
+Jacobian of the alignment transformation as fα
+changes. Further details are given in the SI.
+3.5
+Search over Local Minima
+As previously mentioned, LeIFF generally has
+multiple local minima for a given molecule. To
+improve robustness, we augment the training
+loop with an explicit geometry search: candi-
+date structures are generated by applying ran-
+dom perturbations to the current equilibrium
+geometry or to the LeIFF parameters, and each
+candidate is relaxed to a local minimum. Ge-
+ometries are then weighted by Boltzmann-like
+Figure 3: Schematic of the LeIFF training pro-
+cedure. At every iteration, (i) molecular geome-
+tries are relaxed by Newton–Raphson minimiza-
+tion, (ii) the loss function is evaluated at the
+relaxed geometries, and (iii) parameters are up-
+dated via linear response gradients. A search
+of alternative geometries is performed every n
+iterations.
+factors
+Pi =
+exp(−Li/σL)
+P
+j exp(−Lj/σL),
+σL ≈1,
+(12)
+where Li is the structural and response loss
+of the ith-minimum geometry. These weights
+favor low-loss candidates while retaining con-
+tributions from competing minima; they are
+not thermodynamic populations. An additional
+energy-ordering penalty discourages competing
+candidates whose energies lie below the energy
+of the lowest-loss minimum.
+This encourages
+consistency between the preferred reference-like
+structure and the energy landscape.
+The complete training procedure involves a
+search over candidate geometries, molecular re-
+laxation of each initial geometry, loss evalua-
+tion, linear response gradient computation, and
+parameter update via the conjugate-gradient or
+Adam [50] algorithms.
+It is summarized in
+Fig. 3.
+3.6
+Training Data
+Our model was trained on 731 atoms, molecules,
+cations and anions from the NIST Computa-
+8
+
+
+tional Chemistry Comparison and Benchmark
+Database (CCCBDB) [35] with atoms from the
+first three periods of the periodic table (up to
+Ar). Reference-data sources and the fitting pro-
+tocol are fully explained in the SI. For each sys-
+tem, the reference nuclear geometry was taken
+from the NIST B3LYP calculations with the
+largest available basis set [35, 51, 52]. The ener-
+gies and atomic forces were subsequently calcu-
+lated with SIESTA/PBE at those fixed nuclear
+coordinates, using a double-zeta plus polariza-
+tion basis.
+Wannier90 calculations based on
+the SIESTA/PBE electronic states supplied the
+localized-orbital centers and spreads. Thus, the
+structural targets are NIST B3LYP geometries,
+whereas the energy, force, and localized-orbital
+targets are based on SIESTA/PBE calculations
+at those geometries. Note that because of this
+choice, the reference PBE atomic forces need
+not vanish. Reference excitation energies from
+the QUEST database [36, 37] were also included
+in the fitting loss, a discussion about the con-
+nection between these and the electronic energy
+surface is discussed in section 4.4.
+4
+Results
+We begin by examining the fully relaxed states
+of the 731 atoms, molecules, and ions used in
+fitting.
+Of the 731 systems, four anions did
+not converge because they self-ionize.
+Con-
+ventional MLIPs are typically fitted to ener-
+gies and nuclear forces that sample a Born–
+Oppenheimer potential-energy surface. LeIFF
+instead constructs an energy surface in both nu-
+clear and explicit electronic coordinates; mini-
+mization over electron centers and widths de-
+termines its effective nuclear potential-energy
+surface. The ground-state DFT reference cal-
+culations used here provide electronic configu-
+rations and their properties, but do not map
+the energy for arbitrary electron configurations.
+Fitting must therefore constrain both the prop-
+erties of the reference states and their stability
+and energetic ordering within this larger land-
+scape. Because of this, including a system in
+the fit does not by itself ensure recovery of its
+reference electronic and nuclear ground state.
+This requirement leads to the double opti-
+mization described in Section 3: for each pa-
+rameter set, nuclear and electronic coordinates
+are relaxed in an inner energy minimization,
+while an outer optimization adjusts the in-
+teractions to reproduce properties of the re-
+sulting states.
+The comparisons below assess
+the structures and properties supported by the
+fitted electronic energy surface across diverse
+chemistries.
+They use full nuclear and elec-
+tronic relaxation, with force residuals evaluated
+separately at the prescribed reference configura-
+tions. We first present these molecular results
+and the electronic normal-mode comparisons in-
+cluded in fitting, then assess transferability to
+systems not included in the fitting.
+4.1
+Ground-State Structures and
+Properties
+The optimized spline interaction potentials are
+shown in Fig. 1 and Fig. S4 in the SI. The fitted
+potentials are smooth over the plotted ranges,
+consistent with the purpose of the smoothness
+regularization.
+Root-mean-square (RMS) errors for the re-
+ported properties are listed in Table 1.
+Parity plots for bond lengths and angles, elec-
+tron positions and widths, dipoles, polarizabil-
+ities, atomization, reaction and ionization en-
+ergies, and vibrational frequencies are shown
+in Figs. S5–S15 in the SI. The electron-width
+distributions for bonding and lone pairs in the
+relaxed training-set structures are shown in
+Fig. S9. LeIFF gives semi-quantitative agree-
+ment for several structural and energetic prop-
+erties. These comparisons quantify the fidelity
+of the states obtained by coupled nuclear and
+electronic relaxation under a common param-
+eterization.
+Transferability beyond these fit-
+ted systems is assessed in Sections 4.3 and 4.5.
+Typically, about 30 systems (roughly 5% of
+the set) are clear outliers with errors substan-
+tially above the average. Such property outliers
+motivate more flexible interactions and further
+9
+
+
+Table 1: Root-mean-square (RMS) errors and
+fitting tolerances σI of the properties included
+in the loss function for training LeIFF on 731
+atoms, molecules, and ions.
+Property
+Error
+σI
+Atomic position (˚A)
+0.128 0.053
+Electron position (˚A)
+0.321 0.265
+Electron width (˚A)
+0.065 0.053
+Dipole moment (D)
+1.71
+0.508
+Quadrupole moment (D ˚A)
+7.75
+13.45
+Polarizability (˚A3)
+9.45
+7.41
+Atomization energy (eV)
+4.36
+2.72
+Isomerization energy (eV)
+1.19
+0.54
+Reaction energy (eV)
+0.876 0.544
+Ionization energy (eV)
+2.99
+2.72
+Excitation energy (eV)
+2.49
+2.72
+Vibration frequency (cm−1)
+430
+329
+Atomic force (eV/˚A)
+17.8
+5.1
+Electron force (eV/˚A)
+53.9
+51.4
+Smooth V vv
+σσ (arb. units)
+15.8
+3.0
+Smooth V vv
+−σσ (au)
+17.8
+3.0
+Smooth V cv
+Z
+(au)
+7.3
+1.0
+analysis of initialization and competing min-
+ima. In particular, the present spherical, pair-
+wise ansatz cannot represent general angular or
+environment-dependent electronic effects. Ex-
+tensions of LeIFF to address these deficiencies
+are currently being explored and will be the sub-
+ject of a future publication.
+4.2
+Comparison with other elec-
+tron force fields
+We compare LeIFF with the effective-core-
+potential
+implementation
+of
+SG-eFF
+(SG-
+ECP [53]) distributed with LAMMPS [54, 55].
+Like LeIFF, SG-ECP describes valence elec-
+trons explicitly and represents the cores implic-
+itly. The supplied ECP parameters cover C, N,
+O, Al, and Si, with H and He treated explicitly,
+restricting the shared comparison to 262 sys-
+tems. Table 2 reports LeIFF errors over its full
+available set alongside comparisons on identical
+property-specific subsets.
+LeIFF combines broader chemical coverage
+with substantially more reliable relaxation un-
+der the tested workflows.
+Within the shared
+262-system domain, 260 LeIFF relaxations sat-
+isfied the force criterion (99.2%), compared with
+74 for SG-ECP (28.2%). On matched subsets,
+LeIFF also gives smaller errors in bond lengths,
+bond angles, dipole magnitudes, and polariz-
+abilities. The bond-length RMSE is 0.0702 ˚A
+for LeIFF, compared with 0.266 ˚A for SG-ECP,
+while the fixed-nuclei polarizability RMSEs are
+7.53 and 36.6 ˚A3, respectively.
+Atomization-
+energy estimates are additionally reported for
+all 88 reference-eligible neutral molecules. As
+some of the isolated atoms ground states are
+difficult to converge for SG-ECP, we provide
+values, with the uncertainty in the atomic and
+molecular energies retained explicitly.
+Together,
+these
+results
+demonstrate
+the
+broad applicability and practical reliability of
+LeIFF across this benchmark.
+Full computa-
+tional details and the additional comparison
+with the original SG-eFF model are provided
+in the SI.
+4.3
+Transferability evaluation
+To assess how well the model transfers beyond
+its training data, we evaluated it on 112,292
+molecules from the QM9 database [30], which
+contains organic molecules with up to nine
+heavy atoms (C, N, O, and F). Reference Wan-
+nier centers and spreads, energies, and dipole
+moments were obtained from SIESTA/PBE cal-
+culations. Reference polarizabilities and vibra-
+tional frequencies were taken from the published
+QM9 dataset [30]. Reference sources and evalu-
+ation protocols are detailed in the SI. The over-
+lap between the training set of molecules and
+the QM9 [30] set is less than 0.03%.
+Atomization energies are computed as Eat =
+P
+a εZa −Emol, where the five atomic reference
+energies εZ (H, C, N, O, F) are determined by
+a least-squares fit to the reference atomization
+energies. These five offsets calibrate the atomic
+energy reference without changing the LeIFF
+interactions, molecular structures, or response
+10
+
+
+Table 2: Force convergence and property RMSEs for LeIFF and SG-ECP. The full LeIFF column
+covers the 731-state benchmark inventory. For convergence, the matched LeIFF column uses the
+chemical domain supported by the comparator; for each property, the last two columns use identical
+available systems and features. Parentheses give system counts.
+Quantity
+LeIFF: full
+LeIFF: matched
+SG-ECP
+Force convergence
+99.5% (727/731)
+99.2% (260/262)
+28.2% (74/262)
+Bond length (˚A)
+0.126 (668)
+0.0702 (60)
+0.266 (60)
+Bond angle (◦)
+12.3 (460)
+8.55 (51)
+16.7 (51)
+Atomization energy (eV)†
+4.08 (310)
+4.78+0.07
+−0.11 (88)
+64.5+302.6
+−64.0 (88)
+Dipole magnitude (D)
+1.59 (422)
+1.31 (39)
+5.15 (39)
+Polarizability (˚A3)
+17.5 (639)
+7.53 (58)
+36.6 (58)
+Force-convergence and stability diagnostics are defined in the Supplementary Information. † Matched atomiza-
+tion estimates use the expanded 88-molecule energy assessment. Asymmetric bars give propagated sampled-
+state/evaluator sensitivity ranges, not confidence intervals.
+Table
+3:
+Root-mean-square
+(RMS)
+errors
+for 112,292 QM9 [30] molecules, using the
+property-specific reference sources described in
+the text.
+Atomization energies use the fitted
+atomic references described in the text.
+Property
+Error
+Bond distance (˚A)
+0.047
+Bond angle (◦)
+4.56
+Electron width (˚A)
+0.029
+Dipole moment (D)
+2.07
+Polarizability (˚A3)
+1.42
+Atomization energy (eV)
+2.21
+Vibration frequency (cm−1)
+250
+properties; the atomization-energy error there-
+fore measures residuals after this calibration.
+Root-mean-square (RMS) errors for the re-
+ported properties are listed in Table 3.
+Parity plots for selected properties are shown
+in Figs. 4–10 and Figs. S16–S22 in the SI.
+Together, these property comparisons test
+transferability to molecules substantially larger
+than those in the fitting set.
+The structural
+benchmark shows that multiple bonds are too
+long and that some nominally linear geometries
+bend, while the vibrational comparisons show
+overly stiff multiple bonds. Systematic discrep-
+ancies also remain in the response properties:
+Figure 4: Bond distances calculated with LeIFF
+compared with published QM9 [30] reference
+structures.
+dipole moments are overestimated, and the po-
+larizabilities of the most polarizable molecules
+are underestimated. These discrepancies point
+to specific targets for improving the localized-
+electron representation.
+11
+
+
+Figure 5: Bond angles calculated with LeIFF
+compared with published QM9 [30] reference
+structures.
+Figure 6:
+Electron widths calculated with
+LeIFF compared with DFT Wannier-function
+radii of the published QM9 [30] structures.
+4.4
+Electronic Excitation Ener-
+gies
+Electronic excitation energies can be obtained
+from the resonances of the electronic response
+to a weak perturbation.
+In time-dependent
+density-functional theory (TDDFT), the Casida
+Figure 7:
+Dipole moments calculated with
+LeIFF compared with dipole moments calcu-
+lated from the published QM9 [30] reference
+structures.
+Figure 8: Polarizabilities calculated with LeIFF
+compared with published QM9 [30] reference
+values.
+equations determine these energies from the lin-
+earized response of the electronic system [56,
+57].
+The Casida equations describe this re-
+sponse through orbital-transition amplitudes.
+LeIFF describes changes in the electronic
+density through the motion of electron centers
+12
+
+
+Figure 9: Atomization energies calculated with
+LeIFF compared with SIESTA/PBE reference
+values for the QM9 molecules [30].
+LeIFF
+atomic reference energies for H, C, N, O, and
+F are fitted by least squares to the reference at-
+omization energies.
+Figure 10: Vibrational frequencies calculated
+with LeIFF compared with published QM9 [30]
+reference frequencies. For each molecule, both
+sets are sorted and compared position by posi-
+tion.
+and variations of their widths.
+We therefore
+examine the resonances of this response by lin-
+earizing the coupled electron–ion equations of
+motion about the fully relaxed LeIFF minimum.
+This gives
+H uν = ω2
+νM uν,
+(13)
+where H is the full energy Hessian, M is the
+diagonal mass matrix, and uν contains nu-
+clear displacements, electron-center displace-
+ments, and electron-width variations. Electron
+centers and widths have masses me and 3me,
+respectively. Modes associated primarily with
+electronic motion generally occur at higher fre-
+quencies than nuclear vibrations.
+The normal-mode frequencies define possible
+resonances of the model’s electronic response.
+Their contributions to a particular observable
+depend on the mode character and its cou-
+pling to the applied perturbation.
+This pro-
+vides a physical motivation for comparing the
+electronic mode energies ℏων with molecular ex-
+citation energies. The comparison assesses how
+well LeIFF’s reduced electronic description re-
+produces these energies; it does not assume a
+correspondence between individual modes and
+quantum excited states.
+In atomic units, an electronic mode of angular
+frequency ω is compared with an excitation en-
+ergy through ℏω = ω. Width oscillations resem-
+ble radial breathing, whereas center displace-
+ments resemble dipolar motion. For hydrogen,
+these motions have the qualitative symmetry of
+1s →2s and 1s →2p excitations, respectively;
+this analogy does not make them equivalent to
+quantum transitions.
+Figure 11 compares electronic normal-mode
+energies with reference excitation energies from
+the QUEST database [36, 37]. Because these
+excitation energies were included in fitting, the
+qualitative correspondence measures the ability
+of the representation to reproduce the supplied
+electronic energy scales; it is not an independent
+test of predictive accuracy. A systematic explo-
+ration of how far LeIFF can represent molecular
+excited states will be the focus of a dedicated
+future study, including state assignments and
+coupling to external perturbations.
+The silicon study in Section 4.5 provides a
+13
+
+
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+QUEST excitation energy (eV)
+0
+2
+4
+6
+8
+10
+12
+14
+16
+LeIFF electronic mode energy (eV)
+Figure 11:
+Comparison of LeIFF electronic
+normal-mode energies with QUEST reference
+excitation energies [36, 37] included in fitting.
+Near-zero frequencies of modes that correspond
+to rotations about a cylindrical symmetry axis
+have been excluded.
+complementary assessment by following the in-
+duced electronic density and extracting dielec-
+tric and energy-loss spectra.
+These observ-
+ables connect the reduced LeIFF dynamics di-
+rectly to the density-response description used
+in TDDFT [58], extending the discussion from
+molecular electronic modes to collective excita-
+tions in a solid.
+4.5
+Transfer to crystalline Silicon
+Silicon provides a test of transfer from molecu-
+lar bonding to the structural, vibrational, and
+electronic properties of a crystal.
+Using the
+LeIFF parameterization presented in this work
+and without re-fitting to any solid-state prop-
+erty, we first calculate the diamond-Si equation
+of state and adiabatic phonon dispersion. Al-
+though LeIFF predicts a bound diamond-lattice
+minimum and the qualitative acoustic and opti-
+cal branch structure of silicon, it does not pro-
+duce good quantitave results. The equilibrium
+lattice constant of 5.20 ˚A and bulk modulus of
+238 GPa are too compact and too stiff com-
+pared with experiment (aexp = 5.43 ˚A, Bexp =
+170 GPa), and the optical phonon frequencies
+are overestimated. Nonetheless, given the qual-
+itative physics agreement, these tests establish
+a baseline for examining the electronic dynam-
+ics of the same model in a solid and allows us
+to compare and test how far the current model
+can go in the description of coupled electronic
+and ionic response. We first study the dielec-
+tric response, which probes a purely electronic
+mechanism with the ions held fixed.
+We do
+so by analyzing the dynamic response of elec-
+trons to a weak perturbation. In particular, a
+spatially uniform velocity kick of 1.25 × 10−3
+atomic units is applied to every electron center
+along x, y, and z in separate trajectories and
+the system is allowd to evolve for 8000 steps of
+0.1 atomic units. We substract the unperturbed
+current response from these trajectories in order
+to compute the dielectric function. Details are
+provided in the SI. Figure 12 shows the resulting
+dielectric function and longitudinal energy-loss
+function, −Im[1/ε(ω)]. The structured dielec-
+tric spectrum demonstrates electronic screen-
+ing, while the prominent loss feature shows that
+the localized-electron representation supports a
+collective excitation in crystalline silicon.
+The dominant broadened loss peak lies near
+19.1 eV, above the measured bulk-Si plasmon
+near 16.6 eV [59]. Thus the plasmon-like feature
+emerges without solid-state training, although
+its energy indicates an excessively stiff response
+of the electrons participating in this excitation.
+The electronic normal-mode analysis in the SI
+provides complementary evidence of collective
+longitudinal density motion.
+Electronic stopping provides a further test
+of this response under nonadiabatic conditions.
+As an ion moves through the crystal, it transfers
+energy to electronic excitations, a mechanism
+absent from ground-state Born–Oppenheimer
+dynamics [60].
+The loss function connects to
+this process through the electronic excitations
+available to absorb energy from the moving pro-
+jectile. Silicon is particularly suitable for testing
+this mechanism because published RT-TDDFT
+calculations provide reference proton-stopping
+14
+
+
+curves over a broad range of projectile ener-
+gies and crystallographic directions [60].
+We
+therefore use proton stopping to assess whether
+the electronic degrees of freedom that support
+screening and collective oscillations also de-
+scribe electronic energy deposition.
+We used
+supercells containing 1000 Si atoms, compared
+with 216 in Lee et al. [60], while adopting the
+same proton channeling directions and integra-
+tion time step of 0.0145 atomic units. Figure 13
+compares the LeIFF stopping curves with the
+RT-TDDFT results.
+The calculations repro-
+duce the characteristic rise and fall with pro-
+jectile energy and qualitative channel depen-
+dence, including the reduced stopping along
+⟨011⟩. The stopping magnitude is generally un-
+derestimated, particularly near the maximum.
+This trend is consistent with the elevated col-
+lective excitation energy: an electronic response
+that is too stiff may absorb less energy from the
+projectile, although excitation strengths and
+projectile coupling also affect stopping.
+The
+comparison therefore demonstrates the energy-
+transfer mechanism while identifying quantita-
+tive response as a target for refinement.
+Taken together, lattice binding and vibra-
+tions, electronic screening, a plasmon-like col-
+lective excitation, and electronic stopping pro-
+vide a strong proof of concept for LeIFF beyond
+its molecular training domain.
+Their emer-
+gence within a single framework motivates re-
+finement of the interactions for solid-state envi-
+ronments, rather than fitting each observable
+through a separate phenomenological model.
+Training on solid-state data is ongoing and
+will form part of the next version of LeIFF.
+With improved quantitative interactions, its ex-
+plicit electronic dynamics and computational
+efficiency offer a route to large-scale nonadi-
+abatic simulations beyond the practical reach
+of current first-principles methods.
+All addi-
+tional silicon results, including the equation of
+state, phonon bands, electronic-mode analysis,
+and detailed stopping tests, are presented in the
+SI, together with computational procedures and
+numerical qualifications.
+0
+5
+10
+15
+20
+25
+30
+ħω (eV)
+−20
+0
+20
+40
+Dielectric response
+(a) Long-wavelength dielectric function
+Rē ε
+Im̄ ε
+0
+5
+10
+15
+20
+25
+30
+ħω (eV)
+0
+5
+10
+15
+L(ω)
+(b) Long-wavelength energy loss
+LeIFF
+Bulk Si: 16.6 eV
+Figure 12:
+Collective electronic response in
+Si with pairwise dispersion included.
+(a)
+Long-wavelength dielectric function. (b) Long-
+wavelength energy-loss spectrum; the dotted
+line marks the experimental bulk-plasmon en-
+ergy [59].
+Numerical damping and averaging
+procedures are specified in the Supplementary
+Information.
+5
+Conclusions
+LeIFF demonstrates that explicit,
+localized
+electrons can be treated within a semiclassi-
+cal model that describes both chemical bonding
+and electronic response. We attribute LeIFF’s
+robustness to the combined development of the
+interaction model, the electronic reference data,
+and the optimization procedure. In the bench-
+marks presented here, LeIFF combines broader
+chemical coverage and more reliable relaxation
+with smaller structural and response errors than
+the earlier electron force-field implementations
+tested.
+These capabilities extend beyond the
+systems used in fitting. Tests on a large set of
+organic molecules demonstrate molecular trans-
+15
+
+
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+Stopping power (eV / Å)
+[001]
+LeIFF
+[011]
+LeIFF
+100
+101
+102
+103
+Proton kinetic energy (keV)
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+Stopping power (eV / Å)
+[111]
+LeIFF
+100
+101
+102
+103
+Proton kinetic energy (keV)
+Off-channel
+trajectory
+LeIFF
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+Figure 13: Proton electronic stopping in silicon calculated with LeIFF (filled circles), compared
+with digitized RT-TDDFT results from Lee et al. [60] (open squares). The panels show three
+crystallographic channels and a sampled off-channel trajectory. Lines guide the eye. Numerical
+qualifications, including width-envelope exits in eight trajectories, are documented in the Supple-
+mentary Information.
+ferability, while crystalline silicon provides a
+more demanding change of environment. With-
+out solid-state training, LeIFF produces dielec-
+tric screening, collective electronic oscillations,
+and electronic stopping.
+The molecular nor-
+mal modes also capture qualitative trends in
+excitation energies, although their correspon-
+dence with specific excited states requires fur-
+ther study. Together, these results show that
+the explicit electronic variables can support
+both ground-state bonding and nonequilibrium
+energy transfer within the same model.
+Although substantial quantitative errors re-
+main, LeIFF robustness provides a founda-
+tion for building more accurate models of cou-
+pled electron–ion dynamics.
+Environment-
+dependent many-body interactions, including
+neural-network representations, offer a way to
+extend the present spherical, pairwise descrip-
+tion while retaining the explicit electronic vari-
+ables and the physical constraints of LeIFF.
+Further progress also requires first-principles
+reference data that probe the electronic energy
+surface away from its ground-state minimum.
+Conventional ground-state datasets constrain
+equilibrium electronic configurations and their
+response, but do not map the energy cost of gen-
+eral changes in electron positions and widths.
+This calls for further development of electronic-
+structure methods and data-generation strate-
+gies that sample controlled departures from
+equilibrium electron distributions.
+Such data
+would allow the electronic landscape explored
+by LeIFF to be constrained and tested more di-
+rectly. LeIFF thus opens a route toward large-
+scale nonadiabatic simulations in which chem-
+ical bonding, electronic excitation, and energy
+transfer are described through the coupled mo-
+16
+
+
+tion of electrons and ions.
+Acknowledgments
+We thank E. Artacho, E. Hernandez, B. Levine,
+and C. Dreyer for many discussions and ideas.
+This
+work
+was
+supported
+by
+Grant
+PGC2018-096955-B-C42,
+funded
+by
+MI-
+CIU/AEI/10.13039/501100011033
+and
+by
+ERDF
+(“A
+way
+of
+making
+Europe”);
+Grant
+PID2022-139776NB-C64,
+funded
+by
+MCIN/AEI/10.13039/501100011033
+and
+by
+ERDF/EU;
+and
+the
+“Unidad
+de
+Excelencia
+Mar´ıa
+de
+Maeztu”
+Grant
+CEX2023-001316-M,
+funded
+by
+MI-
+CIU/AEI/10.13039/501100011033.
+J.J. acknowledges financial support from
+Grant
+PID2022-139776NB-C63,
+funded
+by
+MCIN/AEI/10.13039/501100011033
+and
+by
+ERDF/EU.
+This work was also supported by the Na-
+tional Science Foundation under award DMR-
+2427902 and by a seed award from the In-
+stitute for Advanced Computational Science
+(IACS) at Stony Brook University.
+The au-
+thors would like to thank Stony Brook Re-
+search Computing and Cyberinfrastructure and
+IACS at Stony Brook University for access to
+the high-performance SeaWulf computing sys-
+tem, funded by the National Science Founda-
+tion (awards 1531492 and 2215987) and match-
+ing funds from Empire State Development’s Di-
+vision of Science, Technology and Innovation
+(NYSTAR) program (contract C210148).
+The original Matlab programs to fit LeIFF
+[25, 26] were entirely coded by the authors. The
+authors used the AI assistants Codex (OpenAI)
+and Claude (Anthropic) to help translate the
+code to JAX, perform some of the test compar-
+isons, and draft parts of this article. All AI-
+assisted code and text were reviewed and veri-
+fied by the authors, who take full responsibility
+for the content of this article.
+References
+[1] Richard M. Martin. Electronic Structure:
+Basic Theory and Practical Methods. Cam-
+bridge University Press, Cambridge, 2004.
+[2] Dominik Marx and J¨urg Hutter. Ab Ini-
+tio Molecular Dynamics: Basic Theory and
+Advanced Methods. Cambridge University
+Press, 2009.
+[3] M. P. Allen and D. J. Tildesley. Computer
+Simulation of Liquids. Oxford University
+Press, Oxford, UK, 1st edition, 1989.
+[4] Daan Frenkel and Berend Smit.
+Under-
+standing Molecular Simulation: From Al-
+gorithms to Applications. Academic Press,
+San Diego, CA, USA, 2nd edition, 2002.
+[5] J. Applequist, J. R. Carl, and K. K.
+Fung.
+Atom dipole interaction model
+for molecular polarizability. application to
+polyatomic molecules and determination
+of atom polarizabilities.
+Journal of the
+American Chemical Society, 94(9):2952–
+2960, 1972.
+[6] Guillaume Lamoureux and Benoˆıt Roux.
+Modeling induced polarization with classi-
+cal drude oscillators: Theory and molecu-
+lar dynamics simulation algorithm. Jour-
+nal of Chemical Physics, 119(6):3025–3039,
+2003.
+[7] Anthony K. Rapp´e and William A. God-
+dard. Charge equilibration for molecular
+dynamics simulations. Journal of Physical
+Chemistry, 95(8):3358–3363, 1991.
+[8] Adri C. T. van Duin, Siddharth Das-
+gupta, F. Lorant, and William A. God-
+dard. Reaxff: a reactive force field for hy-
+drocarbons. Journal of Physical Chemistry
+A, 105(41):9396–9409, 2001.
+[9] J¨org Behler and Michele Parrinello. Gen-
+eralized
+neural-network
+representation
+of
+high-dimensional
+potential-energy
+17
+
+
+surfaces.
+Physical
+Review
+Letters,
+98(14):146401, 2007.
+[10] Albert P. Bart´ok, Mike C. Payne, Risi
+Kondor, and G´abor Cs´anyi. Gaussian ap-
+proximation potentials: The accuracy of
+quantum mechanics, without the electrons.
+Physical Review Letters, 104(13):136403,
+2010.
+[11] Simon Batzner, Albert Musaelian, Lixin
+Sun, Mario Geiger, Jonathan P. Mailoa,
+Mordechai Kornbluth,
+Nicola Molinari,
+Tess E. Smidt, and Boris Kozinsky. E(3)-
+equivariant
+graph
+neural
+networks
+for
+data-efficient and accurate interatomic po-
+tentials. Nature Communications, 13:2453,
+2022.
+[12] Ilyes Batatia, David P. Kovacs, Gregor
+N. C. Simm, Christoph Ortner, and G´abor
+Cs´anyi.
+MACE: Higher order equivari-
+ant message passing neural networks for
+fast and accurate force fields. In Advances
+in Neural Information Processing Systems,
+volume 35, pages 11423–11436. NeurIPS,
+2022.
+[13] Oliver T. Unke, Stefan Chmiela, Huziel E.
+Sauceda,
+Michael
+Gastegger,
+Igor
+Poltavsky,
+Kristof T. Sch¨utt,
+Alexan-
+dre Tkatchenko, and Klaus-Robert M¨uller.
+Machine learning force fields.
+Chemical
+Reviews, 121(16):10142–10186, 2021.
+[14] Julius T. Su and William A. Goddard,
+III.
+Excited electron dynamics modeling
+of warm dense matter. Phys. Rev. Lett.,
+99:185003, 2007.
+[15] Julius T. Su and William A. Goddard,
+III. The dynamics of highly excited elec-
+tronic systems: Applications of the elec-
+tron force field.
+Journal of Chemical
+Physics, 131(24):244501, 2009.
+[16] Patrick L. Theofanis, Andres Jaramillo-
+Botero, William A. Goddard, III, and
+Hai Xiao.
+Nonadiabatic study of dy-
+namic electronic effects during brittle frac-
+ture of silicon.
+Physical Review Letters,
+108(4):045501, 2012.
+[17] Paul E. Grabowski.
+A review of wave
+packet molecular dynamics.
+In Frank
+Graziani, Michael P. Desjarlais, Ronald
+Redmer, and Samuel B. Trickey, editors,
+Frontiers and Challenges in Warm Dense
+Matter, volume 96 of Lecture Notes in
+Computational Science and Engineering,
+pages 265–282. Springer, Cham, 2014.
+[18] Pontus
+Svensson,
+Thomas
+Campbell,
+Frank
+Graziani,
+Zhandos
+Moldabekov,
+Ningyi
+Lyu,
+Victor
+S.
+Batista,
+Scott
+Richardson, Sam M. Vinko, and Gianluca
+Gregori. Development of a new quantum
+trajectory molecular dynamics framework.
+Philosophical Transactions of the Royal
+Society A, 381(2253):20220325, 2023.
+[19] Tom´aˇs Ovad and Petr Slav´ıˇcek.
+Elec-
+tron force field for radiation chemistry?
+a critical assessment of a low-cost ap-
+proach.
+Physical Chemistry Chemical
+Physics, 28(38):23707–23719, 2026.
+[20] Seyit Kale and Judith Herzfeld. Natural
+polarizability and flexibility via explicit va-
+lency: The case of water. The Journal of
+Chemical Physics, 136(8):084109, 2012.
+[21] Chen Bai, Seyit Kale, and Judith Herzfeld.
+Chemistry with semi-classical electrons:
+reaction
+trajectories
+auto-generated
+by
+sub-atomistic force fields.
+Chemical Sci-
+ence, 8(6):4203–4210, 2017.
+[22] Md. Mahbubul Islam, Grigory Kolesov,
+Toon Verstraelen, Efthimios Kaxiras, and
+Adri C. T. van Duin.
+eReaxFF: A
+pseudoclassical treatment of explicit elec-
+trons within reactive force field simula-
+tions.
+Journal of Chemical Theory and
+Computation, 12(8):3463–3472, 2016.
+[23] Itai Leven and Teresa Head-Gordon.
+C-
+GeM: Coarse-grained electron model for
+18
+
+
+predicting the electrostatic potential in
+molecules. The Journal of Physical Chem-
+istry Letters, 10(21):6820–6826, 2019.
+[24] Maarten Cools-Ceuppens, Joni Dambre,
+and Toon Verstraelen.
+Modeling elec-
+tronic response properties with an explicit-
+electron machine learning potential. Jour-
+nal of Chemical Theory and Computation,
+18(3):1672–1691, 2022.
+[25] Isidro Losada L´opez.
+Development of a
+universal electron force field.
+PhD the-
+sis, Universidad Aut´onoma de Madrid,
+2022.
+Available from the UAM repos-
+itory:
+https://hdl.handle.net/10486/
+704099.
+[26] Anthony Mannino. Dielectric phenomena
+in condensed matter: From first-principles
+to electron force fields. PhD thesis, Stony
+Brook University, 2026. ProQuest Disser-
+tations and Theses, Order No. 32858965.
+[27] S. F. Boys. Construction of some molecu-
+lar orbitals to be approximately invariant
+for changes from one molecule to another.
+Reviews of Modern Physics, 32(2):296–299,
+1960.
+[28] Nicola Marzari and David Vanderbilt.
+Maximally localized generalized wannier
+functions
+for
+composite
+energy
+bands.
+Physical Review B, 56(20):12847–12865,
+1997.
+[29] Nicola
+Marzari,
+Arash
+A.
+Mostofi,
+Jonathan R. Yates, Ivo Souza, and David
+Vanderbilt. Maximally localized Wannier
+functions: Theory and applications.
+Re-
+views of Modern Physics, 84(4):1419–1475,
+2012.
+[30] Raghunathan Ramakrishnan,
+Pavlo O.
+Dral, Matthias Rupp, and O. Anatole von
+Lilienfeld. Quantum chemistry structures
+and properties of 134 kilo molecules. Sci-
+entific Data, 1:140022, 2014.
+[31] Fritz London. Zur theorie und systematik
+der molekularkr¨afte. Zeitschrift f¨ur Physik,
+63:245–279, 1930.
+[32] Alexandre Tkatchenko, Robert A. DiSta-
+sio, Roberto Car, and Matthias Scheffler.
+Accurate and efficient method for many-
+body van der waals interactions.
+Phys.
+Rev. Lett., 108:236402, 2012.
+[33] William H. Press,
+Saul A. Teukolsky,
+William T. Vetterling, and Brian P. Flan-
+nery. Numerical Recipes: The Art of Sci-
+entific Computing. Cambridge University
+Press, Cambridge, 3rd edition, 2007.
+[34] Peter J. Huber.
+Robust estimation of a
+location parameter. The Annals of Mathe-
+matical Statistics, 35(1):73–101, 1964.
+[35] National Institute of Standards and Tech-
+nology.
+NIST
+computational
+chem-
+istry comparison and benchmark database
+(CCCBDB).
+NIST Standard Reference
+Database Number 101, Release 22, May
+2022. Edited by Russell D. Johnson III.
+[36] Micka¨el V´eril, Anthony Scemama, Michel
+Caffarel,
+Filippo
+Lipparini,
+Martial
+Boggio-Pasqua,
+Denis
+Jacquemin,
+and
+Pierre-Fran¸cois
+Loos.
+QUESTDB:
+A
+database of highly accurate excitation
+energies for the electronic structure com-
+munity. WIREs Computational Molecular
+Science, 11(5):e1517, 2021.
+[37] Pierre-Fran¸cois
+Loos,
+Martial
+Boggio-
+Pasqua, Aymeric Blondel, Filippo Lip-
+parini, and Denis Jacquemin.
+QUEST
+database of highly-accurate excitation en-
+ergies.
+Journal of Chemical Theory and
+Computation, 21(16):8010–8033, 2025.
+[38] J. M. Soler, E. Artacho, J. D. Gale,
+A. Garc´ıa, J. Junquera, P. Ordej´on, and
+D. S´anchez-Portal. The SIESTA method
+for ab initio order-n materials simulation.
+J. Phys.: Condens. Matter, 14:2745–2779,
+2002.
+19
+
+
+[39] Alberto
+Garc´ıa,
+Nick
+Papior,
+Arsalan
+Akhtar,
+Emilio Artacho,
+Volker Blum,
+Emanuele
+Bosoni,
+Pedro
+Brandimarte,
+Mads
+Brandbyge,
+J.
+I.
+Cerd´a,
+Fabi-
+ano Corsetti, Ram´on Cuadrado, Vladimir
+Dikan, Jaime Ferrer, Julian Gale, Pablo
+Garc´ıa-Fern´andez, V. M. Garc´ıa-Su´arez,
+Sandra Garc´ıa, Georg Huhs, Sergio Illera,
+Richard Koryt´ar, Peter Koval, Irina Lebe-
+deva, Lin Lin, Pablo L´opez-Tarifa, Sara G.
+Mayo, Stephan Mohr, Pablo Ordej´on, An-
+drei Postnikov,
+Yann Pouillon,
+Miguel
+Pruneda, Roberto Robles, Daniel S´anchez-
+Portal, Jose M. Soler, Rafi Ullah, Vic-
+tor Wen-zhe Yu, and Javier Junquera.
+SIESTA: Recent developments and appli-
+cations. The Journal of Chemical Physics,
+152(20):204108, 2020.
+[40] J. P. Perdew, K. Burke, and M. Ernzerhof.
+Generalized gradient approximation made
+simple. Phys. Rev. Lett., 77(18):3865–3868,
+1996.
+[41] G. N. Lewis. The atom and the molecule.
+Journal of the American Chemical Society,
+38:762–785, 1916.
+[42] J. W. Linnett.
+A modification of the
+Lewis–Langmuir octet rule. Journal of the
+American Chemical Society, 83(12):2643–
+2653, 1961.
+[43] Ronald J. Gillespie. Molecular Geometry.
+Van Nostrand Reinhold, London, 1972.
+[44] Ronald J. Gillespie and Ronald S. Ny-
+holm. Inorganic stereochemistry. Quarterly
+Reviews, Chemical Society, 11(4):339–380,
+1957.
+[45] Arash A. Mostofi, Jonathan R. Yates, Gio-
+vanni Pizzi, Young-Su Lee, Ivo Souza,
+David Vanderbilt, and Nicola Marzari. An
+updated version of Wannier90:
+A tool
+for obtaining maximally-localised wannier
+functions. Computer Physics Communica-
+tions, 185(8):2309–2310, 2014.
+[46] Jorge Nocedal and Stephen J. Wright. Nu-
+merical Optimization. Springer, New York,
+2nd edition, 2006.
+[47] H. W. Kuhn. The Hungarian method for
+the assignment problem. Naval Research
+Logistics Quarterly, 2(1–2):83–97, 1955.
+[48] James Munkres. Algorithms for the assign-
+ment and transportation problems. Jour-
+nal of the Society for Industrial and Ap-
+plied Mathematics, 5(1):32–38, 1957.
+[49] Gene H. Golub and Victor Pereyra. The
+differentiation of pseudo-inverses and non-
+linear least squares problems whose vari-
+ables separate. SIAM Journal on Numeri-
+cal Analysis, 10(2):413–432, 1973.
+[50] Diederik P. Kingma and Jimmy Ba. Adam:
+A method for stochastic optimization. In
+International Conference on Learning Rep-
+resentations (ICLR), 2015.
+[51] Axel D. Becke. Density-functional thermo-
+chemistry. iii. the role of exact exchange.
+Journal of Chemical Physics, 98(7):5648–
+5652, 1993.
+[52] Chengteh
+Lee,
+Weitao
+Yang,
+and
+Robert G. Parr.
+Development of the
+colle-salvetti
+correlation-energy
+formula
+into a functional of the electron density.
+Physical Review B, 37(2):785–789, 1988.
+[53] Andres Jaramillo-Botero, Julius T. Su,
+An Qi, and William A. Goddard, III.
+Large-scale, long-term nonadiabatic elec-
+tron molecular dynamics for describing ma-
+terial properties and phenomena in ex-
+treme environments.
+Journal of Compu-
+tational Chemistry, 32(3):497–512, 2011.
+[54] Aidan P. Thompson et al. LAMMPS—a
+flexible simulation tool for particle-based
+materials modeling at the atomic, meso,
+and continuum scales. Computer Physics
+Communications, 271:108171, 2022.
+20
+
+
+[55] LAMMPS Developers. The EFF package:
+pair style eff/cut documentation. https:
+//docs.lammps.org/pair_eff.html,
+2026.
+Accessed
+30
+October
+2026;
+benchmark
+calculations
+use
+release
+stable 22Jul2025.
+[56] Mark E. Casida. Time-dependent density
+functional response theory for molecules.
+In D. P. Chong, editor, Recent Advances
+in Density Functional Methods, volume 1,
+pages 155–192. World Scientific, Singa-
+pore, 1995.
+[57] Mark
+E.
+Casida
+and
+Miquel
+Huix-
+Rotllant.
+Progress in time-dependent
+density-functional theory. Annual Review
+of Physical Chemistry, 63:287–323, 2012.
+[58] Hans-Christian Weissker, Jorge Serrano,
+Simo Huotari, Eleonora Luppi, Marco Caz-
+zaniga, Fabien Bruneval, Francesco Sottile,
+Giulio Monaco, Valerio Olevano, and Lu-
+cia Reining. Dynamic structure factor and
+dielectric function of silicon for finite mo-
+mentum transfer: Inelastic x-ray scatter-
+ing experiments and ab initio calculations.
+Physical Review B, 81(8):085104, 2010.
+[59] C. H. Chen, J. Silcox, and R. Vincent.
+Electron-energy losses in silicon: Bulk and
+surface plasmons and ˇcerenkov radiation.
+Physical Review B, 12(1):64–71, 1975.
+[60] Cheng-Wei Lee, James A. Stewart, R´emi
+Dingreville, Stephen M. Foiles, and Andr´e
+Schleife. Multiscale simulations of electron
+and ion dynamics in self-irradiated silicon.
+Physical Review B, 102(2):024107, 2020.
+21
+
+
+Supplementary Information
+S1
+Width dependence of kinetic energy
+The first term of main-text Eq. (1) is the kinetic self-energy of the independent electrons, and the
+w2 denominator captures its main width dependence.
+For an exponential function with density ρ(r) = ψ2(r) = exp(−2r/w)/(πw3), one finds cK = 1/2
+and for a spherical Gaussian with ρ(r) = exp(−(r/w)2/2)/(2πw2)3/2, cK = 3/8. We allow an
+effective width dependence of the kinetic coefficient to accommodate deviations from these idealized
+radial shapes, for example between bonding and lone electrons. This dependence is accounted for
+by the numerator cK(w), parameterized with a cubic spline interpolation shown in Fig. S1.
+0
+5
+10
+w
+0.36
+0.38
+0.4
+0.42
+0.44
+0.46
+cK
+Figure S1: Width dependence of the kinetic energy coefficient cK(w) of the first term of main-
+text Eq. (1). The dots are the knots of the cubic spline interpolation. The value at w = 10 is
+fixed by the lower bound of the kinetic energy of a wave packet, given by that of a Gaussian
+(cK = 3/8 = 0.375). For a hydrogenic, exponential function, cK = 1/2.
+S2
+Detailed derivation of van der Waals energy term
+First, we consider each e-ball as an electron in an effective harmonic potential whose frequency Ω
+and force constant K can be obtained from the e-ball width w as Ω= 1/(2w2), K = Ω2. Figure S2
+assesses this approximation, where we compare the actual e-ball widths at the relaxed geometry
+with those obtained from the relationship wi = (4Ki)−1/4, where Ki is the harmonic force constant
+of the ith e-ball in the EFF potential of the remaining electrons and ions.
+The frequencies of the collective electron modes are given by the eigenvalues (Ωi + ∆Ωi)2 of the
+dynamical matrix Dijαβ = ∂2E/(∂riα∂rjβ), where (α, β) label Cartesian coordinates. The diagonal
+terms are approximated by Diiαβ = Ω2
+i δαβ and the effect of the non-diagonal terms is approximated
+by second-order perturbation theory. For a pair of oscillators, the coupling Hamiltonian is ˆVij =
+P
+αβ Dijαβˆqiαˆqjβ. Its matrix element between the uncoupled ground state and a state with one
+22
+
+
+Figure S2: Comparison between relaxed e-ball widths and harmonic widths of the EFF Hessian,
+for a set of 186 atoms, molecules, and solids.
+excitation in each of the coupled directions is Dijαβ/(2
+p
+ΩiΩj). Second-order perturbation theory
+therefore gives a pair energy −D2
+ij/[4ΩiΩj(Ωi +Ωj)]. The change in total zero-point energy is then
+EvdW
+=
+1
+2
+X
+n
+∆ωn
+≃
+−1
+2
+X
+i̸=j
+X
+α,β
+|Dijαβ|2
+4ΩiΩj(Ωi + Ωj)
+=
+−2
+X
+i<j
+w4
+i w4
+j
+w2
+ij
+D2
+ij
+=
+−2
+X
+i<j
+w4
+i w4
+j
+w2
+ij
+
+
+ 
+d2V C
+ij
+dr2
+ij
+!2
++
+2
+ 
+1
+rij
+dV C
+ij
+drij
+!2
+
+=
+−2
+X
+i<j
+w4
+i w4
+j
+w8
+ij
+f
+ rij
+wij
+
+(S1)
+where n labels the 3Ne oscillator modes, V C
+ij = erf(rij/(
+√
+2wij))/rij is the Coulomb interaction
+23
+
+
+between Gaussian e-balls, main-text Eq. (1), D2
+ij = P
+αβ D2
+ijαβ, and
+f(x)
+=
+1
+x6
+
+6 erf2
+ x
+√
+2
+
+−4
+r
+2
+πe−x2/2 erf
+ x
+√
+2
+
+(x3 + 3x)
++ 2
+πe−x2(x6 + 4x4 + 6x2)
+
+(S2)
+In Eq. (S1) we have assumed that Dijαβ = ∂2V C
+ij /∂riα∂rjβ, i.e. that the coupling between ri and
+rj is purely electrostatic. For rij = 0, f(0) = 2/(3π) and V vdW
+ij
+(r = 0) = −[4/(3π)]w4
+i w4
+j/w8
+ij. If
+wi = wj, V vdW
+ij
+(0) = −1/(12π). For rij →∞, V C
+ij →1/rij, f(x) →6/x6, and we recover the
+London formula [31] for harmonic oscillators:
+EvdW ≃−12
+X
+i<j
+w4
+i w4
+j
+w2
+ij
+1
+r6
+ij
+,
+for rij >> wij
+(S3)
+A problem with the above scheme arises in a periodic system when w →∞and each e-ball
+overlaps with a continuum of other e-balls. It can be verified that in this case the energy diverges
+as EvdW ∼−w3.
+This pathology arises from equating the diagonal terms of the Hessian to
+Dii ∝w−4
+i
+→0 while assuming that |Dij| << min(|Dii|, |Djj|) in second-order perturbation
+theory. To avoid it, we add a small regularization term to Dii, taking Ωi = 1
+2
+p
+w−4
+i
++ w−4
+0 , with
+w0 ≃3 Bohr, in the second line of Eq. (S1). The regularized expression is
+EvdW = −1
+4
+X
+i<j
+D2
+ij
+ΩiΩj(Ωi + Ωj)
+(S4)
+with D2
+ij = f(rij/wij)/w6
+ij. The corresponding long-range coefficient is
+C6,ij =
+3
+2ΩiΩj(Ωi + Ωj),
+(S5)
+since D2
+ij →6/r6
+ij. In the limit w0 →∞, this reduces to C6,ij = 12w4
+i w4
+j/(w2
+i + w2
+j), consistent
+with Eq. (S3).
+S3
+Molecular Fitting Data and Reference Sources
+The molecular fit contains 731 atoms, molecules, cations, and anions with elements through argon.
+Reference nuclear geometries were taken from the NIST Computational Chemistry Comparison
+and Benchmark Database, using the B3LYP calculation with the largest available basis for each
+system [35, 51, 52].
+Energies and atomic forces were evaluated with SIESTA/PBE using a double-zeta plus polariza-
+tion basis at these fixed nuclear coordinates [38–40]. The nuclear geometries were not reoptimized
+with PBE. Consequently, the reference PBE nuclear forces need not vanish. Localized-orbital cen-
+ters and spreads were obtained from Wannier90 calculations based on the SIESTA/PBE electronic
+states and supply the electronic-position and width targets [28, 29]. The reference level for the
+24
+
+
+10−1
+100
+101
+102
+103
+|y/σ|
+10−2
+10−1
+100
+101
+102
+103
+104
+Loss function
+Quadratic loss
+Linear loss
+Eq.7
+Figure S3: Log–log plot of the loss function in main-text Eq. (7) with λ = 5. The function is
+quadratic for |y/σ| ≪λ and linear for |y/σ| ≫λ, reducing the influence of large outliers.
+nuclear structure is therefore distinct from that used for the energy, force, and localized-orbital
+targets.
+The fitted observables include molecular structure, energies, multipole moments, static polariz-
+abilities, vibrational frequencies, and electronic normal-mode energy scales, together with forces
+at the prescribed reference configurations and spline-smoothness regularization. The widths of
+the (orthogonal) DFT Wannier functions were multiplied by an ad hoc factor 0.9 to account for
+the fact that the LeIFF localized electrons are not orthogonal. The QUEST excitation energies
+used for the electronic normal-mode comparisons were included in fitting [36, 37]. Agreement with
+those targets measures the fitted representation; the QM9 and silicon calculations provide separate
+assessments of transferability.
+This fitting dataset is distinct from the QM9 evaluation set described below. In particular, the
+reference sources and relaxation protocols for the QM9 tests must be specified separately from the
+fitting-data sources.
+S4
+Single-Target Loss Function
+The single-target loss in Eq. (7) of the main text interpolates smoothly between quadratic and
+linear behavior, as illustrated in Fig. S3.
+S5
+Core–Valence Interaction Potentials
+Figure S4 shows the fitted short-range core–valence interaction potentials V cv
+Z
+for Z = 1, . . . , 18,
+plotted as functions of r/w at a fixed electron width w = 0.95 Bohr.
+25
+
+
+0
+1
+2
+3
+4
+5
+6
+7
+r/w
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+1.75
+Vcv
+Z (Ha)
+Z = 1
+Z = 2
+Z = 3
+Z = 4
+Z = 5
+Z = 6
+Z = 7
+Z = 8
+Z = 9
+Z = 10
+Z = 11
+Z = 12
+Z = 13
+Z = 14
+Z = 15
+Z = 16
+Z = 17
+Z = 18
+Figure S4: Short-range core–valence interaction potentials V cv
+Z
+for Z = 1, . . . , 18, plotted as func-
+tions of r/w at w = 0.95 Bohr.
+S6
+Molecular Training-Set Parity Plots
+Reference nuclear geometries are taken from the NIST Computational Chemistry Comparison and
+Benchmark Database (CCCBDB) [35].
+The following figures compare LeIFF predictions with reference data for properties included in
+fitting. Figure S9 additionally shows the electron-width distributions in the relaxed training-set
+structures. The RMS errors and fitting tolerances are summarized in Table 1 of the main text.
+26
+
+
+0
+2
+4
+6
+DFT. bond distance (Ang)
+0
+1
+2
+3
+4
+5
+6
+LeIFF bond distance (Ang)
+neutral
+charged
+Figure S5:
+Comparison of NIST CCCBDB
+B3LYP reference [35] and relaxed LeIFF bond
+lengths for the training set of 731 atoms,
+molecules, and ions.
+0
+50
+100
+150
+DFT. bond angle (deg)
+0
+50
+100
+150
+LeIFF bond angle (deg)
+neutral
+charged
+Figure S6:
+Comparison of NIST CCCBDB
+B3LYP reference [35] and relaxed LeIFF bond
+angles.
+0
+2
+4
+6
+DFT rab (Ang)
+0
+1
+2
+3
+4
+5
+6
+7
+LeIFF r
+ab (Ang)
+bond
+lone
+Figure S7: Comparison of reference Wannier-
+center distances and relaxed LeIFF electron dis-
+tances to their closest atom. The Wannier data
+were calculated at the fixed NIST CCCBDB
+B3LYP geometries [35].
+0
+1
+2
+3
+DFT width (Bohr)
+0
+0.5
+1
+1.5
+2
+2.5
+3
+LeIFF width (Bohr)
+bond
+lone
+Figure S8: Comparison of relaxed LeIFF elec-
+tron widths and reference Wannier-function
+widths calculated at the fixed NIST CCCBDB
+B3LYP geometries [35].
+27
+
+
+Ball width (Bohr)
+0
+0.5
+1
+1.5
+2
+2.5
+3
+Number of e-balls
+0
+200
+400
+600
+800
+1000
+1200
+1400
+1600
+1800
+bond
+lone
+Figure S9:
+Distribution of LeIFF electron
+widths in the relaxed structures of the train-
+ing set, separated into bonding (blue) and lone
+(red) electrons.
+0
+5
+10
+15
+DFT. dipole (Debye)
+0
+5
+10
+15
+LeIFF dipole (Debye)
+Figure S10: Comparison of LeIFF and DFT
+molecular dipoles.
+0
+10
+20
+30
+DFT polarizability (Ang3)
+0
+5
+10
+15
+20
+25
+30
+35
+LeIFF polarizability (Ang
+3)
+neutral
+charged
+Figure S11: Comparison of LeIFF and DFT
+molecular polarizabilities.
+-20
+0
+20
+40
+DFT. atomization energy (eV)
+-20
+-10
+0
+10
+20
+30
+40
+LeIFF atomization energy (eV)
+neutral
+charged
+Figure S12: Comparison of LeIFF and DFT
+atomization energies.
+28
+
+
+0
+2
+4
+6
+8
+DFT reaction energy (eV/molecule)
+-2
+0
+2
+4
+6
+8
+LeIFF reaction energy (eV/molecule)
+ionic
+neutral
+Figure S13: Comparison of LeIFF and DFT
+reaction energies, defined as the difference be-
+tween product and reactant energies, not as en-
+ergy barriers. All possible reactions of up to
+three molecules of the training set are included,
+with direction set to make the DFT reaction
+exothermic. Reactions with different initial and
+final total charge are plotted as red dots.
+0
+5
+10
+15
+20
+25
+DFT ionization energy (eV)
+0
+5
+10
+15
+20
+25
+LeIFF ionization energy (eV)
+neutral
+anions
+Figure S14: Comparison of LeIFF and DFT
+ionization energies and electron affinities, cal-
+culated as energy differences between molecules
+and ions. Electron affinities are plotted as ion-
+ization energies of anions.
+0
+2000
+4000
+6000
+DFT vibration frequencies (cm-1)
+0
+1000
+2000
+3000
+4000
+5000
+6000
+LeIFF vibration frequencies (cm
+-1)
+neutral
+charged
+Figure S15: Comparison of LeIFF and DFT vibrational frequencies. The vibration modes are
+ordered according to their frequency but no comparison is done of their polarization vectors.
+29
+
+
+S7
+Linear-Response Derivatives of Relaxed Properties
+S7.1
+Response along a stationary branch
+Let x∗(f) collect the relaxed nuclear positions, electron centers, and electron widths for a fixed
+choice of local minimum, where f denotes the force-field parameters. Define
+gi = ∂E
+∂xi
+,
+Hij =
+∂2E
+∂xi∂xj
+,
+biα =
+∂2E
+∂xi∂fα
+.
+(S6)
+Differentiating gi(x∗(f), f) = 0 gives
+X
+j
+Hij
+dx∗,j
+dfα
++ biα = 0.
+(S7)
+Thus the coordinate response is
+dx∗
+dfα
+= −H+
+regbα,
+(S8)
+where H+
+reg denotes the regularized pseudoinverse used to suppress rigid-motion zero modes and
+control ill-conditioned directions [49]. This derivative applies locally on a stable stationary branch
+and for an unchanged retained Hessian subspace. A switch between competing minima, a change of
+particle assignment, or a change in the retained subspace is not described by this local derivative.
+For a property A(x∗(f), f), the total parameter derivative is
+dA
+dfα
+= ∂A
+∂fα
+
+x
+−(∇xA)T H+
+regbα.
+(S9)
+The second term includes the response of the relaxed configuration without repeating its geome-
+try optimization for every parameter perturbation. For an observable evaluated at a prescribed,
+parameter-independent reference configuration, the coordinate-response term is absent. This dis-
+tinction applies to the force targets evaluated at the reference nuclear and Wannier configurations.
+If a target uses aligned coordinates ex = a(x, f), its coordinate response includes the alignment
+Jacobian,
+dex
+dfα
+= ∂a
+∂x
+dx∗
+dfα
++ ∂a
+∂fα
+.
+(S10)
+The derivative is evaluated for a fixed equivalent-particle assignment and a smoothly varying
+alignment.
+S7.2
+Response derivatives and the fitting loss
+Properties depending on the Hessian require its total parameter derivative along the relaxed branch,
+dHij
+dfα
+=
+∂3E
+∂xi∂xj∂fα
++
+X
+k
+∂3E
+∂xi∂xj∂xk
+dx∗,k
+dfα
+.
+(S11)
+This explains the third energy derivatives required for the polarizability and frequency gradients.
+For an isolated nonzero normal mode satisfying Huν = ω2
+νMuν, with fixed masses and normaliza-
+tion uT
+ν Muν = 1, the frequency derivative is
+dων
+dfα
+=
+1
+2ων
+uT
+ν
+dH
+dfα
+uν.
+(S12)
+30
+
+
+This expression assumes an isolated eigenvalue; it does not assign separate derivatives to arbitrarily
+chosen vectors within a degenerate eigenspace.
+For the robust single-target loss used in the main manuscript, write tI = yI/σI and
+l(yI, σI) =
+t2
+I
+1 + |tI|/λ.
+(S13)
+Its residual derivative is
+∂l
+∂yI
+= 1
+σI
+tI(2 + |tI|/λ)
+(1 + |tI|/λ)2 ,
+(S14)
+with derivative zero at tI = 0. For fixed tolerances, the loss gradient follows from
+dL
+dfα
+=
+X
+I
+∂l
+∂yI
+dyI
+dfα
+,
+(S15)
+using the appropriate fixed-configuration or relaxed-property derivative for each target.
+S8
+Su–Goddard Implementation Benchmarks
+S8.1
+Reference inventory, model coverage, and minimization
+The benchmark contains 731 named states: 673 molecular species and 58 isolated atomic states,
+with charge and spin states counted separately. The complete state list accompanies the machine-
+readable benchmark data.
+An earlier saved subset contains 725 states; the six states outside
+that subset are BF−
+3 , H2CC−, HF−, He−, LiO−, and Mg−. All 731 states enter the full bench-
+mark denominator, including unsuccessful relaxations. This inventory defines the implementation
+benchmark; the reported 731-system fitting-loss summary in the main manuscript is a separate
+evaluation, and its residuals are not pooled with these benchmark errors.
+The LeIFF parameterization contains 606 coefficients.
+The benchmark uses the unchanged
+molecular parameters, without a width-confinement potential or parameter refitting. SG calcula-
+tions use LAMMPS release stable 22Jul2025, the EFF package, and pair style eff/cut [53–
+55]. SG-ECP uses the default C, N, O, Al, and Si effective-core parameters with explicit-electron
+H and He, giving 262 supported states. The all-electron comparison, SG-eFF1, is restricted to
+the selected Z ≤6 domain and contains 85 supported states. These are the specified LAMMPS
+variants; neither comparison evaluates the later eFF2 parameterization. The calculation inputs
+use a nonperiodic box and a 1000a0 interaction cutoff. The Gaussian width conventions are related
+by s = 2w, where s is the LAMMPS radius and w is the LeIFF Gaussian standard deviation.
+The initial benchmark uses three reproducible electronic starts with reference nuclei and radii
+s = 1.7, 2.1, and 2.5a0.
+Electron centers and log radii relax first at fixed nuclei, followed by
+joint nuclear–electronic conjugate-gradient and L-BFGS-B refinement. LeIFF additionally uses the
+native analytic-Hessian minimizer to examine initially rejected cases, with the available production
+starting pool capped at 20 configurations per system and separate refinements from the original
+starts and endpoints. The native search allows 500 iterations, 300 line-search steps, and a maximum
+coordinate step of 0.1a0. The final LeIFF force-convergence flags are checked against native analytic
+gradients. Because the minimizers and additional searches differ, the tabulated rates are not an
+equal-computational-cost comparison.
+Force convergence requires finite coordinates and maximum physical Cartesian/radius force
+components below 10−5 Ha/a0. The LeIFF width gradient is converted to the common radius
+31
+
+
+convention before applying this threshold. Force convergence is reported separately from con-
+nectivity, boundedness, and curvature diagnostics. For example, the LeIFF inventory has 727
+force-converged states but 713 endpoints retained by the additional structural/stability screen.
+Changed-connectivity or screened endpoints remain in every computable geometric, dipole, and
+energy error; they are not removed because they disagree with the reference. Neither force con-
+vergence nor these finite searches establish a global minimum.
+S8.2
+Property definitions and prediction coverage
+Reference values follow the supplied molecular property records, preserving their individual DFT
+or experimental provenance. Reference total energies are evaluated at the prescribed reference
+geometries; model energies use the selected relaxed states. Bond and angle RMSEs weight each
+reference feature equally. Each matched-model comparison uses exactly the same species, fea-
+tures, and targets; the full LeIFF column uses every available LeIFF prediction for that property.
+Dipoles are magnitudes for neutral species, avoiding an origin convention for charged systems. For
+atomization energies, each neutral molecule is compared with separately force-converged neutral
+atomic states calculated with the same model, without fitted elemental offsets. This differs from
+the five-offset energy calibration used for QM9. Failed atomic calculations invalidate dependent
+atomization predictions and remain in the eligible denominator.
+Table S1 separates computable predictions from their reference-eligible populations. Structural
+properties are inapplicable to isolated atoms, and angles are inapplicable to diatomics; missing
+reference values are also excluded from eligibility. Unsupported chemistry is recorded separately
+from failed predictions. For SG-ECP, 11/88 eligible atomization energies are computable: 61 cases
+fail molecular force convergence, and 16 additional molecular endpoints lack converged atomic
+dependencies. These are prediction failures, not missing reference energies. The supplied per-
+system ledger retains these categories and all property outliers.
+Table S1: Computable predictions divided by reference-eligible systems within each model’s sup-
+ported domain. Unsupported elements and cases without an applicable reference are excluded
+from eligibility; failed predictions remain in the denominators. Original benchmark availability is
+followed by the updated atomization estimates on the 88-molecule common LeIFF/SG-ECP set.
+Property
+LeIFF
+SG-ECP
+SG-eFF1
+Bond length (˚A)
+668/670
+60/236
+55/65
+Bond angle (◦)
+460/461
+51/190
+33/42
+Atomization energy (eV)
+310/310
+11/88
+26/27
+Dipole magnitude (D)
+422/422
+39/136
+40/41
+Polarizability (˚A3)
+639/642
+58/222
+59/68
+Updated atomization comparison (88 common molecules)
+Energy estimates
+88/88
+88/88
+–
+Force-checked central states
+88/88
+38/88
+–
+The updated estimates retain all 88 eligible molecular predictions with propagated atomic/molecular energy-
+sensitivity ranges. They use the expanded SG-ECP energy audit, including its force-sign-corrected evaluation,
+without changing the scalar energy model or parameters. Of these 88 SG-ECP estimates, 38 have force-converged
+central atomic and molecular states; the other 50 remain provisional. No expanded estimate calculation was
+performed for SG-eFF1, indicated by dashes.
+32
+
+
+S8.3
+Fixed-nuclei polarizability and soft electronic modes
+Polarizabilities follow the native V38 fitting/reporting convention for all three models.
+Let q
+contain electron centers and physical widths at fixed nuclei, Hee be the electronic Hessian, and
+Qia = ∂µa/∂qi be the dipole derivative. The reported tensor and scalar are
+α = QTH+
+ee,τQ,
+αiso = 1
+3 Tr α,
+(S16)
+where the pseudoinverse uses an absolute singular-value cutoff τ = 10−6 Ha/a2
+0 in the common
+physical center/width coordinates. This is the convention implemented by pinv(H,1e-6) in V38.
+It suppresses all sufficiently small-curvature directions, rather than an explicitly identified set of
+rotational modes. Fixed nuclei exclude rigid rotation of the whole molecule; electron-only rotations
+can couple to the dipole and are not generally gauge motions. Consequently, the finite response
+defined by Eq. (S16) can differ from the unrestricted weak-field limit when dipole-active soft modes
+are removed.
+All 639 reference-eligible, force-converged LeIFF states use this definition; 233 previously iden-
+tified cutoff-sensitive cases received electronic-only refinement at unchanged nuclear geometries.
+SG responses are calculated from stored force-derived Hessians in the same physical width coordi-
+nates and with the same cutoff. Retained negative electronic curvature or inconsistent full-tensor
+responses at two finite-difference steps make a response unavailable independently of its agreement
+with the reference. No additional exclusion is imposed solely because a truncated soft mode cou-
+ples to the dipole. Direct native-function and rotation-covariance checks verify the implementation
+of the reported convention, while the numerical cutoff remains part of the definition. Electronic-
+response exclusions and numerical uncertainties are distinct from molecular-relaxation failures.
+S8.4
+Comparison with all-electron SG-eFF1
+In the 85-state all-electron domain, LeIFF reaches force convergence for 83 states (97.6%) and SG-
+eFF1 for 75 (88.2%). Table S2 shows the full LeIFF results and identical available property subsets
+for the two models. LeIFF has smaller matched errors for all five properties in this comparison. In
+particular, the polarizability RMSEs are 10.6 and 144 ˚A3 for 59 common states. The conditional
+errors are accompanied by the full eligibility counts in Table S1.
+33
+
+
+Table S2: Force convergence and property RMSEs for LeIFF and SG-eFF1.
+The full LeIFF
+column covers the 731-state benchmark inventory. For convergence, the matched LeIFF column
+uses the chemical domain supported by the comparator; for each property, the last two columns
+use identical available systems and features. Parentheses give system counts.
+Quantity
+LeIFF: full
+LeIFF: matched
+SG-eFF1
+Force convergence
+99.5% (727/731)
+97.6% (83/85)
+88.2% (75/85)
+Bond length (˚A)
+0.126 (668)
+0.104 (55)
+0.221 (55)
+Bond angle (◦)
+12.3 (460)
+15.2 (33)
+22.4 (33)
+Atomization energy (eV)
+4.08 (310)
+3.66 (26)
+11.2 (26)
+Dipole magnitude (D)
+1.59 (422)
+0.667 (40)
+3.58 (40)
+Polarizability (˚A3)
+17.5 (639)
+10.6 (59)
+144 (59)
+Polarizability availability
+639/642
+–
+59/68
+Force-convergence and stability diagnostics are defined in the Supplementary Material. Property errors retain
+every computable prediction in the stated subset, including outliers and changed-connectivity states. Dipoles
+and atomization energies use neutral species; atomic reference energies are calculated with the same model
+without fitted offsets. Polarizabilities use the common fixed-nuclei response convention described in the Sup-
+plementary Material.
+Availability entries give computable/reference-eligible predictions within each model’s
+supported domain.
+S8.5
+LAMMPS implementation limitations and reproducibility
+The numerical comparison retains the unmodified SG implementation used for the original calcu-
+lations. A source-level audit of that release identified a Cartesian-force defect in the small-distance
+branch at separations at or below 10−6a0: component magnitudes were returned without restoring
+the signs of negative displacement components. At affected configurations this violates inversion
+covariance while leaving the scalar energy unchanged. An additional numerical issue arises near
+coincident same-spin packets from cancellation and small overlap denominators in the Pauli terms.
+Nonconvergence in this implementation is therefore not, by itself, evidence of physical instabil-
+ity of the underlying SG energy model. The separate sign-corrected, extended-search analysis
+changes the implementation and search budget; its recovered endpoints are not mixed into the
+tabulated comparisons.
+Higher-energy atomic local minima are not substituted for unresolved
+atomic ground-state references.
+The reproducibility files contain the benchmark inventory, convergence checks, property out-
+comes, per-feature predictions, input hashes, and a table-generation script. They reproduce the
+reported aggregates without refitting or rerunning molecular optimizations. The source calculation
+directories retain the minimization inputs, logs, and native-Hessian and finite-field checks needed
+for a complete simulation release.
+S9
+QM9 Reference Data and Evaluation Protocols
+S9.1
+Reference sources
+The evaluation contains 112,292 molecules drawn from QM9, with up to nine heavy atoms chosen
+from C, N, O, and F [30]. The LeIFF interaction parameters are not refitted to this evaluation
+set.
+The reference data have two sources. Wannier centers and spreads, energies, and dipole moments
+34
+
+
+are obtained from SIESTA/PBE calculations. Reference nuclear geometries, polarizabilities, and
+vibrational frequencies are taken from the published QM9 [30] dataset. Table S3 lists the reference
+source for each group of observables.
+Table S3: Reference sources for the QM9 [30] evaluation.
+Observable
+Reference source
+Bond lengths and angles
+Published QM9 [30] geometries
+Wannier centers and spreads
+SIESTA/PBE localized orbitals
+Energies
+SIESTA/PBE
+Dipole moments
+SIESTA/PBE
+Polarizabilities
+Published QM9 [30] dataset
+Vibrational frequencies
+Published QM9 [30] dataset
+S9.2
+Atomic energy references
+For molecule m, the LeIFF atomization energy is
+ELeIFF
+at,m
+=
+X
+Z
+nmZεZ −ELeIFF
+m
+,
+(S17)
+where nmZ is the number of atoms of element Z and the five εZ correspond to H, C, N, O, and F.
+These atomic reference energies are determined by a least-squares fit to the reference atomization
+energies. The reported atomization-energy error is therefore evaluated after this five-parameter
+atomic-energy calibration. The calibration changes the elemental energy reference without mod-
+ifying the LeIFF interactions or the calculated geometries and response properties. It is distinct
+from refitting the force-field parameters.
+S9.3
+Vibrational frequencies
+Reference vibrational frequencies are taken from the published QM9 [30] dataset. The supple-
+mentary parity plots and the RMS errors in the main manuscript use the reference sources listed
+above.
+S9.4
+Property comparison plots
+Figures S16–S22 show the seven QM9 [30] property comparisons summarized by the RMS errors
+in the main manuscript. In each plot, the color indicates the number of data points in each bin on
+a logarithmic scale, and the solid line marks perfect agreement.
+35
+
+
+Figure S16: Bond distances calculated with LeIFF
+compared with published QM9 [30] reference struc-
+tures.
+Figure S17: Bond angles calculated with LeIFF
+compared with published QM9 [30] reference struc-
+tures.
+Figure S18: Electron widths calculated with LeIFF
+compared with DFT Wannier-function radii of the
+published QM9 [30] structures.
+Figure S19:
+Dipole moments calculated with
+LeIFF compared with dipole moments calculated
+from the published QM9 [30] reference structures.
+36
+
+
+Figure S20: Polarizabilities calculated with LeIFF
+compared with published QM9 [30] reference val-
+ues.
+Figure S21: Atomization energies calculated with
+LeIFF compared with SIESTA/PBE reference val-
+ues for the QM9 molecules [30]. LeIFF atomic ref-
+erence energies for H, C, N, O, and F are fitted by
+least squares to the reference atomization energies.
+Figure S22: Vibrational frequencies calculated with LeIFF compared with published QM9 [30] reference
+frequencies. For each molecule, both sets are sorted and compared position by position.
+37
+
+
+S10
+Structural, Vibrational, and Electronic Tests in Sili-
+con
+Silicon tests whether electronic degrees of freedom constrained by molecular data can also describe
+collective response in a solid. The small-amplitude response connects LeIFF electronic normal
+modes to dielectric screening and energy-loss spectroscopy. Neither the dielectric nor energy-loss
+spectra were included in fitting.
+The calculations use the LeIFF molecular parameterization with periodic boundary conditions
+and fixed diamond-Si ions, with the dielectric-response and stopping calculations performed at a
+conventional lattice constant of approximately 5.44 ˚A. This prescribed lattice constant is distinct
+from the equilibrium value predicted by the equation-of-state calculation below. Electron centers
+and widths evolve with masses me and 3me, respectively. A smooth large-width confinement term,
+centered at w = 3a0, is retained in the periodic implementation. Here a0 denotes the Bohr radius.
+S10.1
+Dielectric response and the long-wavelength loss spectrum
+For the LeIFF response calculations, a 2 × 2 × 2 conventional supercell contains 64 Si ions and
+256 valence electrons. All electron centers and widths are re-relaxed at fixed ionic positions using
+the molecular parameters, with maximum electronic force components below 3 × 10−7 Ha/a0. An
+unperturbed trajectory remains essentially stationary for 800 atomic units (19.35 fs), with a total-
+energy variation below 4×10−11 Ha and a maximum electron-center displacement below 5×10−6a0.
+This reference is used for the long-wavelength spectra reported here.
+Small uniform velocity kicks of 0.00125 atomic units along the three Cartesian directions gen-
+erate the current response. After subtracting the unperturbed reference current, a causal Fourier
+transform yields the conductivity tensor σij(z) and, in atomic units,
+εij(z) = δij + 4πi
+z σij(z),
+z = ω + iη.
+(S18)
+We propagate for 8000 steps of 0.1 atomic units and apply exponential damping with ℏη = 0.40 eV.
+The same complex frequency is used in the Fourier transform and in the conductivity-to-dielectric
+conversion, providing consistent numerical broadening of the dielectric function and its inverse.
+This damping resolves the finite-time response and is not interpreted as a physical linewidth.
+The Cartesian diagonal responses coincide to numerical accuracy and the off-diagonal response is
+negligible. Figure S23 shows the trace-averaged dielectric function and the orientational average
+of the directional longitudinal loss, −Im{[ˆq · ε(z) · ˆq]−1}.
+The loss spectrum has a dominant collective feature near 19.15 eV and a lower-energy feature
+near 8.8 eV. The dominant feature remains above the measured bulk-Si plasmon near 16.6 eV [59].
+Integrating to 100 eV recovers 99.49% and 99.42% of the dielectric and loss sum rules, respectively,
+relative to the valence-density plasma energy of 16.576 eV. Extending the integration to 150 eV
+raises these fractions to 99.66% and 99.60%. The remaining integrated deficits depend on the
+finite energy cutoff and numerical broadening; full convergence is not claimed. The Fourier and
+inversion procedure also reproduces the analytic complex-frequency response of a single harmonic
+oscillator to a relative dielectric error of 2.7 × 10−5 over 1–40 eV.
+Larger kicks along z, of 0.0025 and 0.005 atomic units, change the full normalized current trace
+by 1.47% and 10.3%, respectively, relative to the smallest kick. The smallest Cartesian kicks are
+therefore used throughout; further amplitude convergence requires a smaller perturbation. The
+dominant broadened peak is stable near 19.14 eV under damping and time-window variations
+38
+
+
+0
+10
+20
+30
+ħω (eV)
+−20
+−10
+0
+10
+20
+Dielectric response
+(a) Re ε
+εxx
+εyy
+εzz
+Trace average
+0
+10
+20
+30
+ħω (eV)
+0
+10
+20
+30
+40
+Dielectric response
+(b) Im ε
+Trace average
+0
+10
+20
+30
+ħω (eV)
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+−Im ε−1
+(c) Loss function
+Angular average
+Bulk Si: 16.6 eV
+Figure S23: Long-wavelength electronic response of the relaxed 64-atom Si supercell using the
+LeIFF molecular parameterization.
+Panels (a) and (b) show the real and imaginary dielectric
+response; thin colored curves denote Cartesian diagonal components and black curves their trace
+average.
+Panel (c) shows the corresponding directional loss spectra and their angular average
+in black. The dashed line marks the experimental bulk-plasmon energy near 16.6 eV [59]. The
+complex-frequency damping is ℏη = 0.40 eV.
+that suppress endpoint artifacts, while cell-size and longer-trajectory convergence remain to be
+established. The structured dielectric and loss spectra connect the model’s electronic dynamics to
+the observables used in first-principles response theory [58].
+These calculations demonstrate that molecularly calibrated electron–ion interactions support
+dielectric screening and collective density motion in a solid. The response spectra provide con-
+crete observables for assessing and improving the electronic energy landscape beyond equilibrium
+molecular fitting.
+S10.2
+Proton electronic stopping: proof-of-method comparison
+A 5×5×5 conventional diamond-Si supercell contains 1000 fixed Si ions and 4000 valence electrons.
+A proton follows a prescribed constant-velocity path along the ⟨001⟩, ⟨011⟩, and ⟨111⟩channels
+or a sampled off-channel path. The electronic centers and widths evolve using the same LeIFF
+molecular parameters and the smooth width-confinement term. The time step is 0.0145 atomic
+units; trajectories sample six path periods. The plotted stopping estimate is the arithmetic mean
+of the projectile-drag estimate and the slope of electronic energy versus path length. The off-
+channel result is a single sampled trajectory, not an orientational average, and its two estimators
+show appreciable disagreement.
+Figure S24 compares all 38 trajectories with the RT-TDDFT results of Lee et al. [60]. The
+comparison is intended to assess qualitative energy and channel dependence outside the molecular
+fitting domain. Peak magnitudes differ substantially from the reference curves.
+Eight trajectories exceed the numerical width envelope of approximately 2.15a0, even though the
+soft confinement centered near 3a0 is active. That envelope reflects the finite-cell interaction-range
+criterion, rather than failure of the confining potential. These points are retained with the same
+symbols for the proof-of-method comparison; their stopping estimates are not numerically certified.
+Thus qualitative trends and the scale of electronic energy deposition are reproduced, while peak
+39
+
+
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+Stopping power (eV / Å)
+[001]
+LeIFF
+[011]
+LeIFF
+100
+101
+102
+103
+Proton kinetic energy (keV)
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+Stopping power (eV / Å)
+[111]
+LeIFF
+100
+101
+102
+103
+Proton kinetic energy (keV)
+Off-channel
+trajectory
+LeIFF
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+RT-TDDFT (Lee et al. [60])
+Figure S24: Proton electronic stopping in silicon with LeIFF (filled circles) and RT-TDDFT results
+from Lee et al. [60] (open squares). Panels show three crystal channels and a sampled off-channel
+trajectory. LeIFF values average the drag and electronic-energy-slope estimates; connecting lines
+guide the eye.
+All 38 points use the same symbols, including eight numerical width-envelope
+exits discussed in the text. This comparison is a preliminary demonstration of the method, not a
+converged Si stopping benchmark.
+magnitudes, trajectory sampling, width-range validity, and cell-size convergence require further
+work before quantitative Si predictions can be claimed.
+S10.3
+Equation of state and adiabatic lattice vibrations
+The equation-of-state and phonon calculations use the same LeIFF molecular parameter file as
+the response calculations. The equation of state follows the diamond-lattice branch in a two-ion
+primitive cell, with electron centers and widths relaxed independently at eleven conventional lattice
+constants between 5.00 and 5.85 ˚A. A third-order Birch–Murnaghan fit over 5.00–5.43 ˚A gives an
+equilibrium lattice constant of 5.197 ˚A and a bulk modulus of 237.8 GPa. The wider-volume points
+are displayed but not included in this local fit. The fit does not constitute a search over competing
+crystal structures or electronic configurations.
+For lattice vibrations, a 2 × 2 × 2 primitive supercell contains 16 Si ions and 64 electrons. The
+electronic coordinates and then internal ionic coordinates are relaxed at fixed volume to maximum
+force components below 10−6 Ha/a0.
+Central finite differences of the full ionic and electronic
+40
+
+
+5.0
+5.2
+5.4
+5.6
+5.8
+Conventional lattice constant (Å)
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+Energy relative to fitted minimum (eV / atom)
+Si EOS: a = 5.197 Å; B = 237.8 GPa
+Γ
+X
+W
+K
+Γ
+L
+0
+100
+200
+300
+400
+500
+600
+700
+800
+Phonon frequency (cm⁻¹)
+Adiabatic phonons: 2 × 2 × 2 primitive supercell
+LeIFF molecular parameters • cell-size convergence not established
+Figure S25: LeIFF calculations with the molecular parameterization. Left: diamond-Si energy
+versus conventional lattice constant; points are independently relaxed electronic states, and the
+curve is the local equation-of-state fit. Right: adiabatic phonon bands interpolated from a 2 ×
+2 × 2 primitive-supercell Hessian at the predicted equilibrium lattice constant. These preliminary
+calculations demonstrate lattice binding and vibrational branches; quantitative agreement and
+cell-size convergence are not established.
+energy gradient, with displacement 10−6a0, yield the full Hessian.
+The electrons follow ionic
+motion adiabatically through the Schur complement
+Kion = Haa −HaeH−1
+ee Hea,
+(S19)
+where the electronic block includes both center and width coordinates. The electronic Hessian is
+positive definite at the reference structure. The maximum Hessian asymmetry is 8.3×10−9 Ha/a2
+0;
+projecting out uniform translations changes the ionic force-constant matrix by 2.8×10−9 in relative
+Frobenius norm. Shortest-image averaging, including equally weighted periodic boundary ties, is
+used in the real-space interpolation of the force constants.
+Figure S25 shows acoustic and optical branches without significant imaginary frequencies; the
+residual acoustic frequencies at Γ are below 0.004 cm−1. The Γ optical triplet lies near 771 cm−1.
+These first-pass results establish a bound diamond-lattice branch supporting lattice vibrations, but
+the predicted structure is too compact and stiff for quantitative Si predictions. Finite-difference
+step, primitive-cell EOS, and phonon supercell-size convergence remain to be established.
+In
+particular, absence of imaginary frequencies along the sampled path is not proof of global structural
+stability.
+S10.4
+Electronic normal modes and longitudinal density response
+With fixed ions, electronic normal modes include both Gaussian center and width coordinates,
+with masses me and 3me. The full mass-normalized electronic Hessian is diagonalized for supercells
+containing 8, 64, and 216 Si ions at the prescribed lattice constant near 5.44 ˚A. For each mass-
+normalized mode, the Coulomb stiffness is its projection onto the Coulomb Hessian; the remainder
+is the projection onto all other energy terms.
+These signed stiffness contributions add to the
+total mode stiffness and are not probabilities.
+Density-response residues and the distribution
+41
+
+
+of induced-field energy over reciprocal vectors provide complementary measures of longitudinal
+character. Near-degenerate modes are grouped to reduce arbitrary eigenvector-basis dependence
+in the highlighted responses.
+Figure S26 identifies prominent finite-wavevector plasmon candidates near 18.66 eV and 18.85 eV
+for Si64 and Si216, respectively.
+Their smallest-wavevector longitudinal density responses are
+strong, their Coulomb stiffnesses are positive, and approximately 86% of their induced-field energy
+lies in the smallest reciprocal shell. Uniform dipole coupling can vanish for these finite-wavevector
+density waves; they are therefore distinct from the directly uniform-kick-accessible modes. Because
+each supercell probes a different smallest wavevector, the comparison does not establish fixed-
+wavevector size convergence or a bulk zero-wavevector plasmon energy. The original implemented
+near-coincidence Gaussian branch is retained; its curvature affects some modes and remains a
+numerical-model qualification for the full electronic DOS.
+42
+
+
+Figure S26: Electronic DOS, Coulomb mode stiffness, and longitudinal density character for three
+Si supercells.
+Every electronic mode is colored by the fraction of induced-field energy in the
+smallest reciprocal shell; marker area has a visible minimum plus a contribution proportional to
+the relative smallest-wavevector density-response weight within each cell.
+The three strongest
+near-degenerate response groups are highlighted. The dashed curve marks Coulomb stiffness equal
+to total stiffness. Bottom panels show separately normalized plane-averaged induced charge and
+field patterns of selected density-bright standing-wave combinations; their spatial offset is not a
+temporal delay.
+43

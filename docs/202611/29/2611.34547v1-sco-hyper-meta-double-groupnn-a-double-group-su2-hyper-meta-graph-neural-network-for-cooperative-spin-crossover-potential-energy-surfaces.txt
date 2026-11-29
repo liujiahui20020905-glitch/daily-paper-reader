@@ -1,0 +1,1125 @@
+SCO-Hyper-Meta-Double-GroupNN: A Double-Group
+SU(2) Hyper-/Meta-Graph Neural Network for
+Cooperative Spin-Crossover Potential Energy Surfaces
+Rong Fu1, Tianhao Su2, Shunbo Hu2, and Musen Li2,*
+1School of Materials Science and Engineering, Shanghai University, Shanghai 200444, P. R.
+China
+2Materials Genome Institute, Shanghai University, Shanghai 200444, P. R. China
+*Corresponding author: musenli@shu.edu.cn
+Abstract
+Machine-learning interatomic potentials (MLIPs) have achieved near-first-principles accu-
+racy for non-magnetic materials, yet modeling potential energy surfaces (PESs) of magnetic
+transition-metal alloys and spin-crossover (SCO) systems remains fundamentally challenging.
+In such systems, local atomic spin manifolds (e.g., low-spin vs. high-spin or frustrated anti-
+ferromagnetic vs. ferromagnetic branches) undergo abrupt, cooperatively coupled transitions
+governed by both SU(2) spinor symmetry and multi-center geometric frustration. Standard
+O(3)-equivariant graph neural networks (GNNs) lack half-integer spinor representations and
+Kramers time-reversal protection, while independent per-atom spinor diagonalization cannot
+capture inter-site exchange or 3-body magnetic frustration. Here we formulate the local-spin-
+manifold-crossover PES problem as a coupled Double-Group SU(2) Hyper-/Meta-Graph
+learning architecture (SCO-Hyper-Meta-Double-GroupNN). Starting from a pretrained
+3-shell O(3) geometric backbone (GRACE-3L), our architecture lifts atomic environments into
+analytic C∞SU(2) Kramers thermal spinor density matrices ρi = exp(−βHi)/Tr(exp(−βHi)),
+constructs genuinely non-polynomial 2-body (Tr(ρiρj)) and 3-body (Re Tr(ρiρjρk)) double-group
+structural invariants alongside l = 1 equivariant vector channels and 3-body frustrated-triangle
+hyperedges, and routes multi-shell pretrained hidden representations directly into the SU(2)
+spinor Hamiltonians via a zero-shock Pretrained Multi-Shell Sideway Gate. Ground-state energies
+are read out from a variationally consistent, doubly-centered zero-gauge free-energy functional
+over coupled longitudinal multiplet occupations p∗
+i and signed spin orientations s∗
+i , yielding
+exact conservative autograd forces F = −∇RE with zero spin input required at inference. On
+a multi-phase, multi-composition first-principles Co–Cr–Ni benchmark (346 training and 59
+held-out validation supercells spanning crystalline, amorphous, glassy, and liquid regimes with
+4.0–5.8 eV/˚A RMS forces), our compact 56k–77k parameter models outperform a 207k-parameter
+spin-conditioned magnetic MACE (mMACE) baseline by 37–44% in energy MAE (3.82 vs.
+6.83 meV/atom) and 10.8–14.2 meV/˚
+A in force MAE (165.8–169.2 vs. 180.0 meV/˚A), while
+preserving exact Kramers degeneracy (< 6 × 10−15 eV), predicting equilibrium local magnetic
+moments from geometry alone (|m| MAE = 0.181 µB), and driving stable multi-regime molecular
+dynamics up to 2,200 K.
+1
+Introduction
+Equivariant geometric deep learning has transformed atomistic simulation by embedding Euclidean
+E(3) / O(3) symmetries directly into message-passing neural networks [1, 2, 3, 4, 5]. Despite
+remarkable accuracy on closed-shell crystals, liquids, and organic molecules, a major open frontier in
+AI for Physics is constructing accurate, smooth, and conservative potential energy surfaces (PESs)
+for open-shell magnetic materials exhibiting local spin-manifold crossover—such as spin-crossover
+(SCO) transition-metal complexes and chemically disordered magnetic high-entropy alloys (HEAs)
+like Co–Cr–Ni [6, 7].
+1
+arXiv:2611.34547v1  [cs.CE]  25 Nov 2026
+
+
+From a physical standpoint, two fundamental obstacles separate magnetic spin-crossover PESs
+from conventional non-magnetic potentials:
+1. Single-group vs. double-group symmetry: Conventional equivariant MLIPs transform
+under single-valued O(3) representations (l ∈Z≥0). Half-integer spin multiplets (such as
+Co2+ J = 1
+2 ⊕3
+2 or odd-electron transition-metal centers) transform under the double cover
+SU(2) (D(J)(2π) = (−1)2JI) and obey anti-unitary Kramers time-reversal symmetry T =
+exp(−iπJy)K with T 2 = (−1)2J = −I, enforcing exact twofold Kramers degeneracy at
+arbitrary low-symmetry (C1) lattice distortions [8, 9].
+2. Cooperative multi-center spin crossover and geometric frustration: Even if each atom
+is equipped with an exact local SU(2) spinor Hamiltonian Hi(R) and ground-state readout
+E = P
+i λmin(Hi), independent per-atom diagonalization ignores the fact that local spin-state
+transitions in alloys and SCO solids are cooperatively coupled. In face-centered cubic (FCC) and
+disordered Co–Cr–Ni, antiferromagnetic (AFM) Cr–Cr interactions on triangular plaquettes
+create geometric frustration that drives local Cr moment collapse and spin-branch switching,
+coupled tightly to ferromagnetic (FM) Co/Ni neighbors and collective lattice strain.
+At the same time, explicit spin-conditioned MLIPs [10, 11, 12] require per-atom magnetic
+moments or total spin as external inputs at inference time, which complicates standard molecular
+dynamics (MD) whenever electronic spin relaxation is faster than nuclear motion. Conversely, pure
+geometry-only potentials (R 7→E, F ) must implicitly resolve the coupled equilibrium spin manifold
+from atomic coordinates alone.
+In this work, we resolve both challenges by recasting the local-spin-manifold-crossover PES
+problem as a coupled Double-Group SU(2) Hyper-/Meta-Graph learning problem, in-
+troducing SCO-Hyper-Meta-Double-GroupNN. Our central contributions bridge rigorous
+condensed-matter physics and modern geometric deep learning:
+• Pretrained SO(3)/O(3) starting point + multi-shell sideway SU(2) gate: We warm-
+start from a pretrained 3-shell O(3) geometric backbone (GRACE-3L) via a residual-safe
+direct-sum bridge (zero Epoch-0 shock, non-dead Step-1 gradients) and introduce a Pretrained
+Multi-Shell Sideway Gate that routes all three pretrained coordination shells directly into both
+l = 0 and l = 2 blocks of the SU(2) spinor Hamiltonians.
+• Non-polynomial SU(2) density-matrix invariants inside the structure encoder: We
+prove that linear traces of l = 0 ⊕2 spinor Hamiltonians are algebraically redundant with real
+3 × 3 O(3) contractions, and replace them with analytic C∞thermal spinor density matrices
+ρi = exp(−βHi)/Tr(exp(−βHi)), yielding bounded, non-polynomial 2-body (Tr(ρiρj)) and
+3-body (Re Tr(ρiρjρk)) double-group structural features alongside Cartesian l = 1 equivariant
+vector channels (l = 1 ⊗l = 2 →l = 1) and vertex-aware 3-body triangle hyperedges.
+• Variationally consistent, zero-gauge, spinodal-safe free-energy PES: We eliminate
+gauge leakage in inter-site spin-manifold couplings via doubly-centered projection f
+Wij =
+P⊥WijP⊥, couple longitudinal Kramers multiplets p∗
+i with signed spin orientations s∗
+i under
+exact S(p∗) + S(s∗) entropies and nonnegative biquadratic exchange Bij ≥0, and employ
+Lorentzian-regularized Daleckii–Krein 2nd-order autograd for exact conservative forces with
+zero spin input at inference.
+• Empirical validation against magnetic MACE and MD stability: On a challenging 405-
+supercell multi-phase Co–Cr–Ni DFT benchmark, our 56k–77k parameter models outperform a
+207k-parameter spin-conditioned mMACE baseline by up to 44% in energy MAE and 14.2 meV/˚A
+in force MAE, predict local magnetic moments from geometry alone (0.181 µB MAE), and run
+stable multi-regime MD up to 2,200 K while reproducing physical Cr frustration suppression
+and melt-quench moment recovery.
+2
+
+
+0
+0.32
+-1.8
+-1.5
+E (eV)
+p0
+p1
+p2
+↑↓
+2×
+↑↓
+↑↓
+2×
+2×
+2 =−I
+ΔEK <6×10−15 eV
+i
+j
+k
+ρwarm (β)
+ρcold (2β)
+ρi ∝e−β̃Hi
+ReTr(ρiρjρk)
+Tr(ρiρj)̃
+Wij =P⟂WijP⟂
+F=−∇RE (zero spin input)
+Δc0,ΔQ
+Co
+Cr
+Ni
+R,{zi}→(h (ℓ)
+s1 ,Q (ℓ)
+s1 )
+Sideway gate
+GRACE-3L (ℓ=0,1,2)
+a
+b
+c
+d
+0
+2.5k
+5k
+Epoch
+165
+180
+195
+Force MAE (meV/Å)
+mMACE
+v3.2
+v3.1
+mMACE
+207k
+v3.1
+56k
+v3.2
+77k
+0
+4
+8
+Energy MAE (meV/at)
+6.83
+4.33
+3.82
+−44%
+Figure 1: Architecture and dataflow of SCO-Hyper-Meta-Double-GroupNN (v3.2). Stage
+1 initializes the geometry representation from a pretrained 3-shell O(3) backbone (GRACE-3L)
+and lifts local environments into analytic C∞SU(2) thermal spinor density matrices ρwarm, ρcold.
+Stage 2 enlarges the representation space via 2-body double-group meta-edges, 3-body frustrated-
+triangle hyperedges with vertex-aware FiLM scatter, l = 0, 1, 2 equivariant atom updates, and a
+Pretrained Multi-Shell Sideway Gate routing all three pretrained shells directly into the SU(2) spinor
+Hamiltonians. Stage 3 solves a variationally consistent, zero-gauge coupled free-energy functional
+for (p∗
+i , s∗
+i ) and computes exact conservative forces F = −∇RE with zero spin input at inference.
+2
+Physical Theory and Model Architecture
+Figure 1 summarizes the three-stage dataflow of SCO-Hyper-Meta-Double-GroupNN (hereafter
+HyperMeta-v3.2). Given only periodic nuclear coordinates R ∈RN×3, atomic species {zi}N
+i=1, and
+lattice cell C ∈R3×3, we construct a directed pair graph E = {(i →j) : rij ≤rc} (rc = 4.5 ˚A) and the
+set of unique periodic 1st-shell triangles T = {(i, j, k) : i < j < k, rij, rjk, rik ≤rtri, Sij +Sjk = Sik}
+(rtri = 3.50 ˚A).
+2.1
+Stage 1: Pretrained SO(3)/O(3) Geometric Starting Point
+To provide a well-conditioned multi-shell geometric foundation prior to learning cooperative spin-
+crossover physics, Stage 1 adopts a 3-layer O(3)-equivariant GRACE-3L backbone (D1 = 32
+invariant scalars, Cq,1 = 8 traceless symmetric l = 2 quadrupoles, R = 12 Gaussian radial basis
+functions, 11,534 parameters) pretrained on scalar PES supervision. For each bond e = (i →j)
+with unit direction ˆrij and traceless quadrupole qe = ˆrij ˆr⊤
+ij −1
+3I3, radial edge weights we =
+fcut(rij) RBF(rij) θzizj accumulate 1st-shell tensors:
+a0,i =
+X
+j∈N(i)
+we,
+a1,i =
+X
+j∈N(i)
+weˆrij,
+A2,i =
+X
+j∈N(i)
+weqe.
+(1)
+Layer 1 maps the invariant tuple (a0,i, ∥a1,i∥2, ∥A2,i∥2
+F , Tr(A3
+2,i), one-hot(zi)) to (h(1)
+s1,i, Q(1)
+s1,i), fol-
+lowed by two O(3)-equivariant scalar and quadrupole message-passing layers yielding the 3-shell
+hierarchy {(h(ℓ)
+s1,i, Q(ℓ)
+s1,i)}3
+ℓ=1 (effective receptive field 3rc = 13.5 ˚A).
+Crucially, unlike standard
+scalar-only transfer, Stage 1 also exports the already-computed polar vector tensor a1,i ∈RR×3 to
+initialize l = 1 equivariant vector channels in Stage 2. Short-range Pauli repulsion combines the
+3
+
+
+pretrained pair exponential with a steeper core wall (αcore ≥5.0 ˚A−1) gated by a C2-continuous
+quintic envelope f(2)
+cut(u) = 1 −10u3 + 15u4 −6u5.
+2.2
+Exact SU(2) Double-Group Lifting and Non-Polynomial Spinor Density
+Matrices
+On each atom i, a local double-group spinor Hamiltonian Hi(R) acts on the direct-sum multiplet
+Hilbert space Hspin = L
+s H(Js) (for Co–Cr–Ni Kramers centers, J = 1
+2 ⊕3
+2, dimension D = 2+4 = 6).
+Using exact Racah Clebsch–Gordan Wigner–Eckart tensor operators T (l)
+q (Js, Js′) (l ∈{0, 2}, parity-
+even) and contragredient spherical quadrupole components c(2)
+q (Qi) transforming as Y q∗
+2 , we construct:
+Hi(R) =
+X
+p
+c(0)
+i,p B(0)
+p
++
+X
+p
+2
+X
+q=−2
+c(2)
+i,p,q(Qi) B(2)
+p,q,
+(2)
+and project explicitly onto the Hermitian, time-reversal-symmetric subspace:
+Hi ←1
+2(Hi + H†
+i ),
+Hi ←1
+2
+
+Hi + UT H∗
+i U†
+T
+
+,
+(3)
+where UT = L
+s exp(−iπJ(s)
+y ) satisfies UT U∗
+T = (−1)2JI.
+For half-integer J, this guarantees
+exact SU(2) covariance Hi(RR) = D(R)Hi(R)D(R)† and exact twofold Kramers degeneracy
+(λi,2m = λi,2m+1) with M = D/2 = 3 distinct Kramers doublet manifolds at every distorted
+geometry.
+Eliminating algebraic redundancy via analytic thermal density matrices.
+A naive ap-
+proach to embedding double-group features inside a GNN structure encoder is to compute polyno-
+mial traces Re Tr(HiHj), ∥[Hi, Hj]∥2
+F , and Re Tr(HiHjHk). However, direct algebraic reduction on
+J = 1
+2 ⊕3
+2 reveals that when Hi is built strictly from l = 0 ⊕2 operators, all such low-order linear-H
+traces are 100% spanned by real 3 × 3 O(3) polynomials of (hi, Qi) (residual < 10−12); moreover,
+the five Kramers-symmetric l = 2 operators on J = 3
+2 form a 5D Clifford algebra {γµ, γν} = 2δµνI4,
+causing Tr(Qdiag
+i
+Qdiag
+j
+Qdiag
+k
+) to vanish identically.
+To obtain genuinely non-polynomial, Kramers-protected, and C∞-differentiable SU(2) struc-
+tural invariants without eigenvector gauge ambiguity, we instead define two-temperature ana-
+lytic thermal spinor density matrices on the trace-centered, smoothly norm-capped Hamiltonian
+eHi = 4 tanh(∥Htr=0
+i
+∥F /4)
+∥Htr=0
+i
+∥F
+Htr=0
+i
+:
+ρi,warm =
+exp(−β eHi)
+Tr
+
+exp(−β eHi)
+,
+ρi,cold =
+exp(−2β eHi)
+Tr
+
+exp(−2β eHi)
+,
+(4)
+with β = 1/T0 = 2.5 eV−1. Crucially, exp(−2β eHi) = [exp(−β eHi)]2 requires only a single batched
+6 × 6 matrix exp plus one 6 × 6 matrix squaring per atom, completely avoiding redundant Stage-1
+eigendecomposition while remaining strictly SU(2)-covariant, time-reversal-symmetric, and smooth
+to all orders for second-order autograd.
+2.3
+Stage 2: Enlarged Double-Group Hyper-/Meta-Graph Encoder and Pre-
+trained Sideway Gate
+Stage 2 lifts the compact Stage-1 state (h(3)
+s1 , Q(3)
+s1 , a1) via a direct-sum bridge into an enlarged
+equivariant representation (D2 = 48, Cv,2 = 12, Cq,2 = 12):
+h(DG)
+0
+=
+
+h(3)
+s1 , MLPup(h(3)
+s1 , ιSU(2)
+i
+)
+
+,
+V (DG)
+0
+= Wa1→V a1,i,
+Q(DG)
+0
+=
+
+Q(3)
+s1 , 0
+
+,
+(5)
+where ιSU(2)
+i
+= [asinh Tr( eH2
+i ), asinh Tr( eH3
+i ), asinh Tr(ρi,warm eHi)] are C∞local SU(2) invariants.
+Three coupled modules then process the lifted graph:
+4
+
+
+2A. Double-Group 2-Body Meta-Edges (e(DG)
+ij
+∈R48).
+Each bond (i →j) ∈E com-
+bines radial basis functions, symmetric species-pair embeddings, smoothed node-difference features
+q
+(˜hi −˜hj)2 + 0.05 −
+√
+0.05, non-polynomial SU(2) density-matrix overlaps
+O(warm/cold)
+ij
+= Tr
+ ρi,warm/cold ρj,warm/cold
+
+∈[0, 1],
+(6)
+and asinh-compressed real 3 × 3 directional O(3) contractions [ˆr⊤
+ijQiˆrij, Tr(QiQj), ∥[Qi, Qj]∥2
+F , vi ·
+ˆrij, vi · vj] (symmetrized under i ↔j reversal).
+2B. 3-Body Frustrated-Triangle Hypergraph (zt ∈R32).
+To explicitly model geometric
+magnetic frustration on 1st-shell triangles t = {i, j, k} ∈T (e.g., Cr–Cr–Cr and Co–Cr–Cr plaquettes),
+each hyperedge computes C∞, singularity-free 3-body geometry invariants (normalized mean bond
+length ¯rt/rtri, variance σ2
+r,t/r2
+tri, Lagrange squared area 1
+4(r2
+ijr2
+ik −(dij · dik)2)/(¯r4
+t + 10−6) with zero
+√· or cross-product singularities, symmetric vertex cosines, and species composition) together with
+the S3-permutation-invariant 3-body SU(2) cyclic spinor trace:
+O(3)
+t
+= Re Tr(ρiρjρk) ∈[0, 1].
+(7)
+An MLP maps these invariants to hyperedge embeddings zt ∈R32, which scatter structural 3-body
+context back to member atoms via a permutation-invariant, cutoff-normalized vertex-aware FiLM
+gate conditioned on each vertex’s opposite edge length and interior angle [ropp/rtri, cos θv]:
+m(tri)
+i
+=
+1
+max(P
+t∋i ftri(t), 1)
+X
+t∋i
+ftri(t) zt ⊙σ(Wv[ropp,t,i/rtri, cos θt,i]) .
+(8)
+The same hyperedge state emits bounded 3-body frustration couplings Kt = 2 tanh(WKzt/2) and
+zero-sum 3-body manifold couplings Vt ∈RM (P
+s Vt,s = 0).
+2C. Feed-Forward l = 0, 1, 2 Equivariant Encoder and Pretrained Sideway SU(2) Gate.
+Two feed-forward equivariant layers (L = 2) update (hi, Vi, Qi) using LayerNorm-stabilized edge and
+triangle messages, Cartesian l = 2 ⊗l = 1 →l = 1 contractions (Qj ˆrij), PaiNN-style vector-to-scalar
+mixing (asinh(⟨Uv, Wv⟩), asinh(∥Uv∥2)), traceless Vi ⊗Vi →Qi coupling, and LayerScale residual
+gating. The lower 32-dimensional subspace is bridged back to GRACE-3L via bounded zero-initialized
+gates 1
+2 tanh(αh), while the upper 16 channels remain O(1) and enter a zero-initialized upper slice of
+the final SU(2) readout head—guaranteeing exact pretrained GRACE-3L forces at Epoch 0 while
+waking all Stage-2 gradients at Step 1.
+Finally, to preserve direct multi-scale sensitivity of the spinor Hamiltonian to 1st-shell ligand
+compression, 2nd-shell superexchange cages, and 3rd-shell elastic strain, we introduce a Pretrained
+Multi-Shell Sideway SU(2) Gate. From the three pretrained GRACE-3L shells {(h(ℓ)
+s1,i, Q(ℓ)
+s1,i)}3
+ℓ=1,
+O(3)-invariant softmax shell-attention gates g(0)
+i
+, g(2)
+i
+∈∆2 inject fused multi-shell crystal-field shifts
+directly into both l = 0 and l = 2 blocks of Hs1 and Hfin:
+∆cside
+0,i = W (0)
+side
+3
+X
+ℓ=1
+g(0)
+i,ℓ⊙h(ℓ)
+s1,i,
+∆Qside
+i
+= W (2)
+side
+3
+X
+ℓ=1
+g(2)
+i,ℓ⊙Q(ℓ)
+s1,i,
+(9)
+with W (0)
+side, W (2)
+side zero-initialized at Epoch 0. Because g(0)
+i,ℓand g(2)
+i,ℓare strictly O(3)-invariant scalars,
+the sideway gate preserves exact O(3) →SU(2) covariance and Kramers symmetry.
+2.4
+Stage 3: Variationally Consistent Zero-Gauge Free-Energy PES and Auto-
+grad Forces
+From a single batched Kramers-safe eigendecomposition of Hfin,i(R), we obtain the M = 3 Kramers-
+averaged local multiplet energies εi,m = 1
+2(λi,2m + λi,2m+1). Each manifold s ∈{0, . . . , M −1}
+carries a bounded species-specific magnetic moment magnitude µzi,s = µmax σ(θzi,s) ∈(0, 3.5] µB,
+defining the predicted signed local magnetic moment mi = (P
+s pi,sµzi,s) si, where pi ∈∆M−1 is the
+longitudinal multiplet distribution and si ∈(−1, 1) is the signed spin orientation.
+5
+
+
+Eliminating gauge leakage and spinodal collapse.
+Unconstrained pairwise M × M couplings
+Wij contain a spin-independent mean component ¯wij11⊤that leaks into non-magnetic pair forces
+(p⊤
+i 11⊤pj ≡1) and causes severe overfitting. We eliminate gauge leakage exactly by projecting every
+pairwise meta-edge matrix onto the symmetric doubly-centered subspace:
+f
+Wij = P⊥
+ 
+Wij + W ⊤
+ij
+2
+!
+P⊥,
+P⊥= IM −1
+M 11⊤,
+(10)
+so that p⊤
+i f
+Wijpj ≡0 identically whenever either site is in the uniform state
+1
+M 1.
+Moreover,
+Wij, Heisenberg exchange Jij, and strictly nonnegative biquadratic exchange Bij ≥0 (preventing
+−|B|m4 quartic runaway) are parameterized as compact radial-species kernels softly modulated by
+1 + 0.25 tanh(gate(e(DG)
+ij
+)).
+We define the total coupled variational free-energy PES as:
+E(R) = Erep+core(R) +
+X
+i
+E0[zi] +
+X
+i,s
+p∗
+i,s εi,s(R)
++ 1
+2
+X
+(i,j)∈E
+h
+(p∗
+i )⊤f
+Wij p∗
+j + Jij m∗
+i m∗
+j + Bij (m∗
+i m∗
+j)2i
++
+X
+t=(i,j,k)∈T
+ftri(t)
+h
+Kt(m∗
+i m∗
+j + m∗
+jm∗
+k + m∗
+km∗
+i ) +
+X
+s
+Vt,s∆p∗
+i,s∆p∗
+j,s∆p∗
+k,s
+i
++ τp
+X
+i,s
+p∗
+i,s ln(p∗
+i,s + 10−7)
++ τs
+X
+i
+1 + s∗
+i
+2
+ln
+1 + s∗
+i
+2
++ 10−7
+
++ 1 −s∗
+i
+2
+ln
+1 −s∗
+i
+2
++ 10−7
+
+,
+(11)
+where ∆p∗
+i = p∗
+i −1
+M 1 and (p∗, s∗) are settled via K = 5 differentiable damped mean-field steps
+using exact partial derivatives ∂E/∂pi and ∂E/∂si (with safe temperature floors τp ≥0.04 eV,
+τs ≥0.07 eV).
+Including both S(p∗) and the binary entropy S(s∗) in Eq. (11) restores exact
+variational stationarity (∂E/∂p∗= ∂E/∂s∗= 0) and eliminates discontinuous first-order spinodal
+collapses. Because every spin term is strictly even under global spin reversal m∗→−m∗, E(R) is
+strictly O(3) × ZP
+2 × ZT
+2 -invariant.
+Lorentzian Daleckii–Krein 2nd-order autograd and training-only spin supervision.
+Exact
+conservative forces Fi = −∇RiE(R) are computed via reverse-mode autograd. For stable second-
+order force training through Kramers-degenerate eigendecomposition, we replace the hard-thresholded
+Daleckii–Krein factor (wa −wb)/(λa −λb) in the eigenspace projector backward pass with the smooth
+Lorentzian form (wa −wb)(λa −λb)/[(λa −λb)2 +10−10], which vanishes identically on exact Kramers
+doublets and remains bounded near avoided crossings. During training only, we add a lightweight,
+globally ZT
+2 -invariant auxiliary spin loss aligning predicted equilibrium moments m∗
+i (R) to DFT
+collinear spins sDFT
+i,z
+:
+Lspin = w|µ| Huber
+ |m∗
+i | −|sDFT
+i,z
+|
+
++ wcorr Huber
+ m∗
+i m∗
+j −sDFT
+i,z
+sDFT
+j,z
+
+.
+(12)
+At inference, the model takes only atomic coordinates and species (R, Z, C) and outputs (E, F )
+together with equilibrium magnetic moments m∗(R) and multiplet occupations p∗(R).
+3
+Dataset, Regularization, and Benchmark Protocol
+First-principles Co–Cr–Ni benchmark dataset.
+We evaluate all architectures on a first-
+principles spin-polarized density functional theory (DFT) dataset of 405 periodic 63-atom Co–
+Cr–Ni supercells (346 training and 59 held-out validation configurations) spanning crystalline,
+6
+
+
+amorphous, glassy, and liquid phases across equiatomic Co21Cr21Ni21 and 29 off-equiatomic Cr–
+Co–Ni compositions (e.g., Co11Cr35Ni17 to Co15Cr30Ni18). All energies, forces, and local magnetic
+moments were computed with VASP using the PBE functional, PAW pseudopotentials (Cr pv, Co,
+Ni pv), ENCUT = 520 eV, and Γ-point sampling. The dataset spans extreme thermal and structural
+distortions: even the held-out crystalline validation subset exhibits a true force RMS of 4.10 eV/˚A,
+rising to 5.83 eV/˚A in the liquid subset. Following standard practice, we report metrics on both
+val20 (the 44 validation configurations with maxi |Fi,α| ≤20 eV/˚A) and val59 (all 59 validation
+configurations, including close-contact snapshots up to 78 eV/˚A), as well as low-force components
+(|Fi,α| < 5 eV/˚A).
+Derivative-overfitting control and 5,000-epoch training.
+Training high-capacity MLIPs on
+346 magnetically disordered frames can induce high-frequency PES ripples: validation energy contin-
+ues decreasing while validation forces rebound due to memorization of irreducible magnetic force fluctu-
+ations. To eliminate derivative overfitting completely over 5,000 epochs, we combine: (i) stratified all-
+atom Pseudo-Huber loss across all 346 frames and 21,798 atoms with force weight wi = max(0.15, (1+
+∥Fi∥/15)−1), δF = 0.22 eV/˚A, and energy weight we,f = max(0.15, (1 + (max |Ff|/30)2)−1),
+δE = 0.02 eV/atom; (ii) strong decoupled weight decay (wdS1 = 10−3, wdS2 = 1.2 × 10−2) strictly
+excluding physical log-space tables (core rep, pair rep, biquadratic b, mu logit, atomic offset,
+biases, and LayerNorm); (iii) Stage-2 residual L2 anchoring, 0.08 conservative feature dropout, and
+Stage-A micro coordinate jitter (σ = 0.002 ˚A, annealed to 0 in Stage B, acting as an implicit
+Frobenius Hessian smoothness penalty); and (iv) a continuous 3-phase monotonic CosineLR schedule
+(bs=64, GPU-resident pre-collated minibatches, parameter-only bias-corrected EMA with decay
+0.998) on an NVIDIA RTX PRO 6000 Blackwell GPU.
+Magnetic MACE (mMACE) baseline.
+For a strong external benchmark, we train ScaleShiftMACE
+(mace 0.3.15, L = 1, 64 × 0e + 64 × 1o, rmax = 4.5 ˚A, 2 interaction layers, correlation order 3,
+207,376 parameters) on the exact same 346 training configurations using Huber loss (δ = 0.1),
+EMA, and 400 epochs with SWA, conditioned explicitly on graph-level total spin via categorical
+embeddings (num classes=120, emb dim=16).
+4
+Results and Discussion
+4.1
+Exact Symmetry, Kramers Degeneracy, and Conservative Force Verification
+All physical invariants of HyperMeta-v3.2 were verified numerically in float64 precision on asym-
+metric (C1-distorted) periodic Co–Cr–Ni supercells: (i) under arbitrary SO(3) rotations and spatial
+inversion (r →−r), |∆E| < 10−10 eV and ∥F ′ −RF ∥∞< 10−9 eV/˚A; (ii) under arbitrary
+atom permutations (including 3-body periodic triangle extraction and vertex-aware FiLM scatter),
+|∆E| < 10−10 eV; (iii) across all training and validation evaluations, the maximum Kramers doublet
+splitting remained ≤6.2 × 10−15 eV (machine precision); (iv) exact conservative autograd forces
+matched central finite differences (−∆E/2ϵ, ϵ = 10−5 ˚A) to < 10−5 eV/˚A; and (v) zero-gauge
+doubly-centered meta-edge matrices vanished to < 10−14 on uniform manifold distributions.
+4.2
+Architectural Progression and Comparison Against mMACE
+Table 1 and Figure 2 present the complete architectural progression from a single-group spin baseline
+(GraceSpin1L) through per-atom double-group readout (Grace3LDoubleGroupPES), zero-gauge 3-
+body triangle hypergraph (HyperMeta-v2), and our enlarged double-group structure-encoder models
+(v3, v3.1, and v3.2 with the Pretrained Sideway SU(2) Gate), compared directly against mMACE.
+Four key findings emerge from Table 1 and Figure 2:
+1. Substantial accuracy and parameter-efficiency gains over mMACE: Using 3.68× fewer
+parameters (56.3k vs. 207.4k) and zero spin input at inference, HyperMeta-v3.1 reduces
+7
+
+
+Table 1: Benchmark comparison on held-out Co–Cr–Ni validation sets (val20: 44 frames
+with |F| ≤20 eV/˚
+A; val59: all 59 frames). Best values in each column are shown in bold. All
+HyperMeta models require zero spin input at inference, whereas mMACE is conditioned on total spin.
+Model
+Params
+Spin
+val20 (44 frames)
+val59 (all 59 frames)
+| ˆm| MAE
+Cond.
+E MAE
+E RMSE F MAE
+F RMSE
+E MAE F MAE F RMSE
+(µB)
+GraceSpin1L (1L O(3))
+—
+None
+12.54
+15.62
+358.39
+516.81
+—
+—
+—
+—
+GRACE-3L Pretrained (O(3))
+11,652
+None
+5.85
+7.13
+198.76
+257.25
+—
+—
+—
+—
+Grace3LDoubleGroupPES
+11,652
+None
+5.62
+6.75
+193.57
+250.00
+7.29
+224.35
+648.43
+—
+HyperMeta-v1 (unconstrained Wij)
+33,160
+None
+5.87
+7.03
+192.66
+249.16
+7.43
+225.31
+674.88
+—
+HyperMeta-v2 (zero-gauge + 3-body)
+13,305
+None
+6.45
+7.94
+182.90
+237.63
+6.89
+193.14
+304.88
+0.248
+mMACE (L = 1, 64ch + total spin)
+207,376
+Stot
+6.83
+8.15
+180.02
+231.88
+6.98
+184.20
+240.96
+—
+HyperMeta-v3 (unreg., best @ 400 ep)
+88,592
+None
+4.96
+6.24
+174.05
+224.47
+5.24
+179.21
+234.66
+0.231
+HyperMeta-v3.1 (smooth, 5000 ep)
+56,296
+None
+4.33
+5.46
+165.84
+214.26
+4.23
+172.42
+269.47
+0.187
+HyperMeta-v3.2 (+Sideway SU(2), 5000 ep)
+76,824
+None
+3.82
+4.72
+169.18
+218.56
+3.87
+175.16
+241.61
+0.181
+Units: Energy MAE/RMSE in meV/atom; Force MAE/RMSE in meV/˚A. Low-force (|F| < 5 eV/˚A) MAE on val20: mMACE
+= 173.70, v3.1 = 159.67, v3.2 = 162.25 meV/˚A.
+10
+1
+10
+2
+Parameters (×103, log scale)
+160
+165
+170
+175
+180
+185
+190
+195
+200
+Validation Force MAE (meV/Å)
+GRACE-3L
+(SO(3)+DG)
+(5.62 meV/at)
+HyperMeta-v2
+(3-body)
+(6.45 meV/at)
+mMACE
+(+total_spin)
+(6.83 meV/at)
+HyperMeta-v3.1
+(5000 ep)
+(4.33 meV/at)
+HyperMeta-v3.2
+(+Sideway SU(2))
+(3.82 meV/at)
+(a) Accuracy Parameter Pareto Frontier
+0
+1000
+2000
+3000
+4000
+5000
+Training Epoch
+170
+180
+190
+200
+210
+Validation Force MAE (meV/Å)
+(b) Eliminating Derivative Overfitting
+v3 (unregularized, 88.6k)
+v3.1 (bug-fixed + smooth, 56.3k)
+v3.2 (+Sideway SU(2), 76.8k)
+mMACE (207.4k, +spin)
+1000
+2000
+3000
+4000
+5000
+Training Epoch
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+Validation Energy MAE (meV/atom)
+(c) Energy & Emergent Spin Convergence
+v3.1 Val E MAE
+v3.2 Val E MAE
+mMACE Val E MAE
+v3.2 |m| MAE ( B)
+v3.2 Entropy H(p)
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+0.8
+0.9
+Spin |m| MAE ( B) / Entropy H(p)
+Figure 2: Benchmark performance and 5,000-epoch training dynamics. (a) Accuracy–
+parameter Pareto frontier showing HyperMeta-v3.1 (56.3k) and HyperMeta-v3.2 (76.8k) dominating
+207.4k-parameter mMACE on both energy and force MAE with 2.7×–3.7× fewer parameters and zero
+spin input. (b) Validation force MAE trajectories: unregularized v3 exhibits a derivative-overfitting
+U-curve past epoch 300, whereas v3.1 and v3.2 remain monotonically flat through 5,000 epochs.
+(c) Validation energy MAE, geometry-only spin magnitude error |m| MAE, and manifold entropy
+H(p) over 5,000 epochs.
+val20 force MAE by −14.18 meV/˚
+A (165.84 vs. 180.02 meV/˚A), val20 force RMSE by
+−17.62 meV/˚
+A (214.26 vs. 231.88 meV/˚A), and val20 energy MAE by −36.6% (4.33 vs.
+6.83 meV/atom).
+2. Impact of the Pretrained Multi-Shell Sideway SU(2) Gate (v3.2): Adding direct
+gated routing from all three pretrained GRACE-3L shells into the SU(2) spinor Hamilto-
+nians pushes energy MAE down to 3.82 meV/atom on val20 (4.72 meV/atom RMSE)
+and 3.87 meV/atom on val59 (−44% vs. mMACE), cuts high-force val59 force RMSE by
+−27.9 meV/˚A (269.47 →241.61 meV/˚A, matching mMACE’s 240.96 meV/˚A), sharpens SU(2)
+spin-manifold selection (H(p) : 0.848 →0.599), and yields our best geometry-only equilibrium
+spin prediction (|m| MAE = 0.181 µB, pairwise correlation MAE = 0.289 µ2
+B).
+3. Complete elimination of derivative overfitting over 5,000 epochs: As shown in
+Fig. 2(b), unregularized v3 (88.6k params) rebounded from 169.8 to 211.0 meV/˚A after epoch
+300 due to PES rippling and an uncompensated Stage-B LR jump. After restoring exact
+variational stationarity, right-sizing Stage 2, excluding physical tables from weight decay,
+and adding Stage-A micro coordinate jitter, both v3.1 and v3.2 converged monotonically
+with < 0.23 meV/˚A drift over the final 2,600 epochs and a tight 4.7 meV/˚A train–validation
+gap (train F = 161.2, val20 F = 165.9 meV/˚A), with v3.2 achieving its best checkpoint
+at epoch 5,000.
+8
+
+
+Table 2: Multi-regime Langevin MD stability and emergent geometry-only magnetism
+using HyperMeta-v3.2.
+MD Regime
+Composition
+Steps (ps)
+Mean T (K)
+Min rmin (˚
+A)
+Frms (eV/˚
+A)
+Mean | ˆm| Cr/Co/Ni (µB)
+Thermal Crystal (300 →900 K)
+Co21Cr21Ni21
+1,000 (2.0)
+579.3
+2.065
+0.457
+1.92 / 1.31 / 0.37
+Cr-Rich Crystal (600 K)
+Co16Cr30Ni17
+600 (1.2)
+598.4
+2.068
+0.447
+1.74 / 1.21 / 0.29
+High-T Liquid (2,200 K)
+Co21Cr21Ni21
+800 (1.2)
+2,176.9
+1.803
+0.957
+1.67 / 1.22 / 0.32
+Melt-Quench Glass (2,200 →300 K)
+Co21Cr21Ni21
+800 (1.2)
+1,243.4
+1.813
+0.636
+1.81 / 1.23 / 0.36
+4. Necessity of zero-gauge couplings and l = 1 vectors: Removing gauge leakage via
+f
+Wij = P⊥WijP⊥(v1 →v2) cut val59 force RMSE in half (674.9 →304.9 meV/˚A), while
+adding non-polynomial SU(2) density-matrix overlaps, l = 1 equivariant vectors, and vertex-
+aware triangle scatter (v2 →v3.1/v3.2) delivered another −17 meV/˚A reduction in val20
+force MAE.
+4.3
+Physical Error Decomposition: Understanding the Sub-0.1 eV/˚
+A Frontier
+To diagnose why absolute force RMSE on this benchmark remains near 214–242 meV/˚A (both for
+our models and for mMACE), we decomposed v3.2’s validation errors by species, phase, and force
+magnitude (Figure 3(a)):
+• Extreme force scale (∼5% relative accuracy already achieved): Across all four phases in
+val59, true DFT force RMS is 4,101 meV/˚A (crystal), 4,446 meV/˚A (glass), 4,028 meV/˚A
+(amorphous), and 5,829 meV/˚A (liquid). Our model already achieves a uniform 5.1%–5.7%
+relative force RMSE across every phase (crystal: 213.2 meV/˚A, glass: 226.2 meV/˚A,
+amorphous: 229.3 meV/˚A, liquid: 308.6 meV/˚A). Reaching < 100 meV/˚A on a 4.5 eV/˚A
+RMS benchmark requires < 2.2% relative error across a disordered ternary alloy.
+• Species-resolved magnetic frustration hierarchy: On val20, force RMSE follows the
+exact magnetic frustration order: weakly magnetic Ni (171.7 meV/˚A, |m| MAE = 0.075 µB)
+< FM Co (216.3 meV/˚A, 0.205 µB) < frustrated AFM/SCO Cr (258.9 meV/˚A, 0.263 µB)—a
++87.2 meV/˚
+A penalty on Cr relative to Ni on the exact same frames. Direct comparison of
+N = 147 identical-geometry pairs converged to distinct DFT spin states reveals that even a
+median energy difference of 0.19 meV/atom produces a 50.4 meV/˚
+A median (68.0 meV/˚
+A
+p90) force RMSE, establishing a hard physical lower bound for any pure geometry-only
+PES.
+• Chemical sparsity and metallic cutoff: With 346 training frames spanning 4 phases and 29
+compositions (∼21.8k local environments out of 313 ≈1.6 × 106 ternary 1st-shell motifs) and
+a 4.5 ˚A cutoff (short of 3rd–4th shell RKKY exchange at 5.5–6.0 ˚A), breaking < 100 meV/˚A
+on equilibrium MD requires expanding near-equilibrium thermal training data and extending
+rc to 5.5–6.0 ˚A.
+4.4
+Multi-Regime Molecular Dynamics and Emergent Magnetism
+To test long-time mechanical stability and dynamical spin physics, we wrapped HyperMeta-v3.2
+as an ASE calculator and executed 3,200 Langevin MD steps (∼5.6 ps total, ∼52 ms/step on an
+RTX PRO 6000) across four thermodynamic and compositional regimes (Table 2 and Figure 3(b)).
+Every trajectory remained 100% stable with zero unphysical close contacts (rmin ≥1.80 ˚A even
+at 2,200 K) and realistic thermal force scales (Frms = 0.45–0.96 eV/˚A). Remarkably, without any
+external spin input, the settled meta-/hyper-graph equilibrium moments reproduced key Co–Cr–Ni
+magnetic physics: Cr moments suppressed from 1.92 µB in equiatomic Co21Cr21Ni21 to 1.74 µB
+under enhanced Cr–Cr frustration in Cr-rich Co16Cr30Ni17, softened thermally to 1.67 µB in the
+2,200 K liquid, and recovered to 1.81 µB upon melt-quenching to 300 K.
+9
+
+
+Ni
+(weak mag)
+Co
+(FM)
+Cr
+(AFM/SCO)
+Crystal
+(5.2% rel)
+Glass
+(5.1% rel)
+Amorph.
+(5.7% rel)
+Liquid
+(5.3% rel)
+0
+50
+100
+150
+200
+250
+300
+350
+Force RMSE (meV/Å)
+172
+216
+259
+213
+226
+229
+309
+(a) Force RMSE by Species (val20) & Phase (val59)
+Same-geom. spin-branch floor (53.3 meV/Å)
+Crystal
+300 900 K
+Cr-rich
+600 K
+Liquid
+2200 K
+Melt-Quench
+2200
+300 K
+0.0
+0.5
+1.0
+1.5
+2.0
+Predicted Mean |m| ( B)
+1.92
+1.31
+0.37
+1.74
+1.21
+0.29
+1.67
+1.22
+0.32
+1.81
+1.23
+0.36
+(b) Emergent MD Magnetism (3,200 Steps, Zero Spin Input)
+Cr |m|
+Co |m|
+Ni |m|
+Figure 3: Physical error decomposition and multi-regime MD validation of HyperMeta-v3.2.
+(a) Validation force RMSE stratified by chemical species (val20) and structural phase (val59),
+highlighting the +87 meV/˚A Cr magnetic frustration penalty over Ni, the 53.3 meV/˚A mean
+same-geometry multi-spin-branch DFT floor, and uniform 5.1–5.7% relative force accuracy. (b)
+Geometry-only emergent local magnetic moments | ˆm| across 3,200 MD steps in four thermodynamic
+regimes, capturing Cr-rich frustration suppression (1.92 →1.74 µB), thermal melting suppression
+(1.67 µB), and melt-quench recovery (1.81 µB).
+5
+Conclusion
+We have presented SCO-Hyper-Meta-Double-GroupNN, a physics-grounded geometric deep-
+learning architecture that unifies exact SU(2) double-group spinor representations, non-polynomial
+thermal density-matrix overlaps, 3-body frustrated-triangle hyperedges, Cartesian l = 1/l = 2 equiv-
+ariant message passing, a pretrained multi-shell sideway SU(2) gate, and a variationally consistent
+zero-gauge free-energy readout. By pairing exact symmetry and thermodynamic consistency with
+principled derivative-overfitting regularization, our compact 56k–77k parameter models outperform a
+207k-parameter spin-conditioned mMACE baseline across energy and force benchmarks on multi-phase
+Co–Cr–Ni while predicting equilibrium local magnetic moments from atomic coordinates alone
+and sustaining stable multi-regime MD up to 2,200 K. Future extensions to longer-range cutoffs
+(rc ≥5.5 ˚A), non-collinear vector spin order si ∈S2, and larger near-equilibrium magnetic datasets
+promise to push cooperative spin-crossover MLIPs below the 0.1 eV/˚A frontier for complex magnetic
+materials.
+Data and Code Availability
+Source code, unit tests verifying O(3)/SU(2) equivariance, Kramers degeneracy, and conservative
+autograd forces, and trained checkpoints will be made publicly available upon publication.
+References
+[1] J. Behler and M. Parrinello, “Generalized neural-network representation of high-dimensional
+potential-energy surfaces,” Phys. Rev. Lett. 98, 146401 (2007).
+[2] K. T. Sch¨utt, O. T. Unke, and M. Gastegger, “Equivariant message passing for the prediction
+of tensorial properties and molecular spectra,” in Proc. ICML (PMLR, 2021), pp. 9377–9388.
+[3] S. Batzner, A. Musaelian, L. Sun, M. Geiger, J. P. Mailoa, M. Kornbluth, N. Molinari,
+T. E. Smidt, and B. Kozinsky, “E(3)-equivariant graph neural networks for data-efficient and
+accurate interatomic potentials,” Nat. Commun. 13, 2453 (2022).
+10
+
+
+[4] I. Batatia, D. P. Kov´acs, G. Simm, C. Ortner, and G. Cs´anyi, “MACE: Higher order equivariant
+message passing neural networks for fast and accurate force fields,” in Adv. Neural Inf. Process.
+Syst. 35, 11423–11436 (2022).
+[5] A. Bochkarev, Y. Lysogorskiy, and R. Drautz, “Graph atomic cluster expansion for semilocal
+interactions beyond equivariant message passing,” Phys. Rev. X 14, 021036 (2024).
+[6] C. Niu, C. R. LaRosa, J. Miao, M. J. Mills, and M. Ghazisaeidi, “Magnetically-driven phase
+transformation strengthening in high entropy alloys,” Nat. Commun. 9, 1363 (2018).
+[7] J. Ding, Q. Yu, M. Asta, and R. O. Ritchie, “Tunable stacking fault energies by tailoring
+local chemical order in CrCoNi medium-entropy alloys,” Proc. Natl. Acad. Sci. U.S.A. 115,
+8919–8924 (2018).
+[8] M. Tinkham, Group Theory and Quantum Mechanics (Dover Publications, 2003).
+[9] M. S. Dresselhaus, G. Dresselhaus, and A. Jorio, Group Theory: Application to the Physics of
+Condensed Matter (Springer, 2008).
+[10] M. Eckhoff and J. Behler, “High-dimensional neural network potentials for magnetic systems
+using spin-dependent atom-centered symmetry functions,” npj Comput. Mater. 7, 170 (2021).
+[11] H. Yu, Y. Zhong, L. Hong, C. Xu, W. Ren, X. Gong, and H. Xiang, “Spin-dependent graph
+neural network potential for magnetic materials,” Phys. Rev. B 109, 144426 (2024).
+[12] I. Novikov, B. Grabowski, F. K¨ormann, and A. Shapeev, “Magnetic moment tensor potentials
+for collinear spin-polarized materials reproduce different magnetic states of bcc Fe,” npj Comput.
+Mater. 8, 13 (2022).
+[13] G. Kresse and J. Furthm¨uller, “Efficient iterative schemes for ab initio total-energy calculations
+using a plane-wave basis set,” Phys. Rev. B 54, 11169 (1996).
+[14] J. P. Perdew, K. Burke, and M. Ernzerhof, “Generalized gradient approximation made simple,”
+Phys. Rev. Lett. 77, 3865 (1996).
+11

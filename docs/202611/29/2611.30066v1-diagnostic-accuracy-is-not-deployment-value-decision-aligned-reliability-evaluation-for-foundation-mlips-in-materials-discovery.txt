@@ -1,0 +1,1361 @@
+Diagnostic Accuracy Is Not Deployment Value:
+Decision-Aligned Reliability Evaluation for
+Foundation MLIPs in Materials Discovery
+Harry Sevi
+Altrove, Paris, France
+harry.sevi@altrove.ai
+Joonatan E. M. Laulainen
+Altrove, Paris, France
+joonatan.laulainen@altrove.ai
+Abstract
+In AI-guided materials discovery, machine-learning models increasingly decide
+which candidate materials should receive expensive first-principles or experimental
+evaluation. Standard reliability metrics such as uncertainty, calibration, novelty, and
+ranking accuracy evaluate properties of the predictions, but success on these metrics
+does not necessarily imply a better downstream screening decision. We study
+this mismatch for foundation machine-learned interatomic potentials (MACE-MP,
+CHGNet, Orb V3) used to rank candidate crystal structures before DFT verification.
+We evaluate three representative reliability interventions (novelty detection, sparse
+DFT calibration, and chemistry-level ranking audits) using a deployment objective
+that measures how much DFT can be avoided while maintaining a required recall
+of near-hull candidates. Across all three, a reliability signal can succeed on its
+immediate target without improving the final screening decision: novelty detects
+distribution shift but weakly ranks failure severity; calibration can improve pooled
+ranking metrics while leaving screening unchanged or degrading it; and sparse
+audits identify MLIP–chemistry pairs with poor ranking reliability without yielding
+a robustly beneficial routing policy. A two-oracle analysis further shows that
+the source of failure depends on the screening decision itself: under formation-
+energy screening, even perfect knowledge of average ranking reliability can select
+the wrong model, whereas in the evaluated hull-aligned variant the oracle target
+becomes decision-aligned but finite-budget audits still fail to realise the value.
+Reliability should be evaluated relative to the decision it supports: the relevant
+question is not whether a model is uncertain or inaccurate, but whether acquiring
+and acting on additional information will improve the final discovery decision
+enough to justify its cost.
+1
+Reliability is a decision problem
+In materials-discovery pipelines, foundation MLIPs such as MACE-MP [2], CHGNet [5], and
+Orb V3 [14] increasingly prefilter [3, 21] large candidate pools [10, 23] before expensive first-
+principles evaluation. Most reliability work asks whether the model is uncertain, out-of-distribution,
+calibrated, or rank-consistent. An automated laboratory, however, needs a different answer: will
+acquiring and acting on this reliability information save high-fidelity evaluation without losing
+promising materials? A model can look reliable by standard predictive metrics and still induce a poor
+screening decision, because these metrics score predictions rather than the downstream action they
+trigger.
+We make this operational. We group candidates by chemical system (chemsys): structures containing
+the same set of elements, e.g. Mn–Na–O. Within each chemsys, an MLIP ranks candidates by
+predicted formation energy and the top fraction f is sent to DFT; a near-hull candidate has EDFT
+hull ≤
+40th Conference on Neural Information Processing Systems (NeurIPS 2026). Workshop: AI4Mat 2026.
+arXiv:2611.30066v1  [cs.LG]  23 Nov 2026
+
+
+Novelty score
+Sparse DFT calibration
+K =10 canonical setting
+Chemistry-level DFT audit
+K =10 canonical setting
+✓detects
+distribution shift
+AUROC 0.995–1.000
+✓validation
+metric improves
+pairwise +1.4 to +3.5 pp
+✓unreliable MLIP–chemistry
+pairs detected
+TPR∼0.85 @ FPR∼0.9%
+× poorly ranks
+failure severity
+|ρ| < 0.35
+× screening
+does not improve
+∆SR ≈0 or negative
+× routing does not
+robustly save DFT
+reliable ∆SR <0
+Reliability
+method
+Immediate target
+Downstream
+decision
+Diagnostic success does not guarantee deployment value
+Figure 1: Three reliability strategies, each hitting an immediate target (green, ✓) but not the next
+decision-relevant one (red, ×): novelty detects shift but weakly ranks per-structure failure severity;
+calibration improves pooled ranking but not within-chemsys screening; the audit flags unreliable
+MLIP–chemistry pairs but its routing rule does not robustly save DFT. At chemistry level, direct
+aggregation of the continuous novelty score enriches early audit allocation but remains incomplete
+(App. C.2). Numbers in §3; K = 10 is a canonical operating point (App. A.1). Calibration ∆SR
+excludes fitting-label cost to isolate score correction; audit ∆SR charges the audit labels.
+25 meV/atom.1 The deployment utility is the DFT saved at a required near-hull recall R,
+SR = 1 −unique DFT calls to reach recall R
+N
+,
+so larger SR means fewer DFT calculations at the same recall. The decision-relevant question is
+whether a reliability intervention improves SR enough to offset the DFT it spends, its net value of
+sample information (App. A).
+Using three representative interventions (a zero-DFT novelty diagnostic, sparse DFT calibration,
+and a chemistry-level ranking audit) as case studies, we expose an overlooked evaluation problem:
+success on a reliability signal’s native objective does not guarantee deployment value, and it can
+fail for structurally different reasons (Fig. 1). An oracle analysis then locates the failure: under
+formation-energy screening the reliability target is misaligned with near-hull discovery; after aligning
+the ranked quantity with predicted hull distance the target becomes decision-relevant, but finite-budget
+acquisition still faces an accuracy–cost trade-off.
+Contributions.
+We make three contributions. First, we place novelty detection, calibration, and
+ranking audits in a common screening protocol and evaluate each by the DFT it saves at a fixed
+near-hull recall, not by predictive or diagnostic metrics alone. Second, we show that each intervention
+can improve its native reliability metric without improving the screening decision, in three structurally
+different ways. Third, oracle experiments identify two distinct reasons for this gap: the reliability
+target can be misaligned with near-hull discovery, or, once aligned, the information required to act on
+it can cost more than the decision improvement it enables (§4).
+Related work.
+Foundation MLIPs are compared by predictive error and ranking metrics; Matbench
+Discovery [15] scores them as prefilters with recall, precision, and discovery-acceleration. Structure-
+based OOD benchmarks [12], softening diagnostics [4], MatUQ [20], MLIPAudit [21], and calibrated
+MLIP uncertainty [7] show predictive accuracy and uncertainty quality decouple; Proof-Carrying
+Materials [1] is closest in spirit: it audits MLIP-based stability-filter decisions and learns a risk
+model for when those decisions may fail. These evaluate model or diagnostic quality, not reliability
+interventions as costly information-acquisition steps. Decision-focused learning [6, 22] and decision-
+aligned UQ [16] judge predictions by the actions they induce; active and multi-fidelity learning [17, 9,
+13] choose queries to improve the model. To our knowledge no prior work evaluates multiple MLIP
+1A prespecified operational threshold within the tens-of-meV/atom metastability scale of known inorganic crystals [19],
+not a universal synthesizability criterion; the framework applies to any τhull.
+2
+
+
+reliability interventions as information-acquisition policies under a common fixed-recall DFT-saving
+objective.
+2
+Decision-aligned screening evaluation
+Every intervention is evaluated inside the same downstream decision. At retain fraction f, each
+chemsys c sends its top ⌈fNc⌉MLIP-ranked candidates to DFT. Let Cπ(f) be the number of unique
+DFT calculations a policy π requires at that retain fraction, including any information-acquisition
+calls charged to π, and let f ⋆
+R = min{f : near-hull recall(f) ≥R} be the smallest retain fraction
+at which the retained candidates recover at least a fraction R of all DFT near-hull structures. The
+deployment saving is
+SR(π) = 1 −Cπ(f ⋆
+R)
+N
+,
+with N the total pool size, so SR =0.70 means the policy reaches the required recall while avoiding
+70% of the DFT calculations. SR is an offline cost–recall frontier: f ⋆
+R is chosen retrospectively
+from complete DFT labels to compare policies at matched recall, not a prospective stopping rule
+a laboratory could apply without the labels. Because a K-sample audit is random, we report both
+expected recall (met on average over 200 draws) and reliable recall (met on ≥95% of draws). Full
+accounting and the value-of-information formalism are in App. A.
+We evaluate three foundation MLIPs (MACE-MP-medium and CHGNet-v0.3.0, trained on MPtrj;
+Orb V3, OMat24). Our main deployment benchmark is a 15-chemsys Materials Project [8] subset
+(Nc ≥12; 1,147 structures). GNoME quaternaries [10] and a Zintl-phase set (assembled from
+Materials Project Zintl-phase chemistries; App. C.2) are used only as shifted stress-test pools for the
+novelty and audit diagnostics; they are not part of the deployment benchmark. A separate, disjoint
+250-chemsys Materials Project robustness pool provides preregistered out-of-fold policy evaluation
+(App. E). The three interventions span zero-cost and K = 10 DFT settings: a zero-DFT novelty
+score, K-sample calibration of MLIP energies, and a K-sample ranking audit. We use K =10 as
+a canonical operating point, with budget sensitivity in App. A.1. Calibration ∆SR excludes the K
+fitting labels to isolate whether score correction itself helps the decision; audit ∆SR charges every
+DFT call.
+3
+Three proxy-to-decision gaps
+3.1
+Novelty detects shift but only partially localizes failure
+A Mahalanobis++ novelty score [11] over each MLIP’s per-atom embeddings (model-specific training-
+side references) raises three questions. First, can it detect distribution shift? It separates 1,225 MP
+structures from 300 GNoME quaternaries almost perfectly: area under the ROC curve (AUROC)
+=0.995/0.998/1.000 on MACE-MP / Orb V3 / CHGNet. Second, do more novel structures have
+larger MLIP errors? Not reliably: the Spearman correlation between the score and absolute formation-
+energy error is +0.32/−0.10/+0.16 (all |ρ|<0.35, sign not preserved), and re-estimating Orb V3’s
+reference leaves this severity correlation essentially unchanged (App. C.2). Third, can it decide where
+to spend DFT? Aggregating the continuous score to the chemsys level does enrich early discovery of
+failure cases (mean and 90th-percentile pooling recover 3 of the 5 MLIP–chemistry pairs the audit
+later flags as unreliable (§3.3), by M = 10 audited chemsys vs. 1.42 at random), but it misses an
+in-distribution failure (Mn–Na–O ranks 19–24 of 35). Novelty is therefore useful for detecting shift
+but incomplete as a guide to deployment failure.
+3.2
+Calibration can improve validation without improving the decision
+We spend the K =10 DFT budget to correct MLIP formation energies per chemsys and ask whether
+a standard validation gain transfers to screening (Table 1). As the validation metric we use pooled
+pairwise accuracy: the fraction of held-out candidate pairs whose predicted energy ordering agrees
+with DFT, pooling pairs across all chemistries. A per-chemsys mean shift cannot change within-
+chemsys ordering, so ∆SR =0 exactly while pooled pairwise improves +1.4/ + 1.5 pp (it rewards
+the cross-chemsys comparisons the within-chemsys policy never uses). An unconstrained affine fit
+changes the decision only through rare negative-slope inversions (∼2% of fits), which are purely
+3
+
+
+harmful (∆S0.95 = −3.7 pp). A per-element correction can genuinely reorder within-chemsys
+candidates and yields the largest validation gain (+3.2/ + 3.5 pp), yet remains deployment-negative
+(∆S0.95 =−3.3/ −2.2 pp). The qualitative mismatch also persists under predicted-hull screening
+(App. A.1): better validation does not imply a better decision.
+Table 1: Calibration: validation improves while deployment does not. Pooled pairwise accuracy
+(validation) vs. ∆S0.95, the change in DFT saved relative to the uncalibrated MLIP at 95% near-hull
+recall (positive means more DFT saved; MACE-MP / Orb V3), K =10, fitting labels not charged.
+Correction
+Pooled pairwise
+∆S0.95 (pp)
+Per-chemsys mean shift
++1.4/ + 1.5 pp
+0.0 / 0.0
+Unconstrained affine
++1.8/ + 1.8 pp
+−3.7 / −3.7
+Per-element (FERE-style) [18]
++3.2/ + 3.5 pp
+−3.3 / −2.2
+3.3
+The audit works diagnostically but not reliably operationally
+The same K =10 budget can instead measure within-chemsys ranking reliability, leaving MLIP scores
+untouched. For each MLIP m and chemsys c we consider the MLIP–chemistry pair (m, c), and call it
+UNSAFE when the MLIP correctly orders fewer than 75% of all candidate pairs within that chemistry
+(population pairwise accuracy Apop
+m,c < 0.75); a K = 10 audit estimates this from the
+ K
+2
+
+= 45
+pairwise comparisons among ten randomly sampled DFT-labelled structures. Across 105 MLIP–
+chemistry pairs (3 MLIPs × 35 chemsys from MP ∪Zintl ∪GNoME) with five population-unsafe
+pairs, one-shot audits identify unsafe pairs with true-positive rate (TPR) ≈0.85 at false-positive rate
+(FPR) ≈0.009, and averaging 30 draws orders all five unsafe pairs below the 100 safe ones; the signal
+is informative. (These numbers characterise sampling variability conditional on this benchmark’s five
+positives, not unsafe-case prevalence.)
+Acting on the verdict is another matter. The natural rule (UNSAFE→all-DFT, else MLIP top-f verify)
+faces an economic problem: the audit pays K DFT calculations on every chemistry, while its benefit
+is realised only on the rare chemistries where the MLIP is genuinely unsafe (one of 15 MP chemsys).
+So the audit is net-negative at R=0.90 under either recall criterion (Table 2); at R=0.95 larger tail
+headroom turns the expected-recall value positive on MACE-MP/Orb V3 (the Mn–Na–O rescue),
+but the one-shot audit misses the unsafe cell in ∼15% of draws, so the gain vanishes under the
+reliable-recall requirement. Both the K measurements and the acted-on verdict contribute to the loss
+(decomposition in App. C): the signal is useful, but the action costs DFT everywhere while benefit
+exists only on rare chemistries.
+Table 2: Net deployment value of audit routing, ∆SR =SR(audit)−SR(MLIP-only) (pp); negative
+means it costs more DFT than it saves. 200 seeds.
+Recall
+Criterion
+MACE-MP
+Orb V3
+CHGNet
+R=0.90
+Expected
+−3.3
+−4.1
+−3.8
+Reliable (≥95%)
+−6.4
+−6.4
+−4.8
+R=0.95
+Expected
++3.1
++1.6
+−0.8
+Reliable (≥95%)
+−2.0
+−4.5
+−1.6
+4
+Why does translation fail?
+The previous sections show three proxy-to-decision gaps; oracle analysis distinguishes why they
+arise. Is the reliability signal measuring the wrong property, or is the right property too costly to
+estimate? We separate these explanations with chemistry-specific model selection. Instead of routing
+an unreliable chemistry to all-DFT, we reuse the K =10 audit to choose which of the three MLIPs
+should rank that chemistry; the baseline uses the single best-fixed MLIP (Orb V3) for every chemistry.
+Audit-based selection loses (−5.1/ −4.8 pp at R=0.90/0.95), so we introduce two free oracles to
+diagnose why (Table 3). A pairwise oracle removes audit sampling noise: for each chemistry it picks
+the MLIP with the best true formation-energy ranking accuracy Apop
+m,c. A deployment oracle instead
+picks the MLIP with the best near-hull screening outcome. Comparing them asks whether ranking
+reliability is aligned with the deployment objective.
+4
+
+
+Target misalignment (formation-energy regime).
+Under formation-energy screening the pairwise
+oracle still loses (−3.7 pp), whereas the deployment oracle beats best-fixed (+0.9/ + 2.9 pp):
+Spair-oracle < Sbest-fixed < Sdeploy-oracle. Useful chemistry-specific model choice therefore exists, but
+average formation-energy ranking accuracy does not identify it: pairwise accuracy weights all
+inversions equally, whereas high-recall screening depends on the low-energy tail. The reliability
+target is misaligned with the decision.
+Accuracy–cost trade-off (hull-aligned regime).
+We then change the ranked quantity from forma-
+tion energy to predicted distance above the convex hull (MACE-MP and CHGNet; App. A.1). The
+pairwise oracle now flips to +1.1/ + 4.1 pp and at R = 0.95 matches the deployment oracle: the
+target is aligned. Yet the finite-budget audit still loses (−5.0/ −1.8 pp): as the audit grows, selector
+accuracy improves but net deployment value falls (better diagnosis, worse decision), because small
+audits are noisy and larger ones consume the gain. A disjoint 250-chemsys out-of-fold test reproduces
+the pattern: a cheap disagreement signal predicts chemistry-conditional headroom (ρ=+0.22) yet
+the composed policy is deployment-neutral (∆S0.95 =−0.04 pp, CI [−1.72, +2.47]; App. E).
+Table 3: Why reliability fails to create value, expected-recall ∆SR vs. best-fixed MLIP under
+formation-energy screening. The pairwise oracle isolates whether removing audit noise suffices;
+the deployment oracle, whether aligned selection could help. Under predicted-hull scoring the
+pairwise-oracle sign flips positive (App. A.1).
+Policy (model choice per chemsys)
+∆S0.90
+∆S0.95
+Samples-only (K labels, no switch)
+−1.8
+−2.3
+Audit-select (estimated pairwise)
+−5.1
+−4.8
+Pairwise oracle (true pairwise acc.)
+−3.7
+−3.7
+Deployment oracle (true near-hull quality)
++0.9
++2.9
+5
+Open challenge: optimise decision value, not proxy accuracy
+MLIP reliability research largely asks whether a diagnostic predicts error, detects OOD inputs, or
+improves calibration. Our case studies show these are insufficient deployment objectives: the same
+signal can succeed natively yet fail, or even harm, the screening decision. The central open challenge
+is therefore how an automated materials-discovery system should decide whether, where, and how
+much high-fidelity information to acquire: choosing measurements by their expected improvement in
+the downstream decision, minus their measurement cost (formally, a net value of sample information;
+App. A), not by reliability accuracy. We see three directions. (1) Decision-aligned targets: measure
+reliability for the part of the ranking that actually determines discovery (the low-energy / hull tail
+rather than global ranking), since target alignment alone removed the misalignment failure here.
+(2) Adaptive acquisition: do not fix K universally; acquire DFT only where its expected decision
+benefit exceeds its cost, the quantity our accuracy–cost frontier makes explicit. (3) Prospective
+evaluation: evaluate sequential policies that choose what to measure without access to unrevealed
+DFT labels, not only retrospective diagnostics or the offline frontier SR used here.
+Limitations.
+Evaluation is offline and retrospective on a small deployment pool (15 chemsys)
+and the specific policies tested; the disjoint 250-chemsys extension is deployment-neutral, and all
+conclusions are regime-conditional (formation-energy vs. predicted-hull scoring).
+Conclusion.
+Successful reliability diagnostics do not automatically improve materials screening. In
+our experiments they fail for two reasons: under formation-energy screening the diagnostic target is
+misaligned with near-hull discovery; once aligned with the hull objective, finite audits are limited by
+an information-quality/DFT-cost trade-off. Reliability for automated discovery should therefore be
+evaluated, and acquired, by the downstream DFT it saves at the required recall, not by proxy accuracy
+alone.
+References
+[1] Abhinaba Basu and Pavan Chakraborty. Proof-carrying materials: Falsifiable safety certificates
+for machine-learned interatomic potentials. arXiv preprint arXiv:2603.12183, 2026.
+5
+
+
+[2] Ilyes Batatia, David P Kovacs, Gregor Simm, Christoph Ortner, and Gábor Csányi. MACE:
+Higher order equivariant message passing neural networks for fast and accurate force fields.
+Advances in neural information processing systems, 35:11423–11436, 2022.
+[3] Isabel Creed, Tim Rein, Ingvars Vitenburgs, Wojciech G Stark, Viktor Ellingsson, Ahmed Y
+Ismail, Guangyu Liu, Yuchen Lou, Bradley AA Martin, Cyprien Bone, et al. Six open questions
+in machine-learned interatomic potential foundation models. arXiv preprint arXiv:2606.07327,
+2026.
+[4] Bowen Deng, Yunyeong Choi, Peichen Zhong, Janosh Riebesell, Shashwat Anand, Zhuohan
+Li, KyuJung Jun, Kristin A Persson, and Gerbrand Ceder. Systematic softening in universal
+machine learning interatomic potentials. npj Computational Materials, 11(1):9, 2025.
+[5] Bowen Deng, Peichen Zhong, KyuJung Jun, Janosh Riebesell, Kevin Han, Christopher J
+Bartel, and Gerbrand Ceder. CHGNet as a pretrained universal neural network potential for
+charge-informed atomistic modelling. Nature Machine Intelligence, 5(9):1031–1041, 2023.
+[6] Adam N Elmachtoub and Paul Grigas. Smart “predict, then optimize”. Management science,
+68(1):9–26, 2022.
+[7] Cheuk Hin Ho, Christoph Ortner, and YangShuai Wang. Flexible uncertainty calibration for
+machine-learned interatomic potentials. npj Computational Materials, 12:225, 2026.
+[8] Anubhav Jain, Shyue Ping Ong, Geoffroy Hautier, Wei Chen, William Davidson Richards,
+Stephen Dacek, Shreyas Cholia, Dan Gunter, David Skinner, Gerbrand Ceder, et al. Commentary:
+The materials project: A materials genome approach to accelerating materials innovation. APL
+materials, 1(1), 2013.
+[9] Kisung Kang, Thomas AR Purcell, Christian Carbogno, and Matthias Scheffler. Accelerating
+the training and improving the reliability of machine-learned interatomic potentials for strongly
+anharmonic materials through active learning. Physical Review Materials, 9(6):063801, 2025.
+[10] Amil Merchant, Simon Batzner, Samuel S Schoenholz, Muratahan Aykol, Gowoon Cheon, and
+Ekin Dogus Cubuk. Scaling deep learning for materials discovery. Nature, 624(7990):80–85,
+2023.
+[11] Maximilian Müller and Matthias Hein. Mahalanobis++: Improving OOD detection via feature
+normalization. arXiv preprint arXiv:2505.18032, 2025.
+[12] Sadman Sadeed Omee, Nihang Fu, Rongzhi Dong, Ming Hu, and Jianjun Hu. Structure-based
+out-of-distribution (OOD) materials property prediction: a benchmark study. npj Computational
+Materials, 10(1):144, 2024.
+[13] Benjamin Peherstorfer, Karen Willcox, and Max Gunzburger. Survey of multifidelity methods
+in uncertainty propagation, inference, and optimization. Siam Review, 60(3):550–591, 2018.
+[14] Benjamin Rhodes, Sander Vandenhaute, Vaidotas Šimkus, James Gin, Jonathan Godwin,
+Tim Duignan, and Mark Neumann. Orb-v3: atomistic simulation at scale. arXiv preprint
+arXiv:2504.06231, 2025.
+[15] Janosh Riebesell, Rhys EA Goodall, Philipp Benner, Yuan Chiang, Bowen Deng, Gerbrand
+Ceder, Mark Asta, Alpha A Lee, Anubhav Jain, and Kristin A Persson. A framework to evaluate
+machine learning crystal stability predictions. Nature Machine Intelligence, 7(6):836–847,
+2025.
+[16] Annika Schneider, Tommy Rochussen, Joshua Stiller, and Vincent Fortuin. Decision-aligned
+evaluation of uncertainty quantification. arXiv preprint arXiv:2606.26990, 2026.
+[17] Burr Settles. Active learning literature survey. Technical Report 1648, University of Wisconsin-
+Madison Department of Computer Sciences, 2009.
+[18] Vladan Stevanovi´c, Stephan Lany, Xiuwen Zhang, and Alex Zunger. Correcting density
+functional theory for accurate predictions of compound enthalpies of formation: Fitted elemental-
+phase reference energies. Physical Review B, 85(11):115104, 2012.
+[19] Wenhao Sun, Stephen T Dacek, Shyue Ping Ong, Geoffroy Hautier, Anubhav Jain, William D
+Richards, Anthony C Gamst, Kristin A Persson, and Gerbrand Ceder. The thermodynamic scale
+of inorganic crystalline metastability. Science advances, 2(11):e1600225, 2016.
+6
+
+
+[20] Liqin Tan, Xiean Wang, Yuexin Zou, Pin Chen, and Qingsong Zou. MatUQ: a benchmark for
+uncertainty-aware out-of-distribution materials property prediction with graph neural networks.
+npj Computational Materials, 2026.
+[21] Leon Wehrhan, Lucien Walewski, Marie Bluntzer, Heloise Chomet, Jules Tilly, Christoph
+Brunken, and Silvia Acosta-Gutiérrez. MLIPAudit: A benchmarking tool for machine learned
+interatomic potentials. arXiv preprint arXiv:2511.20487, 2025.
+[22] Bryan Wilder, Bistra Dilkina, and Milind Tambe. Melding the data-decisions pipeline: Decision-
+focused learning for combinatorial optimization. In Proceedings of the AAAI Conference on
+Artificial Intelligence, volume 33, pages 1658–1665, 2019.
+[23] Claudio Zeni, Robert Pinsler, Daniel Zügner, Andrew Fowler, Matthew Horton, Xiang Fu,
+Zilong Wang, Aliaksandra Shysheya, Jonathan Crabbé, Shoko Ueda, et al. A generative model
+for inorganic materials design. Nature, 639(8055):624–632, 2025.
+7
+
+
+Table 4 maps every robustness check in this appendix to the question it probes and its verdict for the
+paper’s central finding, that diagnostic success does not imply deployment value. The sections that
+follow give the full analyses.
+Table 4: Appendix overview: robustness checks and verdicts. Each check stresses the central
+finding that diagnostic success does not imply deployment value: holds = the finding survives;
+qualified = survives with the stated caveat; context = establishes a baseline rather than testing the
+claim. The Check column points to the subsection (and its data table).
+Check
+Probes
+Result
+Verdict
+A.1 (i)
+formation-energy vs.
+predicted-hull baseline
+Hull baseline stronger (+8–19 pp);
+formation-energy is the conservative
+choice
+context
+A.1 (ii)
+audit routing under hull
+scoring
+Audit-tax strengthens at R=0.90;
+the one positive cell flips negative
+holds
+A.1 (iii)
+calibration under hull scoring
+Mean-shift / per-element / affine
+(a>0) exactly invariant
+holds
+A.1 (iv)
+model selection under hull
+scoring
+Free oracle target-aligns, yet the
+finite audit still loses
+holds
+A.1 (v)
+audit-select over
+K ∈{2, . . . , 10}
+Negative at every K: an
+accuracy–cost trade-off
+holds
+A.1 (vi)
+is the oracle headroom proxy
+slack?
+No: not explained by
+formation-to-hull rank distortion
+holds
+A.1 (vii)
+macro vs. micro SR weighting
+Survives; individual routing/oracle
+cells are weighting-sensitive
+qualified
+A.1 (viii)
+2×2 representation × model
+error
+Representation dominates; the two
+interact
+holds
+A.1 (ix)
+normalised audit-budget sweep
+Gap not specific to K =10: accuracy
+rises as value falls
+holds
+App. B
+three calibration families, two
+ranking rules
+Deployment-neutral or negative
+throughout
+holds
+App. C
+prevalence, continuous novelty,
+relaxation
+Value regime-dependent; novelty
+partial; robust to relaxation
+qualified
+App. D
+tail-aligned audit selectors
+Move toward the oracle, none
+deployment-positive
+holds
+App. E
+sequential gating at
+250-chemsys scale
+Signal exists and predicts, yet
+deployment-neutral
+holds
+A
+Pool construction and DFT accounting
+The MP reference contains 1,225 entries across 25 chemsys that pass the deprecated=False filter and
+for which all three MLIPs returned a valid single-point energy. The deployment subset additionally
+requires Nc ≥K+2=12 per chemsys, leaving 15 chemsys with 1,147 structures (single-point) or
+1,104 structures (MLIP-relaxed, using elemental references evaluated in the same relaxation regime).
+Per-chemsys sizes and inclusion are listed in Table 5. Across the same 25 chemsys, 1,178 MLIP-
+relaxed geometries completed for each MLIP without error; 92–93% additionally satisfied the FIRE
+convergence criterion |f|max <0.05 eV/Å on all atoms. Unique-candidate DFT accounting charges
+each material at most once across the audit sample As and downstream verify set Tf(s); this alone
+removes roughly 150 double-counted DFT calls per seed and materially changes the audit-routing
+∆SR at R=0.90.
+Formally, each reliability intervention is an information-acquisition action I with DFT cost c(I), and
+its net value for the screening decision D is the expected value of sample information minus that cost,
+EVSI(I |D) −c(I); the deployment saving SR operationalises this as unique DFT saved at fixed
+near-hull recall, so ∆SR is the empirical net value of information of an intervention.
+A.1
+Decision-representation and policy robustness
+Section 2 ranks candidates within each chemsys by MLIP-predicted formation energy per atom,
+matching the deployment convention of applying the MLIP as a fast formation-energy prefilter prior
+8
+
+
+Table 5: Per-chemsys Materials Project pool composition. Nc counts single-point-successful entries.
+Deployment inclusion requires Nc ≥12; excluded chemsys are used only for the zero-cost novelty
+diagnostic in §3.1. Ordered by Nc (descending).
+Chemsys
+Nc
+Deploy?
+Chemsys
+Nc
+Deploy?
+O–Si
+337
+Y
+Al–Ni
+13
+Y
+Fe–Li–O
+176
+Y
+Cl–Na
+13
+Y
+Fe–O
+140
+Y
+H–Ti
+12
+Y
+O–Ti
+124
+Y
+Li–S
+11
+Mn–Na–O
+93
+Y
+H–Mg
+10
+Ba–O–Ti
+53
+Y
+C–Ti
+9
+Ca–O–Ti
+45
+Y
+Br–Cs–Pb
+8
+Ga–N
+44
+Y
+Ca–F
+8
+Fe–S
+35
+Y
+Li–P–S
+8
+Mg–O
+28
+Y
+B–Ti
+7
+Ni–Ti
+18
+Y
+Bi–Cl–O
+7
+N–Ti
+16
+Y
+N–O–Ta
+6
+Al–N
+4
+to the DFT stability check. We evaluate a sequence of robustness questions about this choice, each
+mapped to its verdict in Table 4.2
+(i) The MLIP-only baseline is scoring-rule sensitive.
+Replacing the formation-energy prefilter
+with an MLIP-predicted Eabove-hull (constructed from the same MLIP formation energies over the
+per-chemsys MP support entries) raises MLIP-only SR by +8.4/ + 15.0 pp on MACE-MP and by
++11.4/+19.4 pp on CHGNet at R∈{0.90, 0.95}. For the two MLIPs evaluated, the formation-energy
+baseline is therefore more conservative than the predicted-hull baseline.
+(ii) The audit-policy delta keeps its sign at R = 0.90 but flips at R = 0.95 (mean-recall).
+We
+reran the audit-routing simulator with two coordinated changes: the deployment score and the audit’s
+within-chemsys pairwise-accuracy diagnostic both use MLIP-predicted Eabove-hull (vs. DFT-computed
+Eabove-hull for the audit). All other protocol details (K =10, τunsafe = 0.75, τsafe = 0.85, 200 seeds,
+dense retain grid, unique-DFT accounting) are unchanged. As a sanity check the same simulator on
+the formation-energy score reproduces Table 2 within rounding (MACE-MP −3.3, Orb V3 −4.1,
+CHGNet −3.8 pp at R = 0.90 expected-recall). Predicted-hull screening raises the MLIP-only
+baseline, reducing the headroom available to justify a fixed-cost audit; Table 6 reports the resulting
+policy deltas.
+Table 6: ∆SR = SR(audit)−SR(MLIP-only) (percentage points, mean-recall) under the two scoring
+rules. The R = 0.90 audit deficit is 2–4× larger under Eabove-hull; the R = 0.95 MACE-MP mean-
+recall carveout (+3.2 pp under Eform) flips negative. Orb V3 is not evaluable in the predicted-hull
+column.
+R
+MLIP
+∆(Eform, main body)
+∆(Eabove-hull, this check)
+0.90
+MACE-MP
+−3.2
+−14.1
+CHGNet
+−3.6
+−7.5
+0.95
+MACE-MP
++3.2
+−9.1 (sign flip)
+CHGNet
+−0.8
+−6.7
+At R=0.90, the audit-tax conclusion persists and strengthens under predicted-hull scoring. This is
+consistent with reduced headroom, although the audit diagnostic also changes under the predicted-hull
+variant. Writing the net value of the routing rule as ∆SR = HR −TR (headroom HR, realised only
+on the rare unsafe chemsys, minus the routing tax TR, the K-DFT audit paid on every chemsys), the
+tax TR is not held constant across scoring rules, so we do not attribute the full change in ∆SR to
+headroom alone. At R=0.95 the same mechanism explains the sign flip: under the weaker formation-
+energy baseline the Mn–Na–O rescue produced enough apparent headroom to give +3.2 pp on
+2Orb V3 is excluded from this appendix: its hull-support predictions are not in our release, so no predicted Eabove-hull is
+available. The check is limited to the two MLIPs with a materialised MLIP-hull.
+9
+
+
+MACE-MP; under the stronger predicted-hull baseline that headroom no longer pays for the audit,
+and the result becomes −9.1 pp. The single positive cell in Table 2 is therefore scoring-rule fragile;
+the audit-tax conclusion is not.
+(iii) Calibration invariance under Eabove-hull.
+Applied consistently to both the candidate and its
+hull-reference predictions, a per-chemsys mean-shift ∆c cancels pointwise:
+E′
+hull(xi) = (Eform(xi)+∆c) −(href(xi)+∆c) = Eform(xi) −href(xi) = Ehull(xi),
+so ranking and SR are exactly unchanged. The implementation in §B applies ∆c to candidate
+formation energies only, which acts as the same uniform within-chemsys shift on Ehull and therefore
+leaves per-chemsys top-f ranking invariant. Either way, ∆Smean_shift
+R
+=0 under Eabove-hull scoring by
+construction; the mean-shift falsification survives the scoring-rule swap without further simulation.
+The identity extends to consistently-applied per-element and affine corrections. Under per-element
+E′
+form(xi) = Eform(xi) + P
+e δe fe(xi), the hull line at composition c is a convex combination
+href(c) = minw
+P
+i wiEform(xi) over support entries with P
+i wici = c; composition-linearity
+gives h′ ref(c) = href(c)+P
+e δefe(c), so E′
+hull(xi) = Ehull(xi). Under affine E′
+form = a Eform +b
+with a > 0, h′ ref(c) = a href(c)+b so E′
+hull = a Ehull and ranking is invariant. Consistently applied
+composition-linear calibration therefore has zero incremental effect on the hull-ranked screening
+decision under mean-shift and per-element and for the ≥97% of affine fits with a>0 (App. B reports
+a<0 on 2.3%/1.9%/0% of MACE-MP/Orb V3/CHGNet fits, where the invariance argument does
+not apply). If the K fitting labels are charged, any net deployment value comes from the sampled
+candidates themselves, not the calibration transformation; under unique-candidate accounting this is
+the samples-only effect studied in §3.3.
+(iv) Chemistry-conditional model selection under Eabove-hull.
+§4 shows that under Eform scoring
+a pairwise-oracle chemistry-conditional selector underperforms the best fixed MLIP (−3.7 pp at
+both R=0.90 and R=0.95) while a deployment oracle finds positive headroom (+0.9/ + 2.9 pp),
+demonstrating a signal-decision mismatch. We reran the selection simulator (script matching §4’s
+protocol, K =10, 200 seeds, dense f-grid) under Eabove-hull scoring on the MACE-MP + CHGNet
+subset. To separate the scoring-rule effect from the MLIP-count effect we also reran the paper’s
+Eform protocol on the same 2-MLIP subset as a control.
+Table 7: Chemistry-conditional selection oracles across scoring rules. ∆vs best-fixed MLIP, mean-
+recall SR, percentage points. MACE-MP + CHGNet only (Orb V3 lacks hull-support predictions).
+R
+Scoring rule
+∆pairwise-oracle
+∆deploy-oracle
+0.90
+Eform (2-MLIP control)
+−3.7
++0.9
+Eabove-hull
++1.1
++1.6
+0.95
+Eform (2-MLIP control)
+−2.5
++0.0
+Eabove-hull
++4.1
++4.1
+The Eform 2-MLIP control replicates the paper’s signal-decision mismatch (−3.7/ −2.5 pp), so
+the effect is not an artefact of the MLIP-count reduction. Under Eabove-hull scoring the pattern flips:
+the pairwise-hull oracle outperforms best-fixed by +1.1/ + 4.1 pp, and at R = 0.95 matches the
+deployment-oracle exactly (+4.1 vs +4.1). Population pairwise accuracy on predicted-vs-DFT
+Eabove-hull is a decision-aligned selector on this pool; population pairwise on formation energies is
+not. The paper’s “pairwise oracle fails” finding is therefore scoring-rule specific: it belongs to the
+formation-energy regime and does not survive alignment of the ranked quantity with the deployment
+target.
+Two other elements of §4 are scoring-rule robust. First, chemistry-conditional headroom exists in
+both regimes; it is at least as large under Eabove-hull (+4.1 pp at R=0.95) as under Eform. Second, the
+audit-select policy still loses in the aligned regime (−5.0 pp at R=0.90; −1.8 pp at R=0.95). The
+residual failure is no longer target misalignment: as the K-sweep below shows, finite-sample selection
+error and the cost of acquiring the audit jointly prevent the oracle value from being realised. At
+K =10, R=0.95 even the cost-matched perfect selector is already −1.0 pp, so removing estimation
+error alone would not turn the policy positive. The larger picture is unchanged: improving the base
+decision representation delivers the operational gain, whereas the downstream reliability intervention
+does not.
+10
+
+
+(v) K-sweep of audit-select under Eabove-hull.
+Since the pairwise-hull oracle is decision-aligned
+(iv), the operational failure of audit-select under Eabove-hull (−5.0/−1.8 pp at R = 0.90/0.95) is a
+statement about finite-sample estimation and audit cost, not about the target. We swept the full
+feasible integer range, K ∈{2, . . . , 10}, under the Nc ≥K+2 eligibility rule on the fixed 15-chemsys
+deployment pool (200 seeds; policies restricted to the four relevant here). The cost-matched oracle
+always selects the population-best MLIP for each chemistry but is charged the same K DFT labels as
+audit-select; audit picks pop-best reports the fraction of audit decisions that select that same
+population-best MLIP. Oracle-free is K-invariant at +1.05/ + 4.10 pp on this fixed pool, as expected.
+Bold cells in Table 8 mark positive cost-matched deltas (the accuracy-cost frontier at R=0.95).
+Table 8: Audit-select and oracle-select under Eabove-hull across the feasible K range on the fixed
+15-chemsys pool. ∆vs best-fixed MLIP, mean-recall percentage points. Oracle-free ceiling is
+K-invariant at +1.05/ + 4.10 pp (R=0.90/0.95).
+R
+Quantity
+K =2
+3
+4
+5
+6
+7
+8
+9
+10
+0.90
+audit-select ∆
+−0.8
+−1.0
+−1.7
+−1.9
+−2.6
+−3.3
+−3.5
+−4.3
+−5.0
+oracle cost-matched ∆
+−0.3
+−0.5
+−1.2
+−1.9
+−2.6
+−3.4
+−3.6
+−4.3
+−5.0
+audit picks pop-best
+56%
+59%
+62%
+65%
+66%
+68%
+71%
+73%
+75%
+0.95
+audit-select ∆
+−1.1
+−0.4
+−0.9
+−1.0
+−0.6
+−0.8
+−0.9
+−1.5
+−1.8
+oracle cost-matched ∆
++2.8
++2.6
++2.0
++1.4
++1.3
++0.6
++0.0
+−0.4
+−1.0
+Once the target is aligned, the remaining operational gap is an accuracy–cost trade-off. Small audits
+are cheap but estimate the selector poorly (56% accuracy at K =2); larger audits estimate it better
+(75% at K = 10) but consume more DFT than the available chemistry-conditional headroom can
+repay. At R=0.95 the cost-matched oracle traces the trade-off directly: +2.8 pp at K =2, +1.4 pp at
+K =5, −1.0 pp at K =10. Even a selector that always picks the population-best MLIP crosses zero
+between K =7 and K =8: the accessible headroom is consumed by DFT audit cost. Audit-select,
+whose selector is noisy, sits below oracle cost-matched by the accuracy gap; its mean ∆SR remains
+negative at every feasible integer K ∈{2, . . . , 10} on the original 15-chemsys deployment pool. Its
+closest-to-zero cell is K =3 at R=0.95 (−0.36 pp), consistent with the accuracy-cost trade-off but
+below break-even. Whether pools with larger between-MLIP chemistry-conditional headroom permit
+a positive break-even K is a separate empirical question we do not address.
+(vi) Is the deployment-oracle headroom explained by proxy slack?
+One could worry that the
+chemistry-conditional oracle headroom in §4 is partly a formation-vs-hull rank distortion at the
+ground-truth level: a chemsys where the ranking induced by EDFT
+form differs from that induced by
+EDFT
+hull could look like it has “headroom” simply because a hull-aware score would already resolve the
+mismatch. We test this directly. Per-chemsys Spearman ρc between EDFT
+form and EDFT
+hull spans 0.158
+(Mn–Na–O) to 1.000 (Ga–N). The chemistry-conditional headroom Hc (per-chemsys deployment-
+oracle SR minus best-fixed MLIP SR) is nonzero on only two chemsys, Fe–Li–O and Fe–O, and
+both are relatively well-aligned (ρc = 0.66 and 0.80). Spearman(ρc, Hc) = +0.10 at R = 0.90
+(p = 0.72) and +0.08 at R = 0.95 (p = 0.78); if anything the sign runs opposite to the proxy-slack
+prediction. On this pool, the observed chemistry-conditional headroom is not explained by the
+measured formation-to-hull rank distortion. Statistical power is limited (n=15 chemsys, Hc nonzero
+on two).
+(vii) Pooled SR weighting sensitivity.
+The pooled deployment metric is candidate-weighted and
+dominated by the largest chemsys: five chemsys with Nc ≥93 (O–Si, Fe–Li–O, Fe–O, O–Ti, Mn–
+Na–O) contain 78% of the 1,147-candidate pool. An equal-per-chemsys (macro) aggregate raises
+the best-fixed SR from 0.445 to 0.468 at R=0.90 and from 0.299 to 0.431 at R=0.95. Candidate-
+weighted SR is the intended utility when the deployment decision unit is the individual candidate;
+macro SR is the relevant aggregate when the decision unit is a chemistry. To check whether the
+weighting changes the sign or mechanism of the policy comparison, we recompute the key deltas under
+equal-per-chemsys weighting (Table 9). The best-fixed MLIP under macro weighting is MACE-MP
+at both recall levels. The finite-budget operational conclusion survives the weighting change: audit
+routing and audit-select remain deployment-negative under both weightings; audit-select worsens
+under macro (−13.6/ −11.2 pp vs. micro −5.1/ −4.8 pp). The one positive audit-routing cell
+in Table 2 (MACE-MP at R = 0.95, +3.2 pp under expected recall) is weighting-sensitive: it
+11
+
+
+changes from +3.2 pp under candidate weighting to −13.0 pp under equal-chemsys weighting. The
+deployment-oracle headroom remains positive under both weightings (+0.8/ + 1.7 pp macro vs.
++0.9/ + 2.9 pp micro); the pairwise-oracle sign is weighting-dependent at R=0.95 (−3.7 pp micro
+to +1.0 pp macro).
+Table 9: Macro (equal-per-chemsys) vs. micro (candidate-weighted) ∆SR for key policies. Base-
+lines follow the corresponding main-text experiments: MACE-MP audit routing is compared with
+MACE-MP MLIP-only screening (Table 2); model-selection policies (audit-select, pairwise-oracle,
+deployment-oracle) are compared with the best fixed MLIP under the same weighting (Table 3). The
+best fixed MLIP is MACE-MP under macro at both recall levels.
+R
+Policy
+Macro ∆(pp)
+Micro ∆(pp)
+0.90
+MACE-MP audit routing
+−14.8
+−3.2
+audit-select
+−13.6
+−5.1
+pairwise-oracle (free)
+−0.3
+−3.7
+deployment-oracle (free)
++0.8
++0.9
+0.95
+MACE-MP audit routing
+−13.0
++3.2
+(exp)
+audit-select
+−11.2
+−4.8
+pairwise-oracle (free)
++1.0
+−3.7
+deployment-oracle (free)
++1.7
++2.9
+(viii) 2×2 factorial analysis: representation and model error.
+To probe the two failure layers
+directly we compute MLIP-only SR under four rankings on the 15-chemsys pool: EMLIP
+form , EMLIP
+above-hull,
+EDFT
+form , and EDFT
+above-hull.
+Table 10: 2×2 factorial analysis of scoring representation and model error (SR, percentage points).
+The four cells permit conditional contrasts of representation at fixed predictor (MLIP or DFT oracle)
+and model error at fixed representation (Eform or Eabove-hull); these effects need not be additive.
+R
+MLIP
+SR(EMLIP
+form )
+SR(EMLIP
+hull
+)
+SR(EDFT
+form )
+SR(EDFT
+hull )
+0.90
+MACE-MP
+43.7
+52.0
+45.8
+54.9
+CHGNet
+39.5
+51.4
+45.8
+54.9
+0.95
+MACE-MP
+27.3
+42.6
+27.4
+51.4
+CHGNet
+24.5
+44.2
+27.4
+51.4
+This is a 2×2 factorial rather than a unique decomposition: model error and representation choice
+interact. For MACE-MP at R=0.95, representation-at-MLIP is S(EMLIP
+hull
+)−S(EMLIP
+form )=+15.3 pp
+while representation-at-DFT-oracle is S(EDFT
+hull )−S(EDFT
+form )=+24.0 pp; model effect under Eform
+is +0.1 pp while model effect under Ehull is +8.8 pp, with interaction I =+8.7 pp. CHGNet gives
++19.7/ + 24.0/ + 2.9/ + 7.2 pp. Formation-energy ranking is therefore the dominant bottleneck at
+R=0.95, but representation and model error interact: once the decision is hull-aligned, additional
+MLIP-quality headroom becomes visible (+8.8/ + 7.2 pp on MACE-MP/CHGNet at R = 0.95
+that was hidden under Eform). At R=0.90 the representation gap under the DFT oracle is smaller
+(+9.2 pp) but still exceeds the model-error headroom in either representation.
+(ix) Normalised audit-budget sweep.
+To test whether the qualitative gap is specific to K =
+10 we sweep a normalised budget bc = Kc/Nc with Kc(b) = min(Nc −2, max(2, ⌊bNc⌋)) over
+b ∈{0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80, 0.90} under Eabove-hull scoring on the fixed 15-
+chemsys pool. Table 11 reports selector accuracy Aselect(b) (probability that audit-select picks the
+population-best MLIP), ∆Saudit−select
+R
+(b), ∆Soracle,CM
+R
+(b) (perfect selector, Kc(b) DFT charged),
+and ∆Soracle,free
+R
+(perfect selector, b-invariant).
+Selector accuracy rises monotonically from 0.67 at b=0.05 to 0.95 at b=0.90, but deployment value
+falls monotonically: −1.7 pp to −41.8 pp at R = 0.90; −0.3 pp to −35.9 pp at R = 0.95. At the
+smallest tested target budget b = 0.05 (mean realised coverage 0.08), audit-select sits at effective
+break-even at R=0.95 (−0.26 pp, seed-bootstrap 95% CI [−0.49, −0.03] pp; the magnitude is small
+enough that run-to-run seed variance can move the sign), while the cost-matched oracle remains
+12
+
+
+Table 11: Normalised audit-budget sweep under Eabove-hull, fixed 15-chemsys pool, MACE-MP +
+CHGNet, 200 seeds. ∆SR against best-fixed (percentage points). ∆Soracle,free
+R
+=+1.05/ + 4.10 pp
+at R = 0.90/0.95 independent of b. RNG seed fixed per b for reproducibility.
+†Seed-bootstrap
+95% CI at b=0.05, R=0.95: [−0.49, −0.03] pp; the small magnitude (|∆|<0.3 pp) is consistent
+with effective break-even rather than a substantive negative effect. ‡Cost-matched oracle 95% CI:
+[+1.87, +2.01] pp.
+Aselect
+∆Saudit
+R
+∆SCM
+R
+btarget
+¯breal
+R=0.90
+0.95
+0.90
+0.95
+0.90
+0.95
+0.05
+0.08
+0.67
+0.67
+−1.7
+−0.3†
+−1.5
++1.9‡
+0.10
+0.11
+0.69
+0.69
+−3.5
+−1.1
+−3.6
++0.1
+0.20
+0.18
+0.76
+0.76
+−7.8
+−4.5
+−7.9
+−4.2
+0.30
+0.28
+0.79
+0.79
+−12.2
+−8.5
+−12.2
+−8.4
+0.40
+0.39
+0.80
+0.80
+−17.1
+−12.9
+−17.0
+−12.9
+0.50
+0.49
+0.82
+0.82
+−21.6
+−17.3
+−21.6
+−17.3
+0.65
+0.63
+0.86
+0.86
+−28.6
+−23.9
+−28.6
+−23.9
+0.80
+0.79
+0.92
+0.92
+−36.3
+−30.9
+−36.3
+−30.9
+0.90
+0.88
+0.95
+0.95
+−41.8
+−35.9
+−41.8
+−35.9
+clearly positive (+1.93 pp, CI [+1.87, +2.01] pp). By b≈0.10 the cost-matched oracle has reached
+break-even, and at larger budgets both policies are negative; at R = 0.90 no positive audit-select
+window exists at any b because the free-oracle headroom (+1.05 pp) is smaller than the smallest
+feasible audit cost. Information saturation (Aselect →0.95 at b≈0.9) and the net-value-maximising
+tested budget (arg maxb ∆Saudit
+R
+≈0.05) are separated by roughly a 20-fold difference in normalised
+budget: the audit continues becoming statistically more accurate long after it has ceased to be
+economically useful, a direct empirical demonstration of the diagnostic-to-deployment gap. The
+qualitative gap is therefore not specific to the K =10 operating point.
+In summary, decision representation materially changes both baseline screening quality and the
+mechanism of reliability failure. In the hull-aligned regime, finite-budget audit selection remains
+deployment-negative across both fixed-K and normalised-budget sweeps: increasing audit infor-
+mation improves selection accuracy while its acquisition cost eventually overwhelms the available
+headroom. Separately, under formation-energy screening, the negative finite-budget conclusion
+also survives equal-chemsys weighting, although individual routing and oracle cells are weighting-
+sensitive. The 2×2 factorial further shows that representation and model error interact; the observed
+chemistry-conditional headroom is not explained by the measured formation-to-hull rank distortion
+on this pool.
+B
+Calibration ablations
+Three correction families are compared on the same (Nc−K) held-out set per chemsys: mean-shift,
+unconstrained affine, and per-element (the FERE-style per-element linear correction of §3.2 [18]).
+Four questions structure this appendix.
+B.1
+Does the calibration conclusion survive under the canonical policy?
+Under §2’s per-chemsys top-f retention (200 seeds, K = 10; K labels not charged): ∆S0.95 =
+0/0/0 pp for mean shift, −3.7/ −3.7/0.0 pp for affine, and −3.3/ −2.2/ −0.2 pp for per-element,
+on MACE-MP / Orb V3 / CHGNet. Mean shift is exactly zero by argsort invariance. Affine is exactly
+zero when ac > 0; at K = 10, 2.3%/1.9%/0.0% of fits yield ac < 0 (69/3000, 58/3000, 0/3000),
+and those rare fits are the sole source of the observed affine loss. Per-element genuinely reorders
+within chemistries and remains deployment-negative on MACE-MP and Orb V3.
+B.2
+Does the conclusion depend on how candidates are ranked for deployment?
+Under a variant that pools all held-out candidates into a single global ranking and applies the retain
+cutoff across the pool, per-chemsys offsets alter cross-chemsys energy alignment and every correction
+family becomes deployment-negative: ∆S0.95 ≈−8.2/ −9.3 pp (affine, MACE-MP / Orb V3) with
+13
+
+
+mean shift and per-element in the same range. The same calibration is neutral under the canonical
+retention rule and strongly harmful under this global-sort variant, an instance of the paper’s claim
+that the value of an intervention is decision-relative.
+B.3
+Could adaptive calibration selection rescue the result?
+We compute a graph-Laplacian residual-smoothness diagnostic on each MLIP–chemistry pair: on a
+k=5 mutual-NN graph in MLIP-descriptor space, R(r) is the Dirichlet ratio r⊤Lsym r/r⊤r of the
+DFT/MLIP residual r, taking small values when the residual is a slowly varying (near-constant) offset.
+On this benchmark the pairs that the ranking audit (§3.3) flags as UNSAFE fall in the low-smoothness
+regime R(r)<0.3, where mean shift gives better held-out pairwise accuracy than affine; using affine
+on them costs ∼7 pp pairwise accuracy on Mn–Na–O (MACE-MP). Choosing the correction family
+adaptively by R(r) does not rescue the deployment outcome under either retention convention.
+B.4
+Sensitivity to calibration fraction.
+Because K = 10 is fixed while Nc varies from 12 (H–Ti) to 337 (O–Si), the calibration fraction
+K/Nc ranges from ≈0.03 to ≈0.83 across chemistries; this can affect estimation variance for affine
+and per-element corrections. The exact mean-shift result is independent of this fraction; sensitivity to
+K/Nc for the rank-changing corrections is left to future larger-scale evaluation.
+C
+Robustness and regime sensitivity of audit routing
+C.1
+Unsafe-prevalence sensitivity.
+We probe policy economics as a function of unsafe prevalence by synthetically replicating Mn–Na–O
+r ∈{0, 1, 2, 3, 5, 8, 12} times, sweeping πunsafe ∈[0.07, 0.48]. This holds the observed Mn–Na–O
+failure mode fixed while varying how frequently that failure occurs; it probes policy economics
+under differing prevalence regimes and does not model a realistic materials distribution. Under the
+corrected unique-candidate simulator, on MACE-MP at R = 0.90 under expected recall, ∆SR =
+SR(audit)−SR(MLIP-only) is non-monotone across the sweep (+5.2 pp at π = 0.39; −3.2 pp at
+π = 0.13; Orb V3 is qualitatively similar). The non-monotonicity reflects how the chemsys-size
+distribution changes with replication rather than a monotone benefit of higher prevalence; audit-
+routing value is regime-dependent, not universally negative.
+C.2
+Continuous novelty for audit allocation.
+Across 35 chemsys drawn from MP ∪Zintl ∪GNoME, we first prioritise the audit budget by the
+dataset-source ordering GNoME ≻Zintl ≻MP as a coarse proxy for chemistry-level novelty, and
+measure how quickly an ordering discovers pairs the audit later classifies as UNSAFE (within-
+chemsys pairwise accuracy <0.75; §3.3). Auditing one chemistry evaluates all three MLIPs for that
+chemistry; the benchmark contains five unsafe pairs across three chemistries (Mn–Na–O, Mg–Sn,
+Dy–Er–Pb–Tb). The coarse source ordering is strictly worse than random for M < 25 audited
+chemsys because the most shifted source contains only P(unsafe | GNoME) ≈0.6 P(unsafe): the
+most distribution-shifted subset is not the subset most enriched for the downstream failures the audit
+flags.
+To test whether the measured novelty score, rather than its dataset-source proxy, can prioritise
+audit DFT, we aggregate the structure-level score dstruct within each chemistry using three prespec-
+ified summaries (mean, maximum, 90th percentile) and rank chemistries by each. The novelty
+definition is identical to §3.1: each MLIP is scored against its own training-side reference (MPtrj-
+domain for MACE-MP / CHGNet, a 5,000-structure near-equilibrium OMat24 sample for Orb V3),
+Mahalanobis++ with a shared shrinkage covariance. The scored pool is the full audit membership
+under the single-point size limit (nsites≤200): 1,893 structures common to all three MLIPs (997 MP,
+596 Zintl, 300 GNoME), after holding out each MLIP’s reference-fit structures from scoring. Because
+the three MLIPs’ raw distances are not comparable in scale, per-chemistry scores are combined
+scale-free as the mean of the three per-MLIP percentile ranks. Table 12 reports the expected number
+of unsafe pairs revealed after auditing the top-M chemistries.
+14
+
+
+Table 12: Continuous-novelty audit allocation: expected number of population-unsafe MLIP–
+chemistry pairs (of 5) revealed after auditing the top-M of 35 chemistries, by allocation rule. Novelty
+rules aggregate structure-level dstruct within each chemistry. All rules are averaged over 2000 seeds
+with ties broken uniformly at random; fractional values reflect tie-breaking among chemistries with
+equal aggregated-novelty scores (a consequence of the discrete per-MLIP percentile-rank combina-
+tion). Bold marks the best non-oracle rule at M =10.
+Allocation
+M =5
+M =10
+M =15
+M =25
+Oracle
+5.00
+5.00
+5.00
+5.00
+Mean dstruct
+1.97
+3.00
+3.00
+5.00
+90th-pct dstruct
+1.00
+3.00
+3.00
+5.00
+Max dstruct
+1.00
+1.00
+3.00
+5.00
+Stratified
+1.12
+2.01
+2.62
+3.94
+Random
+0.69
+1.42
+2.15
+3.58
+Source proxy
+0.47
+0.94
+1.44
+3.31
+Mean and 90th-percentile aggregation enrich early unsafe-case discovery relative to random and to
+the coarse source proxy: by M =10 both recover 3/5 unsafe pairs (vs. 1.42 random, 0.94 source),
+and all three continuous summaries recover all five by M =25, where random has reached only 3.58.
+Maximum pooling is the noisiest summary at the smallest budget (one very novel environment can
+dominate a chemistry’s score). The gain is front-loaded on the two shift-related failure chemistries:
+under mean pooling Mg–Sn ranks 1st and Dy–Er–Pb–Tb 5th, while the in-distribution Mn–Na–O
+ranks only 24th (maximum/90th-pct are similar: Mg–Sn 3rd/4th, Dy–Er–Pb–Tb 11th/8th, Mn–Na–O
+21st/19th). Continuous novelty thus captures the two shifted / local-OOD failure chemistries and
+misses the in-distribution one. Descriptively, mean and 90th-percentile pooling give Spearman
+correlations of +0.229 and +0.222 with per-chemistry unsafe-cell count and 2.12× top-tercile
+enrichment; with only five unsafe pairs across three chemistries these statistics carry high sampling
+uncertainty and are not population-level performance estimates. The earlier source-ordering null
+therefore reflected both information loss from coarse discretisation and a genuine novelty blind spot:
+continuous novelty is a useful but incomplete prioritisation signal, not a sufficient reliability policy.
+C.3
+Robustness to relaxation.
+Comparing single-point vs. MLIP-relaxed audit verdicts across 3 MLIPs × 24 chemsys=72 pairs:
+2/72 verdicts change under relaxation, both safe→caution; no pair crosses the unsafe threshold. The
+audit is robust to geometry regime.
+D
+Tail-aligned audit selectors on the 15-chemsys pool
+We test whether a chemistry-conditional selector that scores each MLIP by a tail-aligned quantity,
+rather than by average pairwise accuracy, can close the gap to the deployment oracle. All selectors use
+the same shared K =10 audit, the same unique-candidate accounting, the same dense f-grid, and the
+same 200 audit-sampling seeds. Given the audit DFT labels, each selector produces a per-chemistry
+score sm,c for each MLIP; the selector then picks m⋆
+c =arg maxm sm,c.
+Pairwise-family selectors. Pair audit scores an MLIP by the fraction of correctly ordered pairs
+among the
+ K
+2
+
+audit pairs (equivalent to bAm,c,s, §3.3). Rank-weighted pairwise weights each pair by
+1/ log2(1 + r) with r the DFT rank of the lower-energy element in the pair (rank 1 is the lowest DFT
+energy), emphasising correctness on pairs involving the low-energy tail. NDCGK audit scores each
+MLIP by the normalised discounted cumulative gain of its top-K audit ranking with respect to the
+DFT ranking.
+Tail-specific selectors. Top-q tail intersection counts the overlap between the MLIP’s and DFT’s
+top-q audit candidates (q=5); hull-DCG audit weights the top-K MLIP audit items by a relevance
+score rel(i)=max
+
+0, 1 −EDFT
+hull,i/τhull
+
+with τhull =25 meV/atom, and scores each MLIP by the
+discounted cumulative gain PK
+r=1 rel(itemr)/ log2(1 + r) of its top-K audit ranking; hull-recovery
+audit is the fraction of the audit’s h=5 most favourable DFT-ranked candidates (lowest DFT energy,
+not necessarily on the convex hull) captured in the MLIP’s top-h. The name “hull-recovery” is
+15
+
+
+historical: this selector targets the low-formation-energy audit tail, not the binary near-hull set. Tail-
+aligned selectors (hull-recovery, hull-DCG) move in the predicted direction, toward the deployment
+oracle, but none becomes deployment-positive on this pool.
+Table 13: Chemistry-conditional MLIP-selection variants on the 15-chemsys deployment pool. All
+values are ∆S (percentage points) versus the best fixed MLIP (Orb V3). Rows above the rule are
+selectors based on the K =10 audit; free oracles are shown below. Hull-recovery (top-h capture of
+the most favourable DFT-ranked audit candidates) recovers about 2.5 pp over pairwise selection at
+R=0.95 but remains below fixed-MLIP.
+Selector
+∆@ R=0.90
+∆@ R=0.95
+pair audit (average pairwise)
+−5.05
+−4.83
+rank-weighted pairwise
+−5.04
+−4.82
+NDCGK audit
+−5.86
+−4.83
+top-q tail intersection (q =5)
+−5.05
+−5.79
+hull-DCG audit
+−4.05
+−2.74
+hull-recovery audit
+−3.21
+−2.27
+pairwise-oracle (free)
+−3.66
+−3.66
+deployment-oracle (free)
++0.87
++2.88
+The trajectory at R = 0.95 is informative: −4.83 (pairwise) →−2.27 (hull-recovery) →+2.88
+(deployment oracle). Better alignment with the deployment tail moves the selector in the predicted
+direction, but sparse K =10 estimation remains insufficient to close the gap to the deployment oracle.
+E
+Sequential reliability gating at 250-chemsys scale
+E.1
+Question and preregistered sample.
+We test whether the signals that fail individually (§§3.1–3.3) can become useful when composed se-
+quentially: zero-DFT MLIP disagreement first identifies chemistries where model choice may matter;
+only those chemistries receive a uniformly sampled K =10 DFT audit, and the resulting labels are
+then interpreted with the tail-aligned hull-recovery selector (App. D). The evaluation pool is a prereg-
+istered label-independent sample of 250 MP chemsys with Nc ∈[12, 80], stratified 40/40/20 across
+binary/ternary/quaternary+ compositions and disjoint from the main-text 15 chemsys. Preregistration
+and freeze notes accompany the release.
+E.2
+Is there chemistry-conditional headroom?
+For each chemsys c and MLIP m, let ¯Sdiag
+c,m be the mean DFT-saved fraction on the diagnostic split
+of c under MLIP-only screening at recall R. Define the per-chemsys diagnostic headroom of the
+best per-chemistry MLIP over the best fixed MLIP as Hc =maxm ¯Sdiag
+c,m−¯Sdiag
+c,best-fixed. Median Hc =0
+across the 250 chemsys, and P(Hc >0.02)=13.6% at R=0.90: most chemistries have no advantage
+from switching MLIPs, but the tail is real. Concentration is strong: writing Mc for the diagnostic gap
+between the top two MLIPs on c, the highest-margin bin (Mc ≥0.10, n=30) has mean Hc =+8.9 pp.
+E.3
+Can a cheap prospective diagnostic predict that headroom?
+Kendall-tau disagreement between the three MLIPs’ predicted rankings within each chemistry
+is a zero-DFT signal; we denote its per-chemistry value Dc. At R = 0.90, across the n = 223
+chemsys with Nc ≥20 (the sample-size floor required for a stable per-chemsys Hc estimate; 27
+chemsys with 12 ≤Nc < 20 excluded on this prespecified label-independent rule), Dc correlates
+with Hc at ρ = +0.28 (95% CI [+0.17, +0.40]); at R = 0.95 the correlation is ρ = +0.22 (95% CI
+[+0.09, +0.34]).
+E.4
+Does acting on that signal improve deployment?
+The gated policy πD composes the two reliability signals studied in the paper: cheap disagreement
+gates where DFT is purchased, and a uniformly sampled K =10 DFT audit is then interpreted using
+16
+
+
+the tail-aligned hull-recovery score to select which MLIP to deploy. Crucially, only the interpretation
+of the audit is tail-aligned; the acquisition itself remains uniform. A scalar threshold τ ⋆partitions
+the pool: on chemistries with Dc <τ ⋆the policy deploys the best fixed MLIP at zero DFT cost. On
+chemistries with Dc ≥τ ⋆, the policy draws K =10 audit structures uniformly at random from the
+chemistry, computes each MLIP’s hull-recovery-audit score (App. D) on those labels, and picks the
+arg-max; the K audit calls are charged to SR via unique-candidate accounting.
+The best-fixed MLIP is chosen on each outer-training fold; τ ⋆is chosen on an inner 20% validation
+split by maximising inner-split SR at R = 0.95; the R = 0.90 result is reported as a secondary
+evaluation under the same frozen policy, not a second threshold-tuning run. We evaluate with five-
+fold outer cross-validation stratified by composition class over the 250 chemsys. Within each outer
+training fold the inner validation split fits τ ⋆; no held-out chemistry ever enters τ ⋆or best-fixed fitting.
+The trained πD is then applied to the outer-test chemistries.
+Pooled OOF evaluation on the concatenated held-out set (chemistry-level bootstrap, nboot =2000)
+yields ∆SR=0.95 = −0.04 pp, 95% CI [−1.72, +2.47], P(∆> 0) = 0.65; ∆SR=0.90 = −0.69 pp,
+95% CI [−2.49, +1.84]. The mean of five fold-wise ∆s is +0.54 pp at R =0.95, but pooled OOF
+is the deployment-relevant quantity (the mean of non-linear pooled cost–recall metrics is not the
+metric on the pooled decision set). We report pooled OOF as the primary number and do not tune the
+gate to recover a positive result. This recapitulates the paper’s central pattern at ∼17× the chemsys
+count: the opportunity exists (§E.2), a cheap signal predicts it (§E.3), yet acting on the signal does
+not improve deployment (§E.4).
+F
+Reproducibility, software, and released artifacts
+MLIP inference uses three frozen foundation potentials under a single environment: MACE-MP-
+medium (MPtrj checkpoint 2023-12-03, mace-torch 0.3.16); CHGNet (checkpoint v0.3.0,
+trained on MPtrj, chgnet 0.4.2); and Orb V3 (checkpoint orb_v3_conservative_inf_omat,
+weights orb-v3-conservative-inf-omat-20250404, orb-models 0.7.0). The supporting stack
+is torch 2.12.0, numpy 2.4.6, pymatgen 2026.5.4, ase 3.28.0, and scikit-learn 1.9.0 under
+Python 3.12. All results, including the continuous-novelty allocation experiment (App. C.2), were
+generated under this environment; re-running single-point inference reproduces the cached MLIP
+energies bit-for-bit. The released uv.lock pins the complete resolved environment and is the author-
+itative record for exact transitive versions. Cached predictions, MP-entry manifests, per-chemsys
+audit results, the tail-aligned selector table, and the sequential-gating (Gate-2) atlas outputs (including
+preregistration and freeze notes) are released with the paper.
+17

@@ -1,0 +1,265 @@
+{
+  "date": "20261129",
+  "date_label": "",
+  "generated_at": "2026-11-29 00:57:14 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.27111v1",
+      "route": "202611/29/2611.27111v1-e2former-v3-atom-role-aware-equivariant-interatomic-potentials",
+      "title": "E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "原子角色感知的等变原子间势",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.30066v1",
+      "route": "202611/29/2611.30066v1-diagnostic-accuracy-is-not-deployment-value-decision-aligned-reliability-evaluation-for-foundation-mlips-in-materials-discovery",
+      "title": "Diagnostic Accuracy Is Not Deployment Value: Decision-Aligned Reliability Evaluation for Foundation MLIPs in Materials Discovery",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向基础机器学习势的可靠性评估，涉及不确定性、校准、新颖性与分布外筛选",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.30229v1",
+      "route": "202611/29/2611.30229v1-accelerating-interatomic-potential-development-through-student-driven-exploration-and-reliability-aware-distillation",
+      "title": "Accelerating interatomic potential development through student-driven exploration and reliability-aware distillation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "学生驱动主动探索、基于支持度的不确定性路由与DFT标注构建原子间势",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.33538v1",
+      "route": "202611/29/2611.33538v1-ilmlip-fast-and-universal-machine-learning-interatomic-potentials",
+      "title": "ILMlip: fast and universal machine-learning interatomic potentials",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "快速通用等变机器学习原子间势",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.34547v1",
+      "route": "202611/29/2611.34547v1-sco-hyper-meta-double-groupnn-a-double-group-su2-hyper-meta-graph-neural-network-for-cooperative-spin-crossover-potential-energy-surfaces",
+      "title": "SCO-Hyper-Meta-Double-GroupNN: A Double-Group SU(2) Hyper-/Meta-Graph Neural Network for Cooperative Spin-Crossover Potential Energy Surfaces",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "基于O(3)等变预训练骨干学习自旋交叉势能面",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.30344v1",
+      "route": "202611/29/2611.30344v1-high-throughput-screening-of-phononic-bandgap-in-experimentally-realized-materials",
+      "title": "High-Throughput Screening of Phononic Bandgap in Experimentally Realized Materials",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "用通用机器学习原子间势计算声子",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.33408v1",
+      "route": "202611/29/2611.33408v1-computing-hydration-free-energies-and-crystalline-solubility-of-drug-like-molecules-with-mace",
+      "title": "Computing hydration free energies and crystalline solubility of drug-like molecules with MACE",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "由MACE机器学习原子间势驱动的自由能微扰与水合自由能计算流程",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.34732v1",
+      "route": "202611/29/2611.34732v1-a-general-purpose-electron-density-model-for-molecular-chemistry",
+      "title": "A general-purpose electron density model for molecular chemistry",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "在四百万结构上训练的通用机器学习势，可预测电子密度",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.28450v1",
+      "route": "202611/29/2611.28450v1-machine-learning-electronic-hamiltonian-with-long-range-effects-and-external-fields",
+      "title": "Machine Learning Electronic Hamiltonian with Long-Range Effects and External Fields",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "融合长程效应与外场的机器学习电子哈密顿量用于电子结构预测",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.34551v1",
+      "route": "202611/29/2611.34551v1-egqca-code-automated-high-throughput-thermodynamic-modeling-of-solid-solutions",
+      "title": "EGQCA Code: automated high-throughput thermodynamic modeling of solid solutions",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "对接通用机器学习原子间势进行热力学建模",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.28810v1",
+      "route": "202611/29/2611.28810v1-learning-free-energy-across-a-differentiable-temperature-range-by-deep-generative-modeling",
+      "title": "Learning free energy across a differentiable temperature range by deep generative modeling",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "深度生成建模的自由能计算",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.29132v1",
+      "route": "202611/29/2611.29132v1-deepdosreasoner-physics-grounded-reasoning-for-density-of-states-prediction-and-materials-discovery",
+      "title": "DeepDOSReasoner: Physics-Grounded Reasoning for Density-of-States Prediction and Materials Discovery",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "预测态密度的物理约束原子尺度架构",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.29349v1",
+      "route": "202611/29/2611.29349v1-graph-neural-networks-for-accurate-quasiparticle-energy-levels-in-large-supercells-of-transition-metal-dichalcogenides",
+      "title": "Graph Neural Networks for Accurate Quasiparticle Energy Levels in Large Supercells of Transition Metal Dichalcogenides",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "图神经网络预测原子体系电子能级",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.29539v1",
+      "route": "202611/29/2611.29539v1-amorphgen-a-python-package-for-amorphous-structure-generation-with-machine-learning-and-classical-interatomic-potentials",
+      "title": "AmorphGen: A Python package for amorphous structure generation with machine-learning and classical interatomic potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "利用机器学习与经典原子间势生成非晶结构的Python软件包",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.31029v1",
+      "route": "202611/29/2611.31029v1-leiff-a-localized-electron-and-ion-force-field-for-coupled-nuclear-and-electronic-dynamics",
+      "title": "LeIFF: A localized-electron and ion force field for coupled nuclear and electronic dynamics",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "以有效能量面替代电子结构的原子间力场模型",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    },
+    {
+      "paper_id": "2611.32129v1",
+      "route": "202611/29/2611.32129v1-efficient-spin-lattice-dynamics-and-spin-thermometry-with-machine-learned-magnetic-potentials",
+      "title": "Efficient spin-lattice dynamics and spin thermometry with machine-learned magnetic potentials",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用于自旋-晶格动力学的机器学习磁势",
+      "first_seen_at": "2026-11-29 00:57:14 UTC",
+      "updated_at": "2026-11-29 00:57:14 UTC"
+    }
+  ]
+}

@@ -1,0 +1,1007 @@
+Title: 2611.28450v1.pdf
+
+URL Source: https://arxiv.org/pdf/2611.28450v1
+
+Published Time: Tue, 24 Nov 2026 01:37:05 GMT
+
+Number of Pages: 22
+
+Markdown Content:
+1
+
+# Machine  Learning Electronic Hamiltonian with Long -Range  Effects 
+
+# and External Fields 
+
+Xueheng Kuang 1, Ruoyu Wang 1, Kwangrae Kim 1, Rongjing Guo 1, Yiyang Fu 1, and Yuanyue 
+
+Liu 1,* 
+
+> Texas Materials Institute and Department of Mechanical Engineering, The University of Texas at Austin,
+> Austin, Texas 78712, USA
+> *E-mail: Yuanyue.liu@austin.utexas.edu
+
+Abstract 
+
+Conventional machine -learning electronic Hamiltonian (MLEH) models rely on a local -
+
+environment approximation and can miss the effects of long -range (LR) interactions and external 
+
+fields.  Here, we introduce MLEH -LR, a framework that incorporates these effects into 
+
+Hamiltonian prediction.  Benchmarks across materials with different polarizations and 
+
+dimensionalities demonstrate substantial improvements in the accuracy of the predicted 
+
+Hamiltonians and resulting electronic structures.  MLEH -LR  enables accurate, large -scale, high -
+
+throughput electronic -structure calculations, as demonstrated for zigzag boron nitride ribbons 
+
+under transverse electric fields. These calculations allow us to formulate a quantitative relation 
+
+describing the joint widt h and field dependence of the band gap and to  reveal  the electronic 
+
+mechanisms underlying its field response. Our work provides an efficient  method and  tool for 
+
+studying electronic structure in materials where long -range electrostatics and external fields play 
+
+an important role. 
+
+1 Introduction 
+
+Machine -learning electronic Hamiltonian (MLEH) models provide a powerful approach to 
+
+studying the electronic properties of molecules and materials 1–7. By predicting Hamiltonian matrix 
+
+elements from atomic structures, they enable calculations of electronic bands, orbitals, and related 
+
+properties without repeating costly electronic -structure calculations. Representative models, 2
+
+including DeepH and DeepH -E3 3,4 , HamGNN 5, DeePTB -E3 6, and MACE -H7, preserve rotational 
+
+covariance through local coordinate frames or equivariant representations, enabling efficient 
+
+electronic -structure calculations across diverse atomic configurations. 
+
+However, conventional MLEH models often rely on a local -environment approximation. Their 
+
+Hamiltonian matrix elements between localized orbitals are predicted from finite atomic 
+
+neighborhoods, which can miss long -range electrostatic effects from distant cha rges or 
+
+polarization. Such effects are particularly important in electrically polar systems 8,9 . Moreover, 
+
+even at fixed atomic geometry, an applied electric field changes the Hamiltonian through both the 
+
+external potential and the induced electronic density. Capturing these effects requires information 
+
+beyond local geometry. 
+
+Similar limitations also arise in machine -learning interatomic potentials and force fields, and 
+
+several solutions have been developed. For example, charge -equilibration models capture nonlocal 
+
+charge redistribution by determining atomic charges collectivel y across the system 10 . MACE -
+
+POLAR -111  further describes polarization through learned atomic multipoles that are updated in 
+
+response to the electrostatic potential, while enforcing a global charge constraint. These 
+
+approaches primarily target energies and forces. 
+
+Long -range treatments are less developed for machine -learning electronic Hamiltonians. 
+
+Recently, HamGNN -LR was introduced to combine reciprocal -space Ewald attention with an 
+
+analytic long -range Coulomb correction 12 . Although its source predictions include nonlocal 
+
+information, the electrostatic sources are represented by atomic monopoles while neglecting 
+
+higher -order moments , and it does not explicitly update these sources in response to their computed 
+
+potential. Furthermore, it lacks an explicit applied -field input, so i t cannot  directly describe field -
+
+induced changes to the Hamiltonian at fixed atomic geometry. 3
+
+Other learned -Hamiltonian approaches have addressed the response to applied electric fields. 
+
+For example, Bhat et al. 13  combine a learned density -matrix -dependent Hamiltonian with a 
+
+prescribed time -dependent potential to simulate electron dynamics. DeePTB -NEGF couples 
+
+learned Hamiltonians with NEGF –Poisson calculations to describe gate and bias effects 14 .
+
+However, these approaches still require time propagation or electronic self -consistency to obtain 
+
+the induced electronic response. Neither directly predicts the converged static Hamiltonian from 
+
+atomic geometry and a prescribed field. This motivates a fr amework that directly predicts field -
+
+dependent static Hamiltonians, including the induced electronic redistribution, for efficient large -
+
+scale exploration of structures and fields. 
+
+Here, we introduce a  framework for machine -learning  electronic  Hamiltonians  with  both long -
+
+range effects and external fields  (MLEH -LR).  Learned atomic monopoles, dipoles, and 
+
+quadrupoles define a smooth charge density, and solving the Poisson equation provides the long -
+
+range potential. This potential feeds back into learned nonlinear multipole updates, explicitly 
+
+connecting the long -range  electrostatic environment to changes in the source distribution. To 
+
+incorporate an external field, we include its prescribed potential in both the learned multipole 
+
+updates and the prediction of Hamiltonian matrix elements. This allows the model to accoun t for 
+
+both the induced electronic redistribution and the direct contribution of the external potential. We 
+
+compare different implementations of this framework by benchmarking across one -dimensional 
+
+h-BN ribbons, two -dimensional  ZnO slabs, and three -dimensional GaN/AlN and CdSe/ZnS 
+
+superlattices. We find substantial improvements in Hamiltonian and band predictions over the 
+
+conventional local MLEH model. Applying MLEH -LR to h -BN ribbons under transverse electric 
+
+fields, we exploit  its transferability across fields and ribbon widths to map electronic structure over 
+
+a broad field –width space without repeating costly self -consistent calculations for each 4
+
+combination. This capability allows us to establish a quantitative relation for the joint width and 
+
+field dependence of the band gap and reveal the microscopic origin of the band -gap maximum. 
+
+2 Method 
+
+2.1  Architecture  Overview 
+
+Our implementation  is based on an existing short -range  machine -learning  electronic 
+
+Hamiltonian (MLEH)  model.  In this work, we  implement our  MLEH -LR  framework  using 
+
+MACE -H, but  it could also be  implemented in other MLEH models, such as DeepH and HamGNN. 
+
+As shown in Fig ure 1,  we first use  MACE 15  to convert  atomic positions  𝑹 𝑖  and species  𝑍 𝑖  into 
+
+node features  𝒉 𝑖 
+
+> (𝑡 )
+
+, where  𝑡  labels the message -passing layer and  𝑖  the atomic site.  The  short -range 
+
+parts  of  𝐻  are predicted from  local edge features (  𝒆 𝑖𝑗  ) derived  from  the node features as 
+
+implemented in MACE -H. Meanwhile,  a long -range branch converts the node features  in to  an 
+
+electrostatic  potential  𝜙 𝑖  on each atom.  These potentials, together with the applied potential  from 
+
+the external field , contribute to the prediction of the  final  Hamiltonian  𝐻  in different ways. 
+
+We use three  methods to incorporate the electrostatic potentials:  (1) feature injection  (FI), which 
+
+incorporates refined multipoles into node features and atomic -site potentials into  edge features;  (2) 
+
+operator correction (OC), which adds an explicit orbital -overlap -weighted potential correction to 
+
+a local Hamiltonian; and (3) two -stage potential conditioning (TPC), which tests whether learning 
+
+electrostatic potentials separately, rather than jointly  with the Hamiltonian, can improve 
+
+Hamiltonian prediction. In  TPC , a potential predictor is first trained on atomic -site Hartree 
+
+potentials, followed by a separate Hamiltonian model conditioned on these potentials. 
+
+Below , we describe the key components of the  ML EH-LR models. 5
+
+Figure 1.  Architecture of  the machine -learning e lectronic  Hamiltonian  model with  long -range  effects and 
+
+external  fields  (MLEH -LR) . (a)  Single -stage feature injection (FI) and operator correction (OC)  models .
+
+They start from e quivariant  maps of the  local node  features, followed by  a long -range branch that  produces 
+
+learned intermediate and final potentials . FI supplies the  final  multipoles to node features and atomic -site 
+
+potentials to edge features  while  OC adds the overlap -weighted correction of Eq. (8) to a local Hamiltonian 
+
+from MACE -H. The dashed  𝐸  box represents the prescribed external field.  Its upward arrow  supplies the 
+
+applied -potential descriptors to each update, and its downward arrow supplies the applied site potential to 
+
+the total -potential operator.  (b)  Two -stage potential conditioning (TPC)  model . Stage 1 predicts atomic -
+
+site Hartree potentials using DFT supervision  with the long -range branch in (a).  Stage 2 is trained with the 
+
+DFT Hartree potential plus the known applied potential and uses the predicted Hartree potential  from S tage 
+
+1 plus the same applied term at inference. 6
+
+2.2 Long -range branch 
+
+The local node features  generated by MACE -H are first converted to atomic multipole 
+
+coefficients,  𝑝 𝑖 ,𝑙𝑚  
+
+> 𝑟𝑎𝑤
+
+= ∑ [𝑊 (𝑡 )𝒉 𝑖 
+
+> (𝑡 )
+
+]𝑙𝑚  
+
+> 𝑡
+
+(1),
+
+where  W(t) are equivariant linear maps 16 . To ensure charge conservation  (the sum of monopoles 
+
+equal s the predefined total charge  𝑄  of the  system), we  renormalize the monopoles  over the atoms 
+
+using learned Fukui -type weights  𝑓 𝑖 :11 
+
+𝑝 𝑖 ,00  ← 𝑝 𝑖 ,00  
+
+> 𝑟𝑎𝑤
+
++ 𝑓 𝑖  
+
+> ∑𝑓 𝑗 𝑗
+
+(𝑄  − ∑ 𝑝 𝑗 ,00  
+
+> 𝑟𝑎𝑤
+> 𝑗
+
+), (2) 
+
+where the  sum run s over the atoms in one structure.  The  multipoles then define  a smooth charge 
+
+density: 
+
+𝜌 (𝒓 ) = ∑ ∑ ∑ 𝑝 𝑖 ,𝑙𝑚  
+
+> 𝑙
+> 𝑚 =−𝑙
+> 𝑙 max
+> 𝑙 =0𝑖
+
+𝑔 𝑖 ,𝑙 (|𝒓  − 𝑹 𝑖 |)𝑌 𝑙𝑚 (𝒓  − 𝑹 𝑖 ̂ ), (3) 
+
+Here  𝑔 𝑖 ,𝑙 (|𝒓  − 𝑹 𝑖 |) are radial functions,  and  𝑌 𝑙𝑚  are real orthonormal spherical harmonics . 𝑹 𝑖  is 
+
+the position of atom  𝑖 , and  𝒓  − 𝑹 𝑖 ̂ denotes the direction from that atom.  We consider  two types of 
+
+radial functions:  a Gaussian radial function with a fixed width shared by all atoms , a nd a learned, 
+
+atom -dependent radial function constructed using  a neural network . The ir  construction  is detailed 
+
+in SI Section  S1. In principle,  other  radial functions, including the fully learned radial function in 
+
+EdenGNN 17 , numerical auxiliary function s in SALTED 18 , and Slater -type multipole functions 19 ,
+
+could  also be  incorporated into our framework. 
+
+Once the charge density is determined, the electrostatic potential  is obtained by solving the 
+
+Po iss on equation, 
+
+−𝜀 0∇2𝜙 (𝒓 ) = 𝜌 (𝒓 ) (4) 7
+
+with boundary conditions appropriate to the  target  system. The reciprocal -space solution and 
+
+boundary treatment used here are given in SI Section S 2.
+
+The electrostatic potential  at each atom is then fed back to update its multipoles, incorpora ting 
+
+the LR effects  of  distant environments: 
+
+(Δ𝑝 𝑖 , 𝑓 𝑖 ) = 𝒰 (𝒉 𝑖 ,𝑚𝑖𝑥 , 𝒗 𝑖 , 𝑝 𝑖 ,𝑙𝑚 ; 𝑍 𝑖 ), 𝑝 𝑖  ← 𝑝 𝑖  + Δ𝑝 𝑖 , (5)
+
+Here  𝑝 𝑖  collects the multipole coefficients at site  𝑖 . The update network  𝒰  uses equivariant tensor 
+
+products and nonlinear scalar coefficients.  𝒉 𝑖 ,𝑚𝑖𝑥  is a learned equivariant linear combination of 
+
+node features from all backbone layers.  The  potential  descriptor  𝒗 𝑖  contains  potential  information 
+
+from  𝜙 𝑖  as node features .
+
+External  potential .
+
+An external  field  𝐄  can be included through its atomic -site  potential  values and the 
+
+corresponding update descriptors. These enter as 
+
+𝒗 𝑖  
+
+> 𝑡𝑜𝑡
+
+= 𝒗 𝑖  
+
+> 𝜌
+
++ 𝒗 𝑖 
+
+> 𝑎𝑝𝑝
+
+, 𝜙 𝑖  
+
+> 𝑡𝑜𝑡
+
+= 𝜙 𝑖  + 𝜙 𝑖 
+
+> 𝑎𝑝𝑝
+
+, (6)
+
+where  𝜙 𝑖  
+
+> 𝑎𝑝𝑝
+
+= 𝜙 𝑎𝑝𝑝 (𝑹 𝑖 ). Here,  𝒗 𝑖  
+
+> 𝜌
+
+is the descriptor of the Poisson potential  𝜙 𝑖  generated by the 
+
+learned charge density, and  𝒗 𝑖  
+
+> 𝑎𝑝𝑝
+
+is that of the  applied  external potential. The total descriptor 
+
+conditions the learned multipole updates  in Eq. (5) , and the total scalar potential enters the 
+
+Hamiltonian coupling. In the  finite -field  benchmark, the external potential is the linear part of a 
+
+sawtooth potential,  𝜙 𝑎𝑝𝑝 (𝐫 ) = −𝐄  ⋅ (𝐫  − 𝐫 ) , referenced to the mean atomic position  𝐫  .
+
+Implementation details of the multipole updates with and without an external field are given in SI 
+
+Section S3. 8
+
+2.3  Hamiltonian prediction  with  long -range effects 
+
+After the last learned update, the long -range branch supplies refined multipoles and the scalar 
+
+atomic -site potential  𝜙 𝑖 . Depending on how this  final  electrostatic information is used, we  consider 
+
+three  MLEH -LR  models: 
+
+(1)  Feature  injection ( FI).  We use  the refined multipoles to correct the node features through an 
+
+equivaria nt map , 𝒉 𝑖  
+
+> ′
+
+= 𝑓 (𝒉 𝑖 
+
+> (𝑇 −1)
+
+, 𝑝 𝑖 
+
+> 𝑓𝑖𝑛𝑎𝑙
+
+). In addition, atomic -site potential differences  𝜙 𝑗  − 𝜙 𝑖 
+
+and averages  1 
+
+> 2
+
+(𝜙 𝑖  + 𝜙 𝑗 ) modulate the existing edge  features  through a residual map,  𝒆 𝑖𝑗  
+
+> ′
+
+=
+
+𝑔 (𝒆 𝑖𝑗 , 𝜙 𝑖 , 𝜙 𝑗  ). The modified node and edge features then enter a final  MACE -H e dge -update 
+
+block  to  predict  the Hamiltonian .
+
+(2) Operator correction ( OC ).  This route instead adds an explicit  long -range Hamiltonian 
+
+correction  𝐻 𝑙𝑟  to a short -range Hamiltonian  𝐻 𝑠𝑟  provided by MACE -H, 
+
+𝐻  = 𝐻 𝑠𝑟  + 𝐻 𝑙𝑟 , (7)
+
+using the overlap -weighted form 
+
+𝐻 𝑙𝑟 ,𝜇𝜈  = 𝛼 
+
+2 (𝜙 𝑖  + 𝜙 𝑗 )𝑆 𝜇𝜈  (𝜇  ∈ 𝑖 , 𝜈  ∈ 𝑗 ), (8)
+
+Here  𝜇  and  𝜈  label atomic orbitals  centered at sites  𝑖  and  𝑗 , and  𝑆 𝜇𝜈  = ⟨𝜇  ∣ 𝜈 ⟩ is their overlap 
+
+matrix element , and  𝛼  is a fixed or learned global coefficient. Under an external potential, the site 
+
+potential is replaced by the total potential from Eq. (6).  This construction follows the form of the 
+
+self -consistent -charge density -functional tight -binding (SCC -DFTB) correction .20 
+
+(3)  Two -stage  potential conditioning (TPC ). TPC separates potential prediction (Stage 1) from 
+
+Hamiltonian prediction (Stage 2).  In Stage 1, a model is trained to predict  the DFT Hartree 9
+
+potential at each atom. It combines the Poisson -derived site potential  𝜙 𝑖  with a learned local 
+
+residual: 
+
+𝜙 𝑖  
+
+> ML
+
+= 𝜙 𝑖  + 𝑠𝑖𝑔𝑚𝑜𝑖𝑑  (𝜂 (𝒅 𝑖 )) 𝛿 𝜙 𝑖 
+
+> res
+
+(𝒅 𝑖 ), (9)
+
+Here,  𝜙 𝑖  
+
+> ML
+
+is  the  machine -learn ed  atomic -site potential,  𝛿 𝜙 𝑖  
+
+> res
+
+is  a learned local residual potential 
+
+term, and  𝜂  is its gate network . The  optional local residual term compensates for errors in  the long -
+
+range Hartree potential from the  LR branch, in which  higher -order multipoles  beyond the 
+
+quadrupole  are  neglected in  the charge -density construction.  Then  𝜙 𝑖  
+
+> ML
+
+is  used in  Stage 2 , which 
+
+adds  the  total  potential  𝜙 𝑖  
+
+> tot
+
+to  the node features of MACE -H:
+
+𝒉 𝑖  
+
+> (0)
+
+= 𝑊 𝑍  𝑒 𝑍 𝑖  + 𝑊 𝜙  𝜙 𝑖 
+
+> tot
+
+, (10 )
+
+where  𝒉 𝑖  
+
+> (0)
+
+is the initial node feature,  𝑒 𝑍 𝑖  is the one -hot species vector, and  𝑊 𝑍  and  𝑊 𝜙  are learned 
+
+weight s.  In  Stage 2, we first tr ain  the  MLE H-LR  model with  the scalar potential  𝜙 𝑖  
+
+> tot
+
+= 𝜙 𝑖  
+
+> DFT
+
++
+
+𝜙 𝑖  
+
+> app
+
+in the node features of MACE -H. Once we obtain  𝜙 𝑖  
+
+> ML
+
+from  Stage 1, we can predict the 
+
+Hamiltonian  using the trained MLEH -LR model supplied  with  𝜙 𝑖  
+
+> M𝐿
+
++ 𝜙 𝑖  
+
+> app
+
+. Further 
+
+implementation details of FI, OC, and TPC are given in SI S ection  S4 .
+
+3 Results 
+
+3.1 Hamiltonian accuracy 
+
+We evaluate four polar systems spanning three physical dimensionalities as shown in Figure  2: 
+
+hexagonal BN ribbons (1D), ZnO slabs (2D), and GaN/AlN and CdSe/ZnS superlattices (3D). 
+
+Training  and  validation  datasets used randomly  perturbed  structures at a range of widths or 
+
+thicknesses , while t he t est dataset used the unperturbed structures over the same width/thickness 
+
+ranges.  Reference Hamiltonians are obtained from self -consistent, spin -unpolarized PBE 10 
+
+calculations with OpenMX  and localized pseudo -atomic orbitals. 21  Dataset construction, DFT 
+
+settings, and training parameters are given in SI Section S 5.
+
+Figure 2.  Representative  test structures spanning three physical dimensionalities:  (a) 1D h -BN ribbon with 
+
+polar edges, (b) 2D ZnO slab with polar surfaces, and (c) 3D GaN/AlN and CdSe/ZnS superlattices with 
+
+polar interfaces.  Blue arrows indicate the periodic lattice directions: a in (a), a and b in (b), and a, b, and c 
+
+in (c).  Gray arrows mark the finite ribbon width W in (a) and slab thickness d in (b). 
+
+Table 1.  Test Hamiltonian  MAEs (meV) for  the  short -range MACE -H model and MLEH -LR models . FI, 
+
+OC, and TPC denote feature injection, operator correction, and two -stage potential conditioning  model s
+
+with the  same  learned radial -function backend . Separate columns give  𝑈  = 2 and  𝑈  = 1 learned multipole 
+
+updates ; for TPC,  𝑈  refers to Stage 1. Bold identifies the lowest long -range error in each row. 
+
+System  Short range  FI  OC  TPC                    
+
+> MACE -H𝑈 =2𝑈 =1𝑈 =2𝑈 =1𝑈 =2𝑈 =1
+> GaN/AlN
+
+3.112  1.378  1.539  0.870  0.810  0.759  2.186  
+
+> h-BN
+
+2.635  0.501  1.050  0.614  0.374  0.806  1.172  
+
+> ZnO
+
+3.369  2.196  2.228  1.617  2.363  2.266  3.087  
+
+> CdSe/ZnS
+
+1.329  0.402  0.393  0.562  0.426  0.329  0.556 
+
+Table 1 compares the Hamiltonian errors of the short -range  MACE -H with  those of the FI, OC, 
+
+and TPC long -range models  introduced in  the previous  section.  These long -range models use the 
+
+learned radial function.  All models use three message -passing blocks.  All t he long -range models 
+
+have lower errors than the short -range model, and the best model  (highlight ed  in bold)  reduc es  the 11 
+
+error by factors of  2.1–7.0 across the four systems. The preferred iteration depth  𝑈  depends on 
+
+the route.  𝑈  = 2 improves FI in three of the four systems, whereas OC favors  𝑈  = 1 except for 
+
+ZnO. TPC favors  𝑈  = 2 in all four systems.  In the subsequent zero -field analyses, we use the  U
+
+that gives the lowest mean test Hamiltonian MAE in Table 1 for each method and material system. 
+
+TPC introduces an additional dependence on the accuracy of its intermediate potential.  For 
+
+example, r eplacing  the learned radial function  in  Stage  1 with  the fixed radial function  increases 
+
+the potential error on the two  3D  superlattices , which  raises the corresponding Hamiltonian MAEs 
+
+from  0.76  to  37 .5 meV on GaN/AlN and from  0.33  to  4.2 meV on CdSe/ZnS.  Among the models 
+
+in Table 1, OC has the lowest cross -system mean Hamiltonian MAE: 0.81 meV, compared with 
+
+1.04 meV for TPC and 1.12 meV for FI.  Across the four systems, the operator  reduces the error 
+
+by a factor  of about 3.7 relative to the local three -block baseline, compared with 2.8 –3.0 for the 
+
+other long -range routes.  The performance of  OC  also motivates  its  use for finite -field prediction 
+
+in Section 3.3.  Results  for FI, OC, and TPC with the fixed radial function are given in SI S ection 
+
+S6. 
+
+3.2 Size dependence and electronic structure 
+
+Figure  3 shows the Hamiltonian errors for individual structures . The  accuracy of the short -range 
+
+MACE -H model generally decreas es as the polar structure grows. The long -range models  have 
+
+lower errors throughout the tested size ranges, indicating  that the explicit electrostatic 
+
+representation reduces the size -dependent degradation of the local model .12 
+
+Figure 3.  Test  Hamiltonian MAE versus size for ( a) 1D h -BN, ( b) 2D ZnO,  (c) 3D GaN/AlN  and (d)  3D 
+
+CdSe/ZnS.  The  short -range model  is compared with FI, OC, and TPC from Table 1. 
+
+Figure 4.  Band -structure comparison : ( a) 1D h -BN, width  72 .3 Å; ( b) 2D  ZnO, nominal thickness  137  Å ; 
+
+(c) 3D GaN/AlN,  𝑐  = 163  Å and (d)  3D CdSe/ZnS,  𝑐  = 159  Å. DFT  bands are gray, and predicted band s
+
+are  dashed. Each spectrum  is referenced to its own Fermi level.  Upper panels use the short -range model 
+
+with three message -passing blocks . Lower panels use the long -range models with the lowest Hamiltonian 
+
+MAEs  bolded in Table 1 . The  band  colors  follow  the color scheme in Fig.  3. 
+
+The improved  MLEH -LR  Hamiltonians also yield more accurate bands  (Fig . 4). For the thickest 
+
+GaN/AlN superlattice,  the  TPC  lowers the  near -Fermi  band -energy  MAE  from 1.37  eV to 
+
+88 .5  meV.  For the h -BN, ZnO, and CdSe/ZnS  system s shown in Fig. 4, the band MAEs decrease 
+
+from 158.2, 170.5, and 107.2 meV to 9.7, 109.6, and 9.6 meV, respectively.  Definition s of the 
+
+Hamiltonian and band errors are given in SI S ection S7 .13 
+
+To further  examine  how the model  improv es the Hamiltonian and band predictions,  we compare 
+
+the onsite Hamiltonian profiles  in Fig.  5, where  the long -range models  perform much better  than 
+
+the short -range model.  The DFT onsite values vary across the polar structures, whereas the short -
+
+range predictions  show  nearly flat interiors or staircase -like transitions. The long -range models 
+
+reproduce these spatial  profiles more closely.                    
+
+> Figure 5. Orbital -averaged onsite energies versus position along the long axis. (a) h -BN ( width 72 .3Å, N
+> sites ), ( b) ZnO (nominal thickness 137 Å , O sites) ,(c) GaN/AlN ( 𝑐 =163 Å, N sites) and (d) CdSe/ZnS
+> (c =159 Å, Se sites). Open circles show DFT results, black squares show the short -range model , and
+> diamonds show the long -range model with the lowest Hamiltonian MAE in Table 1 for each system.
+
+3.3 Hamiltonians under an applied field 
+
+We next examine electronic Hamiltonians under applied electric fields.  Previous DFT studies 
+
+investigated the Stark effect in h -BN ribbons under transverse electric fields  𝐸  and at different 
+
+ribbon widths  𝑊 22 –24 . However, the computational cost restricted the widths and fields explored, 14 
+
+making dense sampling of the  𝐸  -𝑊  space challenging, particularly for large  𝑊  . MLEH -LR 
+
+enables such high -throughput calculations, allowing us to quantify the joint width and field 
+
+dependence of the band gap and examine the underlying electronic mechanisms. 
+
+Here, we choose  H-passivated zigzag h -BN ribbons, which have inequivalent B –H and N –H
+
+edges and a built -in transverse potential [Fig.  6(a)]. The finite -field OC model  was employed with 
+
+one message -passing block and one multipole update ( 𝑈  = 1). Training covers widths of 79 –114 
+
+Å and  fields  |𝐸 | ≤ 0.02  V/Å  in either direction . We then test the model at new  combinations of 
+
+widths and field strengths , including  a test field magnitude 2.5 times the training limit and a wider 
+
+131 -Å ribbon, as shown in Fig. 6(b). This model yields Hamiltonian MAEs below 0.76 meV over 
+
+these test sets . The exact field and width ranges, together with TPC results, are given in SI Section 
+
+S8 .15 
+
+Figure 6 . External -field benchmark of the OC model on h -BN . (a)  Top view of  a 131 -Å ribbon , in w hich 
+
+the  positive applied field  points in the direction of  the indicated intrinsic field. (b)  DFT (filled circles) and 
+
+predict ed  gaps  (open squares) for  two  widths. Shading marks the training -field range.  The 131 -Å ribbon 
+
+tests the model at a width beyond the training range . (c) Predicted gaps over 22 widths. The solid line 
+
+connects the fields  𝐸 𝑝 (𝑊 ) of gap maxima on the computed field grid at each width  𝑊 . Region  I,  𝐸  <𝐸 𝑝 (𝑊 )
+
+and II,  𝐸  >0 are  the regions used to describe the relationship among band gap, width, and electric field  in 
+
+Eq. (11) . (d) Field  𝐸 𝑝 (𝑊 ) at the gap maximum versus inverse ribbon width  1/𝑊 . Circles show all 22 
+
+widths, with  𝐸 𝑝  determined on the computed field grid. The dashed line shows  𝐸 𝑝  = (−1.358  V)/𝑊 , using 
+
+the mean  𝐸 𝑝 𝑊  of these points .
+
+We then use  this  model to  calculate the band gap  for different combinations of  𝐸  and  𝑊  on  a
+
+dense  𝐸 -𝑊  grid  containing 5774 points, producing the map  in  Fig. 6(c).  These 5774 Hamiltonian 16 
+
+calculations used  774  CPU -core hours , whereas the corresponding  DFT calculations would require 
+
+2.8 × 10 4 CPU -core hours according to our estimat e, making  MLEH -LR a  more  efficient 
+
+approach  to  high -throughput calculation s. With  this dense map, we can quantit at ively identify 
+
+which field  leads to  the largest band gap  for each  𝑊 , a result not obtained  in previous DFT 
+
+calculations . Across the 22 widths,  we find the relation  𝐸 𝑝 𝑊  = −1.358  ± 0.015  V (Fig. 6(d) ), 
+
+where  𝐸 𝑝  denot es  the  electric field  leading to the band gap maximum. 
+
+To  understand  the origin of the band -gap maximum , we examine the  band structures of a  131 -
+
+Å ribbon  at zero field and three negative fields spanning the gap maximum  (Fig. 7).  Color 
+
+represents the average position of each state , indicating its B –H (orange) or N –H (blue) edge 
+
+character. The transverse field changes the electrostatic potential differently at the two edges, so 
+
+states concentrated on opposite sides of the ribbon experience different energy shifts.  As the field 
+
+becomes more negative, B –H-edge states are raised relative to N –H-edge states  (dashed arrows in 
+
+Fig. 7(a)).  This  behavior is clearest in  the conduction bands.  Initially,  the B –H-edge conduction 
+
+state at X moves upward relative to the VBM, and the gap increases  from 3.583 eV at zero field to 
+
+its maximum sampled value of  4.385 eV at  E = −0.0105  V/Å. At this field, the B –H edge state at 
+
+X remains the CBM but is nearly degenerate with the  N–H edge state at Q  (Fig. 7(c)). At the more 
+
+negative field of  E = −0.0122  V/Å, the N –H edge state at Q becomes the CBM, and the gap 
+
+decreases (Fig. 7(d)).  The VBM remains near Q, but its character changes from predominantly N –
+
+H-edge -like at zero field to B –H-edge -like near the gap maximum.  The gap maximum therefore 
+
+occurs near the crossover between two competing conduction -band minima: the B –H-edge state 
+
+at X limits the gap before the crossover, whereas the descending N –H-edge state at Q limits it 
+
+afterward.  Across all tested widths, this crossover occurs near the gap -maximum field 
+
+characterized by  𝐸 𝑝 𝑊  = −1.358  V. 17 
+
+Figure 7.  Predicted  band structures and transverse state distributions of a 131 -Å h -BN ribbon at four applied 
+
+electric fields: (a)  E = 0, (b)  E = −0.0069, (c)  E = −0.0105, and (d)  E = −0.0122 V/Å . 𝐸 𝑉  denotes the 
+
+valence -band maximum (VBM)  at each field. Colors encode the normalized position expectation of each 
+
+eigenstate from  the B –H edge (orange) to the N –H edge (blue). Circles and squares mark the  conduction -
+
+band minimum  (CBM) and VBM, respectively. Dashed arrows in (a) illustrate the upward shifts of B –H
+
+edge states and downward shifts of N –H edge states as the field becomes more negative.  Panel (c) shows 
+
+the largest gap among the sampled fields, with the CBM at X . T he lowest  conduction -band energy at Q 
+
+(4.396 eV) lies close to the CBM energy at X (4.385 eV), marked  by the black dashed line .
+
+The dense map of Fig . 6 (c) also enables  us  to  formulate a  quantitative scaling relation  for the 
+
+band gap dependence on  𝐸  and  𝑊 . We focus on regions I (E < Eₚ(W) < 0) and II (E > 0) in Fig. 
+
+6(c) , where the band gap changes linearly with E for a fixed W . At E = 0, we expect finite -width 
+
+effects to diminish as W increases.  We therefore propose a 1/W correction to the large -width limits 
+
+of the extrapolated branch intercepts.  At E  ≠ 0, the relative electrostatic shift of spatially separated 
+
+band -edge states scales with  E times their effective  separation  (𝑊  − ℓ𝜎 ), where  ℓ𝜎  accounts for 18 
+
+the finite spread of  band -edge states . These considerations  lead us to propose the following 
+
+expression: 
+
+𝐸 𝑔 
+
+> 𝜎
+
+(𝐸 , 𝑊 ) ≃ 𝐺 * − 𝜎  (𝑃 ∞ − 𝐶 
+
+𝑊 ) − 𝜅𝑒 |𝐸 |(𝑊  − ℓ𝜎 ). (11 )
+
+Here,  𝑒  is the positive elementary charge, and  𝜎  = −1 and  + 1 in  regions I  and  II, respectively. 
+
+𝐺 ∗, 𝑃 ∞, 𝐶 , 𝜅 , ℓ−, and  ℓ+ are the fitting parameters . We fit all six parameters in Eq. (11) jointly  to 
+
+the calculated gap  𝐸 𝑔 
+
+> 𝜎
+
+(𝐸 , 𝑊 ) on the  𝐸 -𝑊  grids in  regions I and II.  Figure 8 shows close agreement 
+
+between  the band gaps calculated with MLEH -LR and those predicted by Eq. (11) across  different 
+
+ribbon widths  and electric fields  in both regions, demonstrating the accuracy of this relation.      
+
+> Figure 8. Band gaps calculated with MLEH -LR versus those predicted by Eq. (11) for different ribbon
+> widths and electric fields in regions I and II of Fig. 6(c). Blue and orange points denote regions I (negative
+> field) and II (positive field), respectively. The black line indicates perfect agreement. The six fitted
+> parameters are listed in the plot.
+
+4 Conclusions 
+
+We have developed MLEH -LR to extend machine -learning Hamiltonian prediction beyond 
+
+local environments by incorporating long -range electrostatics and external fields. Across polar 
+
+materials spanning one, two, and three dimensions,  the framework delivers significant 19 
+
+improvements over the short -range model in Hamiltonian accuracy and in reproducing electronic 
+
+bands. 
+
+For materials under electric fields as demonstrated by h -BN ribbons, MLEH -LR enables 
+
+accurate, large -scale exploration without repeated self -consistent DFT calculations.  This 
+
+exploration reveals the electronic origin of the band -gap maximum and establishes a quantitative 
+
+relation among band gap, field strength, and ribbon width. These results show how  MLEH -LR  can 
+
+uncover physical trends that are difficult to resolve through conventional  electronic -structure 
+
+calculation . More broadly, MLEH -LR provides a route to  large -scale,  high -throughput studies of 
+
+polar  systems  and their response to external fields,  enabling accurate and efficient predictions of 
+
+various properties such as band alignment, interfacial charge redistribution, and carrier transport. 
+
+Acknowledgement 
+
+The code was improved in clarity and consistency with the assistance of Claude and ChatGPT, 
+
+which also helped in the early stage of manuscript preparation. 
+
+Supporting Information Available 
+
+The Supporting Information is  provided  with this manuscript.  Construction  of fixed Gaussian  and 
+
+learned  atom -dependent  radial functions  (Section S1) ; reciprocal -space Poisson solution and 
+
+boundary conditions  (Section S2) ; multipole updates  with and without external fields (Section S3) ;
+
+implementation details of feature injection (FI), operator correction (OC), and two -stage potential 
+
+conditioning (TPC) (Section S4) ; dataset construction , DFT settings , and training parameters 
+
+(Section S5) ; FI, OC, and TPC results  with the fixed radial function  (Section S6) ; definitions of 
+
+Hamiltonian and band errors (Section S7) ; finite -field dataset coverage and TPC results  (Section 
+
+S8) ; and  analysis of the gap maximum across ribbon widths  (Figure S1)  (PDF). 20 
+
+Notes 
+
+The authors declare no competing financial interest. 
+
+Data Availability Statement 
+
+The data supporting the conclusions of this study will be made publicly available after acceptance 
+
+of the manuscript. The  MLEH -LR  implementation, the trained model checkpoints, and the training 
+
+and evaluation configurations required to reproduce the reported results are also available from the 
+
+corresponding author upon reasonable request. 
+
+TOC Graphic 
+
+References 
+
+(1) Schü tt, K. T.; Gastegger, M.; Tkatchenko, A.; Mü ller, K. -R.; Maurer, R. J. Unifying Machine 
+
+Learning and Quantum Chemistry with a Deep Neural Network for Molecular Wavefunctions.  Nat. 
+
+Commun.  2019 , 10 , 5024.  https://doi.org/10.1038/s41467 -019 -12875 -2
+
+(2) Unke, O. T.;  Bogojeski, M.; Gastegger, M.; Geiger, M.; Smidt, T.; Mü ller, K. -R.  SE(3) -Equivariant 
+
+Prediction of Molecular Wavefunctions and Electronic Densities . In  Advances in neural information 
+
+processing systems 34 (NeurIPS 2021) ; 2021. pp  14434 –14447. 
+
+(3) Li, H.; Wang, Z.; Zou, N.; Ye, M.; Xu, R.; Gong, X.; Duan, W.; Xu, Y. Deep -Learning Density 
+
+Functional Theory Hamiltonian for Efficient Ab Initio Electronic -Structure Calculation.  Nat. Comput. 
+
+Sci.  2022 , 2, 367 –377.  https://doi.org/10.1038/s43588 -022 -00265 -6
+
+(4) Gong, X.; Li, H.; Zou, N.; Xu, R.; Duan, W.; Xu, Y. General Framework for E(3) -Equivariant Neural 
+
+Network Representation of Density Functional Theory Hamiltonian.  Nat. Commun.  2023 , 14 , 2848. 
+
+https://doi.org/10.1038/s41467 -023 -38468 -821 
+
+(5) Zhong, Y.; Yu, H.; Su, M.; Gong, X.; Xiang, H. Transferable Equivariant Graph Neural Networks for 
+
+the Hamiltonians of Molecules and Solids.  npj Comput. Mater.  2023 , 9, 182. 
+
+https://doi.org/10.1038/s41524 -023 -01130 -4
+
+(6) Zhouyin, Z.; Gan, Z.; Pandey, S. K.; Zhang, L.; Gu, Q.  Learning Local Equivariant Representations 
+
+for Quantum Operators . In  The thirteenth international conference on learning representations (ICLR 
+
+2025) ; 2025. 
+
+(7) Qian, C.; Vitartas, V.; Kermode, J. R.; Maurer, R. J. Equivariant Electronic Hamiltonian Prediction 
+
+with Many -Body Message Passing.  npj Comput. Mater.  2026 , 12 , 169. 
+
+https://doi.org/10.1038/s41524 -026 -02020 -1
+
+(8) Goniakowski, J.; Finocchi, F.; Noguera, C. Polarity of Oxide Surfaces and Nanostructures.  Rep. Prog. 
+
+Phys.  2008 , 71 , 016501.  https://doi.org/10.1088/0034 -4885/71/1/016501 
+
+(9) Bernardini, F.; Fiorentini, V.; Vanderbilt, D. Spontaneous Polarization and Piezoelectric Constants of 
+
+III -V Nitrides.  Phys. Rev. B  1997 , 56 , R10024 –R10027. 
+
+https://doi.org/10.1103/PhysRevB.56.R10024 
+
+(10 ) Ko, T. W.; Finkler, J. A.; Goedecker, S.; Behler, J. A Fourth -Generation High -Dimensional Neural 
+
+Network Potential with Accurate Electrostatics Including Non -Local Charge Transfer.  Nat. Commun. 
+
+2021 , 12 , 398.  https://doi.org/10.1038/s41467 -020 -20427 -2
+
+(11 ) Batatia, I.; Baldwin, W. J.; Kuryla, D.; Hart, J.; Kasoar, E.; Elena, A. M.; Moore, H.; Gawkowski, 
+
+M. J.; Shi, B. X.; Kapil, V.; Kourtis, P.; Magdău, I. -B.; Csá nyi, G. MACE -POLAR -1: A Polarisable 
+
+Electrostatic Foundation Model for Molecular Chemistry, 2026. 
+
+https://doi.org/10.48550/arXiv.2602.19411  arXiv:2602.19411 [Preprint]. 
+
+(12 ) Zhong, Y.; Li, X.; Gong, X.; Xiang, H. Physics -Informed Long -Range Coulomb Correction for 
+
+Machine -Learning Hamiltonians, 2026.  https://doi.org/10.48550/arXiv.2603.20007  arXiv:2603.20007 
+
+[Preprint]. 
+
+(13 ) Bhat, H. S.; Gupta, P.; Isborn, C. M. Scalable Learning of Potentials to Predict Time -Dependent 
+
+Hartree –Fock Dynamics.  APL Mach. Learn.  2024 , 2, 046112.  https://doi.org/10.1063/5.0232683 
+
+(14) Zou, J.; Zhouyin, Z.; Lin, D.; Huang, Y.; Zhang, L.; Hou, S.; Gu, Q. Deep Learning Accelerated 
+
+Quantum Transport Simulations in Nanoelectronics: From Break Junctions to Field -Effect 
+
+Transistors.  npj Comput. Mater.  2025 , 11 , 375.  https://doi.org/10.1038/s41524 -025 -01853 -6
+
+(15 ) Batatia, I.; Ková cs, D. P.; Simm, G. N. C.; Ortner, C.; Csá nyi, G.  MACE: Higher Order Equivariant 
+
+Message Passing Neural Networks for Fast and Accurate Force Fields . In  Advances in neural 
+
+information processing systems 35 (NeurIPS 2022) ; 2022. pp  11423 –11436. 
+
+(16 ) Geiger, M.; Smidt, T.  e3nn: Euclidean Neural Networks, 2022. 
+
+https://doi.org/10.48550/arXiv.2207.09453  arXiv:2207.09453 [Preprint]. 
+
+(17) Li, X.; Xin, Z.; Yu, H.; Zhong, Y.; Hong, L.; Gong, X.; Xiang, H. Efficient Equivariant Framework 
+
+for Universal Charge Density Prediction.  Nat. Mach. Intell.  2026 . https://doi.org/10.1038/s42256 -
+
+026 -01326 -5
+
+(18) Lewis, A. M.; Grisafi, A.; Ceriotti, M.; Rossi, M. Learning Electron Densities in the Condensed 
+
+Phase.  J. Chem. Theory Comput.  2021 , 17  (11), 7203 –7214.  https://doi.org/10.1021/acs.jctc.1c00576 22 
+
+(19) Hansen, N. K.; Coppens, P. Testing Aspherical Atom Refinements on Small -Molecule Data Sets. 
+
+Acta Crystallogr., Sect. A  1978 , 34  (6), 909 –921.  https://doi.org/10.1107/S0567739478001886 
+
+(20 ) Elstner, M.; Porezag, D.; Jungnickel, G.; Elsner, J.; Haugk, M.; Frauenheim, Th.; Suhai, S.; Seifert, 
+
+G. Self -Consistent -Charge Density -Functional Tight -Binding Method for Simulations of Complex 
+
+Materials Properties.  Phys. Rev. B  1998 , 58 , 7260 –7268.  https://doi.org/10.1103/PhysRevB.58.7260 
+
+(21 ) Ozaki, T. Variationally Optimized Atomic Orbitals for Large -Scale Electronic Structures.  Phys. Rev. 
+
+B 2003 , 67 , 155108.  https://doi.org/10.1103/PhysRevB.67.155108 
+
+(22 ) Park, C. -H.; Louie, S. G. Energy Gaps and Stark Effect in Boron Nitride Nanoribbons.  Nano Lett. 
+
+2008 , 8, 2200 –2203.  https://doi.org/10.1021/nl080695i 
+
+(23 ) Zhang, Z.; Guo, W. Energy -Gap Modulation of BN Ribbons by Transverse Electric Fields: First -
+
+Principles Calculations.  Phys. Rev. B  2008 , 77 , 075403.  https://doi.org/10.1103/PhysRevB.77.075403 
+
+(24 ) Zheng, F.; Liu, Z.; Wu, J.; Duan, W.; Gu, B. -L. Scaling Law of the Giant Stark Effect in Boron 
+
+Nitride Nanoribbons and Nanotubes.  Phys. Rev. B  2008 , 78 , 085423. 
+
+https://doi.org/10.1103/PhysRevB.78.085423
