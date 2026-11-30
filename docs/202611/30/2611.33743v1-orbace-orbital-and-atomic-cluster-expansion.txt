@@ -1,0 +1,2062 @@
+Title: OrbACE: Orbital and Atomic Cluster Expansion
+
+URL Source: https://arxiv.org/pdf/2611.33743v1
+
+Published Time: Thu, 26 Nov 2026 01:59:37 GMT
+
+Number of Pages: 33
+
+Markdown Content:
+# OrbACE: Orbital and Atomic Cluster Expansion 
+
+## Equivariant Message Passing on Electronic-Structure Graphs Etinosa Osaro ∗ and Dario Rocca ∗
+
+PsiQuantum, 700 Hansen Way, Palo Alto, CA 94304 
+
+> ∗
+
+Corresponding authors: eosaro@psiquantum.com, drocca@psiquantum.com 
+
+## November 26, 2026 
+
+Abstract 
+
+Accurate electronic-structure reference data are expensive, motivating interatomic potentials that learn effectively from limited training sets. We introduce OrbACE (Orbital and Atomic Cluster Expansion), a framework that supplements an E(3) -equivariant cluster-expansion backbone with inexpensive electronic-structure descriptors. On ANI-1x at the ωB97X/6-31G ∗ level, its atom-centered variant, OrbACE-A , trained on 10,000 configurations and evaluated on 442,000 held-out configurations, achieves energy and force mean absolute errors of 3.16 meV/atom and 76 meV/Å in direct learning, compared with 9.61 meV/atom and 146 meV/Å for MACE with matched backbone settings. This reduces the energy error by a factor of three and approximately halves the force error. Its energy error is also below that of the best delta-corrected MACE baseline, 5.00 meV/atom, although its force error is slightly higher. Combining OrbACE-A with a Hartree–Fock delta baseline further reduces the errors to 1.48 meV/atom and 35 meV/Å. 
+
+OrbACE-A builds atom- and pair-resolved invariants from a non-self-consistent extended-Hückel model evaluated within the differentiable forward pass, yielding forces consistent with the predicted energy. The orbital variant, 
+
+OrbACE-O , instead uses localized Hartree–Fock orbitals as graph nodes, with scalar and equivariant electronic descriptors. Its forces are evaluated at fixed descriptors, omitting their response to nuclear motion; in direct learning on ANI-1x, its energy error is approximately three times that of OrbACE-A . The three benchmarks considered— ANI-1x, revised MD17, and 3BPA—cover neutral, closed-shell, non-periodic molecules containing H, C, N, and O. Performance outside this domain remains to be established. 
+
+1arXiv:2611.33743v1 [physics.chem-ph] 25 Nov 2026 1 Introduction 
+
+Accurate reference data are expensive, so potentials that learn well from limited training sets are valu-able. Machine-learned interatomic potentials approx-imate the map from a nuclear configuration to its Born–Oppenheimer energy, ({ZA}, {RA}) 7 → E, and to the forces −∂E/∂ RA. From high-dimensional neural-network potentials [1] and kernel models on smooth den-sity descriptors [2] to equivariant message passing [3], the Atomic Cluster Expansion (ACE) [4] and its message-passing realization MACE [5], these models now reach chemical accuracy at a cost orders of magnitude below the method that generated their labels. Their input, however, is only atomic numbers and positions: bond or-der, hybridization, charge transfer and polarization must be reconstructed from data, although quantum chem-istry computes them directly, and in small Gaussian bases cheaply. A central motivation is the regime in which accu-rate reference labels are scarce: high-level correlated electronic-structure calculations, and potentially future quantum-computing calculations, may provide energies for only a limited set of configurations. Combining electronic-structure descriptors with multi-fidelity learn-ing offers a route to exploit abundant inexpensive calcu-lations alongside these sparse high-fidelity labels. Here we investigate this strategy using density-functional reference data; extending it to correlated classical or quantum-computing reference energies is a prospective application. OrbACE evaluates an inexpensive electronic-structure model first and hands the result to the network as node and edge features. The premise is shared with Orb-Net [6], which predicts density-functional energies from blocks of semi-empirical Fock, overlap and density ma-trices. OrbNet Denali [7] scales that approach to 2.3 million density-functional calculations across seventeen elements, and OrbNet-Equi [8], through its UNiTE net-work, learns equivariantly from the tight-binding matri-ces. A related line of work runs in the opposite direction and predicts the electronic structure itself: SchNOrb [9] and PhiSNet [10] predict the Hamiltonian and wavefunc-tion in an atomic-orbital basis, the latter equivariantly. Another keeps atoms as the only nodes but gives the po-tential electronic degrees of freedom, as SpookyNet [11] does for total charge and spin and AIMNet2 [12] does across neutral and charged organic and element-organic chemistry. What is new here is the combination with a body-ordered cluster expansion, equivariant descriptors resolved on localized orbitals as graph nodes, and the requirement that the energy be differentiated exactly, which is what makes the featurizer usable as a force field rather than only as an energy model. The idea is instan-tiated in two ways, which differ in what a graph node is. In the orbital cluster expansion, OrbACE-O , the nodes are localized molecular orbitals. A Hartree–Fock (HF) calculation in a small Gaussian basis is followed by a localization, and each orbital becomes a node carry-ing its energy, occupancy, integral diagonals, spatial extent, shape invariants, and equivariant polarization and quadrupole tensors; edges carry Fock, Coulomb, ex-change, core-Hamiltonian and overlap couplings and the energy denominator that governs orbital mixing. Bonds and lone pairs are first-class objects, at the price of a self-consistent-field (SCF) solution and a localization per configuration. In the atomic cluster expansion, OrbACE-A , the nodes are atoms and the descriptors come from a one-shot, non-self-consistent extended-Hückel model evaluated in closed form inside the forward pass, so the energy is an explicit function of the coordinates and reverse-mode dif-ferentiation returns exact forces. The representation is coarser, atom- rather than orbital-resolved, but strictly conservative, and costs one small dense eigendecomposi-tion. The two models share a backbone, an energy decompo-sition, a short-range repulsion, a training objective, and the delta-learning and multi-fidelity machinery built on top (Sec. 3). Two problems shape the rest of the design. The first is differentiability: with precomputed features, as in OrbACE-O , the energy reaches the coordinates only through the construction that places nodes relative to nuclei (Sec. 4.4); with features recomputed in the for-ward pass, as in OrbACE-A , automatic differentiation can include their dependence on nuclear coordinates, but ob-taining correct forces requires special treatment of eigen-value degeneracies, where standard eigenvector deriva-tives become singular (Sec. 5.4). The second is scale heterogeneity: orbital energies span core and valence en-ergy scales, spatial second moments have different units and characteristic magnitudes, and occupations are dis-crete. OrbACE-O normalizes per group and per sample and OrbACE-A against fixed dataset statistics, because some of OrbACE-A ’s features encode an absolute energy whose magnitude a per-sample normalization would de-stroy (Secs. S3.7, S4.4). Sections 2–8 develop the method and Sec. 9 reports the benchmarks; implementation de-tail is collected in the Supporting Information (Secs. S1– S9). 
+
+# 2 Background and notation 
+
+## 2.1 Hartree–Fock, molecular orbitals, and density matrices 
+
+In the Hartree–Fock approximation the many-electron wavefunction is a single Slater determinant of molecular orbitals (MOs) {ψi}, each expanded in a finite atom-centered Gaussian basis {χμ},
+
+ψi(r) = 
+
+> nAO
+
+X
+
+> μ=1
+
+Cμi χμ(r), C ∈ RnAO ×nMO . (1) 2where nAO is the number of atom-centered basis func-tions and nMO the number of molecular orbitals. The coefficients solve the Roothaan–Hall generalized eigen-problem 
+
+FC = SC ε, Sμν = ⟨χμ|χν ⟩, (2) where S is the atomic-orbital (AO) overlap, ε = diag( εi)
+
+the canonical orbital energies, and 
+
+F = h + vHF [P], h = T + Vnuc , (3) the Fock matrix, which adds to the core Hamiltonian h
+
+(kinetic energy plus nuclear attraction) the Coulomb and exchange potential of the one-particle density matrix. The one-particle and energy-weighted density matrices are 
+
+P = X
+
+> i
+
+ni cic⊤ 
+
+> i
+
+, W = X
+
+> i
+
+ni εi cic⊤ 
+
+> i
+
+, (4) with ci the i-th column of C and ni ∈ { 0, 1, 2} its oc-cupancy. Equations (2)–(3) are solved by self-consistent iteration. Hartree–Fock treats electrostatics, Pauli ex-change and orbital structure at the mean-field level and omits dynamic correlation, which a featurizer does not need. P and W are invariant under rotations among orbitals of equal occupancy and smooth in the geometry away from level crossings. 
+
+## 2.2 Equivariance conventions 
+
+A function f of a configuration is invariant if f (QR ) = 
+
+f (R) for every Q ∈ O(3) , and equivariant of degree ℓ
+
+if f (QR ) = D(ℓ)(Q)f (R), where D(ℓ)(Q) is the Wigner 
+
+D-matrix for rotations, extended to improper rotations with the appropriate parity. We use the e3nn conven-tion [13], in which an irrep is written ℓe or ℓo according to its parity and a feature space as a direct sum with mul-tiplicities, e.g., 64 × 0e + 64 × 1o + 64 × 2e. Scalars are 
+
+0e, a position difference is 1o, and a symmetric traceless rank-2 tensor is 2e. Energy is 0e, and forces are obtained by differentiation, which guarantees their 1o character; the corresponding requirement on the electronic descrip-tors is established in Sec. 6. Electronic quantities are kept in atomic units, geometry in Ångström, and labels in eV and eV/Å; uppercase Latin indices run over atoms, lowercase over orbitals, and Greek over atomic orbitals (Sec. S1). 
+
+# 3 The shared equivariant back-bone 
+
+After featurization both models produce graphs of the same form, with irreps-valued node features and edges carrying a displacement vector and invariant chemical scalars; this section describes the machinery that acts on it. 
+
+## 3.1 What a node is, in each model 
+
+The single structural difference between the two models is summarized in Table 1 and drawn in Fig. 1. 
+
+## 3.2 What the backbone does 
+
+The backbone is that of MACE [5], used unmodified; the equations are in Sec. S2. Each edge carries a Bessel radial basis multiplied by a polynomial envelope that vanishes with its first two derivatives at the cutoff, and the real spherical harmonics of the edge direction to ℓmax = 2 .Invariant chemical edge features are projected into the radial space and added, under the same envelope, so that a coupling is switched off smoothly at the cutoff rather than truncated. Each of the L layers applies an equiv-ariant convolution followed by a symmetric product that forms tensor powers of the message up to correlation or-der ν. That product is what makes the model a cluster expansion: a single message is a two-body object, so 
+
+ν = 3 resolves four-body terms within one layer. Ev-ery layer reads out a per-node scalar, and their sum, rescaled by a training-set force statistic held constant in the backward pass, is the per-node interaction energy 
+
+Eint .The total energy is 
+
+E = E0
+
+|{z} 
+
+> species only
+
++ X
+
+> nodes
+
+Eint 
+
+| {z }
+
+> Einter
+
++ Ecorr + ELR + EZBL .
+
+(5) The first term is a frozen, geometry-independent base-line counting the nodes of each species. It absorbs the isolated-atom energies, so that the network fits a cohesive energy of O(1 –10) eV rather than a total of 
+
+O(10 3) eV, and drops out of the forces exactly. OrbACE-O carries a per-orbital-species and a per-element con-stant (Sec. S3.9), OrbACE-A the per-element one only (Sec. 5.6). The correction Ecorr is specific to OrbACE-O 
+
+(Sec. S3.8), and the electrostatic term ELR is disabled in every run reported here (Sec. S3.10). The last term, 
+
+EZBL , is a fixed screened-Coulomb repulsion of Ziegler– Biersack–Littmark form [14] on atom pairs (Sec. S2.4), supplying the short-range wall that equilibrium training sets sample only sparsely; it is switched off smoothly beyond the sum of covalent radii. 
+
+## 3.3 Forces, virials, and stress 
+
+Forces are obtained by reverse-mode differentiation of the geometry-dependent part of Eq. (5), 
+
+FA = − ∂∂RA
+
+
+
+Einter + Ecorr + ELR + EZBL 
+
+
+
+, (6) never by a separate force head: an equivariant network can output a vector per atom, but such a field is not constrained to be curl-free, so it need not be the gradi-ent of any energy. For periodic systems, none of which 3OrbACE-A  
+
+> nodes are atoms with electronic-structure features
+> 12 scalars per node 6 scalars per pair
+> COHHHH
+
+OrbACE-O     
+
+> nodes are localized orbitals
+> tether to the dominant atom
+> COHHHH
+> σσσσσnn
+> pi(1 o)̃
+> Qi(2 e)
+
+Figure 1: What carries a graph node in each model, drawn on methanol. OrbACE-A places one node on each nucleus, described by the twelve invariants of Table 2, with six more on each atom pair. OrbACE-O places one node on each localized molecular orbital, at its centroid, so that nodes sit on bonds ( σ) and lone pairs ( n). Each orbital carries thirty invariant scalars together with the polarization vector pi of Eq. (10), drawn from the dominant nucleus to the centroid, and the traceless quadrupole ˜Qi of Eq. (11), sketched as an ellipse; each tensor is annotated on one orbital only. Dotted tethers mark the dominant atom of Eq. (13); grey sticks are the molecular skeleton, thin coloured lines are graph edges, and core orbitals are omitted. Table 1: The two OrbACE models. The backbone, energy decomposition, short-range repulsion, training objective, and delta-learning machinery are shared; the representation layer is not. 
+
+OrbACE-O (Sec. 4) OrbACE-A (Sec. 5) Graph nodes Localized molecular orbitals Atoms Node positions Mulliken-weighted, dominant-atom-anchored orbital centroids Nuclear coordinates Electronic model Hartree–Fock, self-consistent, in a Gaussian basis Extended Hückel, non-self-consistent, mini-mal valence basis When it is evaluated Once per configuration, ahead of training Inside every forward pass Node features 10 scalar QC invariants, 15-dim shell encod-ing, 5-dim per-ℓ coefficient norms, equivari-ant 1o and 2e tensors 12 invariant scalars from the density and Hamiltonian matrices Edge features 6 MO-pair couplings 
+
+Fij , J ij , K ij , h ij , |∆εij |, S ij 
+
+6 atom-pair invariants: Mayer bond order, four block norms, one energy coupling Feature normalization Per-group, per-sample LayerNorm Dataset-level standardization Source of equivariance Geometry and equivariant electronic tensors Geometry alone Status of the forces Gradient of the energy at fixed features Exact gradient of the energy Additional terms Occupation gate; atom-resolved correction; optional electrostatics to dipole order Optional electrostatics, monopole only 
+
+are benchmarked here, the stress follows from the same backward pass under a symmetric strain ε applied to positions and cell, 
+
+σ = 1
+
+V∂E ∂ε ε=0 
+
+. (7) 
+
+Remark 1. Equation (6) states what is differentiated, not that the result is the exact gradient of the model’s own energy. That depends on whether the electronic fea-tures are themselves functions of R inside the graph. In 
+
+OrbACE-A they are, and the identity is exact (Sec. 5.7). In OrbACE-O they are precomputed constants, and Eq. (6) is the gradient at fixed features (Sec. 4.5). Fig-ure 2 shows the difference and doubles as a roadmap for Secs. 4 and 5. 4OrbACE-O   
+
+> Descriptors cached
+> − ∂ E/∂ Rat fixed descriptors
+> Omitted: response of the descriptors to R
+> Precomputed, detached
+
+OrbACE-A        
+
+> Descriptors in-forward
+> F= − ∂ E/∂ Rexactly
+> Differentiable, no SCF
+> Geometry
+> R
+> Hartree–Fock localization Orbital descriptors Orbital graph
+> Rorb (R)Message passing →E
+> Geometry
+> RS(R), then Hückel H(R)
+> S−1/2 , one eigh →P,W
+> Atom graph invariants Message passing →E
+
+Figure 2: The two pipelines, and where the gradient can and cannot reach. Data flows left to right; the black and red arrows running right to left are gradient paths. In OrbACE-O the electronic descriptors are computed once and cached, so the gradient returns to the geometry only through the orbital-position construction of Eqs. (12) and (13). The dashed path is the response of the descriptors to the geometry, the term omitted from Eq. (15). In OrbACE-A the overlap, the Hückel Hamiltonian, and the density matrices are rebuilt in every forward pass with nothing detached, so the gradient traverses the entire chain and is exact (Proposition 3). 
+
+# 4 OrbACE-O : the orbital cluster expansion 
+
+OrbACE-O moves the graph off the nuclei: its nodes are localized molecular orbitals, its edges orbital pairs, and its features the matrix elements a quantum chemist would compute to reason about the same system. The Hartree–Fock calculation, the localization and the fea-turization are performed once per configuration and cached; graph construction, message passing and differ-entiation run on every training step (upper row of Fig. 2). 
+
+## 4.1 What the featurizer produces 
+
+A restricted Hartree–Fock calculation in a small Gaus-sian basis, STO-3G by default, is followed by a Foster– Boys or Pipek–Mezey localization of each occupancy block (Sec. S3). Localization is what makes a shared vocabulary of orbital types possible: canonical orbitals are delocalized, a symmetry-adapted π orbital of benzene resembles nothing in ethane, and they change character discontinuously wherever two eigenvalues cross, whereas localized orbitals recur with nearly identical descriptors across molecules. A localized orbital is not a Fock eigen-vector, so its energy is taken as the Fock diagonal in the localized basis, and the off-diagonal elements become the couplings the graph carries on its edges. Each orbital is labelled by an integer species encod-ing its dominant element, angular momentum and oc-cupancy class, the analogue of the atomic number, and carries thirty scalar descriptors: ten quantum-chemical invariants (Table S2), a fifteen-dimensional binary en-coding of the contributing atomic-orbital shells, and the squared coefficient mass in each angular channel. One of the ten, the orbital partition energy 12 ni(hii + Fii ),sums exactly to the Hartree–Fock electronic energy, but per-orbital normalization removes that absolute scale be-fore the network sees it. Each orbital pair that forms an edge carries six couplings: the Fock, Coulomb, exchange, core-Hamiltonian and overlap matrix elements, and the energy denominator |εi − εj | that governs how strongly two orbitals mix (Sec. S3). 
+
+## 4.2 Mulliken weights and orbital cen-troids 
+
+Two constructions relate orbitals back to atoms. The Mulliken gross population [15] of orbital i on atom A is normalized to a weight 
+
+wiA =
+
+P 
+
+> μ∈A
+
+Cμi (SC )μi 
+
+P
+
+> B
+
+P 
+
+> μ∈B
+
+Cμi (SC )μi 
+
+, X
+
+> A
+
+wiA = 1 , (8) where μ ∈ A runs over the AOs centered on A. Individ-ual weights can be negative in a minimal basis, but it is 5the signed sum that must be one: that makes the orbital position of Eq. (12) an affine combination of nuclear po-sitions, which translates with the molecule. The weights fix the dominant atom and hence the species (Eq. S13), define a differentiable orbital position (Eq. 12), and pool per-orbital scalars back onto atoms in the readout (Eq. S19). The orbital centroid is the position expecta-tion value, 
+
+ri = ⟨ψi|ˆr|ψi⟩ = X
+
+> μν
+
+Cμi dμν Cνi , dμν = ⟨χμ|ˆr|χν ⟩.
+
+(9) 
+
+## 4.3 Equivariant node features 
+
+A purely invariant node description would force the net-work to recover all orientational information from the geometry of the orbital graph. OrbACE-O supplies two lab-frame electronic quantities that transform as proper irreps: 
+
+pi = ri − RAdom  
+
+> i
+
+(ℓ=1 , polarization , a 0), (10) 
+
+˜Qi = Qi − 13
+
+  Tr Qi
+
+ I (ℓ=2 , traceless quadrupole , a 20).
+
+(11) The polarization points from the dominant nucleus to the centroid, encoding where a lone pair projects or a bond is polarized; the traceless quadrupole carries the orientational content that the quadrupole eigenvalues discard. Each is mapped into the e3nn spherical ba-sis by a fixed change of basis, rescaled by a fixed con-stant, and mixed by an equivariant linear layer into eight channels each of 1o and 2e, so the initial node irreps are 
+
+m × 0e + 8 × 1o + 8 × 2e. Only equivariant operations act on them, and both are precomputed constants that carry no gradient (Sec. 4.5). 
+
+## 4.4 Orbital positions and dominant-atom anchoring 
+
+In the forward pass each orbital position must be an explicit function of the nuclear coordinates, or no force can flow from the graph back to the geometry. OrbACE-O therefore rebuilds a Mulliken-weighted centroid ,
+
+˜ri = X
+
+> A
+
+wiA RA, (12) with the frozen weights of Eq. (8). This linearizes the centroid of Eq. (9) in the nuclear positions at fixed electronic structure; it is exact when the orbital moves rigidly with its atoms and differentiable everywhere. On its own it can place two orbitals at nearly the same point, since the weighted mean of a delocalized orbital’s atoms can land anywhere, and coincident nodes are catastrophic for a distance-based graph. Orbitals are therefore anchored to their dominant atom, 
+
+Rorb  
+
+> i
+
+= RAdom  
+
+> i
+
++ sspread 
+
+ ˜ri − RAdom 
+
+> i
+
+, (13) with sspread a global learnable scalar initialized at 1, so that orbitals on different atoms are separated on the scale of a bond length. The dominant atom is the largest 
+
+|wiA |, and near-ties are common, so an arbitrarily small change in the weights can switch it, moving the node and making the predicted energy discontinuous there (Sec. S3.6). 
+
+## 4.5 The force path and its status 
+
+Forces follow Eq. (6) through the chain 
+
+RA −→ ˜ri (Eq. 12) −→ Rorb  
+
+> i
+
+(Eq. 13) 
+
+−→ vij −→ Yℓ, b n −→ hi −→ E. (14) Moving a nucleus moves every orbital anchored to it or populating it, and hence the edge vectors, the harmonics, and the messages. The electronic features themselves, meaning the scalar and edge integrals, the polarization, the quadrupole, and the edge list, are precomputed and carry no gradient. The reported force is therefore the exact gradient of the model’s energy at fixed features ,not the total derivative; the omitted contribution is the feature response, 
+
+dE dRA
+
+| {z } 
+
+> total
+
+= ∂E ∂RA features 
+
+| {z }
+
+> computed
+
++ X
+
+> k
+
+∂E ∂φ k
+
+∂φ k
+
+∂RA
+
+| {z }
+
+> omitted
+
+, (15) with φk the frozen features. Training against reference forces lets the network absorb what of the omitted term the geometric pathway can express, and the rest remains as model error, so OrbACE-O ’s forces are not guaranteed to be curl-free. OrbACE-A removes the issue by construc-tion, which is the main reason the two models coexist. 
+
+# 5 OrbACE-A : the atomic clus-ter expansion with conservative forces 
+
+OrbACE-A returns the graph to the nuclei and changes the electronic model underneath it. Its descriptors come from a one-shot extended-Hückel model [16, 17] evalu-ated in closed form inside the network’s forward pass :the valence overlap, the Wolfsberg–Helmholz Hamilto-nian, the Löwdin orthogonalization, the eigensolve and the descriptors are rebuilt from the coordinates on every evaluation (lower row of Fig. 2). 
+
+## 5.1 Design requirements 
+
+The organizing constraint is that the forces be exact gra-dients of the energy, since a force field that is not the gradient of a scalar cannot be relied on wherever an un-derlying potential is assumed. Equation (15) identifies the obstruction: any descriptor held fixed with respect 6to R contributes a response term that autograd cannot see, so every descriptor must be an explicit differentiable function of R in the same computational graph as the energy. A self-consistent featurizer is not excluded in principle: the derivative of a converged SCF follows from differentiating through its iterations or, at convergence, from the coupled-perturbed equations, which for a scalar energy reduce to a single Z-vector solve as in analytic Hartree–Fock gradients. Either route adds derivative in-tegrals and a response solve to every force evaluation, work of the order of the SCF itself, which a featurizer meant to be cheap cannot afford. A non-self-consistent model gives up the accuracy of the mean field but keeps its structure , an overlap, a Hamiltonian, orbitals, occu-pations and a density matrix, as a closed-form function of the coordinates. Extended Hückel theory is the canon-ical such model; its absolute energies are not used, only the qualitatively correct and smooth pattern of bonding it produces. The basis is a minimal valence set, one s
+
+function on hydrogen and one s plus three p functions on every other supported element, each a three-term con-tracted Gaussian from the STO-3G valence shells, and restricting to ℓ ≤ 1 lets the overlap be written as a fixed sequence of elementwise tensor operations (Sec. S4). 
+
+## 5.2 The extended-Hückel Hamiltonian 
+
+The diagonal entries are the valence-state ioniza-tion potentials of the corresponding shell, Hμμ =
+
+−VSIP( μ), from the standard extended-Hückel param-eterization [17]. Those parameters, and the constant 
+
+K below, were fitted with Slater-type orbitals, whereas the overlaps here are computed over contracted STO-3G Gaussians, so the model is a close variant of extended Hückel theory used as a feature generator rather than as an electronic-structure method in its own right. The off-diagonal entries follow the Wolfsberg–Helmholz rule [16], 
+
+Hμν = K S μν 
+
+Hμμ + Hνν 
+
+2 , μ̸ = ν, K = 1 .75 ,
+
+(16) so two orbitals couple in proportion to how much they overlap and how deeply bound they are. The whole ma-trix is an explicit elementwise function of S(R) and a constant table. Supported elements are H, B, C, N, O, F, Na, Mg, Al, Si, P, S, and Cl. Since there is no self-consistent potential, the Fock matrix and the Hamilto-nian coincide, 
+
+F ≡ H, (17) which makes some descriptors redundant (Sec. S4.2). 
+
+## 5.3 Orthogonalization, the eigenprob-lem, and the density matrices 
+
+The generalized eigenproblem HC = SCe is reduced to a standard one by Löwdin orthogonalization [18], 
+
+X = S−1/2, H′ = XHX = V diag( e) V⊤. (18) The symmetric root is the orthogonalization closest to the identity, so the orthogonalized functions stay atom-like, and it is itself a spectral function of a symmetric matrix, so it admits the exact derivative of Sec. 5.4. Oc-cupations are closed-shell: with nval valence electrons and total charge q,
+
+nocc = 12
+
+ nval − q, (19) and occ i = ⊮[i < n occ ] over ascending eigenvalues. An odd electron count has no valid closed-shell occupation and is rejected rather than silently truncated. The den-sity matrices are formed in the orthogonal basis and transformed back, 
+
+P′ = V diag(2 occ) V⊤, W′ = V diag(2 occ ◦e) V⊤,
+
+(20) 
+
+P = XP ′X, W = XW ′X. (21) The electronic solve runs in double precision regardless of the network’s precision. Exact degeneracy itself is handled by the divided differences of Sec. 5.4, which stay finite however close two eigenvalues are; precision is needed to recognize a degeneracy. In single preci-sion, rounding splits the exactly degenerate levels of a symmetric molecule by more than the 10 −8 threshold below which a pair is treated as degenerate, and the divided difference becomes a ratio of rounding errors: at the symmetric geometries of CH 4, NH 3 and C 6H6
+
+the single-precision descriptor gradient is off by 5–12%, against 10 −5 after a 10 −3 Å distortion. The matrices are small enough that double precision costs almost nothing. 
+
+## 5.4 Exact differentiation of spectral functions 
+
+Three of these objects, S−1/2, P′, and W′, are spectral functions :
+
+Y = V diag  f (w) V⊤, A = V diag( w) V⊤, (22) for a symmetric A and a scalar function f of its eigen-values. Getting their derivative wrong produces forces wrong by tens of percent on symmetric molecules. Dif-ferentiating the eigendecomposition and assembling Y
+
+fails, because first-order eigenvector perturbation theory gives 
+
+dvi = X 
+
+> j̸=i
+
+v⊤ 
+
+> j
+
+dA v i
+
+wi − wj
+
+vj , (23) which diverges whenever two eigenvalues coincide, the generic situation here: the t2 levels of methane, the e
+
+pair of ammonia and the π pairs of benzene are exactly degenerate in a symmetric tight-binding Hamiltonian. The standard workaround broadens the denominator, 
+
+1
+
+d −→ dd2 + ϵ , d = wi − wj , (24) and for W′ it is simply wrong: for two degenerate occupied levels it gives a coefficient proportional to 7d2/(d2 + ϵ) → 0 where the correct limit is 2 occ , an er-ror that does not shrink with ϵ and depends on which basis the backend returns inside the degenerate block (Sec. S9). The correct derivative needs no eigenvector derivatives at all [19, 20, 21]. 
+
+Proposition 1 (Daleckii–Krein) . Let A be real symmet-ric with spectral decomposition A = V diag( w)V⊤ and let Y be given by Eq. (22) . Then the Fréchet derivative of the map A 7 → Y is 
+
+dY = V
+
+h
+
+L ◦  V⊤dA V i
+
+V⊤,Lij = f (wi) − f (wj )
+
+wi − wj
+
+, Lii = f ′(wi),
+
+(25) 
+
+with L the Loewner matrix of first divided differences. Because L is symmetric the map is self-adjoint in the Frobenius inner product, and the reverse-mode adjoint of a cotangent gY is 
+
+gA = sym 
+
+
+
+VL ◦ (V⊤gY V)V⊤
+
+,
+
+sym( M) = 12 (M + M⊤).
+
+(26) In Eq. (25) the numerator of Lij vanishes with its denominator, so a degeneracy is a removable singularity with limit f ′(w): there is nothing to regularize and no ϵ
+
+to choose. 
+
+Proposition 2 (Basis independence) . The derivative 
+
+(25) is invariant under any orthogonal rotation of eigen-vectors within a degenerate eigenspace. Argument. Group the indices into blocks of equal eigen-value with spectral projectors ΠB = P 
+
+> i∈B
+
+viv⊤ 
+
+> i
+
+, which depend only on A. For i ∈ B, j ∈ B′, Lij depends only on the two eigenvalues and so is a constant LBB ′ , and Eq. (25) collapses to dY = P 
+
+> B,B ′
+
+LBB ′ ΠB dA ΠB′ , ex-pressed entirely in projectors; the diagonal blocks enter with f ′(wB ).This is why the forces are reproducible across linear-algebra backends. OrbACE-A implements Proposition 1 as two custom differentiable operations. For the orthog-onalizer, f (w) = w−1/2 and f ′(w) = − 12 w−3/2, with eigenvalues floored at 10 −8, a floor a renormalized min-imal valence basis does not reach. For the density ma-trices, fP (w) = 2 occ and fW (w) = 2 occ w, with the occupation attached to the eigenvalue index , and their divided differences behave quite differently at a degener-acy: 
+
+LPij = 2 occ i − 2 occ j
+
+wi − wj
+
+−−−−−−−−→ 
+
+> degenerate
+
+0,LWij = 2 occ iwi − 2 occ j wj
+
+wi − wj
+
+−−−−−−−−→ 
+
+> degenerate
+
+2 occ .
+
+(27) Degenerate levels share an occupation, so P’s limit is zero while W’s is the finite 2 occ that broadening de-stroys, which is why the failure is specific to W and the energy-partition features built from it. The linearization assumes a fixed occupation pattern, that is, no degener-acy straddling the Fermi level, where P itself would be discontinuous. Near a degeneracy the plain quotient suffers catas-trophic cancellation, so the implementation switches to the analytic limit, 
+
+Lij =
+
+
+
+> 12
+
+ f ′(wi) + f ′(wj ), |wi − wj | < τ and 
+
+|fi − fj | < 4τ m ij ,fi − fj
+
+wi − wj
+
+, otherwise ,τ = 10 −8,
+
+(28) with mij = max  1, |f ′(wi)|, |f ′(wj )|. The midpoint limit is second-order accurate in the gap, and exact for the density matrices, whose f ′ is piecewise constant. The condition on the numerator is essential, since the singu-larity is removable only when the two levels share an oc-cupation: for a pair straddling the Fermi level fi −fj = 2 
+
+however close the eigenvalues, Lij = 2 /(wi − wj ) gen-uinely diverges, and a test on the gap alone would replace it with 12 (f ′ + f ′) = 0 . Scaling the threshold with the local slope admits the removable case for S−1/2, whose derivative can exceed 2 in magnitude. The same condi-tion is why Proposition 3 requires a frontier gap exceed-ing τ . In the data reported here the margin is ample: over 260 configurations spanning all ten revised-MD17 molecules and 3BPA at 300 , 600 and 1200 K the small-est frontier gap is 3.0 × 10 −2 Eh, and the branch is never reached across an occupied/virtual pair. 
+
+## 5.5 Atom- and pair-resolved features 
+
+With P, W, S, and H in hand, the descriptors are con-tractions of their atom blocks. With GμA = ⊮[μ ∈ A]
+
+the AO-to-atom indicator, the block sums of any AO matrix are a single triple product, 
+
+G⊤M G  
+
+> AB
+
+= X
+
+> μ∈A
+
+X
+
+> ν∈B
+
+Mμν , (29) and the pairwise Frobenius norms follow from the same product on M ◦ M, so the whole featurization is a hand-ful of dense, differentiable matrix products. Each atom carries twelve invariant scalars (Table 2) and each atom pair six (Table 3); equivariance in OrbACE-A is supplied entirely by the geometry. The Mayer bond order [22] of edge feature 0 recov-ers approximately 1, 2, and 3 for single, double, and triple bonds and decays smoothly with distance, a far more chemically direct edge descriptor than a distance. Node features 7–9 are energy-like: feature 7, identical to 8 since F ≡ H, partitions Tr( PH ) together with the off-site coupling of edge feature 5 wherever an edge ex-ists, so the scale of these channels carries physical in-formation, which is why Sec. S4.4 standardizes against dataset statistics rather than per sample. Edge feature 8Table 2: The twelve invariant node features of OrbACE-A . Mulliken AO populations are diag( PS ) and Zval  
+
+> A
+
+is the valence electron count of the element. 
+
+index symbol definition interpretation 0 qA Zval  
+
+> A
+
+− pA Mulliken charge 1 pA
+
+P
+
+> μ∈A
+
+(PS )μμ total valence population 2–6 p(ℓ)
+
+> A
+
+P
+
+> μ∈A, ℓ μ=ℓ
+
+(PS )μμ population per angular channel s, p, d, f, g 
+
+7 Tr( PAA HAA ) on-site one-electron energy [ Eh]8 Tr( PAA FAA ) on-site Fock energy [ Eh]9 Tr( WAA ) on-site energy-weighted diagonal [ Eh]10 ∥PAA ∥F local density magnitude 11 valence population population excluding core 
+
+Table 3: The six invariant edge features of OrbACE-A , for an ordered atom pair (A, B ).
+
+index definition interpretation 0 P 
+
+> μ∈A, ν ∈B
+
+(PS )μν (PS )νμ Mayer bond order 1 ∥PAB ∥F interatomic density coupling 2 ∥FAB ∥F Fock coupling magnitude 3 ∥SAB ∥F overlap magnitude 4 ∥HAB ∥F core-Hamiltonian coupling 5 Tr( PAB FBA ) pair bond-energy coupling 
+
+5 is signed, so it distinguishes bonding from antibonding character. Because F ≡ H and the basis is valence-only with no d, f , or g functions, the independent electronic content given the element is five scalars per atom and five per edge (Sec. S4.2); molecules are featurized in batches by block-diagonal padding with results identical to the per-molecule path (Sec. S4.3). Figure 3 shows the con-struction on methanol. 
+
+## 5.6 Readout, energy, and baseline 
+
+Because nodes are atoms, no pooling is needed, and the energy decomposition is 
+
+E = X
+
+> A
+
+E0,atom 
+
+> ZA
+
+| {z }
+
+> E0
+
++ X
+
+> A
+
+Eint 
+
+> A
+
+| {z }
+
+> Einter
+
++EZBL + ELR , (30) with a per-element baseline only and no correction head. Every term other than E0 is geometry-dependent and enters the force. 
+
+## 5.7 Conservative forces 
+
+Proposition 3. Let E(R) be the energy of Eq. (30) with descriptors computed by Secs. S4.1–5.5. On any open set of configurations where the overlap matrix is positive definite and the gap between the highest occupied and lowest unoccupied tight-binding level exceeds the divided-difference tolerance τ of Eq. (28) , E is a differentiable function of R, and the force returned by reverse-mode differentiation satisfies FA = −∂E/∂ RA exactly. Con-sequently ∇ × F = 0 and the dynamics generated by 
+
+(E, F) conserves E + T .Argument. E is a composition of maps each differen-tiable on the stated set: the contracted overlap (S25) is a polynomial-times-Gaussian function of the coordi-nates; the Hamiltonian (16) is elementwise algebraic in it; S−1/2 and the density matrices are spectral functions, differentiable by Proposition 1 wherever the occupation pattern is fixed, which the gap assumption guarantees; the features (29) are polynomial contractions; and the network, the ZBL term, the readout, and the monopole electrostatic term when enabled are differentiable by construction. No quantity in the chain is detached from the coordinates, so reverse-mode differentiation returns the exact gradient and hence a curl-free field admitting 
+
+E as potential. Numerically, the analytic force agrees with a central difference of the model’s own energy to better than 
+
+10 −4 eV/Å, the discretization floor of the check. The two caveats are physical: a singular overlap would mean a linearly dependent basis, which a renormalized mini-mal valence basis does not produce, and a level crossing at the Fermi level makes the density matrix itself dis-continuous, so no potential built on it can be smooth there. 9C O H H H H COHHHH
+
+S(R)  
+
+> COH H H H COHHHH
+
+H(R)  
+
+> COH H H H COHHHH
+
+P  
+
+> COH H H H COHHHH
+
+W                          
+
+> 012345678910 11
+> O-0.73 6.73 1.69 5.04 000-4.37 -4.37 -4.42 3.28 6.73
+> Wolfsberg– Helmholz
+> S−1/2 ,one eigh same eigenpairs
+> on-site Tr( PAA HAA ) = − 4.37 off-site ‖PAB ‖F= 0.605
+> dashed: identically zero, or a duplicate of another channel
+
+Figure 3: How OrbACE-A ’s descriptors are built, on methanol in its minimal valence basis ( nAO = 12 ). The four matrices are the featurizer’s own output: the overlap S(R) of Eq. (S25), the Wolfsberg–Helmholz Hamiltonian of Eq. (16), and the density and energy-weighted density matrices of Eq. (21), both from the single eigendecomposition of Eq. (18). White rules mark the atom blocks, and each panel is colour-scaled independently. Every descriptor is a trace or Frobenius norm of one block, on-site blocks giving node descriptors and off-site blocks edge descriptors, which is the source of the rotational invariance of Proposition 4. The strip gives the twelve node channels on oxygen: channels 4–6 are zero for want of d, f , g functions, and channels 8 and 11 duplicate 7 and 1, leaving five independent scalars. 
+
+## 5.8 Domain of validity 
+
+The featurizer is deliberately narrow: closed-shell only, which excludes radicals, triplets and most transition-metal centers, and main-group s/p only, since the param-eter tables and the overlap of Eq. (S23) assume ℓ ≤ 1.Being non-self-consistent it performs no charge equili-bration and describes long-range charge transfer and strongly ionic bonding poorly, although the network can compensate where the deficiency is a smooth function of what it sees. Within this domain the descriptors are smooth, gauge-independent, cheap, and exactly differ-entiable. Every reported benchmark lies within a nar-rower domain still: neutral, closed-shell, non-periodic molecules of H, C, N and O. 
+
+# 6 Equivariance of the featurized models 
+
+The backbone is equivariant by construction, but a de-scriptor that is not a proper irrep, placed in a channel that assumes one, breaks the symmetry of the whole model, and a dataset without rotated copies of its struc-tures will not reveal it. This section shows that every descriptor is a genuine invariant or a proper irrep. 
+
+## 6.1 How the atomic-orbital basis trans-forms 
+
+Under RA 7 → QR A with Q ∈ O(3) , atom-centred shells of definite angular momentum carry the basis into itself, 
+
+χμ 7 −→ X
+
+> ν
+
+Dμν (Q) χν , (31) with D(Q) orthogonal and block diagonal in the atom index, [D]AB = δAB DA. Orthogonality holds in both models: OrbACE-O uses real solid-harmonic orbitals, whose degree-ℓ block is the real Wigner matrix, and 
+
+OrbACE-A a Cartesian s/p basis, whose p block is Q itself and whose contracted renormalization scales the three 
+
+p functions of a shell equally. (Cartesian d functions would not be orthogonal, one reason the tight-binding basis stops at ℓ = 1 .) Every AO matrix built from the geometry then transforms by congruence, 
+
+S 7 → DSD ⊤,
+
+H 7 → DHD ⊤,
+
+F 7 → DFD ⊤,
+
+P 7 → DPD ⊤,
+
+W 7 → DWD ⊤,
+
+(32) and each atom-pair block using only its own two blocks, 
+
+MAB 7 −→ DA MAB D⊤ 
+
+> B
+
+. (33) 10 Overlap integrals depend only on coordinate differences, so every descriptor below is translation invariant as well; 
+
+OrbACE-O ’s second moment ⟨r2⟩i, whose operator car-ries an origin, is treated in Sec. S5. 
+
+## 6.2 The atomic model’s descriptors are invariants 
+
+Proposition 4. Every one of the twelve node descrip-tors of Table 2 and the six edge descriptors of Table 3 is invariant under the full orthogonal group O(3) acting on the nuclear coordinates, and under translations. Argument. By cyclicity and D⊤D = I,
+
+Tr  DAXD ⊤
+
+> A
+
+ = Tr X,
+
+Tr  DAXD ⊤ 
+
+> B
+
+DB YD ⊤
+
+> A
+
+ = Tr( XY ), (34) and ∥DAXD ⊤ 
+
+> B
+
+∥F = ∥X∥F . The populations are traces of (PS )AA , restricted to a shell block for the per-ℓ chan-nels, which is legitimate because DA is block diagonal by shell; the on-site energies are traces of on-site blocks; the Mayer bond order and the pair coupling are two-block traces; and the remaining descriptors are block norms. Every expression is quadratic in D, so improper rota-tions are covered too, and the descriptors are indexed by atom and atom pair, so permutation equivariance holds; since every descriptor lands in a 0e channel, OrbACE-A ’s equivariance is exactly that of the bare backbone. The argument for OrbACE-O , whose molecular-orbital matrix elements are invariant because the two factors of D can-cel as in Eq. (32) and whose centroid, polarization and traceless quadrupole are 1o and 2e objects, is given in Sec. S5. 
+
+# 7 Delta learning and multi-fidelity decomposition 
+
+Both models can be trained on absolute targets or on residuals relative to a cheap electronic-structure base-line. The organizing question is what plays the role of the low-level function Elow : whether a cheap level exists at all, whether it is an external code or a head of the network, and whether it contributes to the predicted en-ergy. With E0 = P 
+
+> A
+
+E0(ZA) the frozen isolated-atom reference and Enet the network’s interaction energy, the four training schemes are set out in Table 4 and drawn in Figs. 4–7, each showing training above and deployment below. Only two objectives are involved (Sec. 8): direct and 
+
+regular share one loss and differ only in the target, and mfdh and mfah share a four-term loss and differ only in whether Elow is an addend of Epred . In mfdh ,the multi-fidelity delta head , the high-fidelity output is a delta added to a learned base; in mfah , the multi-fidelity 
+
+absolute head , an extra head predicts the cheap level’s absolute energy, shapes the shared representation, and is discarded. 
+
+## 7.1 Targets and the direct case 
+
+After removal of the isolated-atom baseline the stored labels are 
+
+Estore = Eref − X
+
+> A
+
+E0(ZA) − Ebase ,
+
+Fstore = Fref − Fbase ,
+
+(35) with Ebase = 0 and Fbase = 0 in the direct case. Each prepared frame records its baseline energy and forces, and the dataset which baseline was used. Available baselines span the GFN n-xTB methods [23], Hartree– Fock and Kohn–Sham density-functional theory; resid-ual training, ∆-machine learning [24], works because a baseline that captures the bonding topology leaves the network a smaller and smoother correction to fit. 
+
+## 7.2 The regular scheme and its cost at inference 
+
+In the regular scheme the network predicts the residual, and at inference the baseline is recomputed and added back: 
+
+Epred = X
+
+> A
+
+E0(ZA) + Ebase (R) + Enet (R),
+
+Fpred = Fbase (R) + Fnet (R).
+
+(36) The baseline must be evaluated at every energy call. For 
+
+OrbACE-O a Hartree–Fock baseline at the feature basis comes from the same mean field that produces the fea-tures; for OrbACE-A it reintroduces per step the self-consistent calculation its featurizer exists to avoid, and an xTB baseline is cheap but still an external call. 
+
+OrbACE-A does receive a cheap-level energy for noth-ing: node feature 7 of Table 2 and edge feature 5 of Ta-ble 3 together partition Tr( PH ), the extended-Hückel band energy, per atom and per bond. But a non-self-consistent Hückel energy, with no charge equilibration and no repulsion, is not a good cheap level and is too inaccurate to serve as the subtrahend of a residual; a learned base head upgrades it to a level that would oth-erwise require a self-consistent calculation. 
+
+Remark 2. With a Hartree–Fock baseline, OrbACE-O 
+
+must evaluate the baseline’s analytic nuclear gradient on the canonical mean field, before localization, since local-ization changes the energy-weighted density matrix that enters the gradient. The baseline energy is a byproduct of the converged mean field; its gradient is not, as it re-quires derivative integrals, so a scheme that consumes baseline forces pays for them even when the energy is free. 11 Table 4: The four training schemes, distinguished by their low-level function Elow . The force target follows the energy target in every row. “Fitted to” is the target for the network’s own output; the two multi-fidelity rows additionally anchor Elow to the stored cheap level Ebase . The last column is what the cheap level costs at deployment. 
+
+Scheme Elow Epred Fitted to Cheap level at inference 
+
+direct none E0 + Enet Eref − E0 absent 
+
+regular Ebase , external E0 + Elow + Enet Eref − E0 − Ebase recomputed 
+
+mfdh Ebase net , learned E0 + Elow + Edelta net Eref − E0 evaluated 
+
+mfah Elow net , learned E0 + Enet Eref − E0 discarded TRAINING DEPLOYMENT fit interaction energy + forces 
+
+## R OrbACE Mμ(R)
+
+shared representation 
+
+^Enet 
+
+^Fnet = ¡r R ^Enet 
+
+Eref ¡ E0; Fref 
+
+training target 
+
+R OrbACE 
+
+^Enet 
+
+Epred = E0 + ^Enet 
+
+Fpred = ^Fnet     
+
+> L
+> learned component reported prediction external / cheap target reference or target auxiliary head
+
+Figure 4: The direct scheme. No cheap level appears at any stage; the network is fitted to the reference with the isolated-atom term removed, and a prediction is one network pass. 
+
+## 7.3 The multi-fidelity schemes 
+
+Both multi-fidelity schemes replace the external low-level function with a head of the network, trained to reproduce the cheap level from the same features the high-fidelity path uses, so nothing outside the network is evaluated at inference. We call it the cheap head in both modes and the base head in mfdh , where it is an addend of the reported energy. The heads read the final scalar node features; in OrbACE-A they also read the raw standard-ized tight-binding scalars through a skip connection, and in OrbACE-O the cheap head is a per-atom perceptron on the Mulliken-pooled features of Eq. (S19). A learned cheap head removes a per-configuration call to an external code at the price of capacity spent on a quantity the reference does not supervise, so it is worth having only when the cheap level is a separate calculation from the featurizer’s. Three of the four combinations used here satisfy this: OrbACE-A runs no self-consistent calculation, and OrbACE-O ’s xTB baseline is a differ-ent method from its features. OrbACE-O ’s Hartree–Fock baseline, read off the mean field it already has, does not, and Sec. 9.5 shows the consequence. 12 TRAINING DEPLOYMENT fit only the residual 
+
+Eref ; Fref 
+
+high-fidelity labels 
+
+B(R)
+
+Ebase ; Fbase 
+
+Eref ¡ E0 ¡ Ebase   
+
+> Fref ¡Fbase
+
+R OrbACE 
+
+^Enet ; ¡ r R ^Enet 
+
+R
+
+OrbACE  
+
+> ^Enet ;^Fnet
+
+B(R)
+
+> recomputed at inference
+
+E0 + Ebase + ^Enet      
+
+> Fbase + ^Fnet
+> L
+> +
+> learned component reported prediction external / cheap target reference or target auxiliary head
+
+Figure 5: The regular residual scheme. The external baseline B(R) is used to construct the training targets and must also be evaluated at every inference call, adding its computational cost to that of the network. Each loss node stands for an energy and a force term in this and the following figures. 
+
+## 7.4 mfdh : the low-level function inside the total 
+
+In the additive mode the energy is decomposed into a learned base head, softly anchored to the cheap fidelity, and a delta head: 
+
+Epred = E0
+
+|{z} 
+
+> frozen
+
++ Ebase net 
+
+| {z } 
+
+> learned surrogate
+
++ Edelta net 
+
+| {z } 
+
+> correction
+
+. (37) The base head is load-bearing: it is an addend of the quantity supervised against the reference, so the high-fidelity term and the cheap-level anchor contend over one prediction, and the head is evaluated at every energy call. The head that additively refines the high-fidelity readout, the delta head in OrbACE-A and the base head in OrbACE-O , has its output layer zeroed, so training starts from the non-multi-fidelity prediction. 
+
+## 7.5 mfah : the low-level function as an auxiliary task 
+
+In the parallel mode the cheap head predicts the cheap level’s absolute energy and never enters the total. With 
+
+εlow  
+
+> A
+
+the head’s per-atom output, 
+
+Epred = E0 + Enet ,Elow = Elow 0 + X
+
+> A
+
+εlow  
+
+> A
+
+,
+
+Flow = −∇ R
+
+X
+
+> A
+
+εlow  
+
+> A
+
+,
+
+(38) where Elow 0 is a frozen per-element offset carried only in the anchor term. The two predictions share only the backbone. Deleting the head after training therefore re-covers a direct model exactly, with no baseline depen-dence at deployment; the cheap level reaches the pre-diction only through the shared trunk, encouraging the decomposition that regular and mfdh impose arithmeti-cally; the two energy terms act on disjoint outputs, so the anchor weight no longer trades against high-fidelity ac-13 TRAINING DEPLOYMENT 
+
+> no external baseline
+
+R shared Mμ(R)
+
+OrbACE representation 
+
+base head 
+
+^Ebase 
+
+¢ head 
+
+^E¢       
+
+> ^E=E0+ ^Ebase + ^E¢
+> ^F=¡r R^E
+
+Ebase ; Fbase 
+
+> cheap-level anchor
+
+Eref ; Fref 
+
+> absolute target
+
+R shared OrbACE 
+
+two learned heads 
+
+^Ebase + ^E¢
+
+> both evaluated
+
+Epred = E0 + ^Ebase + ^E¢       
+
+> Fpred =¡r R( ^Ebase + ^E¢)
+> +
+> Lb
+> Lref
+> learned component reported prediction external / cheap target reference or target auxiliary head
+
+Figure 6: The additive multi-fidelity scheme, mfdh . The learned base head is summed into the reported energy, so it must be evaluated at deployment, and the two energy terms of Eq. (40) act on quantities sharing that head. curacy; and an mfah model differs from a direct one only in the attached head, so their difference measures what the auxiliary task contributes. The price is that mfah 
+
+gives up mfdh ’s interpretable decomposition and guaran-tees no use of the cheap level at all. For OrbACE-A both modes are conservative in the sense of Proposition 3; for OrbACE-O both inherit the fixed-feature caveat of Sec. 4.5. 
+
+# 8 Training 
+
+## 8.1 Objective 
+
+Outside the multi-fidelity schemes the objective is a weighted sum of a per-atom energy term and a normal-ized force term, optionally with stress: 
+
+L = λE
+
+* ˆE − ENat 
+
+!2+
+
++ λF
+
+* ˆF − F
+
+ς
+
+!2+
+
++ λσ ( ˆ σ − σ)2 ;
+
+(39) the stress term is included for completeness; we set 
+
+λσ = 0 in all experiments reported here, which involve isolated molecules. Dividing the energy error by the atom count keeps large molecules from dominating, and dividing the force error by the training-set root-mean-square force ς (Sec. S6.1) makes it dimensionless, so the weights express a relative priority rather than a unit con-version. A Huber variant [25] with threshold δ, scaled by 
+
+ς for forces, is the default for OrbACE-A . Default weights are λE = 1 , λF = 10 for OrbACE-O and λE = 10 ,
+
+λF = 100 for OrbACE-A , with the ANI-1x weights in Ta-ble 6; forces dominate because they give 3N constraints per structure against the energy’s one. 14 TRAINING DEPLOYMENT 
+
+> direct-model cost; no baseline dependence
+
+R shared Mμ(R)
+
+OrbACE representation 
+
+reference head 
+
+^Enet 
+
+auxiliary low head 
+
+> ^Ebase
+
+^E = E0 + ^Enet    
+
+> ^F=¡r R^Enet
+
+^Ebase ; ^Fbase 
+
+> auxiliary prediction
+
+Eref ; Fref 
+
+Ebase ; Fbase 
+
+R shared OrbACE 
+
+> trained representation
+
+reference head 
+
+^Enet 
+
+Epred = E0 + ^Enet    
+
+> Fpred =¡r R^Enet
+
+low head discarded     
+
+> Lref
+> Lb
+> learned component reported prediction external / cheap target reference or target auxiliary head
+
+Figure 7: The parallel multi-fidelity scheme, mfah . The auxiliary head never enters the total, so the high-fidelity path is that of Fig. 4 and the head is deleted once training ends; the cheap level reaches the prediction only through the shared representation. 
+
+## 8.2 The multi-fidelity objective 
+
+Both multi-fidelity modes are trained with one four-term objective; only the model differs: 
+
+LMF = λE ℓ ˆENat 
+
+, Eref 
+
+Nat 
+
+!
+
++ λF ℓ ˆF
+
+ς , Fref 
+
+ς
+
+!
+
++ λb 
+
+> E
+
+ℓ ˆEbase 
+
+Nat 
+
+, Ebase 
+
+Nat 
+
+!
+
++ λb 
+
+> F
+
+ℓ ˆFbase 
+
+ς , Fbase 
+
+ς
+
+!
+
+,
+
+(40) with ℓ a Huber loss by default and defaults λE = 10 ,
+
+λF = 100 , λb 
+
+> E
+
+= 10 , λb 
+
+> F
+
+= 1 . The hatted base quantities are the learned low-level function Elow of Table 4 and its gradient; under mfdh the same head also contributes to 
+
+ˆE in the first two terms, and under mfah it does not. The first two terms compare the total prediction against the absolute reference, so the network never fits residual forces, a difference of two comparable fields that is much noisier in relative terms than either. For the same reason λb 
+
+> F
+
+≪ λF : anchoring tightly to the base-line’s forces would drag the representation toward the baseline’s errors. Because frames prepared with a base-line store residual labels (Eq. 35), the dataset adds the baseline back in multi-fidelity mode, and an option drops the second term for energy-only references. 
+
+## 8.3 Partially labelled data 
+
+The two pairs of terms read different labels, and the cheap level is affordable on far more configurations than the expensive one. Let the training set contain N frames carrying cheap labels, of which a subset R of M ≤ N
+
+also carries reference labels, and write ρ = M/N . For a 15 batch B the objective is 
+
+LMF (B) = λE ℓEi B∩R + λF ℓFi B∩R 
+
+| {z }
+
+> reference terms
+
++ λb 
+
+> E
+
+ℓE, b  
+
+> iB
+
++ λb 
+
+> F
+
+ℓF, b 
+
+> iB
+
+| {z }
+
+> anchor terms
+
+, (41) with the four per-frame terms of Eq. (40) and ⟨·⟩ S amean over S: the anchor terms run over the whole batch and the reference terms over its labelled part. Missing reference labels are zero-filled with a mask mi, per frame for energies and per atom for forces, and each reference mean is 
+
+xi B∩R =
+
+P 
+
+> i∈B
+
+mi xi
+
+P 
+
+> i∈B
+
+mi
+
+. (42) Dividing by P 
+
+> i
+
+mi rather than |B| makes the high-fidelity gradient independent of ρ, where batch-size nor-malization would count the zero-filled entries as perfect predictions; a fully labelled dataset recovers Eq. (40), and a batch with no labelled frame contributes an exact zero attached to the autograd graph. Under plain shuf-fling |B ∩ R| is binomial with mean ρ|B| , so at small ρ
+
+most batches carry no reference; a label-balanced sam-pler fixes |B ∩ R| = k by drawing from separate streams, and is enabled automatically when ρ|B| falls below k = 8 .The multi-fidelity path computes two gradients per step and so retains the feature graph between two back-ward passes, a training cost mfah incurs as well. The rest of the protocol is given in Sec. S6, the data and inference pipelines in Sec. S7, and the cost analysis in Sec. S8. 
+
+# 9 Evaluation protocol and results 
+
+Three benchmarks are reported. ANI-1x (Secs. 9.1–9.6) tests breadth of chemistry and carries the primary com-parison of the two models, revised MD17 (Sec. 9.7) the small-data, single-molecule regime where an electronic prior should matter most, and 3BPA (Sec. 9.8) transfer to configurations far from the training distribution. 
+
+## 9.1 Benchmark and data selection 
+
+The first benchmark is ANI-1x [26] at ωB97X [27]/6-31G ∗ [28], covering H, C, N, and O, a reference unrelated to the basis of either featurizer. Splits were carved by farthest-point sampling in the geometry descriptor space of Eq. (S32) (Table 5), which is what makes training on 
+
+10 ,000 configurations and testing on 442 ,000 meaning-ful: a random training set from a trajectory-derived pool would be redundant and leave near-duplicates in the test set. Every model takes its isolated-atom energies from the dataset’s own IsolatedAtom frames. GFN2-xTB failed to converge on 5 training and 94 test frames, so ev-ery xTB-delta arm is trained on 9,995 and evaluated on 
+
+441 ,906 frames, the same frames for all three models. 
+
+## 9.2 Models compared 
+
+Three models are compared on byte-identical splits, with the configurations of Table 6. The reference is 
+
+MACE [5], configured to match OrbACE-A in backbone, hidden irreps, depth, correlation order, cutoff, radial ba-sis, loss and loss-weight schedule, optimizer, learning rate, batch size, seed and training data, but receiving only atomic numbers and coordinates. The electrostatic term is disabled in every reported run, so the numbers measure the local cluster expan-sion on electronic descriptors alone. The two models are also matched in parameter count. Two confounds re-main. MACE has no learning-rate warmup and holds its second-stage learning rate at 8 × 10 −3, where OrbACE-A warms up over 15 epochs and continues to decay on plateau. Every number is also a single run at a fixed seed, so differences of a few percent are not resolved. The factors we draw conclusions from, 3.0 between OrbACE-A and the feature-free baseline, two between a regular delta and the direct model, and three between OrbACE-A and OrbACE-O , are large enough that seed variation is unlikely to account for them. 
+
+## 9.3 Accuracy: direct and delta learning 
+
+Table 7 reports per-atom energy and per-component force mean absolute errors on the test set, computed identically for all models on absolute energies, with E0
+
+and any baseline added back to prediction and reference alike. 
+
+## 9.4 What the comparison shows 
+
+First, OrbACE-A ’s electronic features help substantially, and in energy help more than a delta baseline does. Trained directly, OrbACE-A reaches 3.16 meV/atom and 
+
+76 .1 meV/Å, against 9.61 and 146 .3 for the feature-free baseline of the same architecture, a factor of 3.0 in en-ergy and 1.9 in force. MACE’s most effective delta, a GFN2-xTB baseline, brings it to 5.00 meV/atom, still 
+
+1.6 times OrbACE-A ’s direct error, although in force both delta-corrected MACE arms, at 73 .7 and 68 .8 meV/Å, sit marginally below OrbACE-A ’s direct 76 .1. Featurizing the input with a cheap electronic-structure calculation is therefore worth more than subtracting a comparably cheap one from the output for energies, and about as effective for forces. On top of the same baselines the features keep their advantage, OrbACE-A being 3.6 and 
+
+3.1 times more accurate in energy than MACE with an HF or xTB baseline and 2.1 to 2.2 times in force. The orbital model does not share this advantage in energy: 
+
+OrbACE-O is level with MACE in every matched arm, at 9.80 against 9.61 meV/atom direct and 5.13 and 4.99 
+
+against 5.27 and 5.00 with a regular baseline, and ahead only in force, at 124 .5 against 146 .3 meV/Å direct. Second, delta learning and electronic features com-pose: a regular baseline improves OrbACE-A from 3.16 to 16 Table 5: ANI-1x ωB97X/6-31G ∗ splits. Each split also carries the four IsolatedAtom frames (H, C, N, O) that fix the E0 convention, excluded from all reported metrics. 
+
+Split Frames Role train 10,000 model fitting valid 1,000 early stopping, best-checkpoint selection test 442,000 held out; all reported metrics Composition: H, C, N, O. Atoms per frame: mean 13.81, range 2–55. 
+
+Table 6: Run configurations on ANI-1x. All three models use correlation order ν = 3 and are trained for up to 1000 epochs (MACE: early stopping at 623 to 655 epochs).                                                                                            
+
+> MACE OrbACE-O OrbACE-A
+> Node features atomic number only HF orbital features extended-Hückel features Graph nodes atoms localized MOs atoms Feature basis n/a STO-3G, Pipek–Mezey minimal valence Hidden irreps 64 ×0e+64 ×1o+64 ×2e64 ×0e+64 ×1o+64 ×2e64 ×0e+64 ×1o+64 ×2eℓmax (node) 222Harmonics on edges ℓ≤2ℓ≤2ℓ≤2
+> Layers L323Cutoff rmax 5.0 Å 6.0 Å 5.0 Å Loss Huber, δ= 0 .01 MSE Huber, δ= 0 .01 (λF, λ E)stage 1 (200 ,100) (1000 ,10) (200 ,100) (λF, λ E)stage 2 (500 ,100) (1000 ,300) (500 ,100)
+> Batch size 64 32 64 Learning rate 1.6×10 −210 −31.6×10 −2
+> Electrostatics n/a disabled disabled
+
+Table 7: ANI-1x ωB97X/6-31G ∗ test accuracy, 442,000 frames (441,906 for xTB arms). Energy MAE in meV/atom, force MAE in meV/Å; lower is better. Best value in each column is in bold. 
+
+Model Learning scheme E MAE F MAE MACE direct 9.61 146.3 MACE regular (HF/STO-3G) 5.27 73.7 MACE regular (GFN2-xTB) 5.00 68.8 
+
+OrbACE-O direct 9.80 124.5 
+
+OrbACE-O regular (HF/STO-3G) 5.13 59.5 
+
+OrbACE-O regular (GFN2-xTB) 4.99 59.2 
+
+OrbACE-O mfdh (HF) 10.63 134.7 
+
+OrbACE-O mfdh (xTB) 9.66 124.0 
+
+OrbACE-O mfah (HF) 10.99 148.8 
+
+OrbACE-O mfah (xTB) 9.31 120.2 
+
+OrbACE-A direct 3.16 76.1 
+
+OrbACE-A regular (HF/STO-3G) 1.48 34.9 
+
+OrbACE-A regular (GFN2-xTB) 1.63 31.7 
+
+OrbACE-A mfdh (HF) 2.99 73.3 
+
+OrbACE-A mfdh (xTB) 3.20 76.6 
+
+OrbACE-A mfah (HF) 3.37 81.3 
+
+OrbACE-A mfah (xTB) 3.54 85.3 
+
+1.48 meV/atom with HF/STO-3G and to 1.63 with xTB, roughly halving the force error, so the two mechanisms address different parts of the residual. Third, and least expected, the atomic model beats the orbital model in every matched arm, at 3.16 against 
+
+9.80 meV/atom direct and 1.48 against 5.13 with an HF baseline, despite OrbACE-O ’s strictly richer electronic information. The configurations differ, OrbACE-O run-ning 2 layers at rmax = 6 Å and OrbACE-A 3 at 5 Å, but at matched depth and width on rMD17 (Sec. S9.1) the gap does not close. The more economical reading is that OrbACE-O ’s frozen-feature force path imposes an accuracy ceiling, because the gradient it fits to refer-ence forces cannot contain the feature-response term of Eq. (15). The data are equivocal on this: were the omit-ted term the whole story the gap should be widest in force, yet on the direct arm OrbACE-O trails by a factor of 3.1 in energy and only 1.64 in force, and the same ordering holds in every arm. Fourth, mfdh does not reach the accuracy of a reg-ular delta at this data volume. Its OrbACE-A arms land at 2.99 and 3.20 meV/atom, essentially at the di-rect model’s 3.16 and about twice the regular arms; for 
+
+OrbACE-O the HF arm is slightly worse than direct and the xTB arm marginally better. The multi-fidelity loss fits the absolute reference and only anchors a base head to the cheap level, so it never gets the conditioning ben-17 efit of a smaller residual target; what it buys is inde-pendence from the baseline at inference (Sec. 9.5). The parallel mode, designed to remove the contention be-tween mfdh ’s two energy terms, does not recover the deficit: for OrbACE-A it is worse than both the direct and the mfdh arm, and for OrbACE-O only its xTB arm improves on direct. Since mfah ’s high-fidelity path is that of the direct model, this isolates the auxiliary task itself: at 10 ,000 frames, shaping the representation to-ward the cheap level is not reliably helpful. 
+
+## 9.5 Accuracy against baseline depen-dence at inference 
+
+The arms are not interchangeable in deployment even when their errors are similar. A regular arm must re-evaluate its baseline for every new configuration (Eq. 36), whereas the direct , mfdh and mfah arms evaluate noth-ing external. Table 8 pairs each OrbACE-A arm’s accu-racy with that requirement. The most accurate arm, regular HF at 1.48 meV/atom, owes its factor of 2.1 over the direct model to a self-consistent field solution for every configuration, exactly the calculation OrbACE-A ’s featurizer exists to avoid, whereas the same baseline is nearly free for OrbACE-O, whose features already require the SCF. The xTB arm, at 1.63 meV/atom for a cheap evaluation, is the more attractive regular option but remains an external dependency. The one combination that fails the precondition of Sec. 7.3 bears it out. OrbACE-O ’s mfdh and mfah HF arms reach 10 .63 and 10 .99 meV/atom where its reg-ular HF arm reaches 5.13 at no additional inference cost, so those rows are a configuration with no ra-tionale rather than evidence against the multi-fidelity schemes. 1 OrbACE-A ’s mfdh HF arm is level with the direct model, at 2.99 against 3.16 meV/atom and 73 .3
+
+against 76 .1 meV/Å, and adds an interpretable decom-position into a learned cheap-level surrogate plus a cor-rection, while both mfah arms fall below the direct model at the same requirement. At 10 ,000 frames, then, the cheap level helps OrbACE-A when it enters the energy and not when it only shapes the representation; Sec. 9.6 shows how this changes with more cheap data. 
+
+## 9.6 Scaling the cheap level 
+
+Every multi-fidelity number so far was trained at label density ρ = 1 , on 10 ,000 frames carrying both levels. That is not the regime the schemes were designed for: the cheap level costs a small fraction of the reference, so the natural dataset runs it on far more configurations,     
+
+> 1The argument concerns the energy . A Hartree–Fock baseline force is not free, since the analytic gradient needs derivative in-tegrals and must be taken before localization (Remark 2), so the saving a learned head offers on OrbACE-O is partial rather than nil, but far smaller than on OrbACE-A .
+
+with the objective of Eq. (41). Table 9 extends the cheap level to 50 ,000 frames with the high-fidelity subset held at 10 ,000 , so that four frames in five carry a cheap label and no reference, and changes nothing else. The additive mode is transformed. mfdh on a Hartree– Fock cheap level goes from 2.99 to 1.59 meV/atom and from 73 .3 to 37 .6 meV/Å, the xTB arm behaving the same way, which puts it within eight percent of regular HF in both channels while evaluating nothing outside the network. The parallel mode improves by only six to twelve percent, to 3.10 and 71 .4 on Hartree–Fock and 
+
+3.14 and 80 .3 on xTB, which leaves it beside the direct model. The asymmetry follows from where the head sits: under mfdh a cheap frame supervises an addend of the reported energy, while under mfah it refines features the high-fidelity readout is free to ignore. The rMD17 reversal, where mfdh was the worse mode at 950 frames with no extra cheap data, is consistent with this: mfdh 
+
+suffers when the cheap level is undersupplied and benefits when it is not. 
+
+## 9.7 Single-molecule surfaces: revised MD17 
+
+The revised MD17 set [29] tests the opposite regime: one model per molecule, trained on 950 configurations with 50 for validation and 1000 for test, against PBE/def2-SVP labels recomputed on the MD17 trajectories [30]. With this little data an electronic prior should show if anywhere. Following this literature, energies are total rather than per-atom MAE; Tables 10 and 11 report all ten molecules for all seven learning schemes, beside the published MACE results. Both regular schemes again beat the direct model by a wide margin, but change places: here xTB, not Hartree– Fock, is the stronger baseline in energy, by a factor of two. Regular xTB is best at 0.68 meV and 2.9 meV/Å over the ten molecules, regular HF second at 1.44 and 
+
+5.5, and the direct and both mfdh arms cluster at 2.5
+
+to 2.7 meV and 9.0 to 9.6 meV/Å. The gain from xTB is uniform, the ratio of direct to regular-xTB energy error running from 2.9 on aspirin to 5.3 on naphthalene; the one exception to the benefit of a baseline is benzene, where HF is marginally worse than none in energy, 0.38 
+
+against 0.34 meV, though better in force. Against the published MACE results [5], from a larger two-layer model with ℓmax = 3 and 256 channels trained on the same 950 configurations, OrbACE-A ’s direct model is less accurate on every molecule except benzene in en-ergy, by a factor of 2.9 in mean energy, 2.49 against 
+
+0.87 meV, and 3.1 in mean force, 9.0 against 2.9 meV/Å. Only regular xTB reaches that level: it is ahead in mean energy, at 0.68 meV, and lower on nine of the ten molecules, and level in mean force at 2.9 meV/Å, lower on four molecules, equal on two and higher on four, at the cost of an xTB evaluation per configuration that MACE does not need. On ANI-1x the recipe-matched MACE 18 Table 8: OrbACE-A accuracy against what each arm must evaluate for every new configuration. The two regular arms buy their accuracy by reintroducing a per-configuration calculation; the multi-fidelity arms need nothing external. 
+
+Learning scheme E MAE [meV/atom] F MAE [meV/Å] Required per configuration regular (HF/STO-3G) 1.48 34.9 a Hartree–Fock SCF regular (GFN2-xTB) 1.63 31.7 a GFN2-xTB evaluation 
+
+mfdh (HF) 2.99 73.3 nothing (learned base head) direct 3.16 76.1 nothing 
+
+mfdh (xTB) 3.20 76.6 nothing (learned base head) 
+
+mfah (HF) 3.37 81.3 nothing (cheap head discarded) 
+
+mfah (xTB) 3.54 85.3 nothing (cheap head discarded) 
+
+Table 9: ANI-1x, OrbACE-A , effect of extending the cheap level from 10 ,000 frames to 50 ,000 , of which 10 ,000 carry a high-fidelity label throughout. Energy MAE in meV/atom, force MAE in meV/Å. The direct and regular arms are repeated from Table 7 for reference and are unchanged, since neither consumes the unlabelled frames. 
+
+cheap level on 10 k cheap level on 50 k Learning scheme E F E F
+
+direct 3.16 76.1 —regular HF 1.48 34.9 —regular xTB 1.63 31.7 —
+
+mfdh HF 2.99 73.3 1.59 37.6 
+
+mfdh xTB 3.20 76.6 1.73 40.3 
+
+mfah HF 3.37 81.3 3.10 71.4 
+
+mfah xTB 3.54 85.3 3.14 80.3 
+
+Table 10: Revised MD17, one model per molecule trained on 950 configurations and validated on 50. Total energy MAE in meV; lower is better. The MACE column is the published result of Ref. [5] (two layers, 256 channels, 
+
+ℓmax = 3 , same 950/50 protocol); all other columns are OrbACE-A , evaluated on 1000 configurations, with column heads abbreviating the learning schemes of Table 4, dh for mfdh and ah for mfah .                                                                                          
+
+> molecule MACE direct reg HF reg xTB
+> dh
+> HF
+> dh
+> xTB
+> ah
+> HF
+> ah
+> xTB aspirin 2.2 5.34 3.19 1.87 5.98 5.92 3.64 3.00 azobenzene 1.2 3.37 1.93 0.87 3.71 3.68 2.23 2.15 benzene 0.4 0.34 0.38 0.09 0.52 0.62 2.75 1.83 ethanol 0.4 1.46 0.97 0.45 1.51 1.47 1.03 1.11 malonaldehyde 0.8 2.39 1.57 0.65 2.62 2.54 1.31 1.33 naphthalene 0.5 1.81 0.91 0.34 2.04 1.97 5.69 3.29 paracetamol 1.3 4.51 2.16 1.10 4.64 4.84 2.36 3.34 salicylic 0.9 2.35 1.57 0.62 2.56 2.56 2.23 1.61 toluene 0.5 1.65 0.68 0.35 1.81 1.85 1.30 1.68 uracil 0.5 1.65 1.06 0.46 1.90 1.72 0.88 0.87 mean 0.87 2.49 1.44 0.68 2.73 2.72 2.34 2.02
+
+was the less accurate model by a factor of 3.0 in energy; on rMD17 the comparison is between different configu-rations, and at 950 configurations of one molecule the electronic features do not by themselves close the gap to the stronger feature-free architecture. The mfah arms edge past the direct model in mean energy, at 2.34 and 2.02 against 2.49 meV, and im-prove its forces substantially, at 5.3 and 5.0 against 
+
+9.0 meV/Å, but less consistently per molecule: the HF arm is an order of magnitude worse on benzene, 2.75 
+
+against 0.34 meV, and three times worse on naphtha-lene, 5.69 against 1.81 , with forces close to the direct model’s, the signature of a per-molecule energy offset rather than a distorted surface. Both mfah arms beat both mfdh arms in the mean, at 2.34 and 2.02 against 
+
+2.73 and 2.72 meV, reversing the ANI-1x ranking of the two modes. We attribute this to data volume: mfdh ’s base head is an extra function to fit from the same la-bels, affordable with 10 ,000 diverse configurations but capacity spent on an unscored quantity with 950 con-figurations of one molecule, whereas mfah keeps its head out of the total and degrades gracefully toward the direct 19 Table 11: Revised MD17, force MAE in meV/Å on the same models and splits as Table 10; lower is better. Columns as there.                                                                                           
+
+> molecule MACE direct reg HF reg xTB
+> dh
+> HF
+> dh
+> xTB
+> ah
+> HF
+> ah
+> xTB aspirin 6.6 13.8 8.5 5.0 14.2 14.4 8.1 8.4 azobenzene 3.0 9.2 5.6 2.9 10.4 10.7 6.7 4.2 benzene 0.3 2.6 1.3 1.0 3.0 2.7 2.4 2.6 ethanol 2.1 7.9 5.0 2.8 8.1 7.8 5.8 5.6 malonaldehyde 4.1 11.1 6.9 3.8 11.5 11.4 7.5 7.5 naphthalene 1.6 6.7 3.9 1.6 7.5 7.1 3.8 2.4 paracetamol 4.8 11.9 6.7 3.8 12.2 12.5 6.0 6.2 salicylic 3.1 10.6 7.2 3.1 10.9 11.1 5.7 5.9 toluene 1.5 6.8 3.3 1.7 7.0 7.5 2.3 2.6 uracil 2.1 9.6 6.4 2.8 10.7 10.4 4.5 4.5 mean 2.9 9.0 5.5 2.9 9.6 9.6 5.3 5.0
+
+model. 
+
+OrbACE-O was also trained on all ten molecules at the same depth and width as OrbACE-A and on the same splits. It trails OrbACE-A in every learning scheme, by a factor of 28 in energy and 6 in force for the direct model, while its own schemes order as OrbACE-A ’s do (Sec. S9.1). 
+
+## 9.8 Thermal extrapolation: 3BPA 
+
+The 3BPA set [31] tests extrapolation: the flexi-ble molecule 3-(benzyloxy)pyridin-2-amine, labelled at 
+
+ωB97X/6-31G(d), trained on 450 configurations sampled at 300 K with 50 for validation, and evaluated at 300, 600, and 1200 K on 1669, 2138, and 2139 frames. In force the electronic prior buys accuracy, not robust-ness. Regular xTB is best at every temperature, but the degradation from 300 to 1200 K lies between 4.4 and 5.2
+
+for all seven arms, so a baseline that cuts the force error nearly threefold at 300 K cuts it by nearly the same fac-tor at 1200 K. In energy the direct model degrades by a factor of 10 .6, whereas every arm carrying a baseline or a cheap head degrades by 3.3 to 7.1; the two mfah arms are flattest, at 3.3 and 3.5, largely because their 300 K errors are the largest, 8.70 and 8.80 against the direct model’s 5.30 . The two regular arms thus improve the error at every temperature and slow its growth, while the learned heads slow the growth from a 300 K error at or above the direct model’s, consistent with a baseline supplying a physically correct energy scale at geometries the network has never seen. The published MACE results on this benchmark [5] are root-mean-square errors, so Table 13 compares them with the root-mean-square errors of the models of Ta-ble 12. The direct arm trails MACE by a factor of 2.1
+
+to 2.6 in energy and 1.9 to 2.1 in force. Regular xTB is ahead of MACE at every temperature, its margin grow-ing from 1.3 at 300 K to 1.6 in energy and 1.8 in force at 1200 K, and regular HF is ahead in force at every tem-perature and in energy above 300 K. The multi-fidelity arms all trail MACE, by 1.3 to 3.7 in energy and 1.4 to 
+
+2.1 in force. 
+
+# 10 Summary 
+
+OrbACE builds equivariant cluster-expansion potentials on an explicit electronic-structure calculation rather than on atomic numbers and coordinates alone. OrbACE-O uses localized molecular orbitals as nodes, made differ-entiable with respect to nuclei by the Mulliken-weighted, dominant-atom-anchored centroids of Eqs. (12)–(13); its features are precomputed, so its force is the gradient at fixed features. OrbACE-A replaces the self-consistent field with a one-shot extended-Hückel model that is a closed-form function of the coordinates, so autograd re-turns an exact gradient (Proposition 3). What makes this work is the differentiation: every quantity in the chain is a spectral function of a symmetric matrix, and only the Daleckii–Krein divided-difference form is fi-nite, basis-independent and exact at the degeneracies every symmetric molecule supplies, whereas a broad-ened eigenvector derivative carries an error that survives 
+
+ϵ → 0 and depends on the linear-algebra backend. Three findings stand out. First, in energy, exposing electronic structure to the network is worth more than subtracting comparable physics from its target. OrbACE-A trained directly reaches 3.16 meV/atom on ANI-1x against 9.61 for an element-and-geometry model of the same architecture, and beats that model’s best delta-corrected arm, 5.00 meV/atom, in energy though not in force. The two mechanisms compose, a regular baseline taking OrbACE-A to 1.48 meV/atom, and the advantage of a regular baseline over the direct model replicates on ten single-molecule surfaces and on extrapolation to four times the training temperature, while the ordering of the two multi-fidelity modes and of the two baselines does not replicate between ANI-1x and rMD17. The compar-ison with a feature-free model at matched architecture is specific to ANI-1x: against the published, larger MACE configuration on rMD17 and 3BPA [5], OrbACE-A ’s di-rect model trails by a factor of two to three, and only its 20 Table 12: 3BPA, OrbACE-A , trained at 300 K and evaluated at three temperatures. Total energy MAE E in meV and force MAE F in meV/Å. The final column is the ratio of force MAE at 1200 K to that at 300 K.                                                                
+
+> 300 K 600 K 1200 K Learning scheme EFEFEFFratio direct 5.30 12.9 14.89 25.8 56.34 65.8 5.1 regular HF 2.80 5.8 5.63 11.6 17.71 30.2 5.2 regular xTB 1.73 4.5 4.41 9.5 12.27 21.5 4.8
+> mfdh HF 5.57 12.0 12.07 22.9 31.40 52.7 4.4
+> mfdh xTB 5.83 12.4 12.91 23.9 33.41 55.7 4.5
+> mfah HF 8.70 12.0 13.24 22.6 28.98 54.1 4.5
+> mfah xTB 8.80 12.9 13.60 24.1 30.75 57.1 4.4
+
+Table 13: 3BPA root-mean-square errors, total energy E in meV and force F in meV/Å. The MACE row is the published L = 2 result of Ref. [5], the mean of three runs; the other rows are the OrbACE-A models of Table 12.                                                                    
+
+> 300 K 600 K 1200 K Model EFEFEF
+> MACE 3.0 8.8 9.7 21.8 29.8 62.0
+> OrbACE-A direct 7.15 18.8 20.49 40.5 76.56 117.3
+> OrbACE-A regular HF 3.67 8.6 7.73 18.3 25.87 61.2
+> OrbACE-A regular xTB 2.34 6.8 6.56 14.9 18.12 35.3
+> OrbACE-A mfdh HF 7.41 17.4 16.25 35.3 42.78 90.6
+> OrbACE-A mfdh xTB 7.55 17.9 17.28 36.8 45.13 96.3
+> OrbACE-A mfah HF 11.24 17.0 17.13 33.5 40.18 87.5
+> OrbACE-A mfah xTB 11.08 18.2 17.85 35.7 42.11 91.8
+
+regular xTB arm is level or ahead. Second, the coarser representation wins. OrbACE-A is better than OrbACE-O in every matched arm, by about a factor of three in energy on ANI-1x and by more on rMD17 at matched depth and width, despite OrbACE-O’s richer electronic information. We offer as a hypoth-esis that OrbACE-O ’s frozen-feature force path imposes an accuracy ceiling: the gap is narrower in force than in energy, which an argument resting on the force path alone would not predict, and the matched comparison equalizes depth and width but not parameter count or optimization behaviour. It does rule out the simpler ex-planation that the two models were merely run at differ-ent depth and cutoff. Third, the value of a cheap level depends on where it enters. A regular Hartree–Fock baseline is nearly free for OrbACE-O , which already runs an SCF, and self-defeating for OrbACE-A , for which it reintroduces the cal-culation the featurizer exists to avoid. A learned cheap head removes that dependence and pays off when the cheap level is available on more configurations than the reference: with a cheap level on 50 ,000 frames against 
+
+10 ,000 labelled ones, mfdh reaches 1.59 meV/atom and 
+
+37 .6 meV/Å, within eight percent of a regular Hartree– Fock delta while evaluating nothing external; at equal data it is no better than the direct model. 
+
+OrbACE-O thus offers the richer representation at an SCF cost per evaluation, with forces conservative only up to its frozen features; OrbACE-A offers a coarser, atom-resolved representation for closed-shell main-group sys-tems at the cost of two small eigensolves, an O(n5) in-tegral transform replaced by dense O(n3) algebra, with forces that are exact gradients of its energy. On the evidence here the second is the better instrument, and we suspect the reason is the exactness of its derivative rather than the quality of its descriptors, consistent with the broader finding that force models which are not gra-dients of the reported energy are difficult to use reliably in simulation [32]. These conclusions are drawn from neutral, closed-shell, non-periodic molecules of H, C, N and O, the composition of all three benchmarks, which lies inside the narrower featurizer domain of Sec. 5.8; the stress of Eq. (7) and the handling of periodic images are not exercised by any reported result. 
+
+# Code availability 
+
+The OrbACE source code is available at https:// github.com/PsiQ/orbace under the Academic Software License v1.0, which permits academic non-commercial use. The repository includes the commands and settings for preparing the ANI-1x, rMD17 and 3BPA data and for training and evaluating both models. 21 Acknowledgments 
+
+We thank Philipp T. Ernst and Sam Pallister for crit-ically reviewing the manuscript. We also thank the broader quantum chemistry team at PsiQuantum for helpful discussions and feedback. 22 Supporting Information 
+
+OrbACE: Orbital and Atomic Cluster Expansion This appendix collects the implementation detail, the numerical safeguards, the training and pipeline proto-cols, and the supplementary tables that the main text refers to but does not need in order to be read. Section, equation, and table numbers here are prefixed with S. 
+
+# S1 Notation, units, and index conventions 
+
+## S1.1 Units 
+
+Internally, electronic quantities are kept in atomic units, with energies and integrals in Hartree ( Eh), orbital mo-ments and tight-binding coordinates in Bohr ( a0). This is the scale on which they are conditioned and the scale the underlying integral code produces. Geometry enter-ing the graph is in Ångström, and labels and predictions are in eV and eV/Å. The conversions used are 1 a0 =0.529 177 210 903 Å and 1 Eh = 27 .211 386 245 988 eV. 
+
+## S1.2 Index conventions 
+
+Uppercase Latin A, B index atoms; lowercase i, j index molecular orbitals or, in Sec. 5, tight-binding eigenstates; Greek μ, ν index atomic orbitals. ZA is an atomic num-ber and RA a nuclear position; ri is an orbital centroid and si an orbital species (Eq. S13). A matrix written in the AO basis carries Greek indices ( Fμν ) and its MO-basis transform carries Latin indices ( Fij = [ C⊤FC ]ij ). For a matrix M in the AO basis, MAB denotes the rect-angular block of rows belonging to atom A and columns belonging to atom B, and MAA the square on-site block. The Hadamard (elementwise) product is ◦, the Frobenius norm ∥ · ∥ F , and N (i) the neighbor set of node i.
+
+# S2 Details of the shared equivari-ant backbone 
+
+## S2.1 Radial and angular edge embed-dings 
+
+Let vij be the displacement from node i to node j and 
+
+rij = ∥vij ∥. The radial dependence is expanded in a Bessel basis multiplied by a polynomial envelope, 
+
+bn(r) = 
+
+q 2
+
+> rmax
+
+sin  nπr/r max 
+
+
+
+r ϕcut (r),n = 1 , . . . , n bessel ,
+
+(S1) with nbessel = 8 , and the envelope is the degree-p poly-nomial of Ref. [33], 
+
+ϕcut (r) = 
+
+h
+
+1 − 12 (p+1)( p+2) xp + p(p+2) xp+1 
+
+− 12 p(p+1) xp+2 i
+
+⊮[x < 1] , x = rrmax 
+
+,
+
+(S2) with p = 5 , which vanishes at x = 1 with its first and sec-ond derivatives. The angular dependence enters through real spherical harmonics Yℓm (ˆ vij ) to ℓmax = 2 . Invari-ant chemical edge features are projected into the radial space and added to Eq. (S1) after multiplication by the same envelope (Secs. S3.7, S4.4). 
+
+## S2.2 Interaction and product blocks 
+
+Each of the L layers applies an equivariant convolution followed by a symmetric product. With h(t) 
+
+> i
+
+the node features at layer t, ai the one-hot species attribute, and 
+
+eij the invariant edge embedding, 
+
+m(t) 
+
+> i
+
+= 1¯N
+
+X 
+
+> j∈N (i)
+
+R(t) eij 
+
+ 
+
+Yℓ(ˆ vij ) ⊗ h(t)
+
+> j
+
+
+
+, (S3) 
+
+h(t+1)  
+
+> i
+
+= Product (t)
+
+m(t) 
+
+> i
+
+, h(t) 
+
+> i
+
+, ai
+
+
+
+, (S4) where ⊗ is the Clebsch–Gordan tensor product, R(t)
+
+a learnable perceptron that weights the tensor-product paths, and ¯N a fixed average neighbor count from the training set. The product block forms the symmetrized tensor powers of the message up to correlation order ν,
+
+mi,  mi ⊗ mi
+
+
+
+> sym
+
+, . . . ,   mi ⊗ · · · ⊗ mi
+
+| {z }
+
+> ν
+
+
+
+> sym
+
+,
+
+(S5) and contracts them into the target irreps. Correlation order ν resolves body order ν + 1 within one layer, and stacking compounds this as Bt = νB t−1 +1 with B0 = 1 ,giving 
+
+BL =
+
+> L
+
+X
+
+> t=0
+
+νt = νL+1 − 1
+
+ν − 1 (S6) in principle, a nominal 13 for OrbACE-O ’s two layers and 
+
+40 for OrbACE-A ’s three at ν = 3 , upper bounds since the product basis is truncated at ℓmax . The first layer is non-residual, later ones residual, and the last keeps only scalar outputs. Table S1 lists the defaults. 
+
+## S2.3 Readout and the gradient-detached scale/shift 
+
+Every layer contributes a per-node scalar through its own readout, linear for the intermediate layers and a gated perceptron for the last, and the per-node interaction en-ergy is 
+
+Eint  
+
+> i
+
+=  sscale 
+
+
+
+> detach
+> L
+
+X
+
+> t=1
+
+Readout (t) h(t)
+
+> i
+
+ + sshift , (S7) 23 Table S1: Default backbone hyperparameters.                                                
+
+> OrbACE-O OrbACE-A
+> cutoff rmax [Å] 6.0 5.0 Bessel functions nbessel 88envelope degree p(radial) 55maximum harmonic ℓmax 22interaction layers L23hidden irreps 64 ×0e+ 64 ×1o+ 64 ×2e64 ×0e+ 64 ×1o+ 64 ×2e
+> correlation order ν33radial MLP widths [64 ,64 ,64] [64 ,64 ,64]
+> ZBL envelope degree 66
+
+where sscale , the training-set root-mean-square force, and 
+
+sshift are training-set statistics (Sec. S6.1) held constant in the backward pass. 
+
+## S2.4 Short-range pair repulsion 
+
+Both models add a fixed screened-Coulomb repulsion of Ziegler–Biersack–Littmark form [14] on atom pairs, in-cluding in OrbACE-O , whose message-passing graph is not atom-based: 
+
+EZBL = X
+
+> A<B
+
+k Z AZB
+
+rAB 
+
+φ
+
+ rAB 
+
+aAB 
+
+
+
+fenv (rAB ),k = 14 .3996 eV Å,
+
+(S8) with the universal four-term screening function 
+
+φ(x) = 
+
+> 4
+
+X
+
+> k=1
+
+ck e−dk x,
+
+c = (0 .1818 , 0.5099 , 0.2802 , 0.028 17) ,
+
+d = (3 .2, 0.9423 , 0.4028 , 0.2016) ,
+
+(S9) and the screening length 
+
+aAB = 0.4543 × 0.529 Å
+
+Z0.300  
+
+> A
+
++ Z0.300 
+
+> B
+
+. (S10) The prefactor and exponent are those of the reference im-plementation, frozen by default, not the published uni-versal screening length ( 0.8854 a0, exponent 0.23 ): they give aAB = 0 .070 Å for a carbon pair against 0.155 Å, a harder wall. The c and d coefficients are the published fit. The envelope fenv is Eq. (S2) with degree 6 against a pair cutoff equal to the sum of covalent radii, confining the term to core repulsion. 
+
+# S3 Details of the orbital model 
+
+## S3.1 The self-consistent field 
+
+The SCF uses PySCF [34] at a chosen Gaussian basis (STO-3G by default), restricted Hartree–Fock for closed shells and restricted open-shell Hartree–Fock otherwise, converged to 10 −10 Eh in at most 200 iterations with a second-order solver as fallback, on CPU or on GPU through gpu4pyscf . The basis is a featurization basis, not an accuracy basis: STO-3G is poor for an energy, but which orbital sits where, how strongly two orbitals cou-ple and how polarized a bond is are qualitatively correct and smooth in the geometry. What matters is that the same basis and localizer are used for data preparation, training and inference. 
+
+## S3.2 Orbital localization 
+
+Canonical orbitals are delocalized, not transferable, and change character discontinuously at eigenvalue crossings, so OrbACE-O localizes them into cores, bonds and lone pairs, which recur across molecules. The doubly occu-pied ( ni > 1.5), singly occupied and virtual ( ni < 0.5)blocks are localized independently, by Foster–Boys [35], matched to OrbACE-O ’s moment-based features, or by Pipek–Mezey [36], which preserves σ/π separation. A localized set is not a Fock eigenbasis, so the orbital energy is redefined as the diagonal of the Fock matrix rebuilt from the rotation-invariant P,
+
+Fii = C⊤ 
+
+> loc
+
+F C loc 
+
+
+
+> ii
+
+, F = h + vHF [P], (S11) which becomes scalar node feature 0; the off-diagonal 
+
+Fij , zero in the canonical basis, are the couplings car-ried on the edges. Along a trajectory the localizer can be warm-started from the previous coefficients pro-jected into the current occupied space and Löwdin-orthonormalized, 
+
+C0 = Cguess G−1/2,
+
+Cguess = C C ⊤S C prev ,
+
+G = C⊤
+
+> guess
+
+S C guess ,
+
+(S12) 
+
+## S3.3 Orbital species 
+
+In place of the atomic number, OrbACE-O labels each orbital by a collision-free encoding of (dominant element, 24 dominant angular momentum, occupancy class), 
+
+si = Zdom  
+
+> i
+
+· 15 + ℓdom  
+
+> i
+
+· 3 + ci, (S13) with Adom  
+
+> i
+
+= arg max A |wiA | from the weights of Eq. (8), 
+
+ℓdom  
+
+> i
+
+the angular channel carrying the largest squared-coefficient mass (channels ℓ ≥ 4 folded into g), and 
+
+ci ∈ { 0, 1, 2} for virtual, singly and doubly occupied or-bitals. The stride 15 is the product of the two inner cardinalities, so triples never collide; the table is sized to 
+
+max i si + 1 for the dataset, since clamped indices would silently merge orbital types. 
+
+## S3.4 Scalar node features 
+
+Each orbital carries the ten scalars of Table S2, each a diagonal expectation value in the localized MO ba-sis against the appropriate AO integral matrix, with 
+
+⟨r2⟩i referred to the molecular centre of geometry by Eq. (S30). Feature 5 satisfies 
+
+X 
+
+> i
+> 12
+
+ni (hii + Fii ) = Eelec , (S14) the exact Hartree–Fock electronic energy. The network does not receive the raw value, which would let a readout reproduce the electronic energy by summation: feature 5 belongs to group A of Sec. S3.7, normalized per orbital in a way invariant to rescaling and shifting. Features 6–9 derive from the orbital second-moment tensor 
+
+Qab i = ⟨ψi|rarb|ψi⟩ − ri,a ri,b , (S15) the covariance of the electron position within orbital i,whose trace gives the spread 
+
+σi = pTr Qi = p⟨r2⟩i − | ri|2 (S16) and whose eigenvalues describe shape. Two auxiliary groups complete the 30 -dimensional input: a binary 15-dimensional encoding of which shells 1s, . . . , 5g con-tribute, and the squared coefficient mass in each of the 5 angular channels. 
+
+## S3.5 Edge features 
+
+Each edge carries the six MO-basis matrix elements of Table S3. Pipek–Mezey and Foster–Boys localization rotate the occupied and virtual blocks unitarily, so the localized orbitals remain orthonormal and Sij vanishes on every edge (below 10 −13 in practice): the channel carries no in-formation, and the independent content is five couplings per edge. J, K and giiii come from the single O(n5)
+
+two-electron transformation, materialized only on graph edges. Each localized orbital is defined only up to sign, and Fij and hij change sign with either orbital, so the network receives their magnitudes; Jij , Kij and |∆εij |
+
+are unaffected by the signs. 
+
+## S3.6 Neighbor list, degenerate edges, and window pruning 
+
+Edges connect orbitals whose stored centroids lie within 
+
+rmax , while edge vectors are rebuilt from the anchored positions in every forward pass. Orbitals sharing a dom-inant atom can coincide after anchoring, so edges shorter than 10 −4 Å are masked before any length or harmonic is evaluated; masking afterwards gives 0 · NaN = NaN 
+
+in the backward pass, which the global sspread would spread across the batch. Optionally, only the w high-est occupied and w lowest virtual orbitals are retained; deep cores are absorbed by the per-species baseline, and pruning them shrinks organic graphs three- to fivefold. The dominant atom is a discrete label of a contin-uous quantity. Writing Eq. (13) as sspread ˜ri + (1 −
+
+sspread )RAdom  
+
+> i
+
+shows that a switch of dominant atom moves the node by (1 − sspread ) times the bond vector; the polarization, referred to the dominant nucleus, jumps by the whole bond vector, and if the two atoms differ in element the species changes too. The jump in position vanishes only at sspread = 1 , whereas the trained mod-els have sspread between 0.89 and 1.04 . In the rMD17 training frames the two largest weights lie within 0.02 of each other for 38% of benzene’s orbitals and for 9% and 11% of those of ethanol and aspirin, almost all in bonds between like atoms. 
+
+## S3.7 Embeddings 
+
+The orbital species is one-hot encoded as the node at-tribute ai and passed through an equivariant linear layer to seed the scalar node features. The 30 -dimensional scalar input is split into four groups, each normalized separately by a layer normalization before fusion (Ta-ble S4). A single normalization would let group D set the scale for all thirty channels. The groups pass through a SiLU perceptron of widths (2 m, m, m ) whose output is added to the species embedding, and a bounded, identity-centered occupation gate then modulates the node features, 
+
+gi = 1 + m tanh  MLP( Fii , n i),m = mmax σ(θ), mmax = 0 .5, θ = −2.2, (S17) with hi ← gi hi and a zero-initialized output layer, so gi ≡ 1 at initialization. Its layer-normalized input pair maps to ±(1 , −1) , so the gate separates occupied from virtual orbitals but does not see the orbital en-ergy. The six edge features are fused with the radial embedding through a base projection plus a bounded, zero-initialized residual, 
+
+eij = b(rij ) + 
+
+h
+
+base( cij ) + β res( cij )
+
+i
+
+ϕcut (rij ),β = βmax σ(θ), βmax = 0 .5,
+
+(S18) with cij the layer-normalized couplings and b the Bessel embedding. 25 Table S2: The ten scalar node features of OrbACE-O .
+
+index symbol description units 0 Fii Fock diagonal (orbital energy) in the localized basis Eh
+
+1 ni occupancy, ∈ { 0, 1, 2} dimensionless 2 hii core-Hamiltonian diagonal Eh
+
+3 giiii two-electron self-repulsion (ii |ii ) Eh
+
+4 ⟨r2⟩i spatial second moment about ¯R, Eq. (S30) a20
+
+5 12 ni(hii + Fii ) orbital partition energy Eh
+
+6 σi orbital spread a0
+
+7–9 λ1 ≥ λ2 ≥ λ3 quadrupole eigenvalues a20
+
+Table S3: The six chemical edge features of OrbACE-O .
+
+quantity definition interpretation 
+
+Fij [C⊤FC ]ij Fock coupling: direct orbital interaction strength 
+
+Jij (ii |jj ) Coulomb: classical density–density repulsion 
+
+Kij (ij |ji ) exchange: same-spin quantum interaction 
+
+hij [C⊤hC ]ij core-Hamiltonian coupling, isolating one-electron effects 
+
+|∆εij | |Fii − Fjj | energy gap: the perturbation-theory denominator 
+
+Sij [C⊤SC ]ij MO overlap: δij for the orthonormal localized set 
+
+Table S4: The four normalization groups of OrbACE-O ’s scalar node input. 
+
+group content dimension scale A orbital energies, occupancy, integrals, ⟨r2⟩i (features 0–5) 6 mixed: Eh, a20, dimensionless B AO shell encoding 15 {0, 1}
+
+C per-ℓ coefficient norms 5 [0 , 1] , P ≈ 1
+
+D shape invariants (features 6–9) 4 a0, a20, O(1 –10 2)
+
+## S3.8 Readout and pooling onto atoms 
+
+The per-orbital interaction energy follows Eq. (S7) with 
+
+i running over orbitals. In parallel, an atom energy head pools the scalar channels of every interaction layer onto atoms with the Mulliken weights, 
+
+xA = X
+
+> i
+
+wiA 
+
+h
+
+h(1)  
+
+> i
+
+∥ · · · ∥ h(L)
+
+> i
+
+i
+
+> scalars
+
+, (S19) and maps them through a shared SiLU perceptron to a correction Ecorr  
+
+> A
+
+summed into Ecorr , a channel for nat-urally atomic contributions such as those removed by window pruning. 
+
+## S3.9 The frozen baseline 
+
+For OrbACE-O the species baseline of Eq. (5) is 
+
+E0 = X
+
+> i
+
+E0 
+
+> si
+
++ X
+
+> A
+
+E0,atom  
+
+> ZA
+
+, (S20) with both terms frozen; the per-element term is fitted on element counts (Sec. S6.1) and the per-orbital-species ta-ble is zero by default. No slope bs Fii is included: P 
+
+> i
+
+Fii 
+
+double-counts electron–electron repulsion, and the re-sulting geometry-dependent error would sit in a baseline excluded from the forces. 
+
+## S3.10 Long-range electrostatics 
+
+Both models offer an optional screened electrostatic term between graph sites, disabled in every reported run. Each site carries a learned charge qi = MLP( hi) and, in 
+
+OrbACE-O ’s multipole variant, a dipole μi = si pi along the frozen polarization of Eq. (10). The energy uses Ewald-damped interaction tensors [37] with α = 0 .2;
+
+OrbACE-A uses nuclei as sites, monopole-only, and in both models ELR enters the differentiated energy but not the multi-fidelity base head. The charge readout is initialized with weight standard deviation 10 −3: stan-dard initialization sends the Coulomb energy to 10 7 eV, while exact zero is a fixed point with zero gradient. 26 S4 Details of the atomic model 
+
+## S4.1 The minimal valence basis and the overlap matrix 
+
+Each atom carries its valence shell only, so nAO =
+
+nH + 4 nheavy , and each atomic orbital is a three-term contracted Cartesian Gaussian from the STO-3G valence shells [38], 
+
+χμ(r) = 
+
+> 3
+
+X
+
+> k=1
+
+dμk (x−Ax)lx (y−Ay )ly (z−Az )lz e−αμk ∥r−A∥2
+
+,
+
+(S21) with |l| ∈ { 0, 1} and the contraction coefficients premul-tiplied by the primitive normalization (2 α/π )3/4, times 
+
+(4 α)1/2 for a p function. Period-2 and period-3 ele-ments each share one set of contraction coefficients, with element-specific exponents shared between the s and p
+
+shells. With p = α + β, μ = αβ/p , product center 
+
+P = ( αA + βB)/p , PA = P − A and PB = P − B,the primitive overlap is 
+
+Sprim =
+
+ πp
+
+3/2
+
+e−μ∥A−B∥2 Y
+
+> d∈{ x,y,z }
+
+S1d  ld, m d
+
+,
+
+(S22) and since only ld, m d ∈ { 0, 1} occur, the one-dimensional factors are exhausted by four cases [39], 
+
+S1d (0 , 0) = 1 ,S1d (1 , 0) = P A d,S1d (0 , 1) = P B d,S1d (1 , 1) = P A d P B d + 12p ,
+
+(S23) selected arithmetically, 
+
+S1d = (1 − ld)(1 − md) + ld(1 − md) P A d
+
++ (1 − ld)md P B d + ldmd
+
+
+
+P A d P B d + 12p
+
+
+
+,
+
+(S24) so the whole overlap is a fixed sequence of elementwise tensor operations with no recursion or branching. Con-tracting and renormalizing to unit self-overlap gives 
+
+¯Sμν = X
+
+> k,l
+
+dμk dνl Sprim 
+
+> μk,νl
+
+, Sμν = ¯Sμν 
+
+p ¯Sμμ 
+
+p ¯Sνν 
+
+,
+
+(S25) so that Sμμ = 1 exactly, as the Wolfsberg–Helmholz form assumes. 
+
+## S4.2 Redundancy in the feature layout 
+
+The twelve node and six edge channels are not indepen-dent: because F ≡ H (Eq. 17), node features 7 and 8 coincide, as do edge features 2 and 4; node feature 11 equals feature 1 in a valence-only basis; features 4–6 are identically zero; and feature 0 is affine in feature 1 given the element, while features 2 and 3 sum to feature 1. The independent content is five scalars per atom and five per edge; the zero channels are harmless since the standardizer floors the standard deviation at 10 −6.
+
+## S4.3 Batched evaluation by block-diagonal padding 
+
+Solving one molecule at a time serializes many small double-precision eigendecompositions, a stage bound by kernel-launch latency. OrbACE-A instead pads molecules to a common size so that both matrices are exactly block diagonal, with the padded spectrum held clear of the real one: 
+
+S =
+
+Sreal 00 spad I
+
+
+
+,
+
+H =
+
+Hreal 00 εpad I
+
+
+
+,spad = 10 , εpad = 10 3 Eh.
+
+(S26) The real eigenpairs, features and gradients then agree with the per-molecule path to floating-point precision. Padded slots have zero contraction coefficients and unit exponents, so they contribute exactly zero while keeping Eq. (S22) finite, and their levels sit at 100 Eh, far above every real Hückel level; identity padding would instead create near-degeneracies with the renormalized overlap, whose eigenvalues cluster around one. Bucketing batches by AO count reduces the padding overhead from 3.38 ×
+
+to 1.47 ×.
+
+## S4.4 Embeddings and dataset-level stan-dardization 
+
+The atomic number is one-hot encoded and embedded as for OrbACE-O ; the twelve standardized node scalars pass through a SiLU perceptron of widths (2 m, m, m ) added to the species embedding, and the six standardized edge features are added to the Bessel embedding under the cutoff envelope, 
+
+eAB = b(rAB ) + proj  ˆcAB 
+
+ ϕcut (rAB ), (S27) with a zero-initialized output layer. The standardization is 
+
+ˆxk = xk − μk
+
+σk
+
+, (S28) with μk and σk fixed buffers estimated once on up to 512 training frames, not a per-sample normalization: a layer normalization would rescale each atom’s features by its own statistics, destroying the absolute magnitudes and inter-atomic ratios of features 7–9 of Table 2 that carry the physical signal. OrbACE-A has no occupation gate, since it has no orbital nodes to weight. 27 S5 Equivariance of the orbital de-scriptors 
+
+## S5.1 The orbital model’s descriptors 
+
+Since the molecular-orbital coefficients transform as 
+
+C 7 → DC , any molecular-orbital matrix element inherits two cancelling factors, 
+
+C⊤MC 7 −→ (DC )⊤ DMD ⊤(DC ) = C⊤MC ,
+
+(S29) which covers Fii , hii , and all six edge descriptors; the two-electron quantities Jij , Kij and giiii carry four such factors. The off-diagonal Fij and hij are in addition odd under the sign of either orbital, which the localizer does not fix, so they enter as magnitudes. The second moment ⟨r2⟩i needs care, because its operator carries an origin. Referred to the origin of the input frame it is not translation invariant, acquiring 2t · ri + |t|2 under 
+
+R 7 → R + t. We therefore refer it to the molecular centre of geometry ¯R = N −1at 
+
+P 
+
+> A
+
+RA,
+
+⟨r2⟩i = ⟨ψi| | r − ¯R|2 |ψi⟩, (S30) which translates with the molecule and restores both in-variances. Centring on the orbital’s own centroid would collapse the channel onto σ2 
+
+> i
+
+, whereas Eq. (S30) equals 
+
+σ2 
+
+> i
+
++ |ri − ¯R|2 and still separates a diffuse orbital from a compact one far from the centre. The spread and the quadrupole eigenvalues are unaffected by the choice. Oc-cupancies are invariant by definition and the partition energy is a combination of invariants; the per-ℓ coeffi-cient norms are invariant because D is orthogonal within each shell, and the shell encoding records only which shell types carry weight. The Mulliken weights of Eq. (8) are invariant by the block argument of Sec. 6.1, which matters because they define the node positions. The geometric quantities are carried in the channel their degree requires. The centroid is the expectation of the position operator, so the anchored position of Eqs. (12)–(13), an affine combination of nuclear positions with invariant coefficients summing to one, is a proper 
+
+1o object, which makes the orbital graph itself equivari-ant. The polarization is a difference of two vectors and likewise 1o, and the traceless quadrupole transforms by congruence and is 2e.Two qualifications apply to OrbACE-O alone. The argument assumes the localizer returns the image of the original localized set. OrbACE-O is not guaran-teed to be invariant to distinct orbital-localization solu-tions, so switching between such solutions along a geom-etry trajectory could introduce artificial discontinuities in the predicted potential energy surface. And because 
+
+OrbACE-O ’s descriptors are cached, the model is equiv-ariant in geometry alone only because the featurizer is itself equivariant and the inference path recomputes it; a rotated geometry presented with cached, unrotated de-scriptors would give a wrong answer that nothing in the model would detect. Several natural constructions are avoided deliberately: raw coefficients Cμi , which rotate with the AO index; per-orbital Mulliken populations diag( PS ), which rota-tion redistributes within a shell, hence the shell sums of Table 2; Cartesian components of the polarization or quadrupole placed in scalar channels; and the eigenvec-tors of the quadrupole, which are frame-dependent and ill-defined within a degenerate eigenspace, and whose orientational content the traceless quadrupole supplies instead. 
+
+# S6 Training protocol 
+
+## S6.1 Training-set statistics and the E0
+
+## regression 
+
+Three statistics are computed on the training split alone and stored on the checkpoint: the average neighbor count ¯N that normalizes the message sum of Eq. (S3), the shift sshift , the mean per-node interaction energy af-ter E0 subtraction, and the scale sscale = ς, the root-mean-square force component. The per-element baseline is a least-squares regression of the total energies on el-ement counts, stored as a difference from the reference isolated-atom values, 
+
+E0,atom  
+
+> Z
+
+= E0,fit  
+
+> Z
+
+− E0,ref  
+
+> Z
+
+, (S31) with the references taken from the dataset’s 
+
+IsolatedAtom frames when present and otherwise from single-atom Hartree–Fock at the feature basis; all splits must share them, or predictions and references differ by a constant per element. 
+
+## S6.2 Optimization protocol 
+
+Training uses Adam or AdamW with AMSGrad, a linear learning-rate warmup, and a reduce-on-plateau sched-ule with a floor of 10 −6. An exponential moving aver-age of the weights with decay 0.999 [40], activated af-ter warmup from the current weights, is used for vali-dation, early stopping and checkpoints, and stochastic weight averaging [41] is available as a final phase. The loss weights follow a two-stage schedule that raises the energy weight once the forces are fitted, resetting the best-validation record and early-stopping patience at the transition (weights in Table 6). Gradients are clipped at norm 10 , batches with non-finite losses are skipped, and under bfloat16 autocast nuclear positions stay in single precision. The trainer keeps the best-validation, best-force, final and averaged models separately, since the best-force checkpoint rarely coincides with the best-validation one. Because OrbACE-A ’s featurizer is launch-bound (Sec. S4.3), its default batch size is 64 with the learning rate scaled by p64 /16 , unless a batch size is supplied. The trade is small: at 1000 epochs OrbACE-A’s direct arm reaches 3.162 meV/atom at batch size 64 28 and 3.045 at 16, a 3.8% difference that a single seed does not resolve. 
+
+# S7 Data and inference pipelines 
+
+## S7.1 Dataset curation by farthest-point sampling 
+
+Training and validation splits are selected by farthest-point sampling in a descriptor space, either a geome-try mode (normalized composition plus sorted Coulomb-matrix eigenvalues) or an orbital mode (per-frame mean and standard deviation of the ten orbital scalars plus composition). Descriptors are standardized per dimen-sion and greedy selection repeatedly adds 
+
+xk+1 = arg max  
+
+> x / ∈S
+
+min  
+
+> y∈S
+
+∥x − y∥2, (S32) from a random seed, at cost O(Nsel Ntot ) with a running minimum-distance array. The training and validation subsets are carved from the selection, the remainder be-comes the test set, and isolated-atom frames are propa-gated to every subset. 
+
+## S7.2 Feature precomputation, and its absence 
+
+For OrbACE-O , a parallel preparation step runs the SCF, localization, featurization, an optional baseline and the 
+
+E0 subtraction per frame, and writes per-frame archives whose metadata record the basis, localizer and baseline. The features are baseline-independent (Eq. 35), so base-lines are attached by cheap re-baselining passes, and a Hartree–Fock baseline is free because the preparation pass already stored its energy and forces. For OrbACE-A 
+
+there is nothing electronic to precompute. 
+
+## S7.3 Inference, molecular dynamics, and the warm-start caveat 
+
+Both models expose an ASE calculator [42] returning energies, forces and stress, with the absolute energy re-constructed from the E0 values stored on the check-point and, for a regular model, the recomputed base-line. Warm-starting OrbACE-O ’s SCF and localizer from the previous dynamics step is supported but off by de-fault: a warm-started SCF converges to a density that differs at the 10 −9 level, which diagonalization within near-degenerate subspaces and an iterative localizer am-plify into a feature shift that puts a model trained on cold features out of distribution, with nothing to flag it but degraded accuracy. OrbACE-A runs no SCF or lo-calizer and is deterministic and history-independent by construction. 
+
+# S8 Cost and complexity 
+
+For OrbACE-O , the per-frame featurization cost is the SCF, the localization and the integral transformations, of which the O(n5MO ) AO-to-MO transformation of the two-electron integrals dominates asymptotically; the one-electron transforms are O(n3MO ). A small ba-sis and window pruning keep nMO tractable, and the stage runs once, offline. For OrbACE-A the overlap is 
+
+O(n2AO ), the two eigendecompositions are O(n3AO ) and form the bottleneck, and the contractions of Eq. (29) cost O(n2AO natoms + nAO n2atoms ), on matrices a few tens on a side. There is no O(n5) term and no iteration count, but the solve is paid on every forward pass. OrbACE-A ’s graph has one node per atom and OrbACE-O ’s one per re-tained orbital, a small multiple of the atom count, which makes OrbACE-O ’s training step the more expensive; at inference every OrbACE-O call needs an SCF and a local-ization, which is also why a regular Hartree–Fock base-line is so costly for OrbACE-A (Table S5). Both mod-els are implemented in PyTorch on e3nn [13] and the MACE [5] modules; OrbACE-A ’s electronic solve needs no external quantum-chemistry library, while OrbACE-O 
+
+uses PySCF [34]. 
+
+# S9 Supplementary results 
+
+## S9.1 The two models on revised MD17 at matched capacity 
+
+On ANI-1x the two models differed in configuration, 
+
+OrbACE-O running 2 layers at rmax = 6 Å against 
+
+OrbACE-A ’s 3 at 5 Å. The rMD17 campaign removes most of that confound: both models run at 4 layers and 150 channels with the same correlation order, mean-squared loss and force-to-energy weight ratio, optimizer, learning rate, batch size, seed and 12,000 epoch cap, on identical splits, differing only in each model’s default cut-off. Table S6 gives means over all ten molecules. Within OrbACE-O the regular schemes lead as they do within OrbACE-A , regular xTB at 27 .2 meV and regular HF at 44 .2, with the direct and mfdh arms trailing to-gether at 66 .4 to 68 .1, whereas OrbACE-A ’s mfdh arms are markedly worse than its direct model. OrbACE-A is ahead in every arm, so removing the depth and cutoff confound does not reverse the conclusion of Sec. 9.4. The gap is larger than on ANI-1x, a factor of 28 in energy and 6 in force on the direct arm against three there, and the two models also train differently. Over all seventy runs in each family OrbACE-O reaches a median final training loss of 0.24 against 0.014 and stops at a me-dian epoch of 1,737 against 6,688 , its plateau scheduler having reached the 10 −6 learning-rate floor before the 
+
+12 ,000 epoch cap that OrbACE-A reaches. It also carries more parameters at the same width, because its nodes span five to ten orbital species where OrbACE-A ’s span two to four elements, and through its equivariant orbital 29 Table S5: Cost structure of the two models. nMO and nAO are the retained orbital and valence AO counts.                      
+
+> OrbACE-O OrbACE-A
+> Featurizer self-consistent, iterative closed form, one shot Dominant featurizer term O(n5MO )integral transform O(n3AO )eigensolve Featurizer precision double (library) double (required, see Sec. 5.3) When paid once per frame, offline every forward pass Graph nodes per atom several (fewer after pruning) exactly one Preparation cost dominant one-time cost negligible Per-step inference cost SCF +localization, localization dominant two small eigensolves Bottleneck character compute-bound launch-bound, hence batched
+
+Table S6: Revised MD17 at matched depth and width, means over all ten molecules, one model per molecule. Total energy MAE E in meV, force MAE F in meV/Å. The ratio columns give OrbACE-O over OrbACE-A .                             
+
+> OrbACE-A OrbACE-O ratio Learning scheme EFEFEF
+> direct 2.37 5.1 66.42 29.5 28.1 5.7 regular HF 1.41 3.7 44.21 17.8 31.4 4.8 regular xTB 0.58 2.7 27.23 10.5 46.9 3.9
+> mfdh HF 6.76 5.9 68.14 30.3 10.1 5.1
+> mfdh xTB 4.87 4.9 66.71 29.9 13.7 6.1
+
+embedding and Mulliken-pooled atom head, so the com-parison is matched in depth and width but not in pa-rameter count. On naphthalene OrbACE-O ’s regular-HF arm reaches 80 .8 meV against 46 .6 for its direct arm, the only case in either family where an HF baseline substan-tially worsens the energy; dropping naphthalene moves the two regular ratios only from 31 .4 to 30 .9 and from 
+
+46 .9 to 46 .6.
+
+## S9.2 Validating the spectral derivative 
+
+Section 5.4 claimed that broadened eigenvector pertur-bation theory is qualitatively wrong at degeneracies and that the error is specific to W. The analytic derivative of a random linear functional of the features was com-pared against a double-precision central finite difference under three schemes: the divided difference of Eq. (25), the broadened form of Eq. (24) for ϵ from 10 −2 to 10 −12 ,and the broadened form after a random orthogonal ro-tation of the eigenvectors within each degenerate block. Methane’s t2 triplet, ammonia’s e doublet and benzene’s 
+
+π pairs are exactly degenerate, with smallest occupied gaps of 10 −15 Eh or below; water, whose smallest occu-pied gap is 2.3 × 10 −2 Eh, is the control on which broad-ening must converge. Geometries were built from shared trigonometric literals, since an ammonia geometry given to four decimals is only C3v to about 3 × 10 −4, which opens the doublet to 6 × 10 −5 and silently retires it from the test. The divided difference agrees with the finite difference to between 3 × 10 −10 and 5 × 10 −9 relative on all four molecules, the floor of a double-precision central difference, and rotating the eigenvectors within a degen-erate block moves it by at most 9 × 10 −15 , confirming Proposition 2 numerically. Broadening fails as predicted (Table S7). On the control its error falls by four orders of magnitude to the finite-difference floor; on each degenerate molecule it stops improving below ϵ ≈ 10 −4 and settles at 10 
+
+to 29 percent, and rotating the eigenvectors within a block changes the gradient by 0.25 to 0.31 , comparable to the error itself. The broadened derivative is there-fore not a function of the geometry at all but of the basis the eigensolver happened to return. The mech-anism is a single annihilated term. For an occupied pair sharing an occupation, W’s divided difference is 
+
+(2 fiϵi − 2fj ϵj )/(ϵi − ϵj ) = 2 f , evaluated as +2 .000 on an exactly degenerate pair, while broadening returns 
+
+2f d 2/(d2 + ϵ) → 0, evaluated as 0.000 . Within a block this leaves L = f ′(ω)I in place of f ′(ω)11 ⊤, whose Hadamard product is not invariant under rotation of the block. For P the numerator 2( fi − fj ) vanishes identi-cally across a degenerate pair, and both schemes return bit-identical L.Table S8 confirms the localization to W. Under broad-ening W is wrong by about eight percent for methane and four for benzene, independently of ϵ, while P’s error is three to eight orders of magnitude smaller and falls with ϵ, from 2.1 × 10 −6 to 5.4 × 10 −10 as ϵ goes from 
+
+10 −6 to 10 −12 , with W fixed at 7.6 × 10 −2. The local-ization holds within the P/W pair only: broadening the orthogonalizer S−1/2 as well, whose spectrum is as de-generate as the Hamiltonian’s in a symmetric molecule, corrupts P by around 2 × 10 −1 upstream, which is why the P column applies broadening to the density-matrix step alone. 30 Table S7: The broadened form of Eq. (24) does not converge at a degeneracy. Relative error of the analytic gradient against a double-precision central finite difference, over the broadening parameter ϵ, followed by the change in that gradient under a random orthogonal rotation of the eigenvectors within each degenerate block at ϵ = 10 −12 . Water is a control with no degeneracy, where the error falls to the finite-difference floor and the rotation has no block to act on; on the other three the error stops improving below ϵ ≈ 10 −4 and settles at tens of percent, and the surviving error is of the same size as the change produced by rotating the basis, so it is not a function of the geometry alone.                                                                                                   
+
+> relative error at ϵ=basis Molecule 10 −210 −410 −610 −810 −10 10 −12 rotation H2O (control) 1.8×10 −24.6×10 −44.7×10 −64.8×10 −81.4×10 −91.4×10 −96.1×10 −15
+> CH 4(Td)1.7×10 −11.0×10 −11.0×10 −11.0×10 −11.0×10 −11.0×10 −12.5×10 −1
+> NH 3(C3v)5.9×10 −12.8×10 −12.8×10 −12.8×10 −12.8×10 −12.8×10 −12.9×10 −1
+> C6H6(D6h)4.4×10 −13.0×10 −12.9×10 −12.9×10 −12.9×10 −12.9×10 −13.1×10 −1
+
+Table S8: Accuracy of the spectral derivative split by spectral function. Relative error against a double-precision central finite difference, reported for the energy-weighted density matrix W and, for reference, for P. Broadening is applied to the density-matrix step alone, which is what isolates the error to W. P’s residual is not identically zero: degeneracy contributes nothing to it, but the occupied/virtual pairs carry the HOMO–LUMO gap in the denominator, where broadening perturbs 1/d by O(ϵ/d 2) and the error duly vanishes with ϵ. The claim the last column supports is therefore the ratio rather than a zero. 
+
+Molecule Scheme rel. err. in W rel. err. in P ratio CH 4 divided difference (Eq. 25) 9.1 × 10 −10 5.5 × 10 −10 2
+
+CH 4 broadened, ϵ = 10 −6 7.6 × 10 −2 2.1 × 10 −6 4 × 10 4
+
+CH 4 broadened, ϵ = 10 −12 7.6 × 10 −2 5.4 × 10 −10 1 × 10 8
+
+C6H6 divided difference (Eq. 25) 5.7 × 10 −10 3.5 × 10 −10 2
+
+C6H6 broadened, ϵ = 10 −6 3.9 × 10 −2 2.5 × 10 −5 2 × 10 3
+
+31 References 
+
+[1] Jörg Behler and Michele Parrinello. Gener-alized Neural-Network Representation of High-Dimensional Potential-Energy Surfaces. Phys. Rev. Lett. , 98:146401, 2007. [2] Albert P. Bartók, Risi Kondor, and Gábor Csányi. On representing chemical environments. Phys. Rev. B, 87:184115, 2013. [3] Simon Batzner, Albert Musaelian, Lixin Sun, Mario Geiger, Jonathan P. Mailoa, Mordechai Kornbluth, Nicola Molinari, Tess E. Smidt, and Boris Kozinsky. E(3)-equivariant graph neural networks for data-efficient and accurate interatomic potentials. Nat. Commun. , 13:2453, 2022. [4] Ralf Drautz. Atomic cluster expansion for accurate and transferable interatomic potentials. Phys. Rev. B, 99:014104, 2019. [5] Ilyes Batatia, Dávid Péter Kovács, Gregor N. C. Simm, Christoph Ortner, and Gábor Csányi. MACE: Higher Order Equivariant Message Passing Neural Networks for Fast and Accurate Force Fields. In Advances in Neural Information Processing Sys-tems (NeurIPS) , 2022. [6] Zhuoran Qiao, Matthew Welborn, Animashree Anandkumar, Frederick R. Manby, and Thomas F. Miller III. OrbNet: Deep learning for quantum chemistry using symmetry-adapted atomic-orbital features. J. Chem. Phys. , 153:124111, 2020. [7] Anders S. Christensen, Sai Krishna Sirumalla, Zhuoran Qiao, Michael B. O’Connor, Daniel G. A. Smith, Feizhi Ding, Peter J. Bygrave, Animashree Anandkumar, Matthew Welborn, Frederick R. Manby, and Thomas F. Miller III. OrbNet Denali: A machine learning potential for biological and or-ganic chemistry with semi-empirical cost and DFT accuracy. J. Chem. Phys. , 155:204103, 2021. [8] Zhuoran Qiao, Anders S. Christensen, Matthew Welborn, Frederick R. Manby, Anima Anandkumar, and Thomas F. Miller III. Informing geometric deep learning with electronic interactions to accelerate quantum chemistry. Proc. Natl. Acad. Sci. U.S.A. ,119:e2205221119, 2022. [9] K. T. Schütt, M. Gastegger, A. Tkatchenko, K.-R. Müller, and R. J. Maurer. Unifying machine learn-ing and quantum chemistry with a deep neural net-work for molecular wavefunctions. Nat. Commun. ,10:5024, 2019. [10] Oliver Unke, Mihail Bogojeski, Michael Gastegger, Mario Geiger, Tess Smidt, and Klaus-Robert Müller. SE(3)-equivariant prediction of molecu-lar wavefunctions and electronic densities. In Ad-vances in Neural Information Processing Systems 34 (NeurIPS) , 2021. [11] Oliver T. Unke, Stefan Chmiela, Michael Gastegger, Kristof T. Schütt, Huziel E. Sauceda, and Klaus-Robert Müller. SpookyNet: Learning force fields with electronic degrees of freedom and nonlocal ef-fects. Nat. Commun. , 12:7273, 2021. [12] Dylan M. Anstine, Roman Zubatyuk, and Olexandr Isayev. AIMNet2: a neural network potential to meet your neutral, charged, organic, and elemental-organic needs. Chem. Sci. , 16(23):10228–10244, 2025. [13] Mario Geiger, Tess Smidt, et al. e3nn: Eu-clidean Neural Networks. https://github.com/ e3nn/e3nn , 2022. [14] J. F. Ziegler, J. P. Biersack, and U. Littmark. The Stopping and Range of Ions in Solids . Pergamon, New York, 1985. [15] R. S. Mulliken. Electronic Population Analysis on LCAO-MO Molecular Wave Functions. I. J. Chem. Phys. , 23:1833, 1955. [16] Max Wolfsberg and Lindsay Helmholz. The Spec-tra and Electronic Structure of the Tetrahedral Ions MnO − 
+
+> 4
+
+, CrO −−  
+
+> 4
+
+, and ClO − 
+
+> 4
+
+. J. Chem. Phys. , 20:837, 1952. [17] Roald Hoffmann. An Extended Hückel Theory. I. Hydrocarbons. J. Chem. Phys. , 39:1397, 1963. [18] Per-Olov Löwdin. On the Non-Orthogonality Prob-lem Connected with the Use of Atomic Wave Func-tions in the Theory of Molecules and Crystals. J. Chem. Phys. , 18:365, 1950. [19] Ju. L. Daleckii and S. G. Krein. Integration and dif-ferentiation of functions of Hermitian operators and applications to the theory of perturbations. Amer. Math. Soc. Transl. (2) , 47:1, 1965. [20] Rajendra Bhatia. Matrix Analysis . Springer, New York, 1997. Ch. V. [21] Nicholas J. Higham. Functions of Matrices: Theory and Computation . SIAM, Philadelphia, 2008. [22] I. Mayer. Charge, bond order and valence in the ab initio SCF theory. Chem. Phys. Lett. , 97:270, 1983. [23] Christoph Bannwarth, Sebastian Ehlert, and Ste-fan Grimme. GFN2-xTB: An Accurate and Broadly Parametrized Self-Consistent Tight-Binding Quan-tum Chemical Method. J. Chem. Theory Comput. ,15:1652, 2019. 32 [24] Raghunathan Ramakrishnan, Pavlo O. Dral, Matthias Rupp, and O. Anatole von Lilienfeld. Big Data Meets Quantum Chemistry Approximations: The ∆-Machine Learning Approach. J. Chem. The-ory Comput. , 11:2087–2096, 2015. [25] Peter J. Huber. Robust Estimation of a Location Parameter. Ann. Math. Statist. , 35:73, 1964. [26] Justin S. Smith, Ben Nebgen, Nicholas Lubbers, Olexandr Isayev, and Adrian E. Roitberg. Less is more: Sampling chemical space with active learn-ing. J. Chem. Phys. , 148:241733, 2018. [27] Jeng-Da Chai and Martin Head-Gordon. System-atic optimization of long-range corrected hybrid density functionals. J. Chem. Phys. , 128:084106, 2008. [28] P. C. Hariharan and John A. Pople. The influence of polarization functions on molecular orbital hydro-genation energies. Theor. Chim. Acta , 28:213–222, 1973. [29] Anders S. Christensen and O. Anatole von Lilien-feld. On the role of gradients for machine learning of molecular energies and forces. Mach. Learn.: Sci. Technol. , 1:045018, 2020. [30] Stefan Chmiela, Alexandre Tkatchenko, Huziel E. Sauceda, Igor Poltavsky, Kristof T. Schütt, and Klaus-Robert Müller. Machine learning of accurate energy-conserving molecular force fields. Sci. Adv. ,3:e1603015, 2017. [31] Dávid Péter Kovács, Cas van der Oord, Jiri Kucera, Alice E. A. Allen, Daniel J. Cole, Christoph Ortner, and Gábor Csányi. Linear Atomic Cluster Expan-sion Force Fields for Organic Molecules: Beyond RMSE. J. Chem. Theory Comput. , 17:7696–7711, 2021. [32] Filippo Bigi, Marcel F. Langer, and Michele Ceri-otti. The dark side of the forces: assessing non-conservative force models for atomistic machine learning. In Proceedings of the 42nd International Conference on Machine Learning (ICML) , volume 267 of Proceedings of Machine Learning Research ,pages 4384–4414, 2025. [33] Johannes Gasteiger, Janek Groß, and Stephan Gün-nemann. Directional Message Passing for Molecular Graphs. In International Conference on Learning Representations (ICLR) , 2020. Published under the name Klicpera. [34] Qiming Sun et al. PySCF: The Python-based Sim-ulations of Chemistry Framework. WIREs Comput. Mol. Sci. , 8:e1340, 2018. [35] S. F. Boys. Construction of Some Molecular Or-bitals to Be Approximately Invariant for Changes from One Molecule to Another. Rev. Mod. Phys. ,32:296, 1960. [36] János Pipek and Paul G. Mezey. A fast intrinsic localization procedure applicable for ab initio and semiempirical linear combination of atomic orbital wave functions. J. Chem. Phys. , 90:4916, 1989. [37] P. P. Ewald. Die Berechnung optischer und elek-trostatischer Gitterpotentiale. Ann. Phys. , 369:253, 1921. [38] W. J. Hehre, R. F. Stewart, and J. A. Pople. Self-Consistent Molecular-Orbital Methods. I. Use of Gaussian Expansions of Slater-Type Atomic Or-bitals. J. Chem. Phys. , 51:2657, 1969. [39] Larry E. McMurchie and Ernest R. Davidson. One-and two-electron integrals over Cartesian Gaussian functions. J. Comput. Phys. , 26:218, 1978. [40] B. T. Polyak and A. B. Juditsky. Acceleration of Stochastic Approximation by Averaging. SIAM J. Control Optim. , 30:838, 1992. [41] Pavel Izmailov, Dmitrii Podoprikhin, Timur Garipov, Dmitry Vetrov, and Andrew Gordon Wil-son. Averaging Weights Leads to Wider Optima and Better Generalization. In Conference on Un-certainty in Artificial Intelligence (UAI) , 2018. [42] Ask Hjorth Larsen et al. The atomic simulation environment: a Python library for working with atoms. J. Phys.: Condens. Matter , 29:273002, 2017. 33

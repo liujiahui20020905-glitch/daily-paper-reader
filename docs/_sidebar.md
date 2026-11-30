@@ -1,6 +1,9 @@
 * <a class="dpr-sidebar-root-link" href="#/">首页</a>
 * <a class="dpr-sidebar-root-link dpr-sidebar-noactive-link" href="javascript:void(0)" data-dpr-hash="#/tutorial/README">使用教程</a>
 * Daily Papers
+  * 2026-11-30 <!--dpr-date:20261130-->
+    * 精读区
+      * <a class="dpr-sidebar-item-link dpr-sidebar-item-structured" href="#/202611/30/2611.33743v1-orbace-orbital-and-atomic-cluster-expansion" data-sidebar-item="{&quot;title&quot;: &quot;OrbACE: Orbital and Atomic Cluster Expansion&quot;, &quot;link&quot;: &quot;https://arxiv.org/abs/2611.33743v1-orbace-orbital-and-atomic-cluster-expansion&quot;, &quot;score&quot;: &quot;9.0&quot;, &quot;tags&quot;: [{&quot;kind&quot;: &quot;query&quot;, &quot;label&quot;: &quot;mlip&quot;}], &quot;evidence&quot;: &quot;用于机器学习原子间势的E(3)等变团簇展开主干&quot;}">OrbACE: Orbital and Atomic Cluster Expansion</a>
   * 2026-11-29 <!--dpr-date:20261129-->
     * 精读区
       * <a class="dpr-sidebar-item-link dpr-sidebar-item-structured" href="#/202611/29/2611.27111v1-e2former-v3-atom-role-aware-equivariant-interatomic-potentials" data-sidebar-item="{&quot;title&quot;: &quot;E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials&quot;, &quot;link&quot;: &quot;https://arxiv.org/abs/2611.27111v1-e2former-v3-atom-role-aware-equivariant-interatomic-potentials&quot;, &quot;score&quot;: &quot;9.0&quot;, &quot;tags&quot;: [{&quot;kind&quot;: &quot;query&quot;, &quot;label&quot;: &quot;mlip&quot;}], &quot;evidence&quot;: &quot;原子角色感知的等变原子间势&quot;}">E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials</a>

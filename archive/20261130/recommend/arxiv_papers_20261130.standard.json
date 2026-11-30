@@ -1,0 +1,59 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-11-30T01:28:50.819402+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 0,
+    "quick_skim_target": 11,
+    "quick_selected": 0
+  },
+  "deep_dive": [
+    {
+      "id": "2611.33743v1",
+      "source": "arxiv",
+      "title": "OrbACE: Orbital and Atomic Cluster Expansion",
+      "abstract": "Accurate electronic-structure reference data are expensive, motivating interatomic potentials that learn effectively from limited training sets. We introduce OrbACE (Orbital and Atomic Cluster Expansion), a framework that supplements an E(3)-equivariant cluster-expansion backbone with inexpensive electronic-structure descriptors. On ANI-1x at the $ω$B97X/6-31G* level, its atom-centered variant, OrbACE-A, trained on 10,000 configurations and evaluated on 442,000 held-out configurations, achieves energy and force mean absolute errors of 3.16 meV/atom and 76 meV/angstrom in direct learning, compared with 9.61 meV/atom and 146 meV/angstrom for MACE with matched backbone settings. This reduces the energy error by a factor of three and approximately halves the force error. Its energy error is also below that of the best delta-corrected MACE baseline, 5.00 meV/atom, although its force error is slightly higher. Combining OrbACE-A with a Hartree-Fock delta baseline further reduces the errors to 1.48 meV/atom and 35 meV/angstrom.   OrbACE-A builds atom- and pair-resolved invariants from a non-self-consistent extended-Hueckel model evaluated within the differentiable forward pass, yielding forces consistent with the predicted energy. The orbital variant, OrbACE-O, instead uses localized Hartree-Fock orbitals as graph nodes, with scalar and equivariant electronic descriptors. Its forces are evaluated at fixed descriptors, omitting their response to nuclear motion. In direct learning on ANI-1x, its energy error is approximately three times that of OrbACE-A. The three benchmarks considered (ANI-1x, revised MD17, and 3BPA) cover neutral, closed-shell, non-periodic molecules containing H, C, N, and O. Performance outside this domain remains to be established.",
+      "authors": [
+        "Etinosa Osaro",
+        "Dario Rocca"
+      ],
+      "primary_category": "physics.chem-ph",
+      "categories": [
+        "physics.chem-ph",
+        "cs.LG",
+        "physics.comp-ph"
+      ],
+      "published": "2026-11-25T04:04:44+00:00",
+      "link": "https://arxiv.org/pdf/2611.33743v1",
+      "tags": [
+        "keyword:mlip",
+        "query:mlip"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "E(3)-equivariant cluster expansion backbone for machine learning interatomic potentials",
+      "llm_evidence_cn": "用于机器学习原子间势的E(3)等变团簇展开主干",
+      "llm_evidence": "用于机器学习原子间势的E(3)等变团簇展开主干",
+      "canonical_evidence": "用于机器学习原子间势的E(3)等变团簇展开主干",
+      "llm_tldr_en": "OrbACE augments an E(3)-equivariant cluster-expansion interatomic potential with cheap electronic-structure descriptors, cutting energy error threefold versus MACE on ANI-1x with only 10k training configurations.",
+      "llm_tldr_cn": "针对电子结构参考数据昂贵、原子间势难以从有限样本高效学习的问题，作者提出OrbACE框架，在E(3)等变团簇展开主干上补充廉价电子结构描述符，并构建原子中心变体OrbACE-A。在ANI-1x数据集上仅用1万构型训练、在44万余构型上评估，能量与力平均绝对误差分别为3.16 meV/atom与76 meV/Å，相比同等主干设置的MACE能量误差降低约三倍、力误差约减半。结果表明引入物理描述符能显著提升数据效率与精度，为小样本机器学习势提供可复用方案。",
+      "llm_tldr": "针对电子结构参考数据昂贵、原子间势难以从有限样本高效学习的问题，作者提出OrbACE框架，在E(3)等变团簇展开主干上补充廉价电子结构描述符，并构建原子中心变体OrbACE-A。在ANI-1x数据集上仅用1万构型训练、在44万余构型上评估，能量与力平均绝对误差分别为3.16 meV/atom与76 meV/Å，相比同等主干设置的MACE能量误差降低约三倍、力误差约减半。结果表明引入物理描述符能显著提升数据效率与精度，为小样本机器学习势提供可复用方案。",
+      "llm_title_zh": "OrbACE：轨道与原子团簇展开",
+      "llm_motivation_cn": "电子结构参考数据昂贵，亟需能从有限训练集中高效学习的原子间势。",
+      "llm_method_cn": "提出OrbACE框架，在E(3)等变团簇展开主干上补充廉价电子结构描述符，并给出原子中心变体OrbACE-A。",
+      "llm_result_cn": "在ANI-1x上仅用1万构型训练，能量与力误差为3.16 meV/atom和76 meV/Å，明显优于同等设置的MACE。",
+      "llm_conclusion_cn": "融合电子结构描述符可显著提升机器学习势的数据效率与精度。",
+      "llm_tags": [
+        "query:mlip"
+      ],
+      "matched_query_tag": "query:mlip",
+      "matched_query_text": "machine learning interatomic potentials",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": []
+}

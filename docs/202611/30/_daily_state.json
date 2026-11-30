@@ -1,0 +1,25 @@
+{
+  "date": "20261130",
+  "date_label": "",
+  "generated_at": "2026-11-30 01:30:02 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.33743v1",
+      "route": "202611/30/2611.33743v1-orbace-orbital-and-atomic-cluster-expansion",
+      "title": "OrbACE: Orbital and Atomic Cluster Expansion",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "mlip"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用于机器学习原子间势的E(3)等变团簇展开主干",
+      "first_seen_at": "2026-11-30 01:30:02 UTC",
+      "updated_at": "2026-11-30 01:30:02 UTC"
+    }
+  ]
+}

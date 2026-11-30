@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-29</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-30</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 16 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 1 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>10</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>0</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-11-29 00:57:14 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-11-30 01:30:02 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精读6篇、速读10篇，重点聚焦原子角色感知等变势函数与基础MLIP部署可靠性评估两大高分方向（均9.0/10）。最值得看的是E2Former-V3的原子角色建模，以及“诊断准确率不等于部署价值”的决策对齐评估思路。普通读者可优先精读这两篇，再结合MACE水合自由能等速读工作理解实际应用。</p>
+<p>今日精读 1 篇论文，聚焦《OrbACE: Orbital and Atomic Cluster Expansion》（9.0/10）。该研究将轨道自由度与原子簇展开结合，值得关注其在原子尺度建模精度与可解释性上的改进思路。普通读者可先了解原子簇展开的基本框架，再重点阅读该文的方法设计部分。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">1 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials">E2Former-V3: Atom-Role-Aware Equivariant Interatomic Potentials</span></li><li><span class="dpr-home-dashboard-paper-title" title="Diagnostic Accuracy Is Not Deployment Value: Decision-Aligned Reliability Evaluation for Foundation MLIPs in Materials Discovery">Diagnostic Accuracy Is Not Deployment Value: Decision-Aligned Reliability Evaluation for Foundation MLIPs in Materials Discovery</span></li><li><span class="dpr-home-dashboard-paper-title" title="Accelerating interatomic potential development through student-driven exploration and reliability-aware distillation">Accelerating interatomic potential development through student-driven exploration and reliability-aware distillation</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="OrbACE: Orbital and Atomic Cluster Expansion">OrbACE: Orbital and Atomic Cluster Expansion</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>1</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">10 篇</strong>
+    <strong class="dpr-home-dashboard-count">0 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Computing hydration free energies and crystalline solubility of drug-like molecules with MACE">Computing hydration free energies and crystalline solubility of drug-like molecules with MACE</span></li><li><span class="dpr-home-dashboard-paper-title" title="A general-purpose electron density model for molecular chemistry">A general-purpose electron density model for molecular chemistry</span></li><li><span class="dpr-home-dashboard-paper-title" title="Machine Learning Electronic Hamiltonian with Long-Range Effects and External Fields">Machine Learning Electronic Hamiltonian with Long-Range Effects and External Fields</span></li></ul>
+<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>10</strong></span></div>
+
 </section>
 </div>
 
