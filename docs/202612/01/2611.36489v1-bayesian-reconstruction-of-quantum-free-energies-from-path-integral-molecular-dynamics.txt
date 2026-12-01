@@ -1,0 +1,746 @@
+Title: Bayesian reconstruction of quantum free energies from path-integral molecular dynamics
+
+URL Source: https://arxiv.org/pdf/2611.36489v1
+
+Published Time: Mon, 30 Nov 2026 03:36:33 GMT
+
+Number of Pages: 25
+
+Markdown Content:
+# Bayesian reconstruction of quantum free energies from path-integral molecular dynamics 
+
+Alexander V. Shapeev ∗1,2 , Ivan S. Novikov 3, Ekaterina Spirande 1,2 , Andrei Kolmakov 1,2 , and Nikita Rybin 1,2,4 1Skolkovo Institute of Science and Technology, Skolkovo Innovation Center, Bolshoy boulevard, 30, bld. 1, Moscow 121205, Russia 
+
+> 2
+
+Digital Materials LLC, Kutuzovskaya, str. 4A, Odintsovo 143001, Russia 
+
+> 3
+
+HSE University, Faculty of Computer Science, Pokrovsky boulevard 11, Moscow 109028, Russian Federation 
+
+> 4
+
+National Research Nuclear University Moscow Engineering Physics Institute, Kashirskoe Highway 31, 115409, Moscow, Russia 
+
+Abstract 
+
+Predicting the relative stability of molecular crystals requires free energies that account for nuclear quantum motion and anharmonicity. We present a Gaussian-process method that combines path-integral molecular dynamics, phonon calculations, and physical constraints to reconstruct Gibbs free-energy differences. The method enables extrapolation to the quantum and thermodynamic limits and to zero integration time step, quantifies uncertainty, and guides further simulations through active learning. We demonstrate the method for two benzene phases using a machine-learned interatomic potential. The reconstructed free-energy advantage of the orthorhombic phase decreases from 18 .18 ± 0.60 meV per molecule at zero temperature to 15 .32 ± 0.67 meV per molecule at 200 K (1 𝜎 uncertainties). Harmonic and quantum-corrected classical approximations underestimate the reconstructed gap, demonstrating the importance of treating anharmonicity and quantum motion together, including their coupling. 
+
+Keywords: Molecular crystals, path-integral molecular dynamics, Gaussian processes, free-energy reconstruction, active learning, nuclear quantum effects 
+
+# 1 Introduction 
+
+Nuclear quantum effects (NQE), such as zero-point motion and quantum delocalization of nuclei, influence processes ranging from tunneling [1] and thermal conductivity [2] to thermal expansion [3], phase behavior at extreme conditions [4], and polymorph stability [5]. Molecular crystals are a prime example: many molecules crystallize in several polymorphs, whose relative stability at a given temperature and pressure is set by their Gibbs free energies. Because the polymorph determines properties such as solubility and processability, ranking polymorphs is a key goal of crystal structure prediction, particularly for pharmaceutically-relevant compounds [6, 7]. Intramolecular modes, particularly those involving hydrogen, have vibrational energy larger than thermal energy ( ℏ𝜔 ≫ 𝑘 𝐵 𝑇 ) and are dominated by zero-point motion, whereas intermolecular translations and librations are soft and anharmonic, with ℏ𝜔 of the order of 𝑘 𝐵 𝑇 . The energy differences between polymorphs are frequently below 1 kcal/mol [8, 9]. Hence, performing computational ranking requires precise methods accounting for anharmonic nuclear motion and NQE [5, 7, 10–12] – path-integral molecular dynamics (PIMD) threats both on an equal footing. 
+
+> ∗Correspondence to: Alexander V. Shapeev, Skolkovo Institute of Science and Technology, Skolkovo Innovation Center, Bolshoy boulevard, 30, bld. 1, Moscow 121205, Russia. E-mail: a.shapeev@skoltech.ru. ORCID: 0000-0002-7497-5594.
+
+1arXiv:2611.36489v1 [physics.chem-ph] 26 Nov 2026 Although PIMD is frequently used [13, 14], obtaining converged PIMD free energies of molecular crystals remains far from routine. PIMD costs roughly 𝑃 times as much as classical molecular dynamics, where 𝑃 
+
+is the number of ring-polymer beads per nucleus, and free energies require long trajectories in large cells (supercells). Such simulations therefore increasingly use machine-learned interatomic potentials (MLIPs), which approach the accuracy of density-functional theory (DFT) at a small fraction of its cost [15]. Even then, the free energy is not an ensemble average and must be obtained by thermodynamic integration, typically from a harmonic reference to the anharmonic system and from classical to quantum nuclei [5, 12, 16]. Each integration is performed at a fixed bead count, cell size, and time step, so convergence in each parameter must be established separately, with sampling noise complicating every extrapolation [17, 18]. The simulations must also be consistent with the reference free energy, for example in the degrees of freedom they sample and the time-step bias of the integrator, and the potential must be smooth enough to reproduce the expected limiting behavior; violations of these requirements are subtle and easily overlooked. Finally, because free-energy differences between polymorphs are small, their statistical uncertainty must be tracked and used to select further simulations. An alternative to separate integrations and convergence studies is to treat the free energy as an unknown function inferred from noisy simulation data, as is done in Gaussian-process (GP) regression. This approach was used in the previous works of some of us, where it has been shown how to combine thermodynamic-integration, molecular dynamics, phonon, and melting-point data into free energies and phase diagrams with quantified uncertainties [19–22]. In the aforementioned works, however, the nuclear dynamics was treated classically, with quantum effects included at most at the harmonic or quasi-harmonic level [22]. Extending to PIMD adds the bead count as a variable in which the low-temperature and quantum limits do not commute: at finite bead count, the anharmonic free energy vanishes as 𝑇 → 0, whereas in the quantum limit it retains a zero-point contribution. In this work, we develop this extension. We subtract an analytically known harmonic reference, evaluated at the bead count and cell size of each simulation, and relate the anharmonic remainder to the sampled enthalpies through an exact thermodynamic identity. The quadratic vanishing of this remainder as 𝑇 → 0 at finite bead count and cell size supplies the integration boundary condition, making the method a Bayesian, mesh-free thermodynamic integration in temperature, and also tests the consistency of the simulations with the reference. A joint GP model of the competing phases, formulated in coordinates that resolve the non-commuting limits, combines simulations at different temperatures, bead counts, cell sizes, and time steps and extrapolates them jointly to the quantum and thermodynamic limits and to zero time step, with correlated uncertainties for the free-energy difference. Beyond selecting training data for the MLIP, active learning then uses these uncertainties to choose the simulation conditions that most reduce the uncertainty in the free-energy difference per unit computational effort. We apply the method to benzene – a simple, prototypical molecular crystal whose polymorphism has been studied extensively by experiment and computation [12, 23–26]. At 1 bar and 0–200 K, we compare the experimental orthorhombic phase I [24] with a tetragonal polymorph N5 from Ref. [25], which was also predicted in our previous crystal structure prediction study [27]. Interatomic interactions are described by a moment tensor potential (MTP) [28, 29] fitted to DFT calculations. Step by step, the low-temperature condition reveals three inconsistencies, which we correct: degrees of freedom missing from the fixed-cell reference, the time-step bias of the integrator, and the non-smooth cutoff of the original MTP, removed by refitting it with smooth radial functions. 
+
+# 2 Free-energy reconstruction method 
+
+In this section, we present a Bayesian framework for reconstructing quantum Gibbs free energies from path-integral molecular dynamics. We represent each phase’s free energy as an analytically known harmonic reference plus an anharmonic contribution inferred from simulated enthalpies using a Gaussian-process model. Requiring the anharmonic contribution to vanish quadratically with temperature at finite bead count and cell size makes it possible to determine free energies from enthalpy observations. The model combines simulations across temperatures, bead counts 𝑃 , and system sizes 𝑁 , automatically extrapolating to the quantum and thermodynamic limits, 𝑃, 𝑁 → ∞ , and quantifying uncertainty in the free-energy difference between phases. This uncertainty guides further simulations through active learning, targeting the greatest 2predicted reduction in uncertainty per unit computational effort. 
+
+2.1 Free energies and enthalpy observations 
+
+Consider a crystalline phase 𝛼 containing 𝑁 nuclei. The cell volume and shape fluctuate at fixed external pressure 𝑝 ext . We denote temperature in kelvin by 𝑇 . The nuclei interact through a total potential energy 𝑈 
+
+and are treated as distinguishable, neglecting nuclear exchange. Our goal is to reconstruct the full Gibbs free energy per atom, 𝐺 full  
+
+> 𝛼
+
+(𝑇, 𝑃, 𝑁 ). Here 𝑃 is the number of replicas, or beads, in the path-integral representation of the nuclei. The case 𝑃 = 1 gives the classical free energy, while 𝑃 → ∞ recovers the quantum limit at fixed temperature. The quantity of interest is the difference Δ𝐺 full (𝑇 ) = 𝐺 full II − 𝐺 full I between two phases in the quantum and thermodynamic limits, 
+
+𝑃, 𝑁 → ∞ .For each phase, we construct a harmonic reference at a local minimum of the static enthalpy 𝑈 + 𝑝 ext 𝑉 
+
+with respect to nuclear positions and cell geometry, where 𝑉 is the cell volume. The reference contains the static enthalpy at this minimum and the vibrational free energy, evaluated analytically from the modes at the corresponding fixed cell using the same bead count 𝑃 and particle number 𝑁 as the simulated system. Overall translation and the quadratic elastic contribution of the six homogeneous strain degrees of freedom are included separately in the reference. Denoting its free energy per atom by 𝐺 ref  
+
+> 𝛼
+
+, we reconstruct the anharmonic excess free energy 
+
+𝐺 𝛼 (𝑇, 𝑃, 𝑁 ) = 𝐺 full  
+
+> 𝛼
+
+(𝑇, 𝑃, 𝑁 ) − 𝐺 ref  
+
+> 𝛼
+
+(𝑇, 𝑃, 𝑁 ). (2.1) Let 𝐻 𝛼 (𝑇, 𝑃, 𝑁 ) denote the exact ensemble-mean enthalpy per atom. Simulations estimate this quantity by averaging the sum of the bead-averaged potential energy, the centroid-virial kinetic-energy estimator, and 
+
+𝑝 ext 𝑉 , and dividing by 𝑁 . At fixed pressure, bead count, and particle number, the thermodynamic identity 
+
+𝐻 𝛼 = 𝐺 full  
+
+> 𝛼
+
+− 𝑇 𝜕 𝑇 𝐺 full  
+
+> 𝛼
+
+also applies to the reference. Subtracting the reference enthalpy 𝐻 ref , 𝛼 therefore gives 
+
+𝐻 𝛼 − 𝐻 ref , 𝛼 = (1 − 𝑇 𝜕 𝑇 )  𝐺 full  
+
+> 𝛼
+
+− 𝐺 ref 
+
+> 𝛼
+
+ = L𝐺 𝛼 , (2.2) where L := 1 − 𝑇 𝜕 𝑇 is the enthalpy observation operator. Temperature derivatives are taken at fixed pressure, bead count, and particle number. For a simulation condition ℓ, specifying a phase 𝛼 ℓ , temperature 𝑇 ℓ , bead count 𝑃 ℓ , and particle number 
+
+𝑁 ℓ , let 𝑦 ℓ denote the sampled mean enthalpy per atom minus the reference enthalpy at the same condition. The observation used for reconstruction is 
+
+𝑦 ℓ = 𝐻 𝛼 ℓ (𝑇 ℓ , 𝑃 ℓ , 𝑁 ℓ ) − 𝐻 ref , 𝛼 ℓ (𝑇 ℓ , 𝑃 ℓ , 𝑁 ℓ ) + 𝜖 ℓ = (L 𝐺 𝛼 ℓ )( 𝑇 ℓ , 𝑃 ℓ , 𝑁 ℓ ) + 𝜖 ℓ , (2.3) where 𝜖 ℓ is the sampling error in the mean enthalpy. Adding a term proportional to 𝑇 to 𝐺 𝛼 leaves 
+
+𝐺 𝛼 − 𝑇 𝜕 𝑇 𝐺 𝛼 unchanged. At fixed finite bead count and system size, the low-temperature partition function is dominated by fluctuations around a stable minimum. The reference includes the static minimum enthalpy and the complete harmonic contribution. For a smooth potential, the leading anharmonic correction to the free energy is 
+
+𝐺 𝛼 (𝑇, 𝑃, 𝑁 ) = 𝑂 (𝑇 2), 𝑇 → 0, 𝑃, 𝑁 < ∞. (2.4) This condition fixes the entropy contribution left undetermined by the enthalpy observations. 
+
+2.2 Coordinates for free-energy reconstruction 
+
+If 𝑃 → ∞ is taken before 𝑇 → 0, quantum fluctuations persist and the excess free energy can retain a nonzero anharmonic zero-point contribution. We seek coordinates that distinguish this limit from cooling at finite 𝑃 
+
+and resolve the crossover between them. Consider a harmonic oscillator of angular frequency 𝜔 , with energy quantum ℏ𝜔 . Figure 1a shows its normalized mean potential energy 4 ⟨𝑈 ho ⟩𝑃 /( ℏ𝜔 ) as a function of the dimensionless temperature 
+
+𝜏 = 𝑘 𝐵 𝑇 /( ℏ𝜔 ) for different bead counts 𝑃 , where 𝑘 𝐵 is Boltzmann’s constant. Here ⟨𝑈 ho ⟩𝑃 denotes the exact ensemble average of the bead-averaged potential energy in the finite-𝑃 harmonic model. At finite 3𝑃 , this energy vanishes as 𝜏 → 0, whereas its quantum limit tends to one. The crossover occurs within a temperature interval of width 𝜏 = 𝑂 (𝑃 −1). This shrinking boundary layer appears as contours converging toward the origin in (𝜏, 1/𝑃 ) (Figure 1b). Taking the normalized boundary-layer profile as a coordinate gives 
+
+𝑠 = 𝜏 √︁ 
+
+𝜏 2 + 1/( 4𝑃 2) . (2.5) In (𝑠, 1/𝑃 ), the low-temperature contours remain separated as 𝑃 increases (Figure 1c). However, quantum limits at different positive temperatures bring different energies to the same point, (𝑠, 1/𝑃 ) = (1, 0). To preserve this temperature dependence, we pair 𝑠 with the radial coordinate 
+
+𝑟 =√︂ 𝜏 2 + 14𝑃 2 , 𝜏 = 𝑟𝑠. (2.6) The 1 /𝑃 2 term makes both coordinates approach their quantum limits with 𝑂 (𝑃 −2) corrections at fixed positive 𝑇 . A smooth model in these coordinates can therefore reproduce the leading bead-discretization error of the primitive path-integral approximation. The quantum limit now lies on 𝑠 = 1, with 𝑟 = 𝜏 , while finite-𝑃 cooling paths end at (𝑟, 𝑠 ) = (1/( 2𝑃 ), 0)
+
+(Figure 1d). Cooling before or after taking 𝑃 → ∞ therefore leads to (𝑟, 𝑠 ) = (0, 0) or (0, 1), respectively. Guided by this harmonic example, we use the same coordinates for the anharmonic excess free energy of a crystal, replacing 𝜏 by 𝜃 = 𝑘 𝐵 𝑇 /𝐸 ∗, where 𝐸 ∗ > 0 is a common energy scale for both phases, fitted together with the other model hyperparameters (Section 2.3). The condition 𝐺 𝛼 = 𝑂 (𝑇 2) becomes 𝐺 𝛼 = 𝑂 (𝑠 2) at 
+
+𝑠 = 0, leaving the quantum zero-point value free. For cell size, we use 𝜉 = 𝑁 base , 𝛼 /𝑁 , where 𝑁 base , 𝛼 is the number of atoms in the base simulation cell of phase 𝛼 . The thermodynamic limit is 𝜉 = 0. We model the excess free energies as smooth functions of 
+
+x = (𝑟, 𝑠, 𝜉 ).In the full reconstruction, the integration time step Δ𝑡 is an additional coordinate, and the target free energy is obtained in the joint limit 𝑃, 𝑁 → ∞ , Δ𝑡 → 0. For the benzene phase difference studied here, we find no detectable residual time-step dependence after correcting the harmonic integration bias (Section 5.4). We therefore use the reduced model in x = (𝑟, 𝑠, 𝜉 ) for the principal reconstruction. Section 2.3 gives the covariance including the time step, and Section 5.4 tests this simplification at the present precision. 
+
+2.3 Gaussian-process reconstruction of free energies 
+
+We assign a joint zero-mean Gaussian-process (GP) prior to the two excess free energies, with a shared contribution and independent phase-specific contributions. For inputs x = (𝑟, 𝑠, 𝜉 ) and ˜ x = ( ˜𝑟, ˜𝑠, ˜𝜉 ), their covariance before imposing the quantum zero-temperature constraint below is Cov [𝐺 𝛼 (x), 𝐺 𝛼 ′ ( ˜x)] = 𝑘 𝑆 (x, ˜x) + 𝛿 𝛼𝛼 ′ 𝑘 𝐷 (x, ˜x), (2.7) where 𝑘 𝑆 and 𝑘 𝐷 are the shared and phase-specific kernels, and 𝛿 𝛼𝛼 ′ is the Kronecker delta. We construct the kernels from squared-exponential covariance factors, expressing smooth variation with inverse cell size 1 /𝑁 
+
+and the coordinates 𝑟 and 𝑠 . Writing the squared-exponential kernel as 𝑘 ℓ (𝑢, ˜𝑢 ) = exp [−( 𝑢 − ˜𝑢 )2/( 2ℓ2)] , we choose, for 𝑎 ∈ { 𝑆, 𝐷 },
+
+𝑘 𝑎 (x, ˜x) = 𝑘 ℓ𝜉 (𝜉, ˜𝜉 ) 𝐴 2 
+
+> 𝑎
+
+𝑘 ℓ𝑟 (𝑟, ˜𝑟 )𝑄 𝑎 (𝑠, ˜𝑠 ) + 𝐵 2 
+
+> 𝑎
+
+𝑠 2 ˜𝑠 2 ,𝑄 𝑎 (𝑠, ˜𝑠 ) = 𝑠 ˜𝑠 𝑘 ℓ𝑠,𝑎 (𝑠, ˜𝑠 ) − 𝑘 ℓ𝑠,𝑎 (𝑠, 0)𝑘 ℓ𝑠,𝑎 (0, ˜𝑠 ) . (2.8) The covariance 𝑄 𝑎 describes a smooth process conditioned to vanish at 𝑠 = 0 and multiplied by 𝑠 ,enforcing the required 𝑂 (𝑠 2) behavior. The 𝐵 𝑎 term adds a contribution proportional to 𝑠 2 that is independent of 𝑟 . The amplitudes 𝐴 𝑎 , 𝐵 𝑎 and correlation lengths ℓ𝑠,𝑎 are component-specific; ℓ𝑟 and ℓ𝜉 are shared. These four amplitudes and four correlation lengths, together with 𝐸 ∗, are the nine hyperparameters controlling the reduced GP prior. 40.0 0.5 1.0   
+
+> τ=kBT/( ħω )0.0 0.5 1.0 1.5 2.0 4⟨Uho ⟩P/( ħω )
+
+(a) Temperature crossover           
+
+> P= 1
+> P= 2
+> P= 4
+> P= 16
+> P=∞
+> 0.0 0.5 1.0
+> τ=kBT/( ħω )0.0 0.5 1.0 1/ P
+> Di ff erent limiting values
+
+(b) Original coordinates   
+
+> 0.2 0.6 1.0 1.6 2.0 0.0 0.5 1.0
+> s
+> 0.0 0.5 1.0 1/ P
+> Di ff erent quantum energies
+
+(c) Crossover resolved; quantum limit collapsed   
+
+> 0.2 0.6 1.0 1.6 0.0 0.5 1.0
+> r
+> 0.0 0.5 1.0
+> s
+
+(d) Quantum temperatures separated           
+
+> 0.2 0.6 1.0 1.6
+> T→0 limit
+> P→ ∞ limit 0.0 0.4 0.8 1.2 1.6 2.0 2.2 4⟨Uho ⟩P/( ħω )
+
+Figure 1: Harmonic-oscillator motivation for the coordinates used to reconstruct the excess free energy, with 
+
+𝐸 ∗ = ℏ 𝜔 . (a) Normalized mean potential energy 4 ⟨𝑈 ho ⟩𝑃 /( ℏ𝜔 ) at finite bead counts and in the quantum limit. (b–d) Contours of the same quantity in (𝜏, 1/𝑃 ), (𝑠, 1/𝑃 ), and (𝑟, 𝑠 ), respectively. Open circles mark points without a unique limiting energy. Filled circles in (d) mark (𝑟, 𝑠 ) = (0, 0) and (0, 1), with normalized energies zero and one, obtained by cooling before and after taking 𝑃 → ∞ , respectively. Dashed black curves show the quantum limit. The contour panels share the same levels, color scale, and physical domain, 0 ≤ 𝜏 ≤ 1, 𝑃 ≥ 1; beige regions lie outside this domain. Contours use the analytic oscillator expression continued to real 𝑃 ≥ 1. 5We further condition the joint process on 𝜕 𝑟 𝐺 𝛼 (0, 1, 𝜉 ) = 0 for both phases and every 𝜉 , leaving the zero-point values free. This expresses vanishing excess entropy at zero temperature in the bulk quantum limit. The cell in our simulations is shared by all beads and is not path-integrated. Extending the same zero-slope condition to finite sizes assumes that reference subtraction leaves no residual zero-temperature excess entropy from cell fluctuations. Denote the covariance obtained after imposing these constraints by 𝐾 𝛼𝛼 ′ (x, ˜x). To include the integration time step, we extend this covariance to 
+
+𝐾 (Δ𝑡 )
+
+> 𝛼𝛼 ′
+
+ (x, Δ𝑡 ), ( ˜x, Δ𝑡 ′) = 𝐾 𝛼𝛼 ′ (x, ˜x) 1 + ( 𝜅 Δ𝑡 )2 (𝜅 Δ𝑡 ′)2 . (2.9) This adds a contribution quadratic in Δ𝑡 while preserving the physical constraints. The additional hyperparameter 𝜅 ≥ 0 has units of inverse time; the added contribution’s prior amplitude relative to the time-step-independent part is (𝜅 Δ𝑡 )2. Setting 𝜅 = 0 recovers the reduced model. With the full covariance, extrapolation to zero time step is obtained by evaluating the posterior at Δ𝑡 = 0. We apply the enthalpy observation operator L to this covariance and use independent Gaussian sampling errors with standard deviations 𝜎 ℓ = 1.5 SE ℓ , where SE ℓ is the standard error of the sampled mean enthalpy, estimated from ten (occasionally more) independent trajectory averages. The factor 1.5 accounts approximately for uncertainty in the estimated standard error. For ten independent, normally distributed trajectory averages, it gives a Gaussian two-sided 99.9% confidence interval slightly wider than the corresponding Student-𝑡 
+
+interval with nine degrees of freedom. Section 5.2 compares this prescription with an explicit Student-𝑡 
+
+observation model. We report Gaussian ±2𝜎 intervals as 95% intervals, with Student-𝑡 intervals evaluated at the same probability level. The kernel hyperparameters and 𝐸 ∗ are fitted by maximizing the marginal likelihood, with the Gaussian prior log ℓ𝜉 ∼ N ( log 1 .5, 1) added to facilitate active learning. The quantity of interest is the phase free-energy difference in the quantum and thermodynamic limits, 
+
+Δ𝐺 full (𝑇 ) = lim  
+
+> 𝑃, 𝑁 →∞
+
+𝐺 full II (𝑇, 𝑃, 𝑁 ) − 𝐺 full I (𝑇, 𝑃, 𝑁 ) . (2.10) The chosen coordinates allow the fitted GP model to take both limits analytically: simultaneous extrapolation from finite bead counts and cell sizes reduces to evaluating the posterior mean and covariance at x𝑇 = (𝑘 𝐵 𝑇 /𝐸 ∗, 1, 0). This gives the limiting excess free energies and their uncertainties. Adding the harmonic references in the same limits yields Δ𝐺 full (𝑇 ).We employ active learning to select further simulations for free-energy reconstruction, keeping the interatomic potential fixed. This procedure is separate from the active learning used to select training configurations for the potential (Section 3.3). We rank candidates by their predicted reduction in the variance of Δ𝐺 full per unit effort, targeting the temperature with the largest current variance. For a candidate 𝑗 at 
+
+(𝑇 𝑗 , 𝑃 𝑗 , 𝑁 𝑗 ), we model the sampling variance and additional effort as 
+
+b𝜎 2 
+
+> 𝑗
+
+= 𝑎𝑇 2
+
+> 𝑗
+
+𝑁 𝑗 𝑛 𝑗 
+
+, E 𝑗 = 𝑁 𝑗 𝑃 𝑗 (𝑛 𝑗 + 𝑛 𝑗, equil ), (2.11) respectively, where 𝑛 𝑗 and 𝑛 𝑗, equil count additional production and equilibration steps, summed over trajectories. The common coefficient 𝑎 is the median of 𝜎 2 
+
+> ℓ
+
+𝑁 ℓ 𝑛 ℓ /𝑇 2 
+
+> ℓ
+
+over observed conditions in both phases, using their accumulated production steps 𝑛 ℓ .
+
+# 3 Benzene computational setup 
+
+We apply the free-energy reconstruction method to two crystalline packings of benzene, C 6H6, and compare their Gibbs free energies. Both structures are described by the same machine-learned interatomic potential, fitted to density-functional theory (DFT) calculations. We sample each packing with path-integral molecular dynamics at different temperatures, bead counts, and cell sizes to determine how quantum and anharmonic nuclear motion affect their relative stability. We used the Atomica software package to set up and run the atomistic calculations. 62 Å         
+
+> (a) Structure I ·Pbca
+> abc
+> (b) Structure II ·P43212
+> abc
+
+Figure 2: Starting configurations of (a) the orthorhombic 𝑃𝑏𝑐𝑎 packing and (b) the tetragonal 𝑃 43212packing, before relaxation with the fitted potential. Carbon atoms are blue-grey and hydrogen atoms are white; shading within the carbon rings highlights their planes. Each cell contains four molecular centres, whose complete molecules are drawn in full colour. Additional periodic copies with carbon atoms inside the displayed cell are shown faintly. Cell edges and lattice axes are indicated. Both panels use orthographic projection and the same length scale; atom sizes are chosen for visibility. The displayed cell origins are shifted to reduce the number of molecules crossing cell boundaries. In the benzene application, crystal energies, enthalpies, and free energies are reported per molecule unless stated otherwise. We retain the symbols of Section 2; their per-molecule values are twelve times the per-atom values. The particle number 𝑁 continues to count atoms. Further computational details are given in the Supplementary Information. 
+
+3.1 Crystal structures 
+
+Our starting configurations come from our earlier crystal structure prediction study [27]. We denote the orthorhombic 𝑃𝑏𝑐𝑎 polymorph by structure I and the tetragonal 𝑃 43212 polymorph by structure II. The phase indices I and II in the free-energy reconstruction refer to the crystalline basins associated with these two polymorphs, respectively. These labels do not denote the experimental phase sequence. Each crystallographic cell contains four molecules, or 48 atoms. Structure I corresponds to the experimental benzene I reported by Budzianowski and Katrusiak [24], with inclined molecular rings forming a herringbone arrangement. Structure II corresponds to the predicted structure N5 of van Eijck et al. [25]. Its fourfold screw symmetry relates molecules by rotation and translation along the elongated cell axis (see Figure 2). 
+
+3.2 Density-functional calculations 
+
+We generated the DFT training data and static structural references with the Vienna Ab initio Simulation Package (VASP) [30], using the Perdew–Burke–Ernzerhof (PBE) exchange-correlation functional [31] and 7Table 1: Training errors, evaluation times, and relaxed structures for the three MTPs fitted to the same 650-configuration database. MAE and RMSE denote mean absolute error and root-mean-square error. Evaluation times cover energies, forces, and virials on one CPU core. All MTPs use a 6 Å cutoff and 12 Chebyshev radial functions. The static energy difference Δ𝑢 is the energy of structure II relative to structure I after relaxation. For each MTP and structure family, the lowest-energy configuration found in the relaxation search is reported. ∗ For MTP-12, slight changes in molecular orientation lower the symmetry from 𝑃 43212to 𝑃 43, while the cell retains the tetragonal geometry compatible with 𝑃 43212.                                          
+
+> Quantity MTP-8 MTP-12 MTP-16 DFT (VASP) Parameters 107 175 286 —Evaluation time ( μs/atom) 8.4 14.1 24.2 —Energy MAE (meV/molecule) 23.7 9.3 7.0 —Energy RMSE (meV/molecule) 35.6 13.2 9.5 —Force RMSE (meV/Å) 135.1 63.2 42.3 —Stress RMSE (GPa) 0.60 0.23 0.15 —I: space group 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂
+> II: space group 𝑷 43212𝑃 4∗
+> 3𝑃 43𝑷 43212
+> Δ𝑢 (meV/molecule) 2.0 24.5 21.9 22.7
+
+the projector augmented-wave (PAW) method [32, 33]. Dispersion interactions were included through the DFT-D3 correction with zero damping [34]. The plane-wave energy cutoff was 550 eV. Brillouin-zone sampling used Γ-centered meshes with a reciprocal-space spacing parameter of 0.2 Å −1. We used Gaussian smearing of the electronic occupations with a width of 0.05 eV. 
+
+3.3 Moment tensor potentials 
+
+We generated the training database with a level-16 moment tensor potential (MTP) [28, 29]. The level controls the complexity of the many-body basis. We trained the potential on DFT energies, forces, and stresses for both crystal packings. Configurations were selected by active learning during relaxations of crystals with perturbed atomic positions and cell vectors, followed by classical molecular dynamics in the NPT ensemble at 1 bar and temperatures of 100 and 200 K. The resulting database contained 650 configurations. We then fitted MTPs of levels 8, 12, and 16 to this common database, using the same 6 Å cutoff and radial basis. To assess their suitability for the free-energy comparison, we examined the static energy difference between the relaxed structures (II minus I), alongside training errors and evaluation cost (Table 1). Level 8 gave only 2.0 meV per molecule, compared with 22.7 meV per molecule from DFT. Levels 12 and 16 gave 24.5 and 21.9 meV per molecule, respectively. Level 16 reduced the training errors further but required about 1.7 times the evaluation cost of level 12. We selected level 12 as the original potential; the calculations at 1 bar use its smooth refit (Section 5). 
+
+3.4 Path-integral simulations 
+
+We performed path-integral molecular dynamics using an interface between i-PI [35] and MLIP-2 [36]. We sampled the isothermal–isobaric ensemble with the PILE-G thermostat and a flexible-cell barostat, allowing both the volume and shape of the cell to fluctuate. We use 16 MPa for the correction tests and 1 bar for the final free-energy calculations (Sections 4 and 5). The standard time step was 0.5 fs. We tested its effect on the corrected enthalpies and reconstructed phase free-energy difference using continuations at 0.25 and 0.125 fs (Section 5.4). We screen the final configurations of the PIMD trajectories to exclude those showing signs of a phase change, as phase II appears close to melting at 200 K. 84 Validation and refinement 
+
+Applying the method in practice required several refinements. We illustrate these by reconstructing the free energies of the two benzene polymorphs from PIMD trajectories generated at 16 MPa. 1
+
+Initially, we subtracted only the fixed-cell harmonic reference from the sampled enthalpies and fitted the joint free-energy model to both phases. The resulting fit is unsatisfactory, with large uncertainty and unphysical oscillations between observations (Figure 3a). We therefore examined the corrections needed to make the sampled enthalpies consistent with the reference defined in Section 2. A closer look at the low-temperature region of Figure 3a reveals the underlying problem: the excess enthalpy data do not follow the expected 𝑂 (𝑇 2) behavior at fixed bead count. This is clearer in Figure 3c, which shows the classical excess enthalpy divided by temperature for phase II. The ratio should vanish as 
+
+𝑇 → 0, but the original data (dashed curve) instead level off well above zero. This behavior indicates a deviation from the classical harmonic enthalpy contribution of 3 𝑘 𝐵 𝑇 per atom. A natural place to look is the degrees of freedom sampled in the simulations but absent from the fixed-cell harmonic reference. Overall translation and the six homogeneous cell strains contribute 9 𝑘 𝐵 𝑇 /2per simulation cell. The degrees-of-freedom correction subtracts this contribution from the sampled enthalpy, shifting the ratio downward (Figure 3c, second curve), but does not fully remove the low-temperature offset. Comparisons at different time steps provided the next clue. A finite integration time step biases the sampled enthalpy even for a harmonic system [17]; in the classical case, the leading bias is 𝑂 (( Δ𝑡 )2𝑇 ). We calculated this contribution for each vibrational mode of the reference crystal following Korol et al. [18] and subtracted the sum from the sampled enthalpy. This time-step correction further reduces the low-temperature offset (Figure 3c, third curve), but does not eliminate it. After removing the harmonic time-step bias, the expected 𝑂 (𝑇 2) remainder relies on a smooth expansion of the potential beyond its quadratic part. However, the original MTP radial basis has discontinuous second derivatives at the cutoff. Refitting with smooth radial functions produces a smooth potential . The resulting low-temperature trend in the excess enthalpy divided by temperature is consistent, within the observation uncertainties, with a line through the origin (Figure 3c, fourth curve). With all corrections applied, the joint fit no longer shows unphysical oscillations, and its uncertainty bands are substantially narrower (Figure 3b). We therefore use this smooth potential for the calculations at 1 bar described in Section 5. Explicit formulas for the harmonic reference and enthalpy corrections are collected in the Supplementary Information. 
+
+# 5 Free-energy reconstruction for benzene 
+
+We now apply the method to the two benzene phases at 1 bar, using the smooth potential and corrections established above, to determine how anharmonicity and nuclear quantum motion affect their relative stability. All energies below are reported per molecule. To construct the smooth potential, we retained the level-12 MTP and replaced its radial functions by functions whose derivatives of every order vanish at the cutoff. We increased the radial basis from 12 to 20 functions and the cutoff from 6 to 6.5 Å. After initializing the new functions by approximating the original ones, we refitted all 271 parameters to the same 650-configuration DFT database. The resulting potential reduces the training errors and recovers the 𝑃 43212 symmetry of structure II, with a static energy difference of 23.6 meV per molecule, compared with 22.7 meV per molecule from DFT. Table 2 compares the fitted potentials. 
+
+5.1 Free-energy reconstruction and active learning 
+
+The initial dataset for active learning comprised 40 conditions at 1 bar: 22 for phase I and 18 for phase II. In the smallest cells, containing 4 and 16 molecules respectively, we sampled 𝑇 = 10 , 25 , 50 , 100 , 150 , 200 K with 𝑃 = 1, 2, 4, except that phase II at 200 K included only 𝑃 = 1. The initial dataset also included classical (𝑃 = 1) simulations at 10 and 100 K in larger cells: 32 and 108 molecules for phase I and 128 molecules for phase II. The sampling protocol is the same as in Section 3.4.    
+
+> 1The pressure was inadvertently set to 10 −4eV Å −3(approximately 16 MPa) instead of the intended 10 −4GPa (1 bar).
+
+90 100 200 Temperature (K) 
+
+> −40
+> −20 020 40 60
+> H − Href
+> (meV/molecule)
+
+(a) Before corrections   
+
+> 1 bead 2 beads 4 beads 0100 200 Temperature (K) 010 20 30
+> H − Href
+> (meV/molecule)
+
+(b) After corrections     
+
+> 1 bead 2 beads 4 beads 020 40 60 80 Temperature (K) 0.00 0.02 0.04 0.06 (H − Href )/ T
+> (meV molecule −1 K−1)
+
+(c) Classical correction sequence 
+
+> 1: Original 2: + DOF correction 3: + time-step correction 4: Smooth potential correct limit
+
+Figure 3: Excess enthalpies 𝐻 − 𝐻 ref at 16 MPa and a 0.5 fs time step. (a,b) Phase I with four molecules: (a) original potential with direct harmonic subtraction; (b) smooth potential after degrees-of-freedom and time-step corrections. Both joint fits use observations from both phases at all available cell sizes and bead counts. Points have error bars ±2𝜎 ℓ ; curves and bands show posterior means and ±2 posterior standard deviations conditional on fitted hyperparameters. Dashed segments extend beyond the sampled temperature range. (c) Classical ( 𝑃 = 1) excess enthalpy divided by temperature for phase II with sixteen molecules. Points show sampled estimates and lines join them. Curves 1–3 use the same trajectories with successive degrees-of-freedom and time-step corrections; curve 4 uses the smooth potential, its own trajectories and harmonic reference, and both corrections. Error bars ±2𝜎 ℓ /𝑇 are shown for curves 1 and 4; omitted bars for curves 2 and 3 have the same size as those for curve 1. The marked origin, labelled “correct limit”, shows the required 𝑇 → 0 limit of the ratio. 10 Table 2: Training errors, evaluation times, and relaxed structures for the original and smooth potentials. All errors are evaluated on the same 650-configuration DFT database. Timings are per energy, force, and virial evaluation on one CPU core. The original-potential and DFT results are repeated from Table 1. The DFT energy difference is obtained from fresh single-point calculations on the relaxed geometries. The smooth-potential structural values refer to the relaxed reference configurations used for sampling. The energy differences contain no vibrational contributions.                                                      
+
+> Quantity MTP-12 MTP-16 Smooth MTP-12 DFT (VASP) Cutoff (Å) 6.0 6.0 6.5 —Radial functions 12 12 20 —Radial-function smoothness 𝐶 1𝐶 1𝐶 ∞—Parameters 175 286 271 —Evaluation time ( μs/atom) 14.1 24.2 28.7 —Energy MAE (meV/molecule) 9.3 7.0 8.2 —Energy RMSE (meV/molecule) 13.2 9.5 11.0 —Force RMSE (meV/Å) 63.2 42.3 53.3 —Stress RMSE (GPa) 0.23 0.15 0.16 —I: space group 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂 𝑷𝒃𝒄𝒂
+> II: space group 𝑃 43𝑃 43𝑷 43212𝑷 43212
+> Δ𝑢 (meV/molecule) 24.5 21.9 23.6 22.7
+
+For each structure, we relaxed the atomic positions and cell at 1 bar and calculated new harmonic vibrational spectra. We subtracted the fixed-cell harmonic enthalpy and applied the degrees-of-freedom and time-step corrections to the sampled enthalpies. We fitted the joint free-energy model of Section 2. We then used the active learning procedure described at the end of Section 2.3 to select additional simulation conditions and extend existing trajectories. The final dataset contains 69 combinations of phase, temperature, bead count, and cell size, with 720 independent trajectories in total. Temperatures range from 1.25 to 200 K, with bead counts 𝑃 = 1, 2, 4, 8. The simulation cells contain 4, 32, or 108 molecules for phase I and 16, 128, or 432 for phase II. We reconstructed the free energies at 30 selected points during the active-learning procedure, finding an overall reduction in the maximum uncertainty of the quantum, infinite-system phase free-energy difference as data accumulate (Figure 4). With the model hyperparameters refitted at each selected point, the maximum posterior standard deviation falls from 1.36 to 0.67 meV per molecule. Repeating the reconstruction with the final model hyperparameters held fixed separates the effect of additional data from changes in the fitted hyperparameters. 
+
+5.2 Quantum free-energy difference 
+
+We extrapolated both excess free energies to 𝑃, 𝑁 → ∞ . Adding the harmonic references extrapolated to these limits gives the full quantum Gibbs free-energy difference, denoted here by Δ𝐺 full q = 𝐺 full II ,q − 𝐺 full I,q .The reconstruction favors phase I throughout 0–200 K (Figure 5, green curve). Its free-energy advantage decreases from 18 .18 ± 0.60 meV per molecule at zero temperature to 15 .32 ± 0.67 meV per molecule at 200 K. The quoted uncertainties are one posterior standard deviation, including the covariance between the two phase free energies. They describe the reconstruction with the fitted model hyperparameters and harmonic references held fixed and do not include errors in the interatomic potential. Replacing the Gaussian error model, with standard errors multiplied by 1.5, by a Student’s 𝑡 model (Figure 5, black dashed curve) narrows the 95% posterior intervals by 12% on average over 0–200 K, while leaving the median prediction nearly unchanged. 
+
+5.3 Quantum motion and anharmonicity 
+
+Figure 5 compares the full quantum result with harmonic and classical calculations for the same potential. The quantum harmonic approximation underestimates the gap by 2.4 meV per molecule at zero temperature and 8.6 meV per molecule at 200 K. At the upper end of this range, it captures less than half of the 11 250 500 1000 2000 Estimated computational e ff ort (CPU·h) 0.6 124Maximum posterior SD (meV/molecule)   
+
+> GP parameters re fi tted GP parameters fi xed at fi nal values
+
+Figure 4: Uncertainty in the reconstructed free-energy difference during active learning. Each point gives the maximum posterior standard deviation of the quantum, infinite-system phase free-energy difference on a 250-point temperature grid spanning 5–200 K. Model hyperparameters are either refitted at each selected point or held at their final values. Trajectories are truncated to the data available at each selected point, with the final trajectory screening applied throughout. The cumulative effort includes equilibration and subsequently discarded trajectories. CPU ·h estimates use the single-core potential-evaluation timing in Table 2 (28.7 𝜇 s per atom per bead per step), excluding integration, communication, and model fitting overheads. 12 0 25 50 75 100 125 150 175 200 Temperature (K) 812 16 20 24 
+
+> Gfull II  − Gfull I (meV/molecule) Classical harmonic Quantum harmonic Classical anharmonic Quantum-corrected classical Full quantum (Gaussian) Full quantum (Student-t)
+
+Figure 5: Phase free-energy difference at 1 bar in the thermodynamic limit, comparing physical approximations and sampling-error models. The quantum-corrected classical curve combines classical anharmonicity with the quantum harmonic reference. The full quantum result is shown as the Gaussian posterior mean (green) and Student-𝑡 posterior median (black dashed). Shading denotes ±2 Gaussian posterior standard deviations; black dotted curves bound the Student-𝑡 95% intervals. Positive values favor phase I. Model hyperparameters and harmonic references are held fixed in the sampling-error comparison. gap. Anharmonicity thus substantially strengthens the preference for phase I and reduces its temperature dependence. Classical simulations include anharmonic motion but omit nuclear quantum effects. We also consider an approximation that replaces the classical harmonic contribution by its quantum counterpart, giving 
+
+Δ𝐺 full qc = Δ 𝐺 full cl − Δ𝐺 harm cl + Δ𝐺 harm q , (5.1) where the subscripts cl and q denote classical and quantum nuclei, the superscript harm indicates the harmonic approximation, and qc denotes the corrected result. This combines classical anharmonicity with harmonic quantum effects [22]. We obtain the classical anharmonic contribution from the 𝑃 = 1, 𝑁 → ∞ limit of the same joint reconstruction. The correction improves on the harmonic approximation at finite temperature, but still underestimates the quantum gap by about 1.7–2.5 meV per molecule over 0–200 K. The remaining difference is the contribution from coupling between quantum motion and anharmonicity. At 200 K, the uncorrected classical result is closer to PIMD because the harmonic quantum correction and this coupling largely cancel. Thus adding only the harmonic quantum correction can worsen the agreement; treating quantum effects and anharmonicity together matters even when the classical free-energy difference happens to be close to the quantum result. None of the approximations considered consistently reproduces the reconstructed quantum free-energy difference over the studied temperature range. This comparison demonstrates the importance of treating quantum motion and anharmonicity together, including their coupling. 13 5.4 Time-step convergence 
+
+The harmonic correction introduced in Section 4 removes the integration bias of the harmonic reference, but a residual bias may remain in the anharmonic simulations. We tested this by reducing the time step from 0.5 fs to 0.25 and 0.125 fs at selected conditions for both structures. After applying the harmonic correction at each time step, the excess enthalpies agree within their sampling uncertainties. To determine how any remaining time-step dependence affects the free-energy difference, we combined the 23 additional observations with the 69 observations of Section 5.1 and fitted the GP using the time-step covariance of Section 2.3. The best fit favors no time-step dependence (time-step sensitivity 𝜅 ≈ 0), but nonzero dependence remains compatible with the data. We therefore averaged the predictions over possible values of 𝜅 to include this uncertainty in the reconstructed free-energy difference. The additional observations also refine the phase-difference estimate. Using all 92 observations and extrapolating the time step to zero gives a zero-temperature gap of 17 .57 ± 0.53 meV per molecule, compared with 18 .18 ± 0.60 in Section 5.2. This shift mainly reflects the additional sampling. To quantify the contribution from time-step extrapolation, we compare predictions at zero and 0.5 fs from the same fit to all 92 observations: 
+
+𝐷 (𝑇 ) = Δ 𝐺 full q (𝑇 ; Δ𝑡 = 0) − Δ𝐺 full q (𝑇 ; Δ𝑡 = 0.5 fs ). (5.2) We obtain 𝐷 (0) = −0.03 ± 0.17 meV per molecule. Thus, no residual time-step dependence is detected over 0–200 K at the present precision. Fitting details, sampling-error sensitivity, and time-step convergence results are given in the Supplementary Information. 
+
+# 6 Discussion and conclusions 
+
+We have developed a method for Bayesian reconstruction of polymorph free-energy differences from PIMD observations and physical constraints. The harmonic contribution is known analytically at each bead count, leaving the anharmonic contribution to be determined from the simulations. The low-temperature behavior constrains this unknown remainder: at any fixed finite bead count, the anharmonic free energy vanishes quadratically as the temperature approaches zero. The method can thus be viewed as a Bayesian, mesh-free form of thermodynamic integration in temperature: we infer the anharmonic free energy from enthalpy observations, with its low-temperature behavior supplying the integration boundary condition. The harmonic reference supplies the analytically known contribution at each temperature. The full method includes cell size, bead count, and integration time step as coordinates, allowing extrapolation to 𝑃, 𝑁 → ∞ and Δ𝑡 → 0. Given an interatomic potential, the method is free of systematic bias in the large-data limit with converged equilibrium sampling. The reconstruction uses an exact thermodynamic relation and does not truncate anharmonic interactions or their coupling to quantum motion; extrapolation to zero time step also removes the integration bias. In the present application, the explicit time-step study detects no residual dependence after the harmonic correction (Section 5.4), supporting the reconstruction without time-step extrapolation used for the principal results. For finite datasets, however, the achievable accuracy depends on the quantity of interest. In the present calculation, active learning selected bead numbers no larger than 𝑃 = 8, yielding an estimated uncertainty of 0.6–0.7 meV per molecule in the polymorph free-energy difference. The absolute quantum free energies of the individual phases may still require substantially larger bead numbers to resolve anharmonic zero-point contributions from high-frequency intramolecular modes, such as C–H stretching. These contributions are expected to produce similar shifts in the two polymorphs, largely cancelling in their difference even while the individual absolute values remain unconverged. For benzene with the interatomic potential used here, the reconstruction favors phase I throughout 0–200 K, with its free-energy advantage decreasing from about 18.2 to 15.3 meV per molecule. The quantum harmonic approximation increasingly underestimates this gap as temperature rises. Adding classical anharmonicity improves the agreement, but a harmonic quantum correction to the classical free energy still misses the coupling between quantum motion and anharmonicity. This corrected classical approximation 14 performs better at low temperature, while the uncorrected classical result is closer at high temperature because omitted contributions largely cancel. None of these approximations consistently reproduces the PIMD free-energy difference over the studied temperature range. Extending the method to other molecular crystals would allow quantum and anharmonic contributions to be assessed in materials with competing polymorphs. Potential applications include ranking pharmaceutical polymorphs, studying how polymorphism affects solubility, and assessing the thermodynamic stability of organic crystals. Combining the reconstruction of polymorph free-energy differences with solid–liquid coexistence calculations, such as the melting-point approach of Klimanova et al. [21], could enable the construction of phase diagrams encompassing both solid–solid and solid–liquid transitions. In these applications, uncertainty estimates and active learning could reduce the computational effort needed to resolve the relative stability of closely competing phases. 
+
+# Declarations 
+
+Authors ' contributions 
+
+Conceptualization and methodology: N.R., A.V.S. Software development: A.V.S., E.S., A.K. Computational simulations: A.V.S., I.S.N. Formal analysis and validation: A.V.S., N.R. Visualization: A.V.S. Writing – original draft: A.V.S., I.S.N. Writing – review and editing: all the authors Supervision and funding acquisition: A.V.S. 
+
+Availability of data and materials 
+
+The data supporting this study are deposited at https://gitlab.com/ashapeev/pimd2-data . The repository contains crystal structures, fitted interatomic potentials and their training data, harmonic references, scalar trajectory records and endpoint configurations, screening results, processed observations, free-energy predictions, and active-learning histories and computational costs. File formats, units, and dataset coverage are documented in the repository. 
+
+Declaration of Generative AI Use 
+
+We made extensive use of AI tools in conducting this research and preparing the manuscript. OpenAI’s Codex (Sol 6 and Astra 6) and Anthropic’s Claude Code (Opus 5 and Fable 5) were used interchangeably for code development and automation of computational workflows. These tools were used to adapt the Gaussian-process code of Spirande et al. [22], schedule PIMD calculations on our workstations, and collect the results. Decisions about which data to collect were made by the authors or by our active-learning algorithms, rather than by generative AI tools. Codex was also used to generate natural-language reports from computational output, including text and figures. The authors edited these reports for accuracy, reviewed and verified their content, and used them as a basis for writing the manuscript. The figures were generated using Python scripts from simulation results, crystal structures, and analytical calculations. AI tools assisted with the scripts; no image-generation models were used. Codex also assisted with text polishing and with drafting and checking the derivation of the coordinates for free-energy reconstruction (Section 2.2). The authors reviewed and verified the AI-assisted computational results and mathematical derivations, and take full responsibility for the scientific content and conclusions of the manuscript. 15 Financial support and sponsorship 
+
+This work was supported by the Russian Science Foundation (grant number 23-13-00332-P, https: //rscf.ru/project/23-13-00332/ ). The funder had no role in the study design, data collection and analysis, interpretation of results, manuscript preparation, or decision to submit the manuscript for publication. 
+
+Conflicts of interest 
+
+All authors declare that there are no conflicts of interest. 
+
+# References 
+
+[1] Yair Litman and Mariana Rossi. Multidimensional hydrogen tunneling in supported molecular switches: The role of surface interactions. Phys. Rev. Lett. , 125:216001, Nov 2020. doi: 10.1103/PhysRevLett. 125.216001. URL https://link.aps.org/doi/10.1103/PhysRevLett.125.216001 .[2] Nina Shulumba, Olle Hellman, and Austin J. Minnich. Lattice thermal conductivity of polyethylene molecular crystals from first-principles including nuclear quantum effects. Phys. Rev. Lett. , 119:185901, Oct 2017. doi: 10.1103/PhysRevLett.119.185901. URL https://link.aps.org/doi/10.1103/ PhysRevLett.119.185901 .[3] Dennis S Kim, O Hellman, J Herriman, HL Smith, JYY Lin, N Shulumba, JL Niedziela, CW Li, DL Abernathy, and B Fultz. Nuclear quantum effect with pure anharmonicity and the anomalous thermal expansion of silicon. Proceedings of the National Academy of Sciences , 115(9):1992–1997, 2018. [4] Miguel A. Morales, Jeffrey M. McMahon, Carlo Pierleoni, and David M. Ceperley. Nuclear quantum effects and nonlocal exchange-correlation functionals applied to liquid hydrogen at high pressure. 
+
+Phys. Rev. Lett. , 110:065702, Feb 2013. doi: 10.1103/PhysRevLett.110.065702. URL https: //link.aps.org/doi/10.1103/PhysRevLett.110.065702 .[5] Mariana Rossi, Piero Gasparotto, and Michele Ceriotti. Anharmonic and quantum fluctuations in molecular crystals: A first-principles study of the stability of paracetamol. Phys. Rev. Lett. , 117:115702, Sep 2016. doi: 10.1103/PhysRevLett.117.115702. URL https://link.aps.org/doi/10.1103/ PhysRevLett.117.115702 .[6] Sarah L. Price. Predicting crystal structures of organic compounds. Chem. Soc. Rev. , 43(7):2098–2111, 2014. doi: 10.1039/C3CS60279F. [7] Dzmitry Firaha, Yifei Michelle Liu, Jacco van de Streek, Kiran Sasikumar, Hanno Dietrich, Julian Helf-ferich, Luc Aerts, Doris E. Braun, Anders Broo, Antonio G. DiPasquale, Alfred Y. Lee, Sarah Le Meur, Sten O. Nilsson Lill, Walter J. Lunsmann, Alessandra Mattei, Pierandrea Muglia, Okky Dwichandra Putra, Mohamed Raoui, Susan M. Reutzel-Edens, Sandrine Rome, Ahmad Y. Sheikh, Alexandre Tkatchenko, Grahame R. Woollam, and Marcus A. Neumann. Predicting crystal form stability under real-world conditions. Nature , 623(7986):324–328, 2023. doi: 10.1038/s41586-023-06587-3. [8] Aurora J. Cruz-Cabeza, Susan M. Reutzel-Edens, and Joel Bernstein. Facts and fictions about polymorphism. Chem. Soc. Rev. , 44(23):8619–8635, 2015. doi: 10.1039/C5CS00227C. [9] Jonas Nyman and Graeme M. Day. Static and lattice vibrational energy differences between polymorphs. 
+
+CrystEngComm , 17(28):5154–5165, 2015. doi: 10.1039/C5CE00045A. [10] Johannes Hoja, Hsin-Yu Ko, Marcus A. Neumann, Roberto Car, Robert A. DiStasio, Jr., and Alexandre Tkatchenko. Reliable and practical computational description of molecular crystal polymorphs. Sci. Adv. , 5(1):eaau3338, 2019. doi: 10.1126/sciadv.aau3338. 16 [11] Venkat Kapil, Edgar A. Engel, Mariana Rossi, and Michele Ceriotti. Assessment of approximate methods for anharmonic free energies. J. Chem. Theory Comput. , 15(11):5845–5857, 2019. doi: 10.1021/acs.jctc.9b00596. [12] Venkat Kapil and Edgar A. Engel. A complete description of thermodynamic stabilities of molecular crystals. Proc. Natl. Acad. Sci. U.S.A. , 119:e2111769119, 2022. doi: 10.1073/pnas.2111769119. [13] Thomas E Markland and Michele Ceriotti. Nuclear quantum effects enter the mainstream. Nature Reviews Chemistry , 2(3):0109, 2018. [14] Michele Ceriotti, Wei Fang, Peter G. Kusalik, Ross H. McKenzie, Angelos Michaelides, Miguel A. Morales, and Thomas E. Markland. Nuclear quantum effects in water and aqueous systems: experiment, theory, and current challenges. Chem. Rev. , 116(13):7529–7550, 2016. doi: 10.1021/acs.chemrev. 5b00674. [15] Ryan Jacobs, Dane Morgan, Siamak Attarian, Jun Meng, Chen Shen, Zhenghao Wu, Clare Yijia Xie, Julia H. Yang, Nongnuch Artrith, Ben Blaiszik, Gerbrand Ceder, Kamal Choudhary, Gábor Csányi, Ekin Dogus Cubuk, Bowen Deng, Ralf Drautz, Xiang Fu, Jonathan Godwin, Vasant Honavar, Olexandr Isayev, Anders Johansson, Boris Kozinsky, Stefano Martiniani, Shyue Ping Ong, Igor Poltavsky, K. J. Schmidt, So Takamoto, Aidan P. Thompson, Julia Westermayr, and Brandon M. Wood. A practical guide to machine learning interatomic potentials – Status and future. Curr. Opin. Solid State Mater. Sci. , 35:101214, 2025. doi: 10.1016/j.cossms.2025.101214. [16] Scott Habershon and David E. Manolopoulos. Thermodynamic integration from classical to quantum mechanics. J. Chem. Phys. , 135(22):224111, 2011. doi: 10.1063/1.3666011. [17] Jian Liu, Dezhang Li, and Xinzijian Liu. A simple and accurate algorithm for path integral molecular dynamics with the Langevin thermostat. J. Chem. Phys. , 145(2):024103, 2016. doi: 10.1063/1.4954990. [18] Roman Korol, Jorge L. Rosa-Raíces, Nawaf Bou-Rabee, and Thomas F. Miller, III. Dimension-free path-integral molecular dynamics without preconditioning. J. Chem. Phys. , 152(10):104102, 2020. doi: 10.1063/1.5134810. [19] V. Ladygin, I. Beniya, E. Makarov, and A. Shapeev. Bayesian learning of thermodynamic integration and numerical convergence for accurate phase diagrams. Phys. Rev. B , 104:104102, 2021. doi: 10.1103/PhysRevB.104.104102. [20] Timofei Miryashkin, Olga Klimanova, Vladimir Ladygin, and Alexander Shapeev. Bayesian inference of composition-dependent phase diagrams. Phys. Rev. B , 108:174103, 2023. doi: 10.1103/PhysRevB. 108.174103. [21] Olga Klimanova, Timofei Miryashkin, and Alexander Shapeev. Accurate melting point prediction through autonomous physics-informed learning. Phys. Rev. B , 108(18):184103, 2023. doi: 10.1103/ PhysRevB.108.184103. [22] Ekaterina Spirande, Timofei Miryashkin, Andrei Kolmakov, and Alexander Shapeev. Automated prediction of thermodynamic properties via Bayesian free-energy reconstruction from molecular dynamics. Comput. Condens. Matter , 45:e01163, 2025. doi: 10.1016/j.cocom.2025.e01163. [23] G. J. Piermarini, A. D. Mighell, C. E. Weir, and S. Block. Crystal structure of benzene II at 25 kilobars. 
+
+Science , 165(3899):1250–1255, 1969. doi: 10.1126/science.165.3899.1250. [24] Armand Budzianowski and Andrzej Katrusiak. Pressure-frozen benzene I revisited. Acta Crystallogr. B, 62(1):94–101, 2006. doi: 10.1107/S010876810503747X. [25] B. P. van Eijck, A. L. Spek, W. T. M. Mooij, and J. Kroon. Hypothetical crystal structures of benzene at 0 and 30 kbar. Acta Crystallogr. B , 54(3):291–299, 1998. doi: 10.1107/S0108768197013384. 17 [26] Sam Azadi and R. E. Cohen. Low-pressure phase diagram of crystalline benzene from quantum Monte Carlo. J. Chem. Phys. , 145(6):064501, 2016. doi: 10.1063/1.4960434. [27] Nikita Rybin, Ivan S. Novikov, and Alexander Shapeev. Accelerating structure prediction of molecular crystals using actively trained moment tensor potential. Phys. Chem. Chem. Phys. , 27(10):5141–5148, 2025. doi: 10.1039/D4CP04578E. [28] Alexander V. Shapeev. Moment Tensor Potentials: A Class of Systematically Improvable Interatomic Potentials. Multiscale Model. Simul. , 14(3):1153–1173, 2016. doi: 10.1137/15M1054183. [29] Ivan S. Novikov, Konstantin Gubaev, Evgeny V. Podryabinkin, and Alexander V. Shapeev. The MLIP package: moment tensor potentials with MPI and active learning. Mach. Learn.: Sci. Technol. , 2(2): 025002, 2021. doi: 10.1088/2632-2153/abc9fe. [30] G. Kresse and J. Furthmüller. Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set. Phys. Rev. B , 54(16):11169–11186, 1996. doi: 10.1103/PhysRevB.54.11169. [31] John P. Perdew, Kieron Burke, and Matthias Ernzerhof. Generalized gradient approximation made simple. Phys. Rev. Lett. , 77(18):3865–3868, 1996. doi: 10.1103/PhysRevLett.77.3865. [32] P. E. Blöchl. Projector augmented-wave method. Phys. Rev. B , 50(24):17953–17979, 1994. doi: 10.1103/PhysRevB.50.17953. [33] G. Kresse and D. Joubert. From ultrasoft pseudopotentials to the projector augmented-wave method. 
+
+Phys. Rev. B , 59(3):1758–1775, 1999. doi: 10.1103/PhysRevB.59.1758. [34] Stefan Grimme, Jens Antony, Stephan Ehrlich, and Helge Krieg. A consistent and accurate ab initio 
+
+parametrization of density functional dispersion correction (DFT-D) for the 94 elements H–Pu. J. Chem. Phys. , 132(15):154104, 2010. doi: 10.1063/1.3382344. [35] Venkat Kapil, Mariana Rossi, Ondrej Marsalek, Riccardo Petraglia, Yair Litman, Thomas Spura, Bingqing Cheng, Alice Cuzzocrea, Robert H. Meißner, David M. Wilkins, Benjamin A. Helfrecht, Przemysław Juda, Sébastien P. Bienvenue, Wei Fang, Jan Kessler, Igor Poltavsky, Steven Vandenbrande, Jelle Wieme, Clemence Corminboeuf, Thomas D. Kühne, David E. Manolopoulos, Thomas E. Markland, Jeremy O. Richardson, Alexandre Tkatchenko, Gareth A. Tribello, Veronique Van Speybroeck, and Michele Ceriotti. i-PI 2.0: A universal force engine for advanced molecular simulations. Comput. Phys. Commun. , 236:214–223, 2019. doi: 10.1016/j.cpc.2018.09.020. [36] Alexander Alekseyevich Solovykh, Nikita Evgenievich Rybin, Ivan S Novikov, and Alexander V Shapeev. Path-integral molecular dynamics with actively-trained and universal machine learning force fields. Computer Physics Communications , page 109902, 2025. 18 Supplementary Information 
+
+Bayesian reconstruction of quantum free energies from path-integral molecular dynamics 
+
+This supplement documents the implementation and validation of the free-energy reconstruction method. Section S1 collects explicit formulas for implementing the harmonic references, enthalpy corrections, and Gaussian-process (GP) prediction and active-learning procedures introduced in the main text. Section S2 documents the training database for the interatomic potential, the benzene calculations at 1 bar, sensitivity to the sampling-error model, and time-step convergence. 
+
+# S1 Reference quantities and free-energy reconstruction formulas 
+
+All crystal energies and free energies in this supplement are per molecule; 𝑁 counts atoms and 𝑀 = 𝑁 /12 counts molecules. The phase label is 𝛼 ∈ { I, II }, 𝑃 is the bead count, 𝑇 is the temperature, and 𝛽 = (𝑘 𝐵 𝑇 )−1.The nuclei are distinguishable, and sampling is restricted to the chosen crystalline basin. We denote the full Gibbs free energy and ensemble-mean enthalpy by 𝐺 full  
+
+> 𝛼
+
+(𝑇, 𝑃, 𝑁 ) and 𝐻 𝛼 (𝑇, 𝑃, 𝑁 ), respectively, with pressure held fixed. 
+
+Harmonic reference. We write 𝑝 = 𝑝 ext for the imposed external pressure. For each phase, let (R𝑝 , h𝑝 )
+
+be the relaxed atomic positions and cell at this pressure, and let 𝑈 𝑝 and 𝑉 𝑝 be the corresponding whole-cell potential energy and volume. The positive vibrational frequencies at this fixed cell are 𝜔 𝜆 , 𝜆 = 1, . . . , 3𝑁 − 3, with the three translations removed. Define 𝑧 𝜆 = 𝛽 ℏ𝜔 𝜆 /( 2𝑃 ). The harmonic Gibbs free energy and enthalpy at finite 𝑃 , including the static contribution, are 
+
+𝐺 harm  
+
+> 𝛼
+
+= 𝑈 𝑝 + 𝑝𝑉 𝑝 
+
+𝑀 + 𝑘 𝐵 𝑇 𝑀  
+
+> 3𝑁 −3
+
+∑︁ 
+
+> 𝜆 =1
+
+log [2 sinh (𝑃 arsinh 𝑧 𝜆 )] , (S1) 
+
+𝐻 harm , 𝛼 = 𝑈 𝑝 + 𝑝𝑉 𝑝 
+
+𝑀 + 1
+
+𝑀  
+
+> 3𝑁 −3
+
+∑︁ 
+
+> 𝜆 =1
+
+ℏ𝜔 𝜆 coth (𝑃 arsinh 𝑧 𝜆 )
+
+2√︃ 1 + 𝑧 2
+
+> 𝜆
+
+. (S2) The enthalpy observation operator L = 1 −𝑇 𝜕 𝑇 , with the temperature derivative taken at fixed 𝑃, 𝑁, 𝑝 , relates the two expressions by 𝐻 harm , 𝛼 = L𝐺 harm  
+
+> 𝛼
+
+. The classical and quantum references follow by taking 𝑃 = 1 and 
+
+𝑃 → ∞ , respectively. Adding overall translation and the six quadratic homogeneous strain coordinates gives the complete reference, with Gibbs free energy 𝐺 ref  
+
+> 𝛼
+
+and enthalpy 𝐻 ref , 𝛼 . These modes contribute another 9𝑘 𝐵 𝑇 /2 to the reference enthalpy per cell. Thus 𝐻 ref , 𝛼 = 𝐻 harm , 𝛼 + 9𝑘 𝐵 𝑇 /( 2𝑀 ). The strain term is elastic enthalpy; fictitious barostat kinetic energy does not enter the measured enthalpy. The complete reference uses the same cell measure and translational convention as the sampled system. Its global-mode free energy vanishes per molecule in the thermodynamic limit. The GP infers the anharmonic excess Gibbs free energy 
+
+𝐺 𝛼 = 𝐺 full  
+
+> 𝛼
+
+− 𝐺 ref  
+
+> 𝛼
+
+.
+
+Corrected observations. At condition ℓ, let bℎℓ be the sampled mean of (𝑈 + 𝐾 CV + 𝑝𝑉 )/ 𝑀 ℓ , where 𝑈 is the bead-averaged potential energy and 𝐾 CV is the whole-cell centroid-virial kinetic-energy estimator: 
+
+𝐾 CV = 3𝑁 𝑘 𝐵 𝑇 
+
+2 − 12𝑃 
+
+> 𝑁
+
+∑︁ 
+
+> 𝑖 =1
+> 𝑃
+
+∑︁ 
+
+> 𝑘 =1
+
+(R(𝑘 ) 
+
+> 𝑖
+
+− R𝑐 𝑖 ) · f (𝑘 ) 
+
+> 𝑖
+
+, R𝑐 𝑖 = 1
+
+𝑃 
+
+> 𝑃
+
+∑︁ 
+
+> 𝑘 =1
+
+R(𝑘 ) 
+
+> 𝑖
+
+. (S3) Here f (𝑘 ) 
+
+> 𝑖
+
+= −∇ 𝑖 𝑈 (R(𝑘 ) ) is the physical force. The observation supplied to the GP is 
+
+𝑦 ℓ = bℎℓ − 𝐻 harm , 𝛼 ℓ (𝑇 ℓ , 𝑃 ℓ , 𝑁 ℓ ) − 9𝑘 𝐵 𝑇 ℓ
+
+2𝑀 ℓ
+
+− 1
+
+𝑀 ℓ 
+
+> 3𝑁 ℓ−3
+
+∑︁ 
+
+> 𝜆 =1
+
+𝛿𝐸 CV (𝜔 𝜆 ; 𝑇 ℓ , 𝑃 ℓ , Δ𝑡 ℓ ). (S4) The last term corrects the harmonic integration bias [1, 2]. The remaining observation is modeled as 
+
+𝑦 ℓ = (L 𝐺 𝛼 ℓ )ℓ + 𝜖 ℓ , where 𝜖 ℓ is sampling error. Residual time-step dependence is tested in Section S2. 1Harmonic integration-bias correction. The i-PI calculations use OBABO splitting: half thermostat (O) and physical force (B) updates, full free-ring-polymer propagation (A), then half B and O updates. With physical bead masses and exact A propagation, we use the harmonic stationary distribution of OBABO [1, 2] to obtain the following correction. For a vibrational mode of the reference crystal with angular frequency 
+
+𝜔 , define the free-ring-polymer frequencies 𝜈 𝑗 , associated with the bead springs, and the total harmonic frequencies Ω 𝑗 , which also include the crystal restoring force: 
+
+𝜈 𝑗 = 2𝑃 𝛽 ℏ sin 𝜋 𝑗 𝑃 , Ω2 
+
+> 𝑗
+
+= 𝜔 2 + 𝜈 2 
+
+> 𝑗
+
+, 𝑗 = 0, . . . , 𝑃 − 1. (S5) The effective frequencies 𝑤 𝑗 describing the stationary coordinate distribution at integration time step Δ𝑡 are 
+
+𝑤 2 
+
+> 𝑗
+
+= 𝜈 2 
+
+> 𝑗
+
++ 𝜔 2 (𝜈 𝑗 Δ𝑡 ) cot (𝜈 𝑗 Δ𝑡 ) − 𝜔 4 (Δ𝑡 )2
+
+4 ( 𝑗 ≥ 1), 𝑤 20 = 𝜔 2
+
+
+
+1 − 𝜔 2 (Δ𝑡 )2
+
+4
+
+
+
+. (S6) The mode 𝑗 = 0 is the centroid mode. The mass-weighted ring-polymer normal coordinates have stationary variances 𝑃 /( 𝛽𝑤 2 
+
+> 𝑗
+
+), compared with 𝑃 /( 𝛽 Ω2 
+
+> 𝑗
+
+) at zero time step. Their contribution to the centroid-virial total-energy bias is 
+
+𝛿𝐸 CV (𝜔 ; 𝑇, 𝑃, Δ𝑡 ) = 12𝛽 
+
+𝜔 2
+
+𝑤 20
+
+− 1
+
+!
+
++ 1
+
+𝛽 
+
+> 𝑃 −1
+
+∑︁ 
+
+> 𝑗 =1
+
+𝜔 2
+
+𝑤 2
+
+> 𝑗
+
+− 𝜔 2
+
+Ω2
+
+> 𝑗
+
+!
+
+. (S7) This formula assumes stable, nonresonant steps with 𝑤 2 
+
+> 𝑗
+
+> 0 and equilibration to the stationary distribution. It is exact for the fixed-cell harmonic model; its use for anharmonic trajectories neglects anharmonic changes in the bias and coupling to cell dynamics. It retains the finite-𝑃 discretization effects that the GP subsequently extrapolates. 
+
+Conditioned covariance. Use x = (𝑟, 𝑠, 𝜉 ), where 
+
+𝜃 = 𝑘 𝐵 𝑇 𝐸 ∗
+
+, 𝑟 =√︂ 𝜃 2 + 14𝑃 2 , 𝑠 = 𝜃 𝑟 , 𝜉 = 𝑁 base , 𝛼 
+
+𝑁 . (S8) Here 𝐸 ∗ > 0 is fitted, and 𝑁 base ,I = 48 and 𝑁 base ,II = 192 are the base simulation-cell sizes. Writing 
+
+𝑘 ℓ (𝑢, 𝑢 ′) = exp [−( 𝑢 − 𝑢 ′)2/( 2ℓ2)] , define the shared and phase-specific kernels, indexed by 𝑎 ∈ { 𝑆, 𝐷 }, as 
+
+𝑄 𝑎 (𝑠, 𝑠 ′) = 𝑠𝑠 ′ 𝑘 ℓ𝑠,𝑎 (𝑠, 𝑠 ′) − 𝑘 ℓ𝑠,𝑎 (𝑠, 0)𝑘 ℓ𝑠,𝑎 (0, 𝑠 ′) , (S9) 
+
+𝑘 𝑎 (x, x′) = 𝑘 ℓ𝜉 (𝜉, 𝜉 ′) 𝐴 2 
+
+> 𝑎
+
+𝑘 ℓ𝑟 (𝑟, 𝑟 ′)𝑄 𝑎 (𝑠, 𝑠 ′) + 𝐵 2 
+
+> 𝑎
+
+𝑠 2𝑠 ′2 . (S10) These kernels enforce 𝐺 𝛼 = 𝑂 (𝑠 2), or 𝑂 (𝑇 2) at finite 𝑃, 𝑁 . The unconditioned phase covariance is 
+
+𝑘 𝑆 + 𝛿 𝛼𝛼 ′ 𝑘 𝐷 . To impose 𝜕 𝑟 𝐺 𝛼 (0, 1, 𝜉 ) = 0 for both phases and every size, introduce the independent mean and half-difference processes 𝐺 + = (𝐺 I + 𝐺 II )/ 2 and 𝐺 − = (𝐺 II − 𝐺 I)/ 2, and define 
+
+𝑞 + (𝑠, 𝑠 ′) = 𝐴 2
+
+> 𝑆
+
+𝑄 𝑆 (𝑠, 𝑠 ′) + 12 𝐴 2
+
+> 𝐷
+
+𝑄 𝐷 (𝑠, 𝑠 ′), 𝑞 − (𝑠, 𝑠 ′) = 12 𝐴 2
+
+> 𝐷
+
+𝑄 𝐷 (𝑠, 𝑠 ′), (S11) 
+
+𝑑 ± (𝑟, 𝑠 ) = 𝑟 ℓ2
+
+> 𝑟
+
+𝑒 −𝑟 2/( 2ℓ2  
+
+> 𝑟 )
+
+𝑞 ± (𝑠, 1), 𝑣 ± = 𝑞 ± (1, 1)
+
+ℓ2
+
+> 𝑟
+
+. (S12) Gaussian conditioning [3] gives the phase covariance 
+
+𝐾 𝛼𝛼 ′ (x, x′) = 𝑘 𝑆 + 𝛿 𝛼𝛼 ′ 𝑘 𝐷 − 𝑘 ℓ𝜉 (𝜉, 𝜉 ′)
+
+ 𝑑 + (𝑟, 𝑠 )𝑑 + (𝑟 ′, 𝑠 ′)
+
+𝑣 +
+
++ 𝜂 𝛼 𝜂 𝛼 ′
+
+𝑑 − (𝑟, 𝑠 )𝑑 − (𝑟 ′, 𝑠 ′)
+
+𝑣 −
+
+
+
+, (S13) where 𝜂 I = −1, 𝜂 II = 1, and the arguments of 𝑘 𝑆 , 𝑘 𝐷 are (x, x′). The means remain zero. This fixes the quantum zero-temperature excess entropy while leaving the zero-point free energies uncertain. Applying the constraint at finite size assumes no residual zero-temperature excess entropy from cell fluctuations after reference subtraction; the shared cell is not path-integrated. For the time-step study, replace 𝐾 by 
+
+𝐾 (Δ𝑡 ) = 𝐾 [1 + ( 𝜅 Δ𝑡 )2 (𝜅 Δ𝑡 ′)2], where 𝜅 ≥ 0 has units of inverse time. The principal fit uses 𝜅 = 0. 2Free-energy predictions and active learning. In these coordinates, L = 1 − 𝑟𝑠 2𝜕 𝑟 − 𝑠 (1 − 𝑠 2)𝜕 𝑠 . With independent observation errors 𝜎 ℓ = 1.5 SE ℓ (defined in Section S2), the observation covariance and the target–observation covariance are 
+
+Γℓ𝑚 = Lxℓ Lx𝑚 𝐾 𝛼 ℓ 𝛼 𝑚 (xℓ , x𝑚 ) + 𝜎 2 
+
+> ℓ
+
+𝛿 ℓ𝑚 , [c𝛼 (x)] ℓ = Lxℓ 𝐾 𝛼𝛼 ℓ (x, xℓ ). (S14) For the observation vector y, the posterior mean and covariance are 
+
+𝜇 𝛼 (x) = c𝛼 (x)T 𝚪 −1y, 𝐾 post  
+
+> 𝛼𝛼 ′
+
+= 𝐾 𝛼𝛼 ′ − c𝛼 (x)T 𝚪 −1c𝛼 ′ (x′). (S15) Evaluate at x𝑇 = (𝑘 𝐵 𝑇 /𝐸 ∗, 1, 0) and add the bulk quantum harmonic references to obtain the full phase free energies. For Δ𝐺 full = 𝐺 full II − 𝐺 full I , the variance is 𝐾 post II ,II + 𝐾 post I,I − 2𝐾 post I,II at (x𝑇 , x𝑇 ); the cross-phase covariance is retained. Active learning targets 𝑄 = Δ 𝐺 full (𝑇 ∗), with 𝑇 ∗ maximizing its posterior variance on a grid covering the temperature interval of interest and the candidate temperatures. For candidate enthalpy ℎ 𝑗 = (L 𝐺 𝛼 𝑗 )( x 𝑗 ),define 𝑐 𝑗 = Cov (𝑄, ℎ 𝑗 | y) and 𝑣 𝑗 = Var (ℎ 𝑗 | y) from 𝐾 post . The predicted variance reduction and acquisition score are 
+
+Δ𝑉 𝑗 = 𝑐 2
+
+> 𝑗
+
+𝑣 𝑗 + b𝜎 2
+
+> 𝑗
+
+, A 𝑗 = 𝑏 𝑗 Δ𝑉 𝑗 
+
+𝑁 𝑗 𝑃 𝑗 (𝑛 𝑗 + 𝑛 𝑗, equil ) , b𝜎 2 
+
+> 𝑗
+
+= 𝑎𝑇 2
+
+> 𝑗
+
+𝑁 𝑗 𝑛 𝑗 
+
+. (S16) Here 𝑛 𝑗 and 𝑛 𝑗, equil count additional production and equilibration steps summed over trajectories; 𝑎 =
+
+median ℓ (𝜎 2 
+
+> ℓ
+
+𝑁 ℓ 𝑛 ℓ /𝑇 2 
+
+> ℓ
+
+) uses accumulated production steps. The factor 𝑏 𝑗 = 1.5 for existing conditions and 1 for new ones favors extensions. Hyperparameters remain fixed during selection and are refitted after incorporating new data. Extensions are treated as independent precision increments for selection; the updated mean and standard error replace the old observation on refitting. In the benzene selection calculations, internal energies were used in place of enthalpies, omitting the small 1-bar pressure–volume contribution; the final free-energy fits use enthalpies. 
+
+# S2 Computational details and validation 
+
+MTP training database. We generated the training database using a level-16 moment tensor potential (MTP) and the active-learning algorithm of Novikov et al. [4], with selection and stopping thresholds 𝛾 select = 2and 𝛾 break = 10, respectively. Starting from the DFT-relaxed 48-atom structures I and II, we generated ten perturbed configurations of each. Every Cartesian component of the cell vectors received an independent uniform displacement in (− 0.05 , 0.05 ) ˚A, and each atom received an independent Gaussian displacement with 𝜎 = 0.03 ˚ A. Together with the two unperturbed structures, these gave 22 initial configurations. We then applied active learning during MTP-driven relaxations of the perturbed structures and classical NPT molecular dynamics at 1 bar and 100 and 200 K. The MD simulations used 48-atom cells for both phases and additional 192-atom cells for phase II. Sampling and refitting continued until no additional configurations were selected, yielding a database of 650 configurations. 
+
+Sampling and observation uncertainties. Table S1 summarizes the final 1-bar calculations. The cells and bead counts form an irregular selection chosen by GP active learning, rather than a complete grid. Each trajectory starts from its relaxed reference, with identical nuclear positions in all beads and distinct random seeds across the dataset. We screen final configurations to exclude trajectories showing signs of a phase change. After periodic matching of molecular centres and removal of overall translation, their root-mean-square displacement from the reference must be below 0.5 ˚ A. For phase II, the mean ring-plane tilt must also be below 12 .5◦. These are geometric endpoint criteria. Phase II appears close to melting at 200 K; no trajectories pass for its 16-molecule cell at 𝑃 = 2, 4, so those conditions are excluded. 3Table S1: Computational settings and retained data at 1 bar.                      
+
+> Quantity Setting Potential Smooth level-12 MTP; 6.5 ˚ A cutoff; 20 radial functions; 271 parameters fitted to 650 DFT configurations Sampling i-PI; flexible-cell NPT; PILE-G thermostat; OBABO splitting Time constants Thermostat 100 fs; barostat 1,000 fs Time step and output 0.5 fs; energies recorded every 100 steps Equilibration First 50 ps discarded from each trajectory Phase I 38 conditions, 400 trajectories; 5–200 K; 𝑃 =1,2,4,8; 4, 32, 108 molecules; durations 100–2,800 ps Phase II 31 conditions, 320 trajectories; 1.25–200 K; 𝑃 =1,2,4,8; 16, 128, 432 molecules; durations 100–800 ps Replication Ten or twenty retained trajectories per condition
+
+Let ℎℓ 𝑎 be the retained time-averaged enthalpy per molecule for trajectory 𝑎 at condition ℓ, and let 𝑛 traj ,ℓ 
+
+be the number of trajectories. Their lengths are equal within each condition. We use 
+
+bℎℓ =
+
+Í𝑎 ℎℓ𝑎 
+
+𝑛 traj ,ℓ 
+
+, SE 2 
+
+> ℓ
+
+=
+
+Í𝑎 (ℎℓ𝑎 − bℎℓ )2
+
+𝑛 traj ,ℓ (𝑛 traj ,ℓ − 1) , 𝜎 ℓ = 1.5 SE ℓ . (S17) Energy and volume are averaged together, preserving their covariance. The deterministic corrections in Eq. (S4) shift the means without changing these errors. The factor 1.5 allows approximately for uncertainty in the estimated standard errors. Gaussian 95% intervals below denote ±2𝜎 .
+
+Harmonic references and fitting settings. At 1 bar, both the static enthalpy and vibrational spectrum use the relaxed reference cell. Force constants are calculated by central differences with displacements of 10 −4
+
+˚A. Displacing atoms in one 48-atom cell and using lattice translations constructs the supercell force-constant matrix; Fourier transformation separates it into wave-vector blocks. All nontranslational squared frequencies are positive. Each observation uses the spectrum for its own supercell in Eqs. (S2) and (S7). Bulk quantum harmonic free energies are obtained by linear fits in 1 /𝑁 at each temperature, using 𝑁 = 48 𝑅 3, 𝑅 = 1, . . . , 6, for phase I and 𝑁 = 192 𝑅 3, 𝑅 = 1, . . . , 4, for phase II. The nine GP hyperparameters are fitted in logarithmic coordinates by minimizing 12 yT 𝚪 −1y + 12 log det 𝚪 + 12 [log (ℓ𝜉 /1.5)] 2, (S18) up to a constant. The last term is the prior log ℓ𝜉 ∼ N ( log 1 .5, 1), introduced to stabilize size extrapolation during early active learning. With the harmonic scale ℏ ¯𝜔 h = 0.1494 eV (the mean mode quantum averaged over the two largest reference cells), the search bounds are 0.02 ℏ ¯𝜔 h ≤ 𝐸 ∗ ≤ 40 ℏ ¯𝜔 h, 10 −3ℏ ¯𝜔 h ≤ 𝐸 ∗ℓ𝑟 ≤ 10 ℏ ¯𝜔 h, (S19) 10 −3 ≤ ℓ𝑠,𝑆 , ℓ 𝑠,𝐷 ≤ 10 , 10 −4 ≤ ℓ𝜉 ≤ 10 3, 10 −5 ≤ 𝐴 𝑆 , 𝐴 𝐷 , 𝐵 𝑆 , 𝐵 𝐷 ≤ 1.2 × 10 5. (S20) The amplitude bounds are in meV per molecule. Multiple starts, including previous fits, are used; the best objective is reproduced from distinct starts. The fitted 𝐸 ∗ is 14.975 meV. Reported GP uncertainties are conditional on the fitted hyperparameters and harmonic references; they exclude errors in the potential and harmonic size extrapolation. 
+
+Student-𝑡 sensitivity. We replace the Gaussian sampling-error model by (𝑦 ℓ − 𝑓 ℓ )/ SE ℓ ∼ 𝑡 𝜈 ℓ , where 
+
+𝑓 ℓ = (L 𝐺 𝛼 ℓ )ℓ and 𝜈 ℓ = 𝑛 traj ,ℓ − 1 is 9 or 19. The scale is SE ℓ , without the Gaussian model’s factor of 1.5. GP hyperparameters remain fixed at their Gaussian fit values. Using the Gaussian scale-mixture representation of the Student-𝑡 likelihood [5], we sample latent observation precisions and enthalpies with two independent Gibbs chains of 20,000 iterations each, discard the first 2,000, and retain every tenth state. 4The 3,600 conditional Gaussian predictions are equally weighted; agreement between the chains’ free-energy quantiles checks convergence. The median phase difference changes little, while 95% intervals narrow by 12% on average over 0–200 K. This is consistent with a 𝑡 9 standard deviation of √︁ 9/7 SE ≃ 1.13 SE, below the Gaussian model’s 1 .5 SE. 
+
+Time-step convergence. We continue selected trajectories at 0.25 and 0.125 fs, discard 10 ps after the change, and average a further 50–400 ps in ten trajectories per condition. The original runs last at least 100 ps; conditions still showing slow structural relaxation are excluded. The 23 additional observations cover both phases, 1.25–150 K, 𝑃 = 1, 2, 4, 8, and 4–128 molecules. Figure S1a compares their corrected enthalpies. We fit the combined 92 observations with 𝐾 (Δ𝑡 ) and a uniform prior on 𝜅 ≥ 0. At each 𝜅 , the other hyperparameters are refitted, and the conditional free-energy distributions are averaged with weights proportional to the fitted marginal likelihood. Define the time-step effect using predictions from this same dataset: 
+
+𝐷 (𝑇 ) = Δ 𝐺 full q (𝑇 ; 0 ) − Δ𝐺 full q (𝑇 ; 0 .5 fs ), (S21) where the subscript q denotes 𝑃, 𝑁 → ∞ . We obtain 𝐷 (0) = −0.03 ± 0.17 meV per molecule (one posterior standard deviation). Averaging over 𝜅 increases the standard deviation of Δ𝐺 full q (𝑇 ; 0 ) by at most 11% relative to fixing 𝜅 at its best fit. No residual time-step dependence is detected at this precision. The augmented dataset gives a zero-temperature gap of 17 .57 ± 0.53 meV per molecule, compared with 18 .18 ± 0.60 from the principal 69 observations. The shift mainly reflects additional sampling; the principal results use the 69-observation dataset. 5−2 0 2         
+
+> yΔt−y0.5 fs
+> (meV/molecule) I, 5, 2, 32 I, 10, 1, 108 I, 10, 4, 4 I, 10, 4, 4 I, 17.5, 2, 32 I, 17.5, 8, 4 I, 25, 1, 32 I, 37.5, 1, 32 I, 50, 2, 32 I, 50, 4, 32 II, 1.25, 8, 16 II, 2.5, 4, 16 II, 10, 4, 16 II, 25, 1, 16 II, 37.5, 1, 128 II, 37.5, 1, 128 II, 50, 1, 16 II, 50, 4, 16 II, 50, 4, 16 II, 100, 1, 16 II, 100, 1, 16 II, 100, 1, 128 II, 150, 1, 16
+> (a) Corrected enthalpy di ff erences
+> 0.25 fs 0.125 fs 0100 200 Temperature (K)
+> −0.6
+> −0.3 0.0 0.3 0.6
+> D(T) (meV/molecule)
+> (b) E ff ect on the phase di ff erence
+> Pointwise 95% interval Mean Phase, T(K), P,M
+
+Figure S1: Time-step convergence after harmonic bias correction. (a) Excess enthalpy at 0.25 or 0.125 fs minus its value at 0.5 fs. Labels identify phase, temperature 𝑇 , bead count 𝑃 , and molecule count 𝑀 . Bars show twice the standard deviation of the difference, adding the two observation variances with 𝜎 ℓ = 1.5 SE ℓ
+
+and treating sampling errors as independent. (b) Change 𝐷 (𝑇 ) in the quantum bulk phase free-energy difference upon extrapolating to zero time step, using all 92 observations. The line is the mean after averaging over 𝜅 ; at each temperature the shaded interval is symmetric about zero and contains 95% of the posterior probability for 𝐷 (𝑇 ).
+
+# References 
+
+[1] Jian Liu, Dezhang Li, and Xinzijian Liu. A simple and accurate algorithm for path integral molecular dynamics with the Langevin thermostat. J. Chem. Phys. , 145(2):024103, 2016. doi: 10.1063/1.4954990. [2] Roman Korol, Jorge L. Rosa-Ra´ ıces, Nawaf Bou-Rabee, and Thomas F. Miller, III. Dimension-free path-integral molecular dynamics without preconditioning. J. Chem. Phys. , 152(10):104102, 2020. doi: 10.1063/1.5134810. [3] Carl Edward Rasmussen and Christopher K. I. Williams. Gaussian Processes for Machine Learning .MIT Press, Cambridge, MA, 2006. doi: 10.7551/mitpress/3206.001.0001. [4] Ivan S. Novikov, Konstantin Gubaev, Evgeny V. Podryabinkin, and Alexander V. Shapeev. The MLIP 6package: moment tensor potentials with MPI and active learning. Mach. Learn.: Sci. Technol. , 2(2): 025002, 2021. doi: 10.1088/2632-2153/abc9fe. [5] Pasi Jyl¨ anki, Jarno Vanhatalo, and Aki Vehtari. Robust Gaussian Process Regression with a Student-𝑡 
+
+Likelihood. J. Mach. Learn. Res. , 12:3227–3257, 2011. URL https://www.jmlr.org/papers/v12/ jylanki11a.html .7

@@ -1,0 +1,970 @@
+Title: Accelerated Discovery of Semiconductors with Ultralow Lattice Thermal Conductivity Using Domain Knowledge and uMLP
+
+URL Source: https://arxiv.org/pdf/2611.40564v1
+
+Published Time: Tue, 01 Dec 2026 05:08:29 GMT
+
+Number of Pages: 24
+
+Markdown Content:
+## Accelerated Discovery of Semiconductors with Ultralow Lattice Thermal Conductivity Using Domain Knowledge and uMLP 
+
+Yateng Wang, 1 Chenxi Li, 2 Jiabin Li, 1 Zhonghao Xia, 1 Lingzhi Cao, 1
+
+Jianye Liu, 1 Jinming Zhai, 1 Xingchen Shen, 2, ∗ and Jiangang He 1, †
+
+> 1
+
+Key Laboratory of Advanced Materials and Devices for Post-Moore Chips, Ministry of Education, Beijing Key Laboratory for Magneto-Photoelectrical Composite and Interface Science, School of Mathematics and Physics, University of Science and Technology Beijing, Beijing 100083, People’s Republic of China 
+
+> 2
+
+MOE Key Laboratory of Materials Physics and Chemistry under Extraordinary Conditions & Shaanxi Provincial Key Laboratory of Condensed Matter Structure and Properties, School of Physical Science and Technology, Northwestern Polytechnical University, Xi’an, 710072, People’s Republic of China 
+
+(Dated: December 1, 2026) While lattice thermal conductivity ( κL) is one of the fundamental properties of solids, the high computational cost of anharmonic phonon scattering limits the search for materials with exception-ally low or high κL. In this work, we identify semiconductors with exceptionally low or high κL by combining a universal machine-learning interatomic potential with two harmonic descriptors: the average atomic mean-square displacement (MSD) and the lowest zone-center optical phonon fre-quency ( ωopt min ). We fine-tuned the universal machine-learning interatomic potential MatterSim on second-order interatomic force constants from PhononDB and used it to calculate MSD and ωopt min 
+
+in a large scale. Of 8,974 compounds screened in the Open Quantum Materials Database, these descriptors identified 463 low-κL and 49 high-κL candidates. First-principles transport calculations at 300 K predicted κL < 1 Wm −1K−1 for 104 of the 149 low-conductivity candidates evaluated and κL > 100 Wm −1K−1 for 15 of the 34 high-conductivity candidates evaluated. By tracing both conductivity extremes to harmonic signatures of phonon propagation and scattering phase space, this work provides a common physical basis for discovering semiconductors that either suppress or efficiently conduct heat across a broad range of crystal chemistries. 
+
+I. INTRODUCTION 
+
+Lattice thermal conductivity ( κL) is a key determinant of heat transport in solids and is therefore important in a broad range of technological applications. Semiconduc-tors with ultralow κL are desirable for thermal insula-tion and thermoelectric energy conversion [1–4], whereas materials with high κL are essential for efficient ther-mal management and heat dissipation in high-power elec-tronic devices [5, 6]. These contrasting technological de-mands have made the discovery and rational design of materials with extreme κL an important frontier in con-temporary materials research. Within a simple kinetic-theory framework [7], κL = 
+
+> 13
+
+Cν 2g τ , where C, νg, and τ denote the heat capac-ity, phonon group velocity, and phonon relaxation time, respectively [8]. These three quantities jointly deter-mine κL within this framework. Extensive studies have identified a variety of mechanisms that strongly influ-ence phonon transport, including complex crystal struc-tures [9, 10], rattling atoms [11–14], bonding hetero-geneity [15], occupied antibonding states [16, 17], lone electron pairs [18–20], and resonant bonding [21, 22]. In general, materials with strong lattice anharmonic-ity [23, 24], heavy constituent elements [25], and weak chemical bonds [16] tend to exhibit low κL. By con-trast, high νg and weak anharmonic phonon scattering   
+
+> ∗xingchen.shen@nwpu.edu.cn
+> †jghe2021@ustb.edu.cn
+
+are essential for ultrahigh κL [26]. Light constituent atoms, fourfold coordination [27], and strong chemical bonding favor high-frequency, highly dispersive phonon modes and thus large νg. Simple crystal structures and weak lattice anharmonicity, in turn, help suppress phonon–phonon scattering and sustain long phonon life-times [28, 29]. These observations demonstrate that κL
+
+reflects a complex interplay among structural, chemical, and dynamical factors, making the identification of ma-terials with exceptionally low or high κL challenging but important. The discovery of materials with exceptionally low or high κL has traditionally relied on experimental trial and error. With advances in computational capabilities, lat-tice heat-transport theory, and numerical algorithms [30– 34], it has become feasible to calculate the κL of inor-ganic materials entirely at the DFT level. Ojih et al. calculated κL for 8077 inorganic compounds within the three-phonon scattering framework [35]. Ohnishi et al. constructed a DFT-based database of κL for 6500 inor-ganic compounds [36], incorporating three-phonon scat-tering as well as coherent contributions. Li et al. [37] performed high-throughput κL calculations for 773 cu-bic and tetragonal crystals spanning diverse chemistries and structures, accounting for self-consistent phonon renormalization [30, 38], three- and four-phonon scatter-ing [39], and off-diagonal heat flux [32]. However, ac-curate κL calculations based on anharmonic lattice dy-namics and the phonon Boltzmann transport equation require higher-order interatomic force constants derived from DFT. These calculations are computationally de-arXiv:2611.40564v1 [cond-mat.mtrl-sci] 30 Nov 2026 2manding, severely limiting large-scale screening across broad chemical spaces and diverse crystal structures. To address this limitation, high-throughput computational and data-driven approaches have increasingly been devel-oped to accelerate the search for materials with extreme 
+
+κL [40, 41]. For low-κL materials, one strategy is to perform high-throughput calculations on compounds pre-screened us-ing physically interpretable descriptors derived from crys-tal structure, chemical bonding, and lattice dynamics. Some of the authors of this work developed an efficient screening strategy based on local coordination environ-ments and weak chemical bonding, which led to the iden-tification of 30 previously unexplored low-κL compounds spanning 17 structural prototypes [16]. Shen et al. in-troduced a universal descriptor based on atomic number and νg to screen more than 25,000 crystalline materials. They identified CsAg 2I3, which exhibits a glass-like ul-tralow κL of 0.15–0.16 Wm −1K−1 between 170 and 400 K; this behavior was attributed to its intrinsically low νg,strong phonon anharmonicity, and structural complex-ity [42]. Another strategy uses machine-learning mod-els to predict κL directly or to predict closely related quantities. Seko et al. used Bayesian optimization, ini-tialized with first-principles anharmonic lattice-dynamics calculations for 101 compounds, to search a library of 54,779 materials and identify 221 compounds with very low κL [43]. Wang et al. developed an XGBoost model based on compositional and crystal-structure descriptors to predict κL in crystalline materials, achieving a mean absolute error (MAE) of 2.13 Wm −1K−1. Applying the trained model to compounds in the Inorganic Crystal Structure Database (ICSD) [44], they identified TlBiTe 2
+
+and CsICl 2 as promising ultralow-κL materials, with κL
+
+values of 0.20 and 0.22 Wm −1K−1 at 300 K, respec-tively [45]. Anam et al. used the Elemental-SDNNFF deep-learning interatomic potential to screen thousands of cubic double perovskites and identified Cs 2HgPtCl 6 as having an ultralow κL of 0.071 Wm −1K−1 at room tem-perature. This low value was attributed to weak chemi-cal bonding, strong anharmonicity, and reduced phonon transport from both diagonal and off-diagonal contribu-tions [46]. For high-κL materials, both physically informed de-scriptors and machine-learning approaches have been utilized. Liu et al. used symmetry-operation counts and primitive-cell atom counts to screen 803 carbon al-lotropes for high κL, identifying bcc-C 6 as a high-κL ma-terial (2198 Wm −1K−1 at room temperature) [47]. Ju et al. developed a feature-based transfer-learning model that used the three-phonon scattering phase space ( P3)as an auxiliary property and applied it to screen more than 60,000 crystalline compounds. Their search identi-fied 14 promising candidates with high calculated κL, in-cluding BAs, diamond, BN, mixed diamond–lonsdaleite carbon structures, and two BC 2N polymorphs [48]. Guo et al. combined a deep generative model with structural symmetry and similarity descriptors, active learning, and machine-learning interatomic potentials to screen 100,000 generated carbon structures. They identified 34 carbon polymorphs with predicted room-temperature κL
+
+exceeding 800 Wm −1K−1 in at least one crystallographic direction [49]. These studies demonstrate that physically interpretable descriptors and machine-learning methods offer complementary strategies for accelerating the dis-covery of high-κL materials. In this work, we develop an efficient framework for rapidly identifying materials with extreme κL, as illus-trated in Fig. 1. To improve the accuracy of lattice-dynamical properties, we fine-tune the machine-learning interatomic potential MatterSim [50] using second-order interatomic force constants derived from first-principles calculations. We then use the refined model to calcu-late the mean square displacement (MSD) and the mini-mum optical phonon frequency ( ωopt min ) for thermodynam-ically stable and metastable semiconducting compounds in the Open Quantum Materials Database (OQMD) [51]. Based on these two descriptors, we select materials with MSD > 0.04 Å 2 and ωopt min below 5 THz as candidate low-
+
+κL materials. Materials with MSD < 0.02 Å 2 and ωopt min 
+
+above 10 THz are identified as candidate high-κL materi-als. To evaluate the screening strategy, we further assess representative candidates using first-principles κL calcu-lations. Among the 149 evaluated low-κL candidates, 104 exhibit κL below 1 Wm −1K−1, and most have values be-low 2 Wm −1K−1. Among the evaluated high-κL can-didates, 44% exhibit κL above 100 Wm −1K−1. These results demonstrate that the combination of MSD and 
+
+ωopt min provides an effective, physically interpretable route to the large-scale discovery of materials with ultralow and ultrahigh κL.  
+
+> II. METHODS A. MatterSim Potential Refinement
+
+Because the descriptors used in this study, MSD and 
+
+ωopt min , are primarily determined by harmonic interatomic force constants, an accurate description of harmonic lat-tice dynamics is essential. Accordingly, we fine-tuned the machine-learning interatomic potential MatterSim [50] using second-order interatomic force constants (IFC2) obtained from PhononDB [52], which provides DFT-calculated IFC2 for approximately 10,000 inorganic crys-talline materials. After data cleaning, 10,031 structures with usable IFC2 data were retained for this study. The training workflow is illustrated in Fig. 1, and full im-plementation details are provided in Section ?? of the Supplementary Information. 3OQMD 1407,395 compounds E_hull < 0.1 eV/atom, Bandgap >0.1 eV Excluding H, radioelements, and noble gases 114,580 compounds Fit-Mattersim 8,974 compounds  
+
+> MSD > 0.04 Å² & ω min < 5 THz MSD < 0.02 Å² & ω min > 10 THz
+
+512 compounds Validated by DFT 
+
+> 183 compounds
+
+Filter imaginary frequency  
+
+> Structure relaxation (VASP) Supercell SCF calculation (VASP) Extract IFCs (Phonopy) Generate finite displacements (Phonopy) No Yes Imaginary modes? Generate T‑dependent
+> displaced supercells Supercell SCF (VASP) Molecular dynamics (VASP)
+> Extract third‑ and fourth‑order IFCs
+> (CSLD/ALAMODE) T-dependent phonon dispersions (SCPH) Discard this material Yes No Imaginary modes?
+
+Calculate κ L(ShengBTE,Fourphonon) (SCPH+3,4ph) UnifiedKappa consider of f‑diagonal 
+
+> (SCPH+3,4ph)
+
+κL < 1 W/mK 
+
+104 compounds 
+
+κL > 100 W/mK 
+
+15 compounds 
+
+> Extract data force constants & atomic forces PhononDB Dataset splitting 10031 structures Training set (7673) Test set (1004) Validation set (1354) Begin epoch No Yes Epoch finished?
+> Yes
+> Converged?
+> ΔMAE < 0.001 (3
+> epochs) Stop training
+> Assess model
+> performance Validation-set evaluation
+> (MAE)
+> Forward pass
+> (MatterSim)
+> Predicted vs DFT (forces, IFCs) Backward pass
+> (MAE)
+> No
+
+FIG. 1: Overall workflow of this study. The left panel illustrates the fine-tuning procedure of the MatterSim model for accurate prediction of lattice thermal conductivity. The middle panel presents the hierarchical screening workflow adopted to efficiently identify candidate materials with extreme lattice thermal conductivity from the OQMD database. The right panel shows the first-principles calculation pipeline for precise evaluation of lattice thermal conductivity, which validates the screened material candidates. 
+
+B. Screening Strategy for Materials 
+
+The validated model was applied to a large set of candidate materials from the Open Quantum Materials Database (OQMD) [51]. Materials were considered for further analysis only if they had a band gap greater than 0.1 eV, a formation energy convex-hull distance below 0.1 eV/atom, and contained no hydrogen, noble-gas, or radioactive elements. For each compound, IFC2 were cal-culated using the fine-tuned MatterSim potential (here-after referred to as Fit-MatterSim). The resulting force constants were used as input to PHONOPY [52, 53] to calculate the phonon frequencies and MSDs of the con-stituent atoms. Compounds with significant imaginary phonon modes were excluded to ensure dynamical sta-bility and reliable MSD values. For each retained com-pound, ωopt min was extracted, and the overall MSD was defined as the arithmetic mean of the atomic MSDs in the compound [54]. This average provides a measure of the overall atomic vibrational amplitude and facilitates comparisons among compounds with different numbers of atoms. Unless otherwise specified, MSD refers hereafter to the average over all atoms in a compound. Candidate materials with extreme thermal transport properties were identified based on the calculated MSD and ωopt min . A de-tailed analysis is provided in Section III D. 
+
+C. COMPUTATION DETAILS 
+
+For compounds selected based on their MSD and ωopt min ,DFT calculations were performed to evaluate their κL.All DFT calculations were carried out using the Vienna 
+
+Ab initio Simulation Package ( VASP ) [55, 56]. The inter-actions between valence and core electrons were described using the projector augmented-wave method [57, 58]. The PBEsol exchange–correlation functional [59] was em-ployed, as it has been shown to perform well for κL cal-culations [60]. A plane-wave basis set with a kinetic-energy cutoff of 520 eV and a Monkhorst–Pack k-point mesh were used. All crystal structures were fully re-laxed until the residual force on each atom was be-low 0.01 eV/Å, with a total-energy convergence crite-rion of 10 −5 eV. The IFC2 were calculated using the finite-displacement method implemented in Phonopy 
+
+code [52, 53]. To improve the accuracy of the force calcu-lations, the reciprocal-space projection scheme was em-ployed, together with a stringent electronic convergence threshold of 10 −8 eV. Higher-order force constants were obtained using the compressive sensing lattice dynamics 4(CSLD) method [34] implemented in the ALAMODE 
+
+package [61]. The IFC2 were renormalized using the self-consistent phonon (SCPH) method [62, 63]. Lattice ther-mal transport properties were calculated by iteratively solving the Peierls–Boltzmann transport equation using the FourPhonon package [64]. Wigner coherent con-ductivity was evaluated within the framework of the uni-fied theory of thermal transport [32]. The computational workflow is illustrated in Fig. 1.   
+
+> III. RESULTS AND DISCUSSION A. Physical Descriptors of Lattice Thermal Conductivity
+
+Despite substantial progress in understanding phonon-transport mechanisms and developing high-throughput screening strategies, the efficient identification of ma-terials with extreme κL remains challenging. Accurate screening typically relies either on direct calculations of 
+
+κL, which are computationally demanding, or on data-driven models that require sufficiently large and reliable labeled datasets. Moreover, many previously proposed descriptors are applicable only to specific structural fam-ilies or chemical spaces. Consequently, simple, physically interpretable, and broadly applicable descriptors capa-ble of distinguishing materials with exceptionally low or high κL remain highly desirable. The MSD quantifies the mean-squared amplitude of atomic vibrations about the equilibrium positions and provides an indication of local lattice softness. At a given temperature, larger MSD values generally indicate weaker atomic restoring forces and softer vibrational modes [17, 65]. Such weakly constrained atomic vibrations are often associated with phonon branches having lower νg, pronounced lattice an-harmonicity, and enhanced phonon scattering, which can collectively suppress κL. Conversely, smaller MSD values can indicate stronger local restoring forces and a more rigid lattice, which may support higher group velocities and promote efficient heat transport [66–68]. Another physically relevant quantity is the minimum optical phonon frequency, ωopt min [65], which characterizes the lowest energy scale of optical vibrations. Such low-frequency modes can arise from weak interatomic inter-actions or large atomic masses [60, 69]. A low ωopt min can bring optical modes into the acoustic-frequency range, where a substantial portion of lattice heat transport oc-curs, and may enlarge the scattering phase space by open-ing additional acoustic–optical phonon-scattering chan-nels that satisfy energy and crystal-momentum conser-vation [70, 71]. Coupling between these low-frequency optical modes and acoustic modes may also reduce the group velocities of acoustic phonons through avoided crossings [72]. These effects can collectively suppress 
+
+κL through reduced νg and enhanced phonon–phonon scattering rates, 1/τ . In contrast, a relatively high 
+
+ωopt min increases the spectral separation between the acous-tic and optical modes, restricts certain acoustic–optical scattering channels, and may therefore promote higher 
+
+κL [16, 71]. Thus, the combination of MSD and ωopt min may provide complementary dynamical descriptors for rapidly identifying materials at both the low-κL and high-κL ex-tremes. Although MSD and ωopt min provide physically inter-pretable descriptors of κL, calculating these quantities using DFT remains computationally expensive, particu-larly when screening thousands to tens of thousands of candidate materials. In recent years, the development of machine-learning interatomic potentials has enabled ac-curate predictions of atomic forces and phonon properties at a fraction of the computational cost of DFT. The use of machine-learning potentials enables the efficient calcu-lation of MSDs and phonon frequencies across large-scale materials datasets, thereby facilitating the rapid screen-ing of promising candidates with potentially ultralow or ultrahigh κL. 
+
+> B. Benchmarking the Refined Potential
+
+Conventional machine-learning interatomic potentials are typically trained using total energies and atomic forces. Although these training targets enable accu-rate structural relaxation and molecular-dynamics sim-ulations, high accuracy in energy and force predictions does not necessarily ensure an equally accurate descrip-tion of harmonic lattice dynamics. Total energies char-acterize the potential-energy surface, whereas forces de-scribe its first-order response to atomic displacements. Harmonic phonon properties, in contrast, are governed directly by the second-order response of the potential-energy surface. The IFC2 quantify the change in the force acting on one atom in response to the displacement of another. They determine the dynamical matrix and, consequently, the phonon dispersion, dynamical stability, and harmonic vibrational properties, including the MSD. Thus, IFC2 provide more direct information about lattice dynam-ics than total energies and atomic forces alone. To improve the description of harmonic lattice dynamics, MatterSim was fine-tuned using the large-scale IFC2 dataset from PhononDB. The resulting model, denoted Fit-MatterSim, was optimized primarily against IFC2, with force terms retained as auxiliary constraints to help preserve the accuracy of force predictions. In this sec-tion, the performance of Fit-MatterSim is benchmarked against that of the original MatterSim model by directly comparing the predicted IFC2 and the resulting phonon frequencies. A total of 10,031 compound–force-constant pairs were collected from the PhononDB dataset. Their elemental and crystal-system distributions are shown in Fig. S1. Before fine-tuning, 1,004 compounds were randomly selected as an independent test set for evaluating the fi-nal performance of Fit-MatterSim. The remaining 9,027 50 2 4 6 8DFT calculated opt min (THz)                             
+
+> 012345678Fit-Mattersim predicted  opt min  (THz)
+> R2=0.953 MAE=0.149
+> (a)
+> 02468DFT calculated opt min (THz)
+> 012345678Mattersim predicted  opt min  (THz)
+> R2=0.935 MAE=0.174
+> (d)
+> 0.00 0.02 0.04 0.06 0.08 DFT MSD (Å 2)0.00 0.02 0.04 0.06 0.08 Fit MatterSim MSD (Å 2)
+> MAE = 1.35e-03
+> R2= 0.923
+> (b)
+> 0.00 0.02 0.04 0.06 0.08 DFT MSD (Å 2)0.00 0.02 0.04 0.06 0.08 MatterSim MSD (Å 2)MAE = 1.69e-03
+> R2= 0.808
+> (e)
+> 50510 15 20 DFT Calculation (THz)
+> 5
+> 0510 15 20 Fit-Mattersim Prediction  (THz)
+> R2=0.9986 MAE=0.109
+> (c)
+> 50510 15 20 DFT Calculation (THz)
+> 5
+> 0510 15 20 Mattersim Prediction  (THz)
+> R2=0.9974 MAE=0.153
+> (f)
+> 10 1
+> 10 2
+> 10 3
+> 10 4
+> Density (log scale)
+> 10 1
+> 10 2
+> 10 3
+> 10 4
+> Density (log scale)
+
+FIG. 2: Comparison of properties predicted by the fine-tuned Fit-MatterSim (top row) and original MatterSim (bottom row) against DFT references in the test set. (a,d) Comparison of minimum optical phonon frequencies. (b,e) Comparison of mean-squared displacement (MSD) values. (c,f) Overall phonon-frequency distribution, where colour intensity represents the density of data points. structures were randomly divided into training and val-idation sets in an 85:15 ratio. To further assess model performance, we compared the ωopt min , MSD, and phonon-frequency distributions predicted by the original Matter-Sim and Fit-MatterSim with the corresponding DFT re-sults for the test set, as shown in Fig. 2. Compounds ex-hibiting significant imaginary phonon modes in the pre-dictions of either MatterSim or Fit-MatterSim were ex-cluded according to the criteria in Table S1. After apply-ing these criteria, 396 compounds remained for compari-son. Imaginary modes may arise from intrinsic dynamical instability or from inaccuracies in the model’s description of the potential-energy surface. Figure 2(a) and (d) compare the ωopt min values pre-dicted by the Fit-MatterSim and original MatterSim, re-spectively, with the corresponding DFT results. Fine-tuning reduces the MAE from 0.174 to 0.149 THz and increases the R2 from 0.935 to 0.953. This modest im-provement is attributable primarily to the high accuracy of the original MatterSim predictions for ωopt min , which leaves limited scope for further improvement. Fig. 2(b) and (e) show the corresponding comparisons for MSD. Fine-tuning substantially improves predictive accuracy, increasing the R2 from 0.808 to 0.923. This improve-ment is accompanied by a marked reduction in predic-tion errors for two prominent outliers with relatively large MSD values. More generally, structures with larger MSD values tend to have larger prediction errors, potentially reflecting greater deviations from the harmonic approxi-mation. Fit-MatterSim reduces these deviations for high-MSD structures, as discussed in detail in Section III C. Figure 2(c) and (f) compare the predicted phonon fre-quencies across the full phonon spectrum. Here, the in-crease in R2 is relatively small, likely because this ag-gregate metric is dominated by the large number of fre-quencies that the original MatterSim already reproduces accurately. Consequently, correcting a relatively small fraction of predictions with large errors has only a limited effect on the overall R2. By contrast, fine-tuning substan-tially reduces the MAE, from 0.153 to 0.109 THz. This reduction, together with the smaller number of points ly-ing far from the diagonal, indicates that Fit-MatterSim reduces phonon-frequency prediction errors, particularly for frequencies that are poorly described by the original MatterSim. Overall, fine-tuning yields relatively modest improve-ments in the global statistical metrics, primarily be-cause the original MatterSim already predicts most of the 6lattice-dynamical quantities considered here with high accuracy. Nevertheless, Fit-MatterSim partially corrects predictions for structures with relatively large errors in the original model, thereby improving the robustness of its description of lattice-dynamical properties. In partic-ular, fine-tuning improves the reliability of the descrip-tors used in our screening, as discussed in Section III C. Accordingly, Fit-MatterSim was used in the subsequent screening calculations to evaluate descriptors for identi-fying materials with low and high κL. 
+
+> C. Descriptor Selection for Lattice Thermal Conductivity
+
+As discussed above, compounds with large MSD and low ωopt min are generally expected to exhibit low κL,whereas those with small MSD and high ωopt min are more likely to exhibit high κL. To further examine this trend, we collected crystal structures with both second-order interatomic force constants and κL data from the Phonix [36] database and calculated their MSD and ωopt min .As shown in Fig. 3(a), large MSD and low ωopt min are gener-ally associated with low κL, whereas the opposite combi-nation is associated with high κL, further supporting the preceding analysis. Notably, SiI 4 (P a 3, No. 205), marked by a star in Fig. 3(a), deviates substantially from this trend. SiI 4 has a relatively large MSD and a low ωopt min ,yet the Phonix [36] database reports a high κL of 32.16 Wm −1K−1 at 300 K. We therefore recalculated its κL and obtained a value of only 0.28 Wm −1K−1 at 300 K, sub-stantially below the reported value. With this recalcu-lated κL, SiI 4 conforms to the trend. This result provides further support for the relationship between κL, MSD, and ωopt min . Although exceptions may occur because ther-mal transport depends on the full phonon spectrum and the associated scattering processes, this complementary set of descriptors provides a practical guideline for high-throughput screening of materials with targeted thermal transport properties. Although the trends described above are grounded in physical principles, Fit-MatterSim, as a machine-learning interatomic potential, may introduce uncertainties in the calculated MSD and ωopt min relative to first-principles re-sults. We therefore used compounds retrieved from the Phonix [36] database to assess whether Fit-MatterSim can reproduce the expected correlations of these descrip-tors with κL. Because both the Phonix [36] dataset and the PhononDB [52] dataset used to fine-tune Mat-terSim contain structures originating from the Materi-als Project [73], we removed compounds shared by the two datasets to avoid data overlap. We also excluded compounds for which Fit-MatterSim predicted signifi-cant imaginary phonon modes. These modes were iden-tified using combined criteria based on the number of imaginary-frequency points and the magnitudes of the imaginary frequencies, as detailed in Table S1. Such modes may arise either from intrinsic dynamical insta-bility or from limitations of the machine-learning poten-tial in describing the interatomic force constants. Af-ter removing overlapping compounds and those with significant imaginary phonon modes, 1,550 compounds remained for quantitative comparison. We compared the MSD values at 300 K and ωopt min predicted by Fit-MatterSim for these compounds with the corresponding DFT-derived values reported in the Phonix [36] database, as shown in Fig. S3. As shown in Fig. S3, Fit-MatterSim predicts ωopt min with high accuracy, achieving an R2 of 0.978 and a low MAE of 0.2259 THz. Its predictive accuracy for MSD is lower, with an R2 of 0.7526. We also compared the MSD at 300 K and ωopt min predicted by the original MatterSim model with the DFT results. As shown in Fig. S3 and Fig. S4, incorporating second-order force-constant super-vision improves the predictions of both ωopt min and MSD. For MSD, the R2 increases from 0.5416 to 0.7526, while the MAE decreases from 0.0024 Å 2 to 0.0019 Å 2. The im-provement in ωopt min is marginal because the original Mat-terSim model already predicts this quantity with high accuracy. These results indicate that including second-order force-constant information enhances the model’s ability to capture lattice dynamics and vibrational be-havior. As shown in Fig. S3(a) and Fig. S4(a), the MSD prediction errors of both Fit-MatterSim and the origi-nal MatterSim model generally increase with the DFT-calculated MSD. This behavior is physically reasonable: a large MSD generally indicates weak restoring forces and a small effective force constant around the equilib-rium configuration [74]. For a given atomic displace-ment, such a soft potential-energy surface produces only a small restoring force. Consequently, an absolute er-ror of a given magnitude in the predicted force response can correspond to a larger relative error in the effec-tive force constant when the true restoring force is small. Under the harmonic approximation and in the classical high-temperature limit, the MSD scales approximately inversely with the effective restoring force constant [75]. Thus, the larger relative error in the effective force con-stant of a soft structure can translate directly into a larger error in the predicted MSD. For the original MatterSim model, both overestima-tion and underestimation occur in the high-MSD region. MatterSim was trained on energies, forces, and stresses for a diverse set of equilibrium and off-equilibrium con-figurations generated through active learning [50]. Al-though this training constrains the potential-energy sur-face across a broad configurational space, it does not di-rectly supervise the local harmonic curvature. Resid-ual errors in the curvature can therefore occur in ei-ther direction, consistent with the observed overestima-tion and underestimation of MSD. Underestimating the effective restoring forces permits excessively large ther-mal displacements and leads to an overestimated MSD, whereas overestimating them constrains atomic motion too strongly and results in an underestimated MSD [76]. 7Following fine-tuning with IFC2 data, the overall MSD predictions improve substantially. Nevertheless, rela-tively large errors remain in the high-MSD region, where the predicted MSD values are predominantly below the DFT references. This residual underestimation may arise because the weak restoring-force components that govern large MSD values in soft structures make up only a small fraction of the force-constant data used for fine-tuning. Since most of the training data represent more typical restoring-force magnitudes, these exceptionally weak re-sponses lie in the tail of the training distribution. During global optimization, predictions for such extreme values may therefore shift toward the more frequently repre-sented force-constant scale, resulting in a slight overes-timation of the effective restoring forces in the softest structures. Because the MSD is highly sensitive to weak restoring forces, this overestimation can lead to the sys-tematic underestimation of MSD observed in the high-MSD region. Importantly, this systematic underestimation is con-centrated mainly in the high-MSD region and is there-fore not expected to substantially compromise subse-quent screening. High-κL candidates are selected using a small-MSD criterion, within which Fit-MatterSim agrees much better with the DFT results. For low-κL screening, the observed underestimation represents a conservative bias: a material that meets the large-MSD cutoff accord-ing to the Fit-MatterSim prediction is likely to have a comparable or even larger DFT-calculated MSD, further supporting its identification as a low-κL candidate. This bias may cause some materials close to the cutoff to be overlooked, thereby reducing screening recall, but it is unlikely to substantially reduce the reliability of the re-tained candidates. In contrast, the coexistence of MSD overestimation and underestimation in the original Mat-terSim predictions increases the risk of both false-positive and false-negative selections, making these predictions less suitable for defining a reliable screening cutoff. To examine whether the descriptors derived from Fit-MatterSim retain the expected relationships with κL, we used the same set of compounds from the Phonix [36] database as in the analysis presented in Fig. 3(a). We cal-culated their MSD and ωopt min using Fit-MatterSim. After excluding compounds with significant imaginary phonon modes predicted by Fit-MatterSim, according to the cri-teria listed in Table S1 of the Supporting Information, 5,742 materials remained. Figure 3(b) shows the re-lationships between the Fit-MatterSim-predicted MSD at 300 K and ωopt min , and the κL at 300 K reported in the Phonix [36] database. The overall trends are con-sistent with the physical expectations discussed above, supporting the use of MSD and ωopt min calculated using Fit-MatterSim as efficient descriptors for screening ma-terials with targeted lattice thermal conductivities. Figure 3(c) shows the relationships between the MSD and ωopt min predicted by the original MatterSim model and the κL values reported in the Phonix [36] database, using the same screening criteria as in Fig. 3(b). As shown in Fig. 3(c), the original MatterSim model predicts a no-ticeable number of materials with both large MSD and high κL. Although such combinations are not impossible, given that κL depends on multiple factors, their frequent occurrence is inconsistent with the expected overall re-lationship between MSD and κL. This discrepancy is even more evident when these predictions are compared with the DFT-calculated results in Fig. 3(a). In the DFT results, materials identified by the original MatterSim model as having both large MSD and high κL do not show the same anomalous behavior; such combinations are absent from the relationships between κL, MSD, and 
+
+ωopt min .In contrast, the Fit-MatterSim results contain substan-tially fewer such anomalies and are more consistent with the DFT results. These comparisons indicate that in-corporating second-order force-constant information im-proves the model’s description of lattice vibrational prop-erties and substantially reduces the anomalous predic-tions observed with the original MatterSim model. Based on these observations, we use MSD and ωopt min calculated by Fit-MatterSim as descriptors to screen materials for extreme κL, enabling efficient exploration of large mate-rials spaces.  
+
+> D. Fit-MatterSim Accelerated Screening of Materials with Extreme-κL
+
+In order to explore a sufficiently broad chemical space, we screened compounds from the Open Quantum Mate-rials Database (OQMD) [51], which contains more than one million inorganic crystalline compounds with cal-culated thermodynamic stability and band-gap infor-mation. Because our focus is on synthesizable semi-conductors, we applied a three-step filtering procedure. First, we retained compounds that were thermody-namically stable (on the formation-energy convex hull) or metastable (with a convex-hull distance below 0.1 eV/atom). Second, we selected compounds with a PBE-calculated band gap greater than 0.1 eV to exclude met-als. Third, we excluded compounds containing hydro-gen, radioactive elements, or noble gases. Duplicate entries were then removed based on chemical composi-tion and space group, yielding a dataset of 114,580 com-pounds for subsequent screening. For these compounds, second-order interatomic force constants were calculated using Phonopy [77, 78], with forces calculated using Fit-MatterSim. The corresponding ωopt min and MSD values at 300 K were then obtained using Phonopy [77, 78]. As described above, compounds exhibiting significant imag-inary phonon modes were excluded according to the cri-teria summarized in Table S1. After this filtering step, 8,974 compounds remained. To identify potential ma-terials with extremely high or low κL, we used the pre-viously established relationships between κL, MSD, and 
+
+ωopt min . As shown in Fig. 4, the compound distribution is similar to that in Fig. 3: most compounds lie in the re-8
+
+FIG. 3: Correlations between room-temperature κL and MSD and ωopt 
+
+min . All the κL value are from Phonix [36] database, and the compounds with nonphysical κL value (i.e., < 10 −3 or > 3000 Wm −1K−1) are excluded. (a) DFT calculated MSD and ωopt min ; (b) Fit-MatterSim predicted MSD and ωopt min ; (c) original MatterSim predicted MSD and 
+
+ωopt min . Structures with substantial imaginary phonon modes are excluded in panels (b) and (c). 0.00 0.05 0.10 0.15 0.20 0.25 MSD ( Å 2)010 20 30 
+
+> opt min  (THz)
+
+FIG. 4: MSD versus the ωopt min for the 8,974 filtered structures. gion of low MSD and low ωopt min , while compounds with high ωopt min generally exhibit low MSD, and vice versa. As shown in Fig. 3, materials with an MSD at 300 K greater than 0.04 Å 2 and ωopt min below 5 THz generally exhibit low κL, with most having κL ≤ 1.0 Wm −1K−1.Conversely, materials with an MSD below 0.02 Å 2 and 
+
+ωopt min ≥ 10 THz generally exhibit high κL, with most having κL > 100 Wm −1K−1. Accordingly, we identi-fied materials satisfying MSD > 0.04 Å 2 and ωopt min < 5 THz as potential low-κL candidates, and those satisfying MSD < 0.02 Å 2 and ωopt min > 10 THz as potential high-κL
+
+candidates. Applying these criteria yielded 463 low-κL
+
+candidates and 49 high-κL candidates. Figure 5 shows the elemental and space-group distri-butions of the low-κL candidates. Cs and I are the two most frequently occurring elements, appearing in 172 and 137 candidate compounds, respectively, despite not be-ing particularly prevalent in the initial dataset, as shown H He Li                                               
+
+> 21
+> Be
+> 5
+> B
+> 6
+> CN
+> 2
+> O
+> 4
+> F
+> 3
+> Ne Na
+> 40
+> Mg
+> 6
+> Al
+> 10
+> Si
+> 7
+> P
+> 24
+> S
+> 40
+> Cl
+> 48
+> Ar K
+> 95
+> Ca
+> 6
+> Sc
+> 2
+> Ti VCr
+> 2
+> Mn
+> 5
+> Fe
+> 3
+> Co
+> 1
+> Ni
+> 1
+> Cu
+> 8
+> Zn
+> 3
+> Ga
+> 13
+> Ge
+> 17
+> As
+> 8
+> Se
+> 54
+> Br
+> 79
+> Kr Rb
+> 77
+> Sr
+> 1
+> YZr Nb
+> 5
+> Mo
+> 3
+> Tc Ru Rh
+> 2
+> Pd
+> 5
+> Ag
+> 25
+> Cd
+> 9
+> In
+> 12
+> Sn
+> 18
+> Sb
+> 35
+> Te
+> 72
+> I
+> 137
+> Xe Cs
+> 172
+> Ba
+> 23
+> La
+> 3
+> Hf
+> 7
+> Ta
+> 1
+> WRe
+> 1
+> Os Ir Pt
+> 4
+> Au
+> 10
+> Hg
+> 18
+> Tl
+> 16
+> Pb
+> 16
+> Bi
+> 26
+> Po At Rn Fr Ra Ac Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og Ce
+> 5
+> Pr Nd
+> 2
+> Pm Sm
+> 1
+> Eu
+> 10
+> Gd
+> 6
+> Tb Dy
+> 8
+> Ho
+> 7
+> Er
+> 6
+> Tm Yb
+> 1
+> Lu
+> 1
+> Th Pa UNp Pu Am Cm Bk Cf Es Fm Md No Lr
+> (a)
+
+50 100 150 Element Count 0 25 50 75 100 125 150 175 200 225 Space Group 010 20 30 Number    
+
+> No.12 No.166 No.225 No.2 No.15 No.62
+> (b)
+
+FIG. 5: Statistical distribution of the screened low lattice thermal conductivity candidates, with a total of 463 structures. (a) Elemental abundance of the screened candidates, where each element is counted only once per structure regardless of its atomic occupancy within a single compound. (b) Distribution of the dominant space groups for the screened low-thermal-conductivity structures. in Fig. S2(a). This enrichment may reflect the com-bined effects of large atomic masses and soft local bond-ing environments. Cs has a low electronegativity and readily loses its outermost 6 s electron to form a Cs +
+
+cation, which commonly serves as a charge-compensating cation in multinary compounds. Cs has a larger atomic 90 500 1000 Calculated L (W/(m·K))        
+
+> 0300 600 900 1200 Phonix  L (W/(m·K))
+> BN(216) BAs(216)
+> R2= 0.9625 (a)
+> 0200 400 600 Calculated L(W/(m·K))
+> 0150 300 450 600 Reference  L (W/(m·K))  BP(216) CSi(216) GaN(216)
+> R2= 0.9558 (b)
+
+FIG. 6: Benchmark of calculated lattice thermal conductivity against literature and database results. (a) Correlation plot comparing our calculated lattice thermal conductivities with values from the Phonix database. (b) Comparison of our computed lattice thermal conductivities with the computational results reported by Li et al. low L compounds   
+
+> 0.0 0.5 1.0 1.5 2.0
+> KL (W m  1K 1)
+> (a)
+> high-Lcompounds
+> 10 1
+> 10 2
+> 10 3L (W m  1 K 1)
+> (b)
+
+FIG. 7: Violin plots of the lattice thermal conductivity distribution for DFT-calculated structures. (a) Distribution of lattice thermal conductivity for low κL
+
+materials obtained from DFT calculations. (b) Distribution of lattice thermal conductivity for high κL
+
+materials obtained from DFT calculations. mass than Rb; compared with Ba 2+ , which has a simi-lar atomic mass and electronegativity, Cs + has a smaller formal charge, and thus weaker Coulomb interactions, as well as a larger ionic radius at the same coordina-tion number. In comparable ionic coordination environ-ments, its low formal charge and relatively long coor-dination distances may favor weak local bonding and large MSD. These weak restoring forces, together with its large atomic mass, also favor low-frequency optical phonon modes [79, 80]. Iodine typically occurs as a monovalent anion in metal iodides. Compared with Br, I has a larger atomic mass and ionic radius but lower electronegativity. Consequently, metal–iodide bonds are longer than metal–bromide bonds and may have weaker restoring forces. The diffuse 5 p electron cloud of I is also highly polarizable, which may further contribute to lattice softening [81, 82]. The resulting weak restoring forces favor large MSD and, together with I’s large atomic mass, low-frequency optical phonon modes. Te also has a large atomic mass and a polarizable valence electron cloud, but commonly adopts a formal oxidation state of −2 in tellurides. Within an ionic model with com-parable cations, interionic distances, and coordination environments, the smaller formal charge magnitude of I− corresponds to weaker electrostatic interactions than that of Te 2−. In addition, I is more electronegative than Te, favoring greater ionic character when bonded to the same electropositive metal. Actual bonding char-acteristics, however, also depend on orbital hybridiza-tion, electronic-state occupation, and the local coordi-nation environment [83]. Together, these considerations provide a qualitative explanation for the preferential se-lection of Cs- and I-containing compounds by screening criteria based on large MSD and low ωopt min .In contrast, Fig. S5(a) shows the elemental distribution of the candidates screened for high κL. Light elements such as Li, Be, N, and O are prominent, whereas Cs, I, Rb, and Br, which are abundant among the low-κL
+
+candidates, are entirely absent. This contrast further supports the effectiveness of our screening strategy for identifying low- and high-κL candidates. As shown in Fig. 5(b), the screened low-κL candidates span a broad range of space groups. The most common are P 1 (No. 2), C2/m (No. 12), C2/c (No. 15), P nma 
+
+(No. 62), R3m (No. 166), and F m 3m (No. 225). Sev-eral of these space groups, particularly P nma , R3m, and 
+
+C2/m , are also well represented in the screening dataset, and their relative rankings change only modestly after screening. This broad distribution is consistent with the multiple factors that govern κL. Even highly symmetric crystals can exhibit low κL because of heavy constituent atoms, weak chemical bonding, or strong phonon scat-tering [16, 80, 84]. By contrast, the high-κL candidates are concentrated in relatively high-symmetry space groups. F 43 m (No. 216) is the most prevalent, followed by R3m and F m 3m,as shown in Fig. S5. This narrower distribution suggests a more selective structural preference within the screened dataset. Lower-symmetry structures may exhibit greater structural complexity or stronger anharmonicity, either of which can suppress κL by reducing phonon group ve-locities or enhancing phonon scattering [85]. High sym-metry is not, however, a prerequisite for high κL. As shown in Fig. S5, some screened high-κL candidates also belong to lower-symmetry space groups, such as BeCN 2
+
+(I42 d, No. 122), MoO 2 (R3m, No. 160) and B 6O ( R3m,No. 166). Because complete DFT-based anharmonic thermal-transport calculations for all 463 low-κL candidates, in-cluding three- and four-phonon scattering, second-order force-constant renormalization, and coherent contribu-tions, would be prohibitively expensive, we applied a second-stage descriptor-based selection to reduce the number of candidates for DFT validation. The detailed selection criteria are summarized in Table S2. Follow-10 ing this refinement, 253 low-κL candidates were retained for DFT-based validation. Because the screening criteria favor materials with large MSD values and soft lattice dynamics, a substantial fraction of these candidates ex-hibited significant imaginary phonon modes in the sub-sequent DFT calculations. Such modes preclude reliable evaluation of κL. In addition, calculations for several compounds could not be completed because of failures in extracting higher-order interatomic force constants, numerical issues, or convergence difficulties during the ShengBTE calculations. Consequently, κL calculations were completed successfully for 149 low-κL candidates. The corresponding results are summarized in Tables S5 and S6 of the Supplementary Information. For the high-κL screening, 49 preliminary candidates were identified using the criteria MSD < 0.02 Å 2 and 
+
+ωopt min > 10 THz. Several structures were subsequently found to exhibit significant imaginary phonon modes at the DFT level, preventing reliable calculation of their κL.Consequently, accurate κL values were obtained for 34 compounds. The corresponding results are summarized in Tables S3 and S4 of the Supplementary Information. To assess the reliability of our calculated κL, we com-pared our results with the corresponding values reported in the Phonix [36] database and in the high-throughput 
+
+κL calculations by Li et al. [37]. Our dataset shares 55 compounds with the Phonix [36] database and 29 with the dataset of Li et al. [37]. As shown in Fig. 6, both comparisons show excellent agreement, with R2 values exceeding 0.95. Nevertheless, relatively large deviations occur for several materials in the high-κL regime, includ-ing BN, BAs, BP, SiC, and GaN in the F ¯43 m space group. These discrepancies may arise from differences in the treatment of phonon scattering and higher-order anharmonicity, as well as from differences in computa-tional methods and parameter settings. For example, Phonix [36] uses the ALAMODE package [61] to calcu-late κPL and κCL , but considers only three-phonon scat-tering, whereas our κPL calculations include both three-and four-phonon scattering with the FourPhonon pack-age [64]. Although Li et al. [37] also used the Four-Phonon package [64], their computational parameters differ from ours. For instance, they used a fixed q-mesh density for all phonon Boltzmann transport equation cal-culations, including those involving four-phonon scatter-ing, whereas we performed q-mesh convergence tests for each material individually. In addition, their supercells contained approximately 120 atoms on average, whereas ours typically contained 120–300 atoms. These differ-ences may introduce relative errors in the calculated κL.For materials with intrinsically high κL, even moderate relative differences can result in substantial absolute de-viations. We then benchmarked our calculated κL against ex-perimental data. Four compounds exhibit relatively large deviations: BN, BAs, BP, and SiC in the F ¯43 m
+
+structure, with experimental values of 880, 1000, 460, and 500 Wm −1K−1, respectively [86–89]. Our corre-sponding calculated values are 911, 1189, 497, and 490 Wm −1K−1, differing from the experimental values by ap-proximately 3.6%, 18.9%, 8.0%, and 2.4%, respectively. These deviations are smaller than those reported in the Phonix [36] database for BN (679 Wm −1K−1) and BAs (1344 Wm −1K−1), and those reported by Li et al. [37] for BP (615 Wm −1K−1) and SiC (574 Wm −1K−1). Overall, our room-temperature values agree well with experiment. Our calculated κL for cubic GaN (195 Wm −1K−1 at 300 K) falls between the values of 181 and 215 Wm −1K−1
+
+reported in previous first-principles calculations [90, 91]. These comparisons support the reliability of our calcula-tions. Figures 7(a) and (b) summarize the distributions of the low-κL and high-κL datasets, respectively. In the low-κL dataset, nearly all screened materials have κL be-low 2 Wm −1K−1, and approximately 70% have κL ≤ 1
+
+Wm −1K−1. This distribution demonstrates the effective-ness of the combined criterion of large MSD and low 
+
+ωopt min for identifying materials with low κL. In the high-
+
+κL dataset, approximately 44% of the screened materials have κL above 100 Wm −1K−1. Although this success rate is lower than that for low-κL materials, it still indicates substantial enrichment in high-κL materials relative to the unfiltered dataset. Overall, these results demonstrate that MSD and ωopt min provide an effective descriptor-based strategy for screening materials with extreme κL values. Having established the reliability of the calculated κL,we next evaluated the effectiveness of the descriptor-based screening strategy. Figure 8(a) shows the distribu-tion of the validated materials in the MSD– ωopt min descrip-tor space. As anticipated, all validated materials within the designated low-κL screening region, characterized by large MSD and low ωopt min , exhibit low κL. Conversely, materials within the designated high-κL screening region, characterized by small MSD and high ωopt min , exhibit high 
+
+κL.To further elucidate the origins of the low and high 
+
+κL values among the screened materials, we analyzed the relationships among the Debye sound velocity νD (νD de-notes the average acoustic velocity estimated from the elastic moduli and mass density [92–96]; see Section 3 of the SI), the average weighted three-phonon scatter-ing phase space WP 3 (the mode-resolved weighted phase space averaged over all phonon branches and the full Bril-louin zone [97–99]; see Section 3 of the SI), and κL, as shown in Fig. 8(d). The screened low-κL materials are concentrated in the low-νD, high-WP 3 region, with most exhibiting νD < 3200 ms −1 and WP 3 above 3.5 × 10 −3
+
+ps 4rad −4. Materials with κL < 1 Wm −1K−1 are further concentrated at νD < 2000 ms −1 and particularly high 
+
+WP 3 values. These observations are consistent with slow acoustic-phonon propagation and a large weighted phase space that favors three-phonon scattering. By contrast, the screened high-κL materials span broader ranges of νD
+
+and WP 3, consistent with their κL values ranging from 11 to 1189 Wm −1K−1. Nevertheless, the candidates with the highest κL values are concentrated in the high-νD,11 low-WP 3 region, generally exhibiting νD > 7900 ms −1
+
+and WP 3 < 2.4 × 10 −5 ps 4rad −4. Their high κL val-ues are therefore consistent with rapid acoustic-phonon propagation and a small weighted phase space for three-phonon scattering. To clarify how the MSD– ωopt min descriptors capture these phonon-transport properties, we quantified the corre-lations between MSD and νD and between ωopt min and 
+
+WP 3, as shown in Fig. 8(b) and (c). All Pearson cor-relation coefficients reported below were calculated us-ing logarithmically transformed values of both variables. The DFT-calculated MSD and νD exhibit a strong neg-ative correlation, with a coefficient of -0.929, indicat-ing that large atomic vibrational amplitudes are gen-erally associated with soft lattices and low νD. Simi-larly, the DFT-calculated ωopt min and WP 3 are strongly negatively correlated, with a coefficient of -0.937, indi-cating that low-frequency optical modes are associated with a larger WP 3. These relationships are preserved when MSD and ωopt min are calculated using Fit-MatterSim, with correlation coefficients of -0.920 and -0.939 with the DFT-calculated νD and WP 3, respectively, as shown in Fig. 8(e) and (f). Thus, large MSD and low ωopt min pref-erentially select materials with low νD and large WP 3,whereas small MSD and high ωopt min favor the opposite characteristics. Together, these descriptors capture com-plementary aspects of phonon propagation and scattering that are relevant to screening materials with low or high 
+
+κL. 
+
+> E. Selected High and Ultralow Thermal Conductivity Materials
+
+We calculated κL for 34 of the 49 high-κL candidates identified in the initial screening. For the remaining 15 candidates, imaginary phonon frequencies, difficulties in extracting higher-order interatomic force constants, or convergence problems in the ShengBTE calculations prevented us from obtaining κL values. Of the 34 can-didates with completed calculations, 15 exhibit room-temperature κL values above 100 W m −1 K−1, including 10 with values above 200 W m −1 K−1 (Table S3). Materials with high κL are less common than those with low κL. High κL generally favors a combination of strong chemical bonds, a simple crystal structure, and light constituent elements, which limits the number of suitable candidates. Many of the materials listed in Ta-ble S3, particularly those with κL above 200 Wm −1K−1,have previously been shown experimentally or predicted theoretically to exhibit high κL [48, 86, 87, 100–104]. Although the screening did not identify previously un-explored high-κL materials, it recovered well-established examples, including BAs, BN, TaN, BP, SiC, and BeO. This result supports the use of the selected descriptors to identify materials with physical characteristics favorable to high κL.Of the 149 low-κL candidates for which the calculations were completed, 104 have κL < 1 Wm −1K−1. Of these 104 candidates, 65 have experimentally reported crystal structures. Table I lists representative structure types for which at least one compound has a calculated κL below this threshold. The complete list is provided in Table S5 of the Supporting Information. The close agreement be-tween calculated and experimental lattice parameters for representative low-κL compounds (Table S7) supports the suitability of the computational settings used here. Based on their structural characteristics and the root-mean-square (RMS) values of their interatomic force con-stants, we classify the materials with κL < 1 W m −1 K−1
+
+into four categories: i. Molecular crystals and structures resembling molecular crystals : These structures contain identifiable neutral molecular units. Strong covalent bonds connect atoms within each unit, whereas van der Waals forces or other weak intermolecular inter-actions bind neighboring units [105, 106]. Represen-tative prototypes include GeI 4, GaI 3, and GaBr 3.ii. Structures with discrete anionic units sep-arated by heavy cations : Unlike the neutral molecules in the first category, the discrete units in these structures are charged inorganic motifs, such as anionic clusters or isolated polyhedra. Heavy cations such as Cs + and Rb + occupy the spaces be-tween these units and provide charge balance [107, 108]. Representative prototypes include Cs 2MoSe 4,Cs 2HfI 6, and CsPb. iii. Host–guest-like structures containing heavy elements : In these structures, the host atoms form extended chains, layers, or frameworks. Heavy atoms such as Cs and Rb occupy the spaces between chains or layers or the voids within frameworks, giv-ing rise to a host–guest-like arrangement [11, 109– 111]. Representative prototypes include Cs 2HgTe 2,Na 3Sb, and Cs 3Bi. iv. Weakly bonded continuous networks : These structures lack discrete molecular groups or isolated polyatomic motifs. Instead, relatively weak bonds connect the constituent atoms throughout the crys-tal, resulting in networks with high connectivity de-spite the softness of the bonds [16, 112]. Represen-tative prototypes include CsI and RbI. Across the full range of materials considered, differ-ences in bond strength and atomic mass contribute sub-stantially to the variation in κL. The Debye velocity, νD,calculated from the elastic constants and mass density, reflects the combined effects of these factors and corre-lates with κL over this broad range (Fig. 8). However, optical phonons and acoustic phonons away from the Γ
+
+point of the Brillouin zone can also contribute apprecia-bly to heat transport. Because νD describes the long-wavelength acoustic limit, it does not fully capture these contributions. We therefore also considered the average 12 0.0 0.1 0.2 Fit MSD (Å 2)010 20 30 Fit  opt min  (THz)                                           
+
+> (a)
+> 10 210 1
+> DFT-MSD (Å 2)10 3
+> 10 4
+> vD (m/s)
+> r= -0.929 (b) Low L
+> High L
+> 10 010 1
+> DFT-opt min (THz)
+> 10 7
+> 10 5
+> 10 3
+> 10 1
+> 10 1
+> WP 3 (rad/ps)  4 r= -0.937 (c) Low L
+> High L
+> 02500 5000 7500 10000
+> D(m/s)
+> 10 7
+> 10 5
+> 10 3
+> 10 1
+> 10 1
+> WP 3 (rad/ps)  4
+> (d)
+> 10 210 1
+> Fit-Mattersim-MSD (Å 2)10 3
+> 10 4
+> vD (m/s)
+> r= -0.920 (e) Low L
+> High L
+> 10 010 1
+> Fit-Mattersim-opt min (THz)
+> 10 7
+> 10 5
+> 10 3
+> 10 1
+> 10 1
+> WP 3 (rad/ps)  4 r= -0.939 (f) Low L
+> High L
+> 10 1
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> KL ( (W m  1K 1))
+> 10 1
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> KL ( (W m  1K 1))
+
+FIG. 8: (a) Correlation between MSD and ωopt min predicted by the tuned Fit-Mattersim potential versus DFT-calculated lattice thermal conductivity. (d) Correlation among three-phonon scattering phase space WP 3,Debye sound velocity( νD ), and DFT-calculated lattice thermal conductivity. Panels (b,c) are derived from DFT calculations at 300 K: (b) Scatter plot showing the correlation between DFT-calculated mean squared displacement (MSD) and Debye sound velocity( νD ); (c) Correlation between DFT-computed minimum optical frequency ωmin and average weighted three-phonon scattering phase space WP 3. Panels (e,f) adopt the same descriptor correlation forms as (b,c), where the MSD and ωmin values are predicted by the tuned Fit-Mattersim machine-learning potential. Blue and orange dots represent low-κL and high-κL materials, respectively. The Pearson correlation coefficient r for each logarithmic-scale relationship is annotated in the upper-right corner of each subpanel. phonon group velocity, ⟨ν⟩, a descriptor used in previ-ous studies of lattice thermal transport [113–117]. The results are presented in Section 2 of the Supporting In-formation. For materials with κL < 1 Wm −1K−1, the Pearson cor-relation coefficient between νD and κL is 0.398 (Fig. S6). By comparison, the coefficient for ⟨ν⟩ and κL is 0.775 (Fig. 10). This stronger correlation highlights the im-portance of accounting for phonon propagation beyond the long-wavelength acoustic limit in materials with ul-tralow κL.The compounds marked by stars in Fig. 10 fall below the overall trend: their κL values are substantially lower than those of other compounds with comparable ⟨ν⟩. As discussed below, stronger phonon scattering further sup-presses heat transport in these compounds. The com-pounds marked by circles exhibit weaker phonon scatter-ing. For this subset, the Pearson correlation coefficient between ⟨ν⟩ and κL is 0.899, suggesting that differences in phonon group velocity largely account for the variation in κL. In the following sections, we examine the distribu-tions of ⟨ν⟩ and κL within each structural category and use representative compounds to illustrate the physical origins of ultralow κL.
+
+1. Molecular crystals or molecular-crystal-like structures 
+
+Figure 9(a–c) shows representative compounds in this category. The connectivity of their local structural motifs distinguishes two types: isolated monomers and discrete dimers formed by edge-sharing tetrahedra. GeI 4 (P a 3,No. 205) and GaI 3 (P 63/m , No. 176), shown in Fig. 9(a) and (b), respectively, exemplify the first type. In GeI 4,each molecule consists of a Ge atom tetrahedrally coor-dinated by four I atoms. The average root-mean-square (RMS) value of the second-order interatomic force con-stants ( Φ(2)  
+
+> ij
+
+), ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩, is 2.595 eV /Å2 for the four intramolecular Ge–I interactions, compared with only 0.06 eV/Å 2 for the nearest intermolecular I · · · I contact. In GaI 3, each molecule consists of one Ga atom and three I atoms in a trigonal planar arrangement. The corre-sponding values are 2.98 eV/Å 2 for the intramolecular Ga–I interactions and 0.038 eV/Å 2 for the nearest in-termolecular I · · · I contact. Thus, despite their differ-ent geometries, both crystals consist of strongly bonded 13 Cs 3Bi(No. 225) 
+
+> （a）
+
+## Cs 2GeSe 4(No. 12) 
+
+## Cs 2MoSe 4(No. 62) 
+
+## Na 3Sb(No. 194) 
+
+## CsPb(No. 142)      
+
+> （d）（e）（f）
+> （g）（h）（i）
+> （j）（l）
+
+## Cs 2HfI 6(No. 225) 
+
+## Cs 2HgTe 2(No. 72) 
+
+## Cs 2GeSe 3(No. 12)  
+
+> （b）（c）
+
+## GeI 4(No. 205)  Ga I3 (NO. 14) GaI 3(No.  176 )
+
+## CsI(No. 216) 
+
+> （k）
+
+FIG. 9: Crystal-structure classification of investigated materials. Panels (a)–(c) show representative examples of molecular crystals or molecular-crystal-like structures; (d)–(h) illustrate heavy-cation-separated discrete anionic structures; (i)–(k) correspond to heavy-element-filled host–guest-like structures; and (l) depicts a typical weakly bonded continuous-network structure. molecules with much weaker interactions between them. The monoclinic GaI 3 phase ( P 21/c , No. 14) exemplifies the second type [Fig. 9(c)]. Two Ga-centered tetrahedra share an edge to form a discrete dimer. The bridging Ga– I interactions within each dimer have an average RMS force constant of 1.29 eV/Å 2, compared with only 0.06 eV/Å 2 for the nearest I · · · I contact between dimers. Al-though the local geometry is more complex than in the monomeric structures, strong bonding remains confined to discrete units, preserving the zero-dimensional char-acter of the bonding network. The neutral monomers and dimers interact primar-ily through van der Waals forces. This weak coupling produces small restoring forces for relative translations and librations of neighboring units, giving rise to low-frequency optical modes and large mean-square displace-ments (MSDs) at a given temperature. Both the low minimum optical phonon frequency, ωopt min , and the large MSDs are consistent with the screening criteria. Weak coupling between units also gives rise to weakly disper-sive phonon branches and reduces the slopes of the acous-tic branches near the Γ point, thereby limiting phonon group velocities. As shown in Fig. 10, molecular crys-tals and related structures generally exhibit the lowest 14 TABLE I: Representative structures of candidates with calculated lattice thermal conductivities 
+
+κL < 1 W · m−1 · K−1. Nprim denotes the number of atoms in the primitive cell. Stru.Type indicates the structure type assigned in the ICSD; for materials not listed in the ICSD, their chemical formulas are used instead. Number of Compound denotes the number of materials calculated in this study belonging to each structure type. Only selected representative materials are shown here; the complete list of 104 materials with κL < 1 W · m−1 · K−1 is provided in Table S5. Compound OQMD_ID ICSD_ID Stru.Type Number of Compound S.G. Nprim 
+
+∆Ehull 
+
+> (eV /atom)
+
+Bandgap 
+
+> (eV)
+
+κxx L ,κyy L , κzz L
+
+> (Wm −1K−1)
+
+HfI 4 19110 109275 SnI 4 7 205 40 0.03 3.12 0.13,0.13,0.13 GaI 3 25812 413457 AlI 3 5 14 16 0.00 2.11 0.15,0.16,0.19 CsRb 2Sb 559719 Cu 2MnAl 9 225 4 0.02 0.83 0.53,0.51,0.53 Rb 3Bi 10961 58849 Cu 2MnAl 9 225 4 0.03 0.08 0.38,0.38,0.38 Cs 2GeSe 4 13422 74832 Cs 2GeSe 4 3 12 14 0.00 1.53 0.34,0.39,0.35 Cs 5Te 3 6410 34000 Cs 5Te 3 1 12 16 0.02 0.41 0.30,0.34,0.28 Cs 2Se 2026374 627099 PbCl 2 4 62 12 0.02 1.93 0.44,0.44,0.49 CsSe 1361113 CsSe 1 142 16 0.02 1.77 0.26,0.26,0.30 Cs 4PbBr 6 20521 162158 K4CdCl 6 7 167 22 0.00 3.78 0.23,0.23,0.28 Cs 3SnTe 3 24133 280070 Cs 6Ge 2Te 6 4 15 28 0.00 1.12 0.32,0.19,0.23 CsGe 29603 626996 NaPb 7 142 32 0.02 0.89 0.41,0.41,0.35 Cs 3InTe 3 1975575 Cs 3InTe 3 1 12 14 0.00 1.80 0.40,0.24,0.38 Cs 2MoSe 4 29606 627043 β-K 2SO 4 4 62 28 0.00 1.11 0.24,0.55,0.28 Na 3Sb 5156 26882 Na 3As 5 194 8 0.00 0.42 0.63,0.63,0.53 Tl 2Te 3Pb 2 1477605 Tl 2Te 3Pb 2 1 15 14 0.07 0.82 0.43,0.41,0.52 Cs 2HgTe 2 1745180 Cs 2HgTe 2 1 72 10 0.00 1.52 0.36,0.39,0.58 BiI 1952 1559 BiI 1 12 8 0.03 0.57 0.39,1.48,0.30 
+
+⟨ν⟩ and κL of the four categories. All compounds in this category have κL < 0.2 Wm −1K−1 at room temperature. These results indicate that, in the absence of a continu-ous three-dimensional framework of strong bonds, weak coupling between structural units limits phonon propa-gation and contributes to ultralow κL.The two BBr 3 phases ( P 21/c , No. 14, and P 63/m ,No. 176) have relatively high ⟨ν⟩ within this category, yet both retain ultralow κL. Their average atomic masses are relatively low (Fig. S7), whereas the RMS values of the second-order interatomic force constants indicate that interactions between neighboring units are comparable in the BBr 3 and GaI 3 phases of the same space group (Fig. S8). This comparison suggests that the higher group velocities in BBr 3 arise primarily from its lower average atomic mass rather than from stronger coupling between units. Figure S9 compares the phonon spectra, mode Grüneisen parameters, and phonon scattering rates of these structures. In the low-frequency range, both BBr 3 phases exhibit larger absolute values of the mode Grüneisen parameters than GaI 3 (P 63/m , No. 176). This indicates stronger anharmonicity and is consistent with the higher scattering rates of the BBr 3 phases in the same frequency range. The resulting shorter phonon lifetimes explain why κL remains exceptionally low in both phases despite their relatively high average phonon group veloc-ities.  
+
+> 2. Heavy-cation-separated discrete anionic structures
+
+Figure 9(d–h) shows representative structures in this category. As in molecular crystals, these structures con-tain discrete structural units. Here, the units are charged inorganic motifs, such as anionic clusters or isolated poly-hedra. Heavy alkali-metal cations, typically Cs + or Rb +,separate the anionic units and provide charge balance. Electrostatic interactions between the cations and an-ionic units thus contribute to crystal cohesion. In molec-ular crystals, cohesion between neutral units arises pri-marily from van der Waals interactions. To quantify the coupling between the heavy cations and the surrounding anionic units, we calculated 
+
+⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ for each heavy cation and its nearest neigh-bors (Fig. S10). For nearest-neighbor Cs– X and Rb– 
+
+X pairs, these values range from 0.058 to 0.21 eV/Å 2.They are generally larger than the corresponding values for interactions between neighboring molecular units in 15 the first category, consistent with stronger coupling me-diated by electrostatic interactions. Materials in this cat-egory also generally exhibit higher Debye velocities, νD,consistent with relatively stiff lattices (Fig. S6). Their average phonon group velocities, ⟨ν⟩, likewise tend to ex-ceed those of molecular crystals and related structures (Fig. 10). The cation–anion force constants nevertheless remain relatively small. The resulting weak restoring forces fa-vor large mean-square displacements of the heavy cations and, together with the large cation masses, give rise to low-frequency optical modes and a small ωopt min . Phonon propagation is limited by the relatively weak cation– anion coupling and the absence of a continuous three-dimensional network of strong bonds. Low-frequency modes involving the heavy cations can also be localized or weakly dispersive and may enhance the scattering of heat-carrying acoustic phonons. Although the stronger coupling between structural units generally gives rise to higher κL than in molecular crystals and related struc-tures, most materials in this category still exhibit ul-tralow κL, with values between 0.2 and 0.4 Wm −1K−1
+
+(Fig. 10). Within this category, CsPb ( I41/acd , No. 142) has an exceptionally low ⟨ν⟩, comparable to values found in molecular-crystal-like structures. To examine the origin of this low velocity, we compared CsPb with the isostruc-tural compounds CsGe and CsSn. The Cs–Ge, Cs–Sn, and Cs–Pb interactions have similar ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ values, indicating comparable cation–anion interaction strengths (Fig. S11). Atomic mass also influences phonon propa-gation through the mass-weighting factor 1/√mimj in the dynamical matrix. For comparable force constants, larger atomic masses generally favor lower phonon group velocities. CsPb has the largest average atomic mass in this structural category (Fig. S7). Given the similar cation–anion force constants across the three compounds, the large average atomic mass of CsPb likely further lim-its phonon propagation in a structure that already lacks a continuous network of strong bonds. Its low ⟨ν⟩ thus contributes to its low κL.Rb 2GeSe 3 (C2/m , No. 12) has the highest direction-ally averaged κL in this category, although other com-pounds have higher ⟨ν⟩. Its relatively high average con-ductivity arises from enhanced heat transport along the 
+
+y direction: κL reaches approximately 0.75 Wm −1K−1
+
+along y, compared with 0.44 and 0.42 Wm −1K−1 along 
+
+x and z, respectively. The phonon group velocities are also higher along y than along x or z (Fig. S12). To investigate the origin of this directional dependence, we examined the elastic stiffness tensor of Rb 2GeSe 3. Its 
+
+C22 is the largest in this category, whereas its C11 and 
+
+C33 are comparable to those of other materials in the cat-egory (Fig. S13). The large C22 indicates high longitudi-nal stiffness along y, consistent with the higher phonon group velocities and enhanced heat transport in that di-rection. The scalar average ⟨ν⟩ obscures this directional dependence and therefore only partly accounts for the relatively high average κL of Rb 2GeSe 3.Cs 2Se ( P nma , No. 62) exhibits the highest ⟨ν⟩ in this category. It also has the largest cation–anion 
+
+⟨RMS(Φ (2)  
+
+> ij
+
+)⟩, indicating relatively strong Cs–Se interac-tions (Fig. S10). Comparison with isostructural Cs 2Te (P nma , No. 62) illustrates the additional influence of atomic mass. The two compounds have comparable cation–anion force constants (Fig. S10), but Cs 2Te has a larger average atomic mass (Fig. S7) and lower values of both ⟨ν⟩ and κL (Fig. 10). Figure S14 compares the phonon dispersions, group velocities, and cumulative κL
+
+of the two compounds. Their acoustic and low-frequency optical modes predominantly involve Cs vibrations or mixed vibrations of Cs and the chalcogen atoms. The group velocities of these modes are comparable in the two compounds. The clearest difference occurs in the high-frequency optical modes, which predominantly in-volve chalcogen vibrations. The lighter Se atoms in Cs 2Se contribute to markedly higher group velocities for these modes. Cs 2HgTe 2(I4/mmm , No. 139) likewise has a cation– anion ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ close to that of Cs 2Se (Fig. S10). Its larger average atomic mass (Fig. S7) likely contributes to its lower ⟨ν⟩ (Fig. 10). Rb 4CdCl 6 further illustrates the combined effects of coupling strength and atomic mass. It has relatively large cation–anion force constants and the second-lowest average atomic mass in this category (Fig. S7). Together, these factors favor phonon propaga-tion and contribute to its relatively high ⟨ν⟩. 
+
+> 3. Heavy-element-filled host–guest-like structures
+
+Figure 9(i–k) shows representative structures in this category. These compounds contain connected host frameworks that take the form of one-dimensional chains, two-dimensional layers, or cage-like networks. Heavy guest atoms occupy interlayer regions, channels, or cav-ities and commonly provide charge balance. The con-nected frameworks provide pathways for phonon propa-gation, consistent with the generally higher κL of these compounds than that of molecular crystals and struc-tures with discrete anionic units (Fig. 10). The heavy guest atoms, however, are typically weakly coupled to the host. As shown in Fig. S15, the ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ is be-low 0.25 eV/Å 2 for most compounds in this category and reaches at most 0.41 eV/Å 2. The weak restor-ing forces permit large-amplitude guest vibrations, con-tributing to large mean-square displacements. Together with the large guest-atom masses, these weak restoring forces give rise to low-frequency, guest-dominated optical modes and a small ωopt min . These modes are often localized or weakly dispersive. Their coupling to heat-carrying acoustic phonons can flatten phonon branches and re-duce group velocities [118], as well as enhance phonon scattering [119]. Weakly bound heavy guest atoms can therefore limit heat transport even in structures with con-16 200 300 400 500 600 700 
+
+v (m/s) 
+
+> 0.2 0.4 0.6 0.8 1.0
+> L (W  m 1 K 1)
+> Type i Type ii Type iii Type iv
+> BBr (176)
+> BBr (14)
+> CsPb(142) Cs SnTe (72)
+> CsKAu (225)
+> Cs HgPb(63)
+> Cs NaSb(194)
+> Rb GeSe (12)
+> Cs Se(62)
+> Cs SnI (167)
+> Rb CdCl (167)
+> Cs Te(62)
+> Cs As(225)
+> Rb Bi(225)
+> CuCl(216) Ag S(227)
+> AgCl(216) Cs HgTe (139)
+
+FIG. 10: Correlation between ⟨v⟩ and lattice thermal conductivity. Each data point is colored according to the crystal-structure classification: blue, molecular crystals or molecular-crystal-like structures; orange, heavy-cation-separated discrete anionic structures; green, heavy-element-filled host–guest-like structures; pink, weakly bonded continuous-network structures. Star-shaped markers denote structures with strong phonon scattering, which deviate substantially from the overall trend. The Pearson correlation coefficient reaches 0.775 when all structures are considered, and increases to 0.899 after excluding these strongly scattering structures (star-shaped markers). nected host frameworks. Cs 3As and Rb 3Bi deviate markedly from the trend be-tween ⟨ν⟩ and κL in this category. Their average phonon group velocities of 540 and 520 ms −1, respectively, are close to that of K 2RbSb (520 ms −1). Their κL val-ues, however, are substantially lower: 0.41 Wm −1K−1
+
+for Cs 3As and 0.38 Wm −1K−1 for Rb 3Bi, compared with 0.73 Wm −1K−1 for K 2RbSb. In K 2RbSb, Cs 3As, and Rb 3Bi, the connected host frameworks consist of K– Sb, Cs–As, and Rb–Bi, respectively, and the remaining alkali-metal atoms occupy framework voids (Fig. S16). Figure S17(a–c) compares the phonon dispersions, three-and four-phonon scattering phase spaces, and scattering rates of these compounds. Both Cs 3As and Rb 3Bi ex-hibit substantially higher low-frequency scattering rates than K 2RbSb. Their larger three- and four-phonon scat-tering phase spaces allow more processes to satisfy energy and momentum conservation, contributing to the higher rates. Comparison with Cs 3Bi also points to a role for an-harmonicity. Cs 3Bi has a lower ⟨ν⟩ of 440 ms −1, yet its κL of 0.45 Wm −1K−1 exceeds that of either Cs 3As or Rb 3Bi. Its three- and four-phonon scattering phase spaces are comparable to those of the other two com-pounds, but its scattering rates are lower (Fig. S17(d)). Over the frequency range of approximately 0.3–1.0 THz, many modes in Cs 3As and Rb 3Bi have substantially larger absolute Grüneisen parameters than those in Cs 3Bi (Fig. S19). This difference indicates stronger low-frequency anharmonicity and is consistent with enhanced three-phonon scattering. Taken together, the compar-isons with K 2RbSb and Cs 3Bi suggest that both the availability of multiphonon scattering channels and the strength of low-frequency anharmonic interactions con-tribute to the unusually low κL of Cs 3As and Rb 3Bi. Cs 2SnTe 2 (Ibam , No. 72) and CsKAu 2 (F m ¯3m,No. 225) exhibit particularly low κL values of 0.18 and 0.16 Wm −1K−1, respectively, at 300 K. Their structures are shown in Fig. S20 and Fig. S21, respectively. CsKAu 2
+
+adopts the full-Heusler structure, a structural family for which ultralow κL has previously been predicted [120]. To our knowledge, the lattice thermal conductivity of CsKAu 2 itself has not previously been investigated. In both compounds, soft host frameworks contribute to low phonon group velocities. In Cs 2SnTe 2, the nearest-neighbor Sn–Te interaction has an RMS(Φ (2)  
+
+> ij
+
+) of 0.698 eV/Å 2, indicating relatively weak coupling within the host framework. The Cs guest atoms are also weakly coupled to the host, with nearest-neighbor Cs–Te and Cs–Sn values of 0.16 and 0.20 eV/Å 2, respectively. In CsKAu 2, the Cs–Au interactions within the host frame-work have an ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ of 0.201 eV/Å 2. The corre-sponding K–Au value is approximately 0.1 eV/Å 2, indi-cating still weaker coupling between the K guest atoms and the host. These weak interactions favor weakly dis-persive phonon branches and low group velocities. Strong phonon scattering further suppresses heat transport in both compounds, although the modes in-volved differ. In Cs 2SnTe 2, low-frequency, Te-dominated optical modes overlap and couple with acoustic modes, providing numerous scattering channels and contributing to a large scattering phase space (Fig. S22(a)). CsKAu 2
+
+has a smaller scattering phase space and lower scattering rates than Cs 2SnTe 2, although its phase space remains large and its scattering rates remain high. In CsKAu 2,enhanced scattering primarily involves modes in which both Cs and Au participate (Fig. S22(b)). The −pCOHP 
+
+analysis in Fig. S23 reveals pronounced occupied Cs–Au antibonding states, which may contribute to anharmonic-ity and enhanced scattering. Thus, low group velocities and high scattering rates jointly account for the excep-tionally low κL of both compounds. Some compounds with filled host frameworks exhibit 
+
+⟨ν⟩ and κL values comparable to those of structures with discrete anionic units separated by heavy cations (Fig. 10). One example is Cs 2HgPb ( Cmcm , No. 63), with ⟨ν⟩ = 300 ms −1 and κL = 0.337 Wm −1K−1. Its host framework consists of one-dimensional Hg–Pb chains (Fig. S24). The Hg–Pb ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ reaches 1.29 eV/Å 2,whereas the maximum RMS(Φ (2)  
+
+> ij
+
+) values for Cs–Hg and 17 Cs–Pb are only 0.09 and 0.15 eV/Å 2, respectively. These values indicate relatively strong interactions within the chains and weak coupling between the Cs guests and the host. Cs 2HgPb has the largest average atomic mass in this category (Fig. S7), which favors low phonon frequen-cies and group velocities. Its phonon spectrum extends only to 4.07 THz, and its scattering rates are relatively low (Fig. S25(a)). These observations suggest that the low κL of Cs 2HgPb arises primarily from the low group velocities associated with its large average atomic mass. Cs 2NaSb also exhibits low ⟨ν⟩ and κL, although its average atomic mass is unexceptional within this cate-gory (Fig. S7). The −ICOHP values are 0.48 for Na– Sb and 0.23 for Cs–Sb, indicating stronger bonding be-tween Na and Sb. The Na and Sb atoms form a con-nected two-dimensional network, with Cs atoms occupy-ing sites within the framework (Fig. S26). Both the con-nectivity and the bonding analysis thus identify the Na– Sb network as the host. Even within this network, the maximum Na–Sb RMS(Φ (2)  
+
+> ij
+
+) is only 0.16 eV/Å 2, compa-rable to the weak cation–anion interactions in the sec-ond category. In Cs 2NaSb, weak interactions within the host framework therefore favor weakly dispersive phonon branches and low group velocities, contributing to its low 
+
+κL. 
+
+> 4. Weakly bonded continuous-network structures
+
+Figure 9(l) illustrates the continuous networks char-acteristic of this category. These networks lack the iso-lated molecular units, discrete anionic motifs separated by heavy cations, and distinct host–guest arrangements that characterize the preceding categories. All com-pounds identified in this category are binary, possibly be-cause their simpler chemical environments favor a more uniform distribution of bond strengths. In compounds containing more than two elements, a broader distribu-tion of bond strengths may give rise to distinct structural units or host frameworks. Weaker interactions can then connect these units or bind guest atoms to the frame-work. Such compounds are therefore more likely to fall into one of the preceding categories. Most members of the continuous-network category are alkali-metal halides, in which the large electronegativity difference between the alkali metal and the halogen favors ionic bonding. Figure S27 shows ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ between cations and anions in this category. Among the alkali-metal halides, even the largest value, obtained for RbBr (F ¯43 m,No. 216), is only 0.31 eV/Å 2. These small force con-stants indicate weak restoring forces for atomic displace-ments within the continuous networks. Such weak restor-ing forces favor large atomic mean-square displacements and, together with the large atomic masses, give rise to low-frequency optical modes and a small ωopt min . The com-bination of a soft lattice and large atomic masses also favors weakly dispersive phonon branches and low ⟨ν⟩,thereby limiting heat transport. Thermal transport in alkali-metal halides and related binary compounds has been studied extensively [16, 27, 60, 121, 122]. The only members of this category outside the alkali-metal halide family are AgCl ( F ¯43 m, No. 216), CuCl ( F ¯43 m, No. 216), and Ag 2S ( F d ¯3m, No. 227). Their cation–anion ⟨RMS(Φ (2)  
+
+> ij
+
+)⟩ values are substantially larger, reaching 0.69, 0.81, and 2.72 eV/Å 2, respectively (Fig. S27). Strong acoustic phonon scattering is the pri-mary contributor to the low κL of these three compounds (Fig. S28). Four-phonon scattering is particularly pro-nounced in CuCl and AgCl, whereas both three- and four-phonon processes contribute substantially in Ag 2S. The electronic bonding in these compounds provides a qualitative explanation for the high scattering rates. Pre-vious studies have linked hybridization between Cu or Ag 
+
+d orbitals and anion p orbitals to the formation of occu-pied antibonding states. Occupation of these states can increase the anharmonicity of the potential energy associ-ated with specific atomic displacements [16, 123], due to weakened Cu/Ag-anion chemical bonds. The −pCOHP 
+
+curves in Fig. S29 show pronounced antibonding charac-ter below the Fermi level in all three compounds. Occu-pation of these antibonding states can weaken the corre-sponding bonds and may contribute to the anharmonic interactions responsible for the strong phonon–phonon scattering.  
+
+> IV. CONCLUSIONS
+
+Although lattice thermal conductivity depends on an-harmonic phonon interactions, which are more computa-tionally expensive to calculate, the harmonic vibrational spectrum contains signatures of exceptionally weak or efficient heat transport. In this work, we show that two quantities derived from harmonic vibration, the average atomic mean-square displacement and the lowest zone-center optical phonon frequency, can guide the search for semiconductors at both conductivity extremes. Across the evaluated compounds from Phonix database, larger atomic mean-square displacement correlated with lower Debye sound velocity, while lower lowest-zone-center op-tical phonon frequency correlated with a larger weighted phase space for three-phonon scattering. The descriptors thus connect two quantities accessible in a harmonic cal-culation to two distinct aspects of heat transport: how rapidly acoustic phonons propagate and which three-phonon scattering processes are available to them. To resolve these signatures at database scale, we fine-tuned MatterSim using second-order interatomic force constants from PhononDB as the primary training tar-get and atomic forces as an auxiliary target. Train-ing on the curvature of the potential-energy surface re-duced the mean absolute error in phonon frequencies from 0.153 to 0.109 THz and increased R2 from 0.808 to 0.923 for atomic mean-square displacement and from 0.935 to 0.953 for the lowest zone-center optical phonon frequency. 18 Of the 8,974 compounds from the Open Quantum Ma-terials Database that passed harmonic phonon screening based on fine-tuning MatterSim , the two descriptors se-lected 463 low-κL candidates and 49 high-κL candidates. First-principles transport calculations at 300 K predicted 
+
+κL < 1 Wm −1K−1 for 104 of the 149 low-conductivity candidates evaluated and κL > 100 Wm −1K−1 for 15 of the 34 high-conductivity candidates evaluated. The re-covery of established high-conductivity semiconductors, including BAs, BN, and SiC, provides a complemen-tary test of the same physical criteria used to identify ultralow-conductivity compounds. The 104 compounds predicted to exhibit ultralow κL
+
+span molecular crystals and related structures, crys-tals with discrete anionic units separated by heavy cations, host–guest structures, and weakly bonded con-tinuous networks. Across these families, the average phonon group velocity correlated more strongly with κL
+
+than did the Debye sound velocity. Thus, while long-wavelength acoustic softening helps identify candidates, phonon propagation across the Brillouin zone better dis-tinguishes conductivities within the ultralow-κL regime. The soft frameworks of CsKAu 2 and Cs 2SnTe 2 illus-trate how strong anharmonic scattering can further sup-press heat transport when phonon velocities are already low, yielding predicted room-temperature conductivities of 0.16 and 0.18 W m −1 K−1, respectively. These findings provide a common physical basis for searching across crystal families whose bonding and con-nectivity differ substantially. Because the screening cri-teria are defined by lattice dynamics, they can be carried over to other interatomic potentials as their accuracy for soft vibrational modes improves. This offers a practical route to directing anharmonic calculations toward ma-terials of interest for thermal insulation, thermoelectric energy conversion, and heat dissipation. 
+
+V. ACKNOWLEDGMENTS 
+
+The authors acknowledge the support received from the National Natural Science Foundation of China (Grant No. 12374024), Fundamental Research Funds for the Cen-tral Universities (No. FRF-BRB-25-006), and State Key Laboratory for Advanced Metals and Materials, Grant No. 2025-Z15. 
+
+[1] J. G. Thakare, C. Pandey, M. M. Mahapatra, R. S. Mu-lik, Thermal barrier coatings—a state of the art review, Metals and Materials International 27 (7) (2021) 1947– 1968. doi:10.1007/s12540-020-00705-w .URL https://doi.org/10.1007/s12540-020-00705-w 
+
+[2] A. Mehta, H. Vasudev, S. Singh, Recent developments in the designing of deposition of thermal barrier coatings – a review, Materials Today: Proceedings 26 (2020) 1336–1342, 10th International Conference of Materials Processing and Characterization. doi: https://doi.org/10.1016/j.matpr.2020.02.271 .URL https://www.sciencedirect.com/science/ article/pii/S2214785320310245 
+
+[3] C. Chang, L.-D. Zhao, Anharmoncity and low thermal conductivity in thermoelectrics, Materi-als Today Physics 4 (2018) 50–57. doi:https: //doi.org/10.1016/j.mtphys.2018.02.005 .URL https://www.sciencedirect.com/science/ article/pii/S254252931830018X 
+
+[4] T. Ghosh, M. Dutta, D. Sarkar, K. Biswas, Insights into low thermal conductivity in inorganic materials for thermoelectrics, Journal of the American Chemical So-ciety 144 (23) (2022) 10099–10118. doi:10.1021/jacs. 2c02017 .URL https://doi.org/10.1021/jacs.2c02017 
+
+[5] F. Hu, Z.-P. Xie, J. Zhang, Z.-L. Hu, D. An, Promis-ing high-thermal-conductivity substrate material for high-power electronic device: silicon nitride ceramics, Rare Metals 39 (5) (2020) 463–478. doi:10.1007/ s12598-020-01376-7 .URL https://doi.org/10.1007/s12598-020-01376-7 
+
+[6] X. Qian, J. Zhou, G. Chen, Phonon-engineered extreme thermal conductivity materials, Nature Materials 20 (9) (2021) 1188–1202. doi:10.1038/s41563-021-00918-3 .URL https://doi.org/10.1038/s41563-021-00918-3 
+
+[7] J. Yang, Theory of Thermal Conductivity, Springer US, Boston, MA, 2004, pp. 1–20. doi:10.1007/ 0-387-26017-X\_1 .URL https://doi.org/10.1007/0-387-26017-X\_1 
+
+[8] R. Peierls, Zur kinetischen theorie der wärmeleitung in kristallen, Annalen der Physik 395 (8) (1929) 1055–1101. doi:https://doi.org/10.1002/andp. 19293950803 .URL https://onlinelibrary.wiley.com/doi/abs/ 10.1002/andp.19293950803 
+
+[9] J.-J. Shen, T. Fang, T.-Z. Fu, J.-Z. Xin, X.-B. Zhao, T.-J. Zhu, Lattice thermal conductivity in thermoelec-tric materials, Journal of Inorganic Materials 34 (3) (2019) 260–268. doi:10.15541/jim20180320 .URL https://www.jim.org.cn/EN/10.15541/ jim20180320 
+
+[10] C. Liu, C. Wu, T. Song, Y. Zhao, J. Yang, P. Lu, G. Zhang, Y. Chen, An efficient strategy for search-ing high lattice thermal conductivity materials, ACS Applied Energy Materials 5 (12) (2022) 15356–15364. 
+
+doi:10.1021/acsaem.2c02970 .URL https://doi.org/10.1021/acsaem.2c02970 
+
+[11] T. Tadano, Y. Gohda, S. Tsuneyuki, Impact of rattlers on thermal conductivity of a thermoelectric clathrate: A first-principles study, Phys. Rev. Lett. 114 (2015) 095501. doi:10.1103/PhysRevLett.114.095501 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.114.095501 
+
+[12] S. Mukhopadhyay, D. S. Parker, B. C. Sales, A. A. Puretzky, M. A. McGuire, L. Lindsay, Two-channel model for ultralow thermal conductivity of crys-talline tl 3vse 4, Science 360 (6396) (2018) 1455–1458. 
+
+arXiv:https://www.science.org/doi/pdf/10.1126/ 19 
+
+science.aar8072 , doi:10.1126/science.aar8072 .URL https://www.science.org/doi/abs/10.1126/ science.aar8072 
+
+[13] H. Lin, G. Tan, J.-N. Shen, S. Hao, L.-M. Wu, N. Calta, C. Malliakas, S. Wang, C. Uher, C. Wolver-ton, M. G. Kanatzidis, Concerted rattling in csag5te3 leading to ultralow thermal conductiv-ity and high thermoelectric performance, Ange-wandte Chemie International Edition 55 (38) (2016) 11431–11436. arXiv:https://onlinelibrary. wiley.com/doi/pdf/10.1002/anie.201605015 ,
+
+doi:https://doi.org/10.1002/anie.201605015 .URL https://onlinelibrary.wiley.com/doi/abs/ 10.1002/anie.201605015 
+
+[14] M. Christensen, A. B. Abrahamsen, N. B. Christensen, F. Juranyi, N. H. Andersen, K. Lefmann, J. Andreas-son, C. R. Bahl, B. B. Iversen, Avoided crossing of rat-tler modes in thermoelectric materials, Nature Mate-rials 7 (10) (2008) 811–815, epub 2008 Aug 31. doi: 10.1038/nmat2273 .[15] K. Pal, J. He, C. Wolverton, Bonding hier-archy gives rise to high thermoelectric perfor-mance in layered zintl compound baau 2p4, Chem-istry of Materials 30 (21) (2018) 7760–7768. 
+
+doi:10.1021/acs.chemmater.8b03130 .URL https://doi.org/10.1021/acs.chemmater. 8b03130 
+
+[16] J. He, Y. Xia, W. Lin, K. Pal, Y. Zhu, M. G. Kanatzidis, C. Wolverton, Accelerated discovery and design of ultralow lattice thermal conductivity materials using chemical bonding principles, Ad-vanced Functional Materials 32 (14) (2022) 2108532. 
+
+doi:https://doi.org/10.1002/adfm.202108532 .URL https://onlinelibrary.wiley.com/doi/abs/ 10.1002/adfm.202108532 
+
+[17] Z. Xia, X. Shen, J. Zhou, Y. Huang, Y. Yang, J. He, Y. Xia, Realizing intrinsically ultralow and glass-like thermal transport via chemical bonding engineering, Advanced Science 12 (17) (2025) 2417292. 
+
+doi:https://doi.org/10.1002/advs.202417292 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/advs.202417292 
+
+[18] M. D. Nielsen, V. Ozolins, J. P. Heremans, Lone pair electrons minimize lattice thermal conductivity, En-ergy Environ. Sci. 6 (2013) 570–578. doi:10.1039/ C2EE23391F .URL http://dx.doi.org/10.1039/C2EE23391F 
+
+[19] E. J. Skoug, D. T. Morelli, Role of lone-pair electrons in producing minimum thermal con-ductivity in nitrogen-group chalcogenide com-pounds, Phys. Rev. Lett. 107 (2011) 235901. 
+
+doi:10.1103/PhysRevLett.107.235901 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.107.235901 
+
+[20] I. Maria, R. Arora, M. Dutta, S. Roychowdhury, U. V. Waghmare, K. Biswas, Metavalent bonding-mediated dual 6s 2 lone pair expression leads to intrinsic lat-tice shearing in n-type tlbise 2, Journal of the Ameri-can Chemical Society 145 (16) (2023) 9292–9303. doi: 10.1021/jacs.3c02146 .URL https://doi.org/10.1021/jacs.3c02146 
+
+[21] J. Ji, Q. Tang, M. Yao, H. Yang, Y. Jin, Y. Zhang, J. Xi, D. J. Singh, J. Yang, W. Zhang, Functional-unit-based material design: Ultralow thermal conductivity in ther-moelectrics with linear triatomic resonant bonds, Jour-nal of the American Chemical Society 144 (40) (2022) 18552–18561. doi:10.1021/jacs.2c08062 .URL https://doi.org/10.1021/jacs.2c08062 
+
+[22] S.-Y. Yue, T. Xu, B. Liao, Ultralow thermal conductivity in a two-dimensional material due to surface-enhanced resonant bonding, Materi-als Today Physics 7 (2018) 89–95. doi:https: //doi.org/10.1016/j.mtphys.2018.11.005 .URL https://www.sciencedirect.com/science/ article/pii/S2542529318301317 
+
+[23] C. W. Li, J. Hong, A. F. May, D. Bansal, S. Chi, T. Hong, G. Ehlers, O. Delaire, Orbitally driven giant phonon anharmonicity in snse, Nature Physics 11 (12) (2015) 1063–1069. doi:10.1038/nphys3492 .URL https://doi.org/10.1038/nphys3492 
+
+[24] J. M. Skelton, L. A. Burton, S. C. Parker, A. Walsh, C.-E. Kim, A. Soon, J. Buckeridge, A. A. Sokol, C. R. A. Catlow, A. Togo, I. Tanaka, Anharmonicity in the high-temperature cmcm phase of snse: Soft modes and three-phonon interactions, Phys. Rev. Lett. 117 (2016) 075502. doi:10.1103/PhysRevLett.117.075502 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.117.075502 
+
+[25] Y. Shi, A. Assoud, S. Ponou, S. Lidin, H. Kleinke, A new material with a composite crystal structure causing ultralow thermal conductivity and outstanding thermo-electric properties: Tl 2ag 12 te 7+ δ , Journal of the Ameri-can Chemical Society 140 (27) (2018) 8578–8585. doi: 10.1021/jacs.8b04639 .URL https://doi.org/10.1021/jacs.8b04639 
+
+[26] G. Slack, Nonmetallic crystals with high ther-mal conductivity, Journal of Physics and Chem-istry of Solids 34 (2) (1973) 321–335. doi:https: //doi.org/10.1016/0022-3697(73)90092-9 .URL https://www.sciencedirect.com/science/ article/pii/0022369773900929 
+
+[27] Y. Xia, V. I. Hegde, K. Pal, X. Hua, D. Gaines, S. Pa-tel, J. He, M. Aykol, C. Wolverton, High-throughput study of lattice thermal conductivity in binary rock-salt and zinc blende compounds including higher-order anharmonicity, Phys. Rev. X 10 (2020) 041029. doi: 10.1103/PhysRevX.10.041029 .URL https://link.aps.org/doi/10.1103/PhysRevX. 10.041029 
+
+[28] D. A. Broido, L. Lindsay, T. L. Reinecke, Ab initio study of the unusual thermal transport properties of boron ar-senide and related materials, Phys. Rev. B 88 (2013) 214303. doi:10.1103/PhysRevB.88.214303 .URL https://link.aps.org/doi/10.1103/PhysRevB. 88.214303 
+
+[29] A. Ward, D. A. Broido, D. A. Stewart, G. Deinzer, Ab initio theory of the lattice thermal conductivity in diamond, Phys. Rev. B 80 (2009) 125203. doi: 10.1103/PhysRevB.80.125203 .URL https://link.aps.org/doi/10.1103/PhysRevB. 80.125203 
+
+[30] D. Hooton, Li. a new treatment of anharmonicity in lattice thermodynamics: I, The London, Edinburgh, and Dublin Philosophical Magazine and Journal of Science 46 (375) (1955) 422–432. arXiv:https:// doi.org/10.1080/14786440408520575 , doi:10.1080/ 14786440408520575 .URL https://doi.org/10.1080/14786440408520575 20 
+
+[31] W. Li, J. Carrete, N. A. Katcho, N. Mingo, Shengbte: A solver of the boltzmann trans-port equation for phonons, Computer Physics Communications 185 (6) (2014) 1747–1758. 
+
+doi:https://doi.org/10.1016/j.cpc.2014.02.015 .URL https://www.sciencedirect.com/science/ article/pii/S0010465514000484 
+
+[32] M. Simoncelli, N. Marzari, F. Mauri, Unified the-ory of thermal transport in crystals and glasses, Na-ture Physics 15 (8) (2019) 809–813. doi:10.1038/ s41567-019-0520-x .URL https://doi.org/10.1038/s41567-019-0520-x 
+
+[33] A. Togo, L. Chaput, T. Tadano, I. Tanaka, Implemen-tation strategies in phonopy and phono3py, Journal of Physics: Condensed Matter 35 (35) (2023) 353001. 
+
+doi:10.1088/1361-648X/acd831 .URL https://doi.org/10.1088/1361-648X/acd831 
+
+[34] F. Zhou, W. Nielson, Y. Xia, V. Ozolin , š, Lat-tice anharmonicity and thermal conductivity from compressive sensing of first-principles cal-culations, Phys. Rev. Lett. 113 (2014) 185501. 
+
+doi:10.1103/PhysRevLett.113.185501 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.113.185501 
+
+[35] J. Ojih, C. Shen, A. Rodriguez, H. Zhang, K. Choud-hary, M. Hu, High-throughput computational discov-ery of 3218 ultralow thermal conductivity and dynam-ically stable materials by dual machine learning mod-els, J. Mater. Chem. A 11 (2023) 24169–24183. doi: 10.1039/D3TA04874H .URL http://dx.doi.org/10.1039/D3TA04874H 
+
+[36] M. Ohnishi, T. Deng, P. Torres, Z. Xu, T. Tadano, H. Zhang, W. Nong, M. Hanai, Z. Wang, M. Morita, Z. Tian, M. Hu, X. Ruan, R. Yoshida, T. Suzumura, L. Lindsay, A. J. H. McGaughey, T. Luo, K. Hippal-gaonkar, J. Shiomi, Database and deep-learning scala-bility of anharmonic phonon properties by automated brute-force first-principles calculations, NPJ COMPU-TATIONAL MATERIALS 12 (1) (APR 13 2026). doi: 10.1038/s41524-026-02033-w .[37] Z. Li, H. Lee, C. Wolverton, Y. Xia, High-throughput computational framework for high-order anharmonic thermal transport in cubic and tetragonal crystals, npj Computational Materials 12 (1) (2025) 51. doi:10. 1038/s41524-025-01920-y .URL https://doi.org/10.1038/s41524-025-01920-y 
+
+[38] T. R. Koehler, Theory of the self-consistent harmonic approximation with application to solid neon, Phys. Rev. Lett. 17 (1966) 89–91. 
+
+doi:10.1103/PhysRevLett.17.89 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.17.89 
+
+[39] T. Feng, L. Lindsay, X. Ruan, Four-phonon scatter-ing significantly reduces intrinsic thermal conductivity of solids, Phys. Rev. B 96 (2017) 161201(R). doi: 10.1103/PhysRevB.96.161201 .URL https://link.aps.org/doi/10.1103/PhysRevB. 96.161201 
+
+[40] J. Carrete, W. Li, N. Mingo, S. Wang, S. Curtarolo, Finding unprecedentedly low-thermal-conductivity half-heusler semiconductors via high-throughput materials modeling, Phys. Rev. X 4 (2014) 011019. doi:10.1103/ PhysRevX.4.011019 .URL https://link.aps.org/doi/10.1103/PhysRevX. 4.011019 
+
+[41] K. Pal, C. W. Park, Y. Xia, J. Shen, C. Wolverton, Scale-invariant machine-learning model accelerates the discovery of quaternary chalcogenides with ultralow lat-tice thermal conductivity, npj Computational Materials 8 (1) (2022) 48. doi:10.1038/s41524-022-00732-8 .URL https://doi.org/10.1038/s41524-022-00732-8 
+
+[42] X. Shen, J. Zheng, M. M. Koza, P. Levinsky, J. Hejt-manek, P. Boullay, B. Raveau, J. Wang, J. Li, P. Lemoine, C. Candolfi, E. Guilmeau, Accelerated dis-covery of crystalline materials with record ultralow lat-tice thermal conductivity via a universal descriptor, Na-ture Communications 17 (1) (2025) 689. doi:10.1038/ s41467-025-67333-z .URL https://doi.org/10.1038/s41467-025-67333-z 
+
+[43] A. Seko, A. Togo, H. Hayashi, K. Tsuda, L. Chaput, I. Tanaka, Prediction of low-thermal-conductivity compounds with first-principles anharmonic lattice-dynamics calculations and bayesian opti-mization, Phys. Rev. Lett. 115 (2015) 205901. 
+
+doi:10.1103/PhysRevLett.115.205901 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.115.205901 
+
+[44] D. Zagorac, H. Müller, S. Ruehl, J. Zagorac, S. Rehme, Recent developments in the Inorganic Crystal Structure Database: theoretical crystal structure data and related features, Journal of Applied Crystallography 52 (5) (2019) 918–925. doi:10.1107/S160057671900997X .URL https://doi.org/10.1107/S160057671900997X 
+
+[45] X. Wang, S. Zeng, Z. Wang, J. Ni, Identification of crystalline materials with ultra-low thermal conduc-tivity based on machine learning study, The Journal of Physical Chemistry C 124 (16) (2020) 8488–8495. 
+
+doi:10.1021/acs.jpcc.9b11610 .URL https://doi.org/10.1021/acs.jpcc.9b11610 
+
+[46] M. Z. Anam, A. Rodriguez, R. Rurali, M. Hu, Machine learning discovery of record-low lat-tice thermal conductivity in double per-ovskites, Advanced Science 13 (18) (2026) e15766. arXiv:https://advanced.onlinelibrary. wiley.com/doi/pdf/10.1002/advs.202515766 ,
+
+doi:https://doi.org/10.1002/advs.202515766 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/advs.202515766 
+
+[47] C. Liu, C. Wu, T. Song, Y. Zhao, J. Yang, P. Lu, G. Zhang, Y. Chen, An efficient strategy for search-ing high lattice thermal conductivity materials, ACS Applied Energy Materials 5 (12) (2022) 15356–15364. 
+
+doi:10.1021/acsaem.2c02970 .URL https://doi.org/10.1021/acsaem.2c02970 
+
+[48] S. Ju, R. Yoshida, C. Liu, S. Wu, K. Hongo, T. Tadano, J. Shiomi, Exploring diamondlike lat-tice thermal conductivity crystals via feature-based transfer learning, Phys. Rev. Mater. 5 (2021) 053801. 
+
+doi:10.1103/PhysRevMaterials.5.053801 .URL https://link.aps.org/doi/10.1103/ PhysRevMaterials.5.053801 
+
+[49] L. Guo, Y. Liu, Z. Chen, H. Yang, D. Donadio, B. Cao, Generative deep learning for predicting ultra-high lattice thermal conductivity materials, npj Com-putational Materials 11 (1) (2025) 97. doi:10.1038/ s41524-025-01592-8 .URL https://doi.org/10.1038/s41524-025-01592-8 21 
+
+[50] H. Yang, C. Hu, Y. Zhou, X. Liu, Y. Shi, J. Li, G. Li, Z. Chen, S. Chen, C. Zeni, M. Horton, R. Pinsler, A. Fowler, D. Zügner, T. Xie, J. Smith, L. Sun, Q. Wang, L. Kong, C. Liu, H. Hao, Z. Lu, Mattersim: A deep learning atomistic model across elements, tem-peratures and pressures (2024). arXiv:2405.04967 .URL https://arxiv.org/abs/2405.04967 
+
+[51] J. E. Saal, S. Kirklin, M. Aykol, B. Meredig, C. Wolver-ton, Materials Design and Discovery with High-Throughput Density Functional Theory: The Open Quantum Materials Database (OQMD), JOM 65 (11) (2013) 1501–1509. doi:10.1007/s11837-013-0755-4 .[52] A. Togo, I. Tanaka, First principles phonon calculations in materials science, Scripta Materialia 108 (2015) 1–5. 
+
+doi:https://doi.org/10.1016/j.scriptamat.2015. 07.021 .URL https://www.sciencedirect.com/science/ article/pii/S1359646215003127 
+
+[53] K. Esfarjani, H. T. Stokes, Method to extract an-harmonic force constants from first principles calcula-tions, Phys. Rev. B 77 (2008) 144112. doi:10.1103/ PhysRevB.77.144112 .URL https://link.aps.org/doi/10.1103/PhysRevB. 77.144112 
+
+[54] A. Rodriguez, R. Rurali, C. Lin, J. Ojih, M. Al-Fahdi, G. J. Snyder, M. Hu, Approaching lower bound of lat-tice thermal conductivity by simultaneously suppress-ing diagonal and off-diagonal phonon contributions, npj Computational Materials 12 (1) (2026) 137. doi:10. 1038/s41524-026-02018-9 .URL https://doi.org/10.1038/s41524-026-02018-9 
+
+[55] G. Kresse, J. Furthmüller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set, Phys. Rev. B 54 (1996) 11169–11186. 
+
+doi:10.1103/PhysRevB.54.11169 .URL https://link.aps.org/doi/10.1103/PhysRevB. 54.11169 
+
+[56] G. Kresse, J. Furthmüller, Efficiency of ab-initio total energy calculations for metals and semiconductors using a plane-wave basis set, Comput. Mater. Sci. 6 (1) (1996) 15–50. doi:10.1016/0927-0256(96)00008-0 .[57] P. E. Blöchl, Projector augmented-wave method, Phys. Rev. B 50 (1994) 17953–17979. doi:10.1103/ PhysRevB.50.17953 .URL https://link.aps.org/doi/10.1103/PhysRevB. 50.17953 
+
+[58] G. Kresse, D. Joubert, From ultrasoft pseudopotentials to the projector augmented-wave method, Phys. Rev. B 59 (1999) 1758–1775. doi:10.1103/PhysRevB.59.1758 .[59] J. P. Perdew, A. Ruzsinszky, G. I. Csonka, O. A. Vydrov, G. E. Scuseria, L. A. Constantin, X. Zhou, K. Burke, Restoring the density-gradient expansion for exchange in solids and surfaces, Phys. Rev. Lett. 100 (2008) 136406. 
+
+doi:10.1103/PhysRevLett.100.136406 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.100.136406 
+
+[60] J. Wei, Z. Xia, Y. Xia, J. He, Hierarchy of exchange-correlation functionals in computing lattice thermal conductivities of rocksalt and zinc-blende semiconduc-tors, Phys. Rev. B 110 (2024) 035205. doi:10.1103/ PhysRevB.110.035205 .URL https://link.aps.org/doi/10.1103/PhysRevB. 110.035205 
+
+[61] T. Tadano, Y. Gohda, S. Tsuneyuki, Anharmonic force constants extracted from first-principles molecular dynamics: applications to heat transfer simulations, Journal of Physics: Condensed Matter 26 (22) (2014) 225402. doi:10.1088/0953-8984/26/22/225402 .URL https://doi.org/10.1088/0953-8984/26/22/ 225402 
+
+[62] I. Errea, B. Rousseau, A. Bergara, Anharmonic sta-bilization of the high-pressure simple cubic phase of calcium, Phys. Rev. Lett. 106 (2011) 165501. 
+
+doi:10.1103/PhysRevLett.106.165501 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.106.165501 
+
+[63] T. Tadano, S. Tsuneyuki, Quartic anharmonic-ity of rattlers and its effect on lattice ther-mal conductivity of clathrates from first prin-ciples, Phys. Rev. Lett. 120 (2018) 105901. 
+
+doi:10.1103/PhysRevLett.120.105901 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.120.105901 
+
+[64] Z. Han, X. Yang, W. Li, T. Feng, X. Ruan, Fourphonon: An extension module to shengbte for computing four-phonon scattering rates and thermal conductivity, Computer Physics Communications 270 (2022) 108179. 
+
+doi:https://doi.org/10.1016/j.cpc.2021.108179 .URL https://www.sciencedirect.com/science/ article/pii/S0010465521002915 
+
+[65] L. Cao, Y. Wang, Z. Xia, J. He, Microscopic origin of the ultralow lattice thermal conductivity in vacancy-ordered halide double perovskites cs 2bX 6 (b = zr, pd, sn, te, hf, and pt; x= cl, br, and i), Phys. Rev. B 114 (2026) 134304. doi:10.1103/z9b4-y2fl .URL https://link.aps.org/doi/10.1103/z9b4-y2fl 
+
+[66] M. Hu, Unleashing the power of artificial intelligence in phonon thermal transport: Current challenges and prospects, Journal of Applied Physics 135 (17) (2024) 170904. doi:10.1063/5.0201778 .URL https://doi.org/10.1063/5.0201778 
+
+[67] B. Sales, B. Chakoumakos, D. Mandrus, J. Sharp, Atomic displacement parameters and the lat-tice thermal conductivity of clathrate-like ther-moelectric compounds, Journal of Solid State Chemistry 146 (2) (1999) 528–532. doi:https: //doi.org/10.1006/jssc.1999.8354 .URL https://www.sciencedirect.com/science/ article/pii/S0022459699983548 
+
+[68] G. A. Slack, The thermal conductivity of non-metallic crystals, Vol. 34 of Solid State Physics, Academic Press, 1979, pp. 1–71. doi:https: //doi.org/10.1016/S0081-1947(08)60359-8 .URL https://www.sciencedirect.com/science/ article/pii/S0081194708603598 
+
+[69] X. Shao, P. Liu, C. Franchini, Y. Xia, J. He, Assess-ing the performance of exchange-correlation functionals on lattice constants of binary solids at room temper-ature within the quasiharmonic approximation, Phys. Rev. B 108 (2023) 024306. doi:10.1103/PhysRevB. 108.024306 .URL https://link.aps.org/doi/10.1103/PhysRevB. 108.024306 
+
+[70] K. Yuan, X. Zhang, Z. Chang, D. Tang, M. Hu, An-tibonding induced anharmonicity leading to ultralow lattice thermal conductivity and extraordinary ther-moelectric performance in csk2x (x = sb, bi), J. 22 
+
+Mater. Chem. C 10 (2022) 15822–15832. doi:10.1039/ D2TC03356A .URL http://dx.doi.org/10.1039/D2TC03356A 
+
+[71] K. S. Rana, D. Sarkar, Nidhi, A. Singh, C. Bera, K. Biswas, A. Soni, Ultralow lattice thermal conduc-tivity in complex structure Cu 26 v2Sn 6Se 32 due to inter-action of low-frequency acoustic-optical phonons, Phys. Rev. B 109 (2024) 115202. doi:10.1103/PhysRevB. 109.115202 .URL https://link.aps.org/doi/10.1103/PhysRevB. 109.115202 
+
+[72] B. Qin, D. Wang, L.-D. Zhao, Slowing down the heat in thermoelectrics, InfoMat 3 (7) (2021) 755–789. 
+
+doi:https://doi.org/10.1002/inf2.12217 .URL https://onlinelibrary.wiley.com/doi/abs/ 10.1002/inf2.12217 
+
+[73] P. Huck, R. X. Yang, J. M. Munro, S. Dwaraknath, A. M. Ganose, R. S. Kingsbury, M. Wen, J. X. Shen, T. S. Mathis, A. D. Kaplan, K. Berket, J. Riebesell, J. George, A. S. Rosen, E. W. C. Spotte-Smith, M. J. McDermott, O. A. Cohen, A. Dunn, M. C. Kuner, G.-M. Rignanese, G. Petretto, D. Waroquiers, S. M. Grif-fin, J. B. Neaton, D. C. Chrzan, M. Asta, G. Hautier, S. Cholia, G. Ceder, S. P. Ong, A. Jain, K. A. Persson, Accelerated data-driven materials science with the ma-terials project, Nature Materials 24 (10) (2025) 1522– 1532. doi:10.1038/s41563-025-02272-0 .URL https://doi.org/10.1038/s41563-025-02272-0 
+
+[74] M. D. Gerboth, D. G. Walker, Effects of acoustic soft-ening on thermal conductivity beyond group velocity, Journal of Applied Physics 127 (20) (2020) 204302. 
+
+doi:10.1063/1.5135584 .URL https://doi.org/10.1063/1.5135584 
+
+[75] R. M. Housley, F. Hess, Analysis of debye-waller-factor and mössbauer-thermal-shift measurements. i. general theory, Physical Review 146 (2) (1966) 517–526. doi: 10.1103/PhysRev.146.517 .[76] M. Z. Anam, O. Aghoghovbia, M. Al-Fahdi, L. Kong, V. Fung, M. Hu, A comprehensive as-sessment and benchmark study of large atom-istic foundation models for phonons, Advanced Intelligent Discovery n/a (n/a) e202500075. 
+
+doi:https://doi.org/10.1002/aidi.202500075 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/aidi.202500075 
+
+[77] A. Togo, L. Chaput, T. Tadano, I. Tanaka, Implemen-tation strategies in phonopy and phono3py, J. Phys. Condens. Matter 35 (35) (2023) 353001. doi:10.1088/ 1361-648X/acd831 .[78] A. Togo, First-principles phonon calculations with phonopy and phono3py, J. Phys. Soc. Jpn. 92 (1) (2023) 012001. doi:10.7566/JPSJ.92.012001 .[79] P. Acharyya, K. Pal, A. Ahad, D. Sarkar, K. S. Rana, M. Dutta, A. Soni, U. V. Waghmare, K. Biswas, Extended antibonding states and phonon localization induce ultralow thermal con-ductivity in low dimensional metal halide, Ad-vanced Functional Materials 33 (41) (2023) 2304607. 
+
+doi:https://doi.org/10.1002/adfm.202304607 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/adfm.202304607 
+
+[80] L. Cao, Y. Wang, Z. Xia, J. He, Microscopic origin of the ultralow lattice thermal conductivity in vacancy-ordered halide double perovskites cs 2bx 6 (b = zr, pd, sn, te, hf, and pt; x= cl, br, and i) (2026). arXiv: 2602.06501 .URL https://arxiv.org/abs/2602.06501 
+
+[81] E. Bichoutskaia, N. C. Pyper, Polarizability of the io-dide ion in crystal, The Journal of Physical Chemistry C 111 (26) (2007) 9548–9561. doi:10.1021/jp068257s .URL https://doi.org/10.1021/jp068257s 
+
+[82] M. A. Kraft, S. P. Culver, M. Calderon, F. Böcher, T. Krauskopf, A. Senyshyn, C. Dietrich, A. Zevalkink, J. Janek, W. G. Zeier, Influence of lattice polarizabil-ity on the ionic conductivity in the lithium superionic argyrodites li6ps5x (x = cl, br, i), Journal of the Amer-ican Chemical Society 139 (31) (2017) 10909–10918. 
+
+doi:10.1021/jacs.7b06327 .URL https://doi.org/10.1021/jacs.7b06327 
+
+[83] S. Lee, K. Esfarjani, T. Luo, J. Zhou, Z. Tian, G. Chen, Resonant bonding leads to low lattice thermal conduc-tivity, Nature communications 5 (1) (2014) 3525. [84] Y. Zhang, J. Dong, P. R. C. Kent, J. Yang, C. Chen, Intrinsic low thermal conductivity in weakly ionic rock-salt structures, Phys. Rev. B 92 (2015) 020301(R). 
+
+doi:10.1103/PhysRevB.92.020301 .URL https://link.aps.org/doi/10.1103/PhysRevB. 92.020301 
+
+[85] K. Chen, X. Jin, X. Yang, Symmetry-breaking strain drives significant reduction in lattice ther-mal conductivity: A case study of boron arsenide, Chinese Physics Letters 42 (12) (2025) 120801. 
+
+doi:10.1088/0256-307X/42/12/120801 .URL https://doi.org/10.1088/0256-307X/42/12/ 120801 
+
+[86] K. Chen, B. Song, N. K. Ravichandran, Q. Zheng, X. Chen, H. Lee, H. Sun, S. Li, G. A. G. U. Gamage, F. Tian, Z. Ding, Q. Song, A. Rai, H. Wu, P. Koirala, A. J. Schmidt, K. Watanabe, B. Lv, Z. Ren, L. Shi, D. G. Cahill, T. Taniguchi, D. Broido, G. Chen, Ultrahigh thermal conductivity in isotope-enriched cubic boron nitride, Science 367 (6477) (2020) 555–559. 
+
+doi:10.1126/science.aaz6149 .URL https://www.science.org/doi/abs/10.1126/ science.aaz6149 
+
+[87] S. Li, Q. Zheng, Y. Lv, X. Liu, X. Wang, P. Y. Huang, D. G. Cahill, B. Lv, High thermal conductivity in cubic boron arsenide crystals, Science 361 (6402) (2018) 579–581. doi:10.1126/science.aat8982 .URL https://www.science.org/doi/abs/10.1126/ science.aat8982 
+
+[88] J. S. Kang, H. Wu, Y. Hu, Thermal properties and phonon spectral characterization of synthetic boron phosphide for high thermal conductivity ap-plications, Nano Letters 17 (12) (2017) 7507–7514. 
+
+doi:10.1021/acs.nanolett.7b03437 .URL https://doi.org/10.1021/acs.nanolett. 7b03437 
+
+[89] Z. Cheng, J. Liang, K. Kawamura, H. Zhou, H. Asamura, H. Uratani, J. Tiwari, S. Graham, Y. Ohno, Y. Nagai, T. Feng, N. Shigekawa, D. G. Cahill, High thermal conductivity in wafer-scale cubic silicon carbide crystals, Nature Communications 13 (1) (2022) 7201. doi:10.1038/s41467-022-34943-w .URL https://doi.org/10.1038/s41467-022-34943-w 
+
+[90] D.-S. Tang, B.-Y. Cao, Phonon thermal transport properties of gan with symmetry-breaking and lattice deformation induced by the electric field, Inter-23 
+
+national Journal of Heat and Mass Transfer 179 (2021) 121659. doi:https://doi.org/10.1016/j. ijheatmasstransfer.2021.121659 .URL https://www.sciencedirect.com/science/ article/pii/S0017931021007626 
+
+[91] L. Lindsay, D. A. Broido, T. L. Reinecke, Thermal conductivity and large isotope effect in gan from first principles, Phys. Rev. Lett. 109 (2012) 095901. 
+
+doi:10.1103/PhysRevLett.109.095901 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.109.095901 
+
+[92] Q. Chen, B. Sundman, Calculation of debye tempera-ture for crystalline structures—a case study on ti, zr, and hf, Acta Materialia 49 (6) (2001) 947–961. doi: https://doi.org/10.1016/S1359-6454(01)00002-7 .URL https://www.sciencedirect.com/science/ article/pii/S1359645401000027 
+
+[93] H. Huang, L. Fan, X. Liu, F. Xu, Y. Wu, G. Yang, C. Leng, Q. Wang, J. Weng, X. Wang, L. Cai, Y. Fei, Inner core composition paradox revealed by sound veloc-ities of fe and fe-si alloy, Nature Communications 13 (1) (2022) 616. doi:10.1038/s41467-022-28255-2 .URL https://doi.org/10.1038/s41467-022-28255-2 
+
+[94] H. Ledbetter, S. Kim, Monocrystal Elastic Constants and Deprived Properties of the Cubic and the Hexago-nal Elements, no. II, Handbook of Elastic Properties of Solids, Fluids, and Gases „ 2001. URL https://tsapps.nist.gov/publication/get_ pdf.cfm?pub\_id=851172 
+
+[95] O. L. Anderson, A simplified method for cal-culating the debye temperature from elastic constants, Journal of Physics and Chemistry of Solids 24 (7) (1963) 909–917. doi:https: //doi.org/10.1016/0022-3697(63)90067-2 .URL https://www.sciencedirect.com/science/ article/pii/0022369763900672 
+
+[96] M. I. Naher, S. H. Naqib, An ab-initio study on struc-tural, elastic, electronic, bonding, thermal, and opti-cal properties of topological weyl semimetal tax (x = p, as), Scientific Reports 11 (1) (2021) 5592. doi: 10.1038/s41598-021-85074-z .URL https://doi.org/10.1038/s41598-021-85074-z 
+
+[97] W. Li, N. Mingo, Ultralow lattice thermal conductivity of the fully filled skutterudite ybfe 4sb 12 due to the flat avoided-crossing filler modes, Phys. Rev. B 91 (2015) 144304. doi:10.1103/PhysRevB.91.144304 .URL https://link.aps.org/doi/10.1103/PhysRevB. 91.144304 
+
+[98] Y. Wu, S. Dai, L. Ji, Y. Ding, S. Zeng, J. Yang, L. Zhou, Impact of the acoustic phonon bandwidth on three-phonon and four-phonon scattering in half-heusler materials, Phys. Rev. B 110 (2024) 104308. 
+
+doi:10.1103/PhysRevB.110.104308 .URL https://link.aps.org/doi/10.1103/PhysRevB. 110.104308 
+
+[99] C. Wu, Y. Zhao, G. Zhang, C. Liu, Giant thermal switching in ferromagnetic vse2 with programmable switching temperature, Nanoscale Horizons 8 (2) (2023) 202–210. doi:10.1039/d2nh00429a .URL https://doi.org/10.1039/d2nh00429a 
+
+[100] L. Lindsay, D. A. Broido, T. L. Reinecke, Ab initio thermal transport in compound semiconductors, Phys. Rev. B 87 (2013) 165201. doi:10.1103/PhysRevB.87. 165201 .URL https://link.aps.org/doi/10.1103/PhysRevB. 87.165201 
+
+[101] Q. Zheng, S. Li, C. Li, Y. Lv, X. Liu, P. Y. Huang, D. A. Broido, B. Lv, D. G. Cahill, High thermal conduc-tivity in isotopically enriched cubic boron phosphide, Advanced Functional Materials 28 (43) (2018) 1805116. 
+
+doi:https://doi.org/10.1002/adfm.201805116 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/adfm.201805116 
+
+[102] J. Dai, Z. Tian, Large thermal conductivity of boron suboxides despite complex structures, Applied Physics Letters 118 (4) (2021) 041901. doi:10.1063/5.0034906 .URL https://doi.org/10.1063/5.0034906 
+
+[103] W. Li, N. Mingo, Thermal conductivity of bulk and nanowire inas, aln, and beo polymorphs from first principles, Journal of Applied Physics 114 (18) (2013) 183505. doi:10.1063/1.4827419 .URL https://doi.org/10.1063/1.4827419 
+
+[104] L. Lindsay, D. A. Broido, T. L. Reinecke, Phonon-isotope scattering and thermal conductivity in materials with a large isotope effect: A first-principles study, Phys. Rev. B 88 (2013) 144306. 
+
+doi:10.1103/PhysRevB.88.144306 .URL [https://link.aps.org/doi/10.1103/ PhysRevB.88.144306](https://link.aps.org/doi/ 10.1103/PhysRevB.88.144306) 
+
+[105] A. S. Batsanov, Weak interactions in crystals: old concepts, new developments, Acta Crystallographica Section E 74 (5) (2018) 570–574. doi:10.1107/ S2056989018005339 .URL https://doi.org/10.1107/S2056989018005339 
+
+[106] T. Shiga, Y. Mizuguchi, H. Fujihisa, Anharmonic lat-tice dynamics study of phonon transport in layered and molecular-crystal indium iodides, Journal of Physics D: Applied Physics 59 (10) (2026) 105303. doi:10.1088/ 1361-6463/ae4a36 .URL https://doi.org/10.1088/1361-6463/ae4a36 
+
+[107] Y.-K. Jung, I. T. Han, Y. C. Kim, A. Walsh, Pre-diction of high thermoelectric performance in the low-dimensional metal halide cs 3cu 2i5, npj Compu-tational Materials 7 (1) (2021) 51. doi:10.1038/ s41524-021-00521-9 .URL https://doi.org/10.1038/s41524-021-00521-9 
+
+[108] U.-G. Jong, Y.-S. Kim, C.-H. Ri, Y.-H. Kye, C.-J. Pak, S. Cottenier, C.-J. Yu, Twofold rattling mode-induced ultralow thermal conductivity in vacancy-ordered double perovskite cs2sni6, Chemical Commu-nications 58 (26) (2022) 4223–4226. doi:10.1039/ d2cc00258b .URL https://doi.org/10.1039/d2cc00258b 
+
+[109] T. Takabatake, K. Suekuni, T. Nakayama, E. Kaneshita, Phonon-glass electron-crystal thermoelectric clathrates: Experiments and theory, Rev. Mod. Phys. 86 (2014) 669–716. 
+
+doi:10.1103/RevModPhys.86.669 .URL https://link.aps.org/doi/10.1103/ RevModPhys.86.669 
+
+[110] M. S. Ikeda, H. Euchner, X. Yan, P. Tomeš, A. Prokofiev, L. Prochaska, G. Lientschnig, R. Svagera, S. Hartmann, E. Gati, M. Lang, S. Paschen, Kondo-like phonon scattering in thermoelectric clathrates, Na-ture Communications 10 (1) (2019) 887. doi:10.1038/ s41467-019-08685-1 .URL https://doi.org/10.1038/s41467-019-08685-1 24 
+
+[111] M. Christensen, A. B. Abrahamsen, N. B. Christensen, F. Juranyi, N. H. Andersen, K. Lefmann, J. Andreas-son, C. R. H. Bahl, B. B. Iversen, Avoided crossing of rattler modes in thermoelectric materials, Nature Ma-terials 7 (10) (2008) 811–815. doi:10.1038/nmat2273 .URL https://doi.org/10.1038/nmat2273 
+
+[112] N. Ouyang, Z. Zeng, C. Wang, Q. Wang, Y. Chen, Role of high-order lattice anharmonicity in the phonon ther-mal transport of silver halide Ag x(x = Cl , Br , I) , Phys. Rev. B 108 (2023) 174302. doi:10.1103/PhysRevB. 108.174302 .URL https://link.aps.org/doi/10.1103/PhysRevB. 108.174302 
+
+[113] C. Chen, Z. Zhang, J. Chen, Revisit to the impacts of rattlers on thermal conductivity of clathrates, Frontiers in Energy Research Volume 6 - 2018 (2018). 
+
+doi:10.3389/fenrg.2018.00034 .URL https://www.frontiersin.org/journals/ energy-research/articles/10.3389/fenrg.2018. 00034 
+
+[114] A. Guo, F. Cao, W. Ju, Z. Wang, H. Wang, G.-L. Li, G. Liu, Lattice thermal conductivity of silicon mono-layer in biphenylene network, AIP Advances 13 (6) (2023) 065315. doi:10.1063/5.0155409 .URL https://doi.org/10.1063/5.0155409 
+
+[115] X. J. Tan, G. Q. Liu, H. Z. Shao, J. T. Xu, B. Yu, H. C. Jiang, J. Jiang, Acoustic phonon softening and reduced thermal conductivity in mg 2si 1−xsn x solid so-lutions, Applied Physics Letters 110 (14) (2017) 143903. 
+
+doi:10.1063/1.4979871 .URL https://doi.org/10.1063/1.4979871 
+
+[116] X. Yang, D. Han, H. Fan, M. Wang, M. Du, X. Wang, First-principles calculations of phonon behaviors in graphether: a comparative study with graphene, Physi-cal Chemistry Chemical Physics 23 (1) (2021) 123–130. 
+
+doi:10.1039/d0cp03191g .URL https://doi.org/10.1039/d0cp03191g 
+
+[117] H. Ma, Z. Tian, Chain rotation significantly reduces thermal conductivity of single-chain polymers, Jour-nal of Materials Research 34 (1) (2019) 126–133. doi: 10.1557/jmr.2018.362 .[118] H. Euchner, S. Pailhès, L. T. K. Nguyen, W. Assmus, F. Ritter, A. Haghighirad, Y. Grin, S. Paschen, M. de Boissieu, Phononic filter effect of rat-tling phonons in the thermoelectric clathrate 
+
+Ba 8Ge 40+ xNi 6−x, Physical Review B 86 (22) (2012) 224303. doi:10.1103/PhysRevB.86.224303 .URL http://dx.doi.org/10.1103/PhysRevB.86. 224303 
+
+[119] W. Li, J. Carrete, G. K. H. Madsen, N. Mingo, Influence of the optical-acoustic phonon hybridization on phonon scattering and thermal conductivity, Phys. Rev. B 93 (2016) 205203. doi:10.1103/PhysRevB.93.205203 .URL https://link.aps.org/doi/10.1103/PhysRevB. 93.205203 
+
+[120] J. He, M. Amsler, Y. Xia, S. S. Naghavi, V. I. Hegde, S. Hao, S. Goedecker, V. Ozolin , š, C. Wolverton, Ultralow thermal conductivity in full heusler semi-conductors, Phys. Rev. Lett. 117 (2016) 046602. 
+
+doi:10.1103/PhysRevLett.117.046602 .URL https://link.aps.org/doi/10.1103/ PhysRevLett.117.046602 
+
+[121] Z. Chang, K. Yuan, J. Li, Z. Sun, J. Zheng, M. A. Al-Fahdi, Y. Gao, B. Wei, X. Zhang, M. Hu, D. Tang, Anomalous thermal conductivity induced by high dis-persive optical phonons in rubidium and cesium halides, ES Energy and Environment 16 (2022) 30–39. doi: 10.30919/esee8c653 .URL http://dx.doi.org/10.30919/esee8c653 
+
+[122] S. C. Rakesh Roshan, N. Yedukondalu, T. Pandey, L. Kunduru, R. Muthaiah, R. K. Rajaboina, L. Ehm, J. B. Parise, Effect of atomic mass contrast on lattice thermal conductivity: A case study for alkali halides and alkaline-earth chalcogenides, ACS Applied Electronic Materials 5 (11) (2023) 5852–5863. arXiv:https://pubs.acs.org/aaembp/ article-pdf/5/11/5852/12367508/el3c00759.pdf ,
+
+doi:10.1021/acsaelm.3c00759 .URL https://doi.org/10.1021/acsaelm.3c00759 
+
+[123] Z. Xia, X. Shen, J. Zhou, Y. Huang, Y. Yang, J. He, Y. Xia, Realizing intrinsically ultralow and glass-like thermal transport via chemical bonding engineering, Advanced Science 12 (17) (2025) 2417292. 
+
+doi:https://doi.org/10.1002/advs.202417292 .URL https://advanced.onlinelibrary.wiley.com/ doi/abs/10.1002/advs.202417292

@@ -1,0 +1,1241 @@
+Title: When Is Magnetic Information Needed in Machine-Learning Interatomic Potentials?
+
+URL Source: https://arxiv.org/pdf/2611.39387v1
+
+Published Time: Tue, 01 Dec 2026 03:14:28 GMT
+
+Number of Pages: 24
+
+Markdown Content:
+# When Is Magnetic Information Needed in Machine-Learning Interatomic Potentials? 
+
+Yanhao Deng 1, Cheuk Hin Ho 2, Mengke Li 1, Lingxiao Li 1,Bonan Zhu 3,4∗, Zeyu Deng 1∗
+
+> 1
+
+Department of Materials Science and Engineering, National University of Singapore, 9 Engineering Drive 1, Singapore 117575, Singapore 
+
+> 2
+
+Independent Researcher 
+
+> 3
+
+School of Aerospace Engineering, Beijing Institute of Technology, Beijing, China 
+
+> 4
+
+State Key Laboratory of Environment Characteristics and Effects for Near-space, Beijing, China 
+
+> ∗
+
+Corresponding authors. Email: bzhu@bit.edu.cn; msedz@nus.edu.sg 
+
+Abstract 
+
+Machine-learning interatomic potentials (MLIPs) bring first-principles accuracy to large-scale sim-ulation. Most predict energies and forces from the atomic structure alone. In magnetic materials, nearly identical atomic structures can adopt different magnetic states with different forces, which geometry-only models cannot distinguish. We introduce a descriptor that measures this magnetic ambiguity from the training data. It ranks the gain from magnetic information across five transition-metal datasets. In a general-purpose dataset of 84 elements, the high-ambiguity elements account for more than half of the atoms outside the lanthanides. The ambiguity also makes reference forces sensitive to calculation settings, so lower fitting error does not mean more reliable data. Geometry-only models still reproduce ion migration and vibrations, partly through force-error cancellation within the host structure, but repro-duce magnetic-state-dependent structures less well. Magnetic ambiguity is therefore common in current training data, and screening for it before training guides model choice for each target property. 
+
+# 1 Introduction 
+
+Machine-learning interatomic potentials (MLIPs) reach near first-principles accuracy at a cost low enough for large-scale and long-timescale molecular dynamics [1–5]. Pre-trained models now extend this capability across much of the periodic table [6–8], and their accuracy is set largely by the density functional theory (DFT) datasets they learn from, such as MPtrj [2], MatPES [9] and OMat24 [10]. Spin-polarized calculations yield local magnetic moments alongside energies and forces, but not every dataset stores them. Most MLIPs take only atomic species and positions as input. The groups building the next datasets and models therefore face a practical decision for magnetic compounds: whether magnetic degrees of freedom need to be stored and learned. The decision matters because a geometry-only model assigns a single energy and force to each atomic configuration. In magnetic materials, DFT can converge to several self-consistent solutions at the same geometry, which differ in local moments, spin states, or orbital occupations [11]. Hubbard 𝑈 corrections reduce self-interaction error for localized 𝑑 states by favoring near-integer occupations, and in doing so can stabilize additional solutions [11,12]. The reference forces are then not a single-valued function of geometry, and a geometry-only MLIP can fit only one response for states it cannot tell apart. Benchmarks across metallic elements already indicate that difficulty in learning forces can originate in the electronic structure rather than in model capacity or structural coverage [13]. 1arXiv:2611.39387v1 [cond-mat.mtrl-sci] 29 Nov 2026 Several approaches have been developed to incorporate electronic-state information into MLIPs. One strategy distinguishes different oxidation states of the same element as different atomic species [14, 15]. Models such as CHGNet [2] and charge-aware PaiNN (cPaiNN) [16] instead learn magnetic moments or atomic charges from the embedded atomic representations, while the energy remains a function of atomic species and geometry. A third class treats local magnetic moments as explicit input degrees of freedom alongside atomic coordinates, using either collinear formulations, such as magnetic moment tensor potentials [17] and spin-informed universal graph neural networks [18], or non-collinear formulations that represent moments as vectors, such as MagNet [19], the magnetic atomic cluster expansion [20], and magnetic MACE (mMACE) [21]. Explicit magnetic input adds cost at both stages. Training requires spin-polarized reference data, and each simulation needs initial moments that are then optimized together with the atomic positions. Whether a dataset justifies this cost cannot yet be judged before training, and validation errors after training give only partial guidance [7,22,23]. Geometry-only MLIPs with force errors of approximately 0.1–0.2 eV/˚ A have reproduced lithium diffusion, ion-migration barriers, energy–strain relations and phase-transition trends [24–26], so a large force error alone does not show that a target property will be wrong. Here we ask when explicit magnetic information improves force prediction and when it matters for physical properties. Comparing geometry-only MACE [3] with mMACE on transition-metal compounds computed under different Hubbard 𝑈 and spin-polarization settings, we find that force errors are large where similar local geometries support distinct magnetic states. We define a training-free descriptor of this magnetic ambiguity from DFT geometries and moments alone, and its ranking matches the force-accuracy gain from magnetic input across five transition-metal datasets. Applied to MatPES, it identifies high-ambiguity elements that account for more than half of the non-lanthanide sites. Geometry-only models still reproduce migration barriers and phonons, partly because force errors on framework atoms cancel within each polyhedron, but they describe the equilibrium structures of different magnetic states less well. Because the descriptor uses only quantities that spin-polarized DFT calculations already compute, it can be applied to existing and planned datasets independently of the MLIP architecture. The same analysis could be extended to other electronic quantities absent from the model input, such as charge states, orbital occupations and excited states that differ in local spin or charge. Foundation models trained on such datasets are now used across battery, catalysis and magnetic-materials research, and the descriptor allows the decision on magnetic degrees of freedom to be made before training and matched to the properties a model is meant to predict. The ambiguity also makes reference forces sensitive to DFT settings, which shows that fitting error alone is not a reliable measure of reference-data quality when the labels depend on such hidden electronic states. 
+
+# 2 Results 
+
+2.1 Magnetic ambiguity limits force accuracy 
+
+Force errors of MLIPs fine-tuned with a common workflow differ strongly between transition-metal com-pounds. Fig. 1A compares the energy and force errors of MACE models fine-tuned for several of these compounds, using the dataset construction and fine-tuning workflow of our previous study [27]. Reference configurations were sampled from finite-temperature trajectories and augmented by strain perturbations, and the number of configurations in each dataset is listed in table S1 (Methods). The Li xMn 2O4 results are taken from Dillenz et al. [28], who also fine-tuned MACE-MP on MD-sampled structures, and are included as an external comparison. Energy errors remain below 5 meV/atom in every system except CrO 2 without 𝑈 ,whereas force errors range from less than 50 to approximately 200 meV/˚ A. Because data generation and training are consistent and sufficient for every system, these differences suggest factors beyond the training procedure are at play. 20 50 100 150 200 
+
+Force RMSE (meV/Å)   
+
+> 05
+> Energy RMSE (meV/atom)
+> With U Without U Relative force RMSE
+
+B    
+
+> Li xMn 2O4†
+> x∈{0.5,1}
+> CrO 2
+> LiCoO 2
+> Jahn–Teller effect high-spin Cr(IV) low-spin Co(III)
+> Li xCoO 2
+> x∈{0.5,1}
+> Na xV2P3O12
+> x∈{1,1.25, …, 4}
+> 0510 15
+
+Relative force RMSE (%) 
+
+Na(1) Na(2) PO 4
+
+VO 6 
+
+> abc
+
+C
+
+> 012
+> |m V| (μB)
+
+MACE U=3.1 
+
+> 00.5 1.0
+
+|m V| spread (μB)
+
+> 0200 400
+
+V–O–P shell atomic force RMSE (meV/ Å)
+
+> 0100 200
+
+V-site atomic force RMSE (meV/ Å)
+
+> 00.04 0.08
+
+VO 6 distortion index   
+
+> −4 04
+
+PC1 
+
+> 2.00 2.25
+
+V–O bond length (Å)
+
+MACE U=0   
+
+> −2.5 0.0 2.5
+
+PC1 
+
+mMACE U=3.1   
+
+> −0.3 0.0 0.3
+
+PC1    
+
+> 10 0
+> 10 110 2
+> Point density
+> Q90 −Q 10
+> Q10 to Q90
+> Mean
+
+AFigure 1: Material-dependent force errors and their origin in NVP. (A) Energy and force RMSEs of MACE models fine-tuned for transition-metal compounds. Blue and purple bars denote models trained on spin-polarized DFT data with and without a Hubbard 
+
+𝑈 correction, respectively, and diamonds show the force RMSE normalized by the RMS of the DFT force components, expressed as a percentage (bottom axis). †Results from Dillenz et al. [28]. ( B) Crystal structure of rhombohedral Na xV2(PO 4)3, shown in the crystallographic orientation indicated by the axes at the lower left. The blue VO 6 octahedra and purple PO 4 tetrahedra form a three-dimensional V–O–P polyanionic framework containing interconnected Na-ion channels. Green and yellow spheres denote the crystallographic Na(1) and Na(2) sites, respectively. ( C) The three columns compare MACE trained on 𝑈 = 3.1 eV data, MACE trained on 𝑈 = 0 data, and mMACE trained on 𝑈 = 3.1 eV data. The top panels show the distribution of V magnetic moment magnitudes, |𝑚 V |, with respect to the PC1 of the corresponding model descriptors, with color indicating the local point density. The lower panels show, along PC1, the spread of |𝑚 V | defined by the 10%-90% range, the force RMSE of V–O–P shell, the V-atom force RMSE, the VO 6 polyhedral distortion index, and the V–O bond length. Shaded regions indicate the 10%-90% range of each quantity within local PC1 bins, and solid lines denote the corresponding mean values. 
+
+3Force errors are small where the relevant magnetic states are either constrained or distinguishable from the local atomic environment. This is the case for Li xMn 2O4 (24 meV/˚ A), CrO 2 (60.5–65.8 meV/˚ A) and LiCoO 2 (90.6–93.5 meV/˚ A), with or without a Hubbard 𝑈 correction. In Li xMn 2O4, Jahn–Teller distortions give the Mn electronic states characteristic local bond-length patterns [28]. In CrO 2 and LiCoO 2, the sampled magnetic states are instead comparatively constrained, with Cr(IV) favoring a high-spin configuration in the ferromagnetic phase and Co(III) predominantly adopting a low-spin configuration [29, 30]. The magnetic-moment distributions in our training datasets are consistent with these characteristics (fig. S1). The combined Li xCoO 2 (𝑥 = 0.5, 1) dataset and the Na xV2(PO 4)3 (𝑥 = 1, 1.25 , . . . , 4) composition series (NVP, with N xVP denoting a specific composition) show much larger force errors when the DFT calculations include a Hubbard 𝑈 correction, with force RMSEs of 161.1 and 204.7 meV/˚ A, respectively. For NVP, this large error persists in models trained separately at individual compositions (table S1), so it is not simply a consequence of combining different compositions and valence states in one dataset. Without 𝑈 ,the force RMSE falls to 82.0 meV/˚ A for Li xCoO 2 and 47.9 meV/˚ A for NVP. We also fine-tuned MACE on DFT data generated without spin polarization, which removes spin-dependent variability from the reference calculations. At 𝑈 = 0, this reduces the force RMSE further, to 71.2 meV/˚ A for Li xCoO 2 and 33.2 meV/˚ A for NVP, with the detailed validation performance listed in table S1. CrO 2 is excluded from this test because a non-spin-polarized description of a ferromagnetic half-metal is not physically meaningful. These reductions link the fitting difficulty to spin-dependent variability in the reference data. To understand the origin of these material-dependent force errors, we take NVP as a representative case and examine the relationship between local geometry, magnetic states, and force prediction under different Hubbard 𝑈 settings. As a NaSICON-type cathode, NVP consists of a three-dimensional framework of corner-sharing VO 6 octahedra and PO 4 tetrahedra that forms interconnected Na diffusion channels [31–33]. In the parent rhombohedral structure ( 𝑅 ¯3𝑐 ), Na occupies two crystallographic sites, Na(1) between VO 6 octahedra and Na(2) around the lantern units formed by corner-sharing VO 6 and PO 4 polyhedra (Fig. 1B) [32]. We compare geometry-only MACE with mMACE, which explicitly incorporates local magnetic moments [21]. The two models share the same message-passing architecture, cutoff and training protocol, and differ mainly in that mMACE additionally takes local magnetic moments as input, so differences in force accuracy reflect the effect of the magnetic input. Fine-tuned on the same 𝑈 = 3.1 eV data with the same hyperparameters, mMACE reduces the validation force RMSE from 204.7 to 85.8 meV/˚ A, with an energy RMSE of 1.2 meV/atom. This improvement indicates that missing magnetic information contributes to the force errors of the geometry-only model. The remaining mMACE errors are concentrated in a small population. Excluding the 5% of atoms with the largest force errors reduces its force RMSE over the complete dataset (including training and validation structures) from 97 to 36 meV/˚ A (fig. S2). If similar local geometries in NVP correspond to distinct magnetic states with different reference forces, a geometry-only model cannot separate them. To test this, we compare how the learned representations of MACE at 𝑈 = 0 and 𝑈 = 3.1 eV and of mMACE arrange the V magnetic moments. For each V atom, we extract the 256-dimensional atom-centered descriptor produced by each model after message passing, perform principal component analysis (PCA) on these descriptors, and plot several properties along the first principal component (PC1) in Fig. 1C. PC1 accounts for 90.4%, 94.2% and 76.7% of the descriptor variance for MACE at 𝑈 = 3.1 eV, MACE at 𝑈 = 0 and mMACE, respectively, and is therefore the dominant direction in each descriptor space. In all three models, the V–O bond length decreases systematically with increasing PC1, whereas the VO 6 polyhedral distortion index shows no clear dependence on PC1. PC1 therefore captures a similar dominant variation in the local V environment in all three descriptor spaces, while the second principal component (PC2) is less strongly related to these structural quantities (fig. S3). The distribution of the V moment magnitude |𝑚 V | along PC1, however, differs between the models. For MACE trained on 𝑈 = 0 data, the learned structural representation remains strongly and uniformly correlated with 
+
+|𝑚 V |, so the moment is largely determined by the local geometry. For 𝑈 = 3.1 eV data, |𝑚 V | separates into two sharp distributions, consistent with the tendency of the Hubbard correction to favor more localized, near-4integer orbital occupations [12]. Different geometries within each branch map to a nearly fixed moment, but similar local environments in the transition region between the two branches can support distinct moments, giving an effectively non-unique mapping from geometry to magnetic state. The effect of this ambiguity on the forces extends beyond the V atoms. Force errors on V atoms alone show only a weak correlation with the moment distribution (Fig. 1C, lower panel), whereas the force error is more strongly correlated with the spread in |𝑚 V | when the analysis is extended to the surrounding V–O–P shell. For each V atom, we define a local shell 𝑠 comprising the central V atom, its six nearest O atoms and the P atom nearest to each O atom, giving 13 atoms in total. The force-component RMSE of this shell is RMSE 𝑠 =√︃ 13×13 
+
+Í𝑖 ∈𝑠 F𝑀 𝑖 − FDFT 
+
+> 𝑖
+> 2
+
+, where F𝑀 𝑖 and FDFT  
+
+> 𝑖
+
+are the model-predicted and DFT reference forces on atom 𝑖 , respectively. The ambiguity of the V moments therefore propagates through the connected V–O–P framework and contributes to the force errors on neighboring O and P atoms. In mMACE, |𝑚 V | is distributed along PC1 much as in MACE at 𝑈 = 3.1 eV, but because the local moments are encoded explicitly, the model does not need to infer a unique magnetic state from geometry alone and can distinguish force labels associated with otherwise similar local environments. CHGNet performs similarly to geometry-only MACE on the same NVP training set at 𝑈 = 3.1 eV. After excluding the 5% of atoms with the largest force errors for each model, the force RMSEs are 102 and 121 meV/˚ A for CHGNet and MACE, respectively, compared with 36 meV/˚ A for mMACE (fig. S2). Although CHGNet uses magnetic-moment supervision to regularize its atomic representations, both moments and energies are inferred from atomic species and geometry [2]. It therefore lacks an independent magnetic-state input to resolve the non-unique mapping identified here, where similar local geometries support distinct magnetic states with different forces. Fixed-geometry DFT calculations confirm that this ambiguity is present in the reference data themselves. In the ground-state N 3VP structure with one V atom displaced by 0.25 ˚ A, calculations initialized with different ferromagnetic and antiferromagnetic moments converge to two solutions that differ by only 0.3 meV/atom in energy but by 29.5 meV/˚ A in forces (fig. S4). Force prediction is therefore accurate when the sampled magnetic states can be distinguished from local geometry and degrades when they cannot, even within the same dataset. These observations motivate a dataset-level measure of magnetic ambiguity to assess the potential benefit of explicit magnetic information before MLIP training. 
+
+2.2 A training-free measure of magnetic ambiguity 
+
+Because large force errors arise where similar geometries support distinct magnetic states, the benefit of explicit magnetic information can be assessed directly from a DFT dataset, before any MLIP is trained, by quantifying this magnetic ambiguity (Fig. 2A). We represent local atomic environments with the smooth overlap of atomic positions (SOAP) descriptor implemented in DScribe [34,35]. SOAP is a well-established descriptor whose radial and angular expansions share basic ingredients with MACE. Though the features are not equivalent to the representations learned by MACE, SOAP provides a model-independent representation of local geometry for assessing magnetic ambiguity, with its effectiveness supported by the strong correlations observed across the datasets examined here. For each atomic site 𝑖 , we take the 100 nearest sites of the same element in SOAP space as candidates and select its neighbors 𝑁 𝑖 from them with an adaptive cut-off radius. The site ambiguity 𝑎 𝑖 is the median absolute difference between the signed reference moment of site 𝑖 and those of its neighbors, after the signs are aligned within each configuration. The dataset magnetic ambiguity 𝑇 𝑝 is the mean site ambiguity over the most ambiguous fraction 𝑝 of sites (0 < 𝑝 < 100%). This upper-tail average emphasizes environments with poorly resolved magnetic states, which a population-wide mean would dilute. To measure the benefit of magnetic input, we define the relative improvement in force accuracy, 𝐼 𝐹 , as the reduction in force MAE from MACE to mMACE, since the two models differ mainly in the magnetic input. The definitions and implementation are detailed in Methods. The ranking of datasets by 𝑇 𝑝 is stable over a broad range of 𝑝 , from 5most similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OFmost similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OFmost similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OF0.0 0.5 1.0 1.5 2.0 
+
+T8% (μB)
+
+010 20 30 40 50 60 70 80 90           
+
+> Force MAE improvement  IF (%)
+> CrO 2U= 3.5
+> NVP U= 0
+> NVP U= 3.1
+> LiCoO 2U= 3.4
+> Li 0.5 CoO 2U= 3.4
+> higher ambiguity
+
+most similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OFmost similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OFmost similar 
+
+Site-level magnetic ambiguity Descriptor-space Dataset-level magnetic ambiguity 
+
+0.0 0.5 1.0 1.5 2.0 010 20 30 40 50 60 70 80    
+
+> CrO 2U=3.5 Li 0.5 CoO 2U=3.4 LiCoO 2U=3.4 NVP U=0 NVP U=3.1
+
+ACBForce MAE improvement  IF (%) 
+
+T8% (μB)
+
+> higher ambiguity
+
+0 3 6 9 12 
+
+T8% (μB)
+
+010 20 30 40 50 
+
+> Force MAE improvement  IF (%)
+> 1.25 MatPES-PBE higher ambiguity 3d TM 4d/5d TM Nonmetal Actinide Lanthanide
+
+Mn Pu Np Cr Fe OF0.0 0.5 1.0 1.5 2.0 
+
+T8% (μB)
+
+010 20 30 40 50 60 70 80 90           
+
+> Force MAE improvement  IF (%)
+> CrO 2U= 3.5
+> NVP U= 0
+> NVP U= 3.1
+> LiCoO 2U= 3.4
+> Li 0.5 CoO 2U= 3.4
+> higher ambiguity
+
+0.0 0.5 1.0 1.5 2.0 
+
+T8% (μB)
+
+010 20 30 40 50 60 70 80 90           
+
+> Force MAE improvement  IF (%)
+> CrO 2U= 3.5
+> NVP U= 0
+> NVP U= 3.1
+> LiCoO 2U= 3.4
+> Li 0.5 CoO 2U= 3.4
+> higher ambiguity
+
+BFigure 2: Dataset magnetic ambiguity 𝑇 8% and its relation to the improvement in force accuracy achieved by magnetic models. 
+
+(A) Workflow to calculate the dataset magnetic ambiguity descriptor 𝑇 𝑝 . ( B) Relative improvement in force accuracy from MACE to mMACE, 𝐼 𝐹 , calculated from the force MAEs as 𝐼 𝐹 = (MAE MACE −MAE mMACE )
+
+MAE MACE × 100%, versus 𝑇 8% for the five material-specific datasets. Each MACE–mMACE model pair is fine-tuned from the corresponding pre-trained model. ( C) 𝐼 𝐹 versus 𝑇 8% for all element populations with at least 1,000 sites in MatPES-PBE. For nonmetals (N, C, P, O, S, Se, F, Cl, Br, I), 𝑇 8% is evaluated from the site ambiguities of their directly bonded 𝑑 - and 𝑓 -block atoms. Elements below the threshold 𝑇 ∗ = 1.25 𝜇 B (dashed line) are shown in gray. Lanthanides (open circles) are excluded from the fit. 
+
+roughly 5% to 40% for the material-specific datasets and to above 80% for the MatPES transition metals (Ti, V, Cr, Mn, Fe, Co, Ni, Cu, Nb, Mo, Tc, Ru, Rh and Pd), and is similarly insensitive to the neighborhood parameters (fig. S5). We use 𝑝 = 8% for a consistent comparison across these datasets, because it lies inside this stable plateau while avoiding the noisy regime below 5%. Population-size convergence tests support using at least 1,000 sites (fig. S6). Across the five material-specific datasets, 𝑇 8% and 𝐼 𝐹 follow the same ranking (Spearman 𝜌 = 1, Fig. 2B), with detailed force MAEs listed in table S2. The five datasets are CrO 2 (𝑈 = 3.5 eV), LiCoO 2 and Li 0.5 CoO 2
+
+(𝑈 = 3.4 eV), and NVP at 𝑈 = 0 and 𝑈 = 3.1 eV. CrO 2 shows the lowest ambiguity and only a small benefit from magnetic input ( 𝐼 𝐹 = 4.6%), consistent with the preferred high-spin Cr(IV) state identified in the preceding analysis. In LiCoO 2, mMACE reduces the force MAE by 70.8%, despite the small overall MACE force error. Its second-highest 𝑇 8% among the five datasets reflects a small population of highly 6Lanthanides (excluded from the threshold fi t) 
+
+T8% 
+
+IF T8% 
+
+IF
+
+MatPES-PBE median I F = 7.7% MatPES-r 2SCAN median I F = 13.7% nonmetal: T 8% of bonded d-/f-block metal atoms insu ffi cient data 
+
+0 1 2 3 4 5 6 7
+
+T8% (μB)
+
+H
+
+> 0.0
+> 5%
+> 0.0
+> 7%
+
+He Li 
+
+> 0.0
+> 11%
+> 0.0
+> 12%
+
+Be 
+
+> 0.0
+> 7%
+> 0.1
+> 12%
+
+B
+
+> 0.0
+> 3%
+> 0.1
+> 9%
+
+C
+
+> 1.3
+> 9%
+> 1.3
+> 13%
+
+N
+
+> 1.3
+> 6%
+> 1.6
+> 12%
+
+O
+
+> 2.8
+> 16%
+> 2.6
+> 20%
+
+F
+
+> 2.5
+> 16%
+> 2.3
+> 18%
+
+Ne Na 
+
+> 0.0
+> 9%
+> 0.0
+> 11%
+
+Mg 
+
+> 0.0
+> 8%
+> 0.0
+> 10%
+
+Al 
+
+> 0.0
+> 9%
+> 0.0
+> 15%
+
+Si 
+
+> 0.0
+> 7%
+> 0.1
+> 13%
+
+P
+
+> 1.4
+> 10%
+> 1.7
+> 18%
+
+S
+
+> 2.1
+> 11%
+> 1.9
+> 19%
+
+Cl 
+
+> 1.8
+> 11%
+> 1.6
+> 18%
+
+Ar K
+
+> 0.0
+> 7%
+> 0.0
+> 10%
+
+Ca 
+
+> 0.0
+> 8%
+> 0.1
+> 14%
+
+Sc 
+
+> 0.3
+> 7%
+> 0.4
+> 14%
+
+Ti 
+
+> 0.7
+> 8%
+> 1.1
+> 15%
+
+V
+
+> 2.2
+> 11%
+> 2.7
+> 17%
+
+Cr 
+
+> 3.5
+> 15%
+> 4.9
+> 30%
+
+Mn 
+
+> 5.0
+> 24%
+> 6.2
+> 33%
+
+Fe 
+
+> 3.4
+> 16%
+> 3.9
+> 16%
+
+Co 
+
+> 2.3
+> 12%
+> 2.9
+> 19%
+
+Ni 
+
+> 1.2
+> 8%
+> 1.6
+> 14%
+
+Cu 
+
+> 0.5
+> 6%
+> 0.7
+> 13%
+
+Zn 
+
+> 0.0
+> 10%
+> 0.1
+> 14%
+
+Ga 
+
+> 0.0
+> 9%
+> 0.1
+> 15%
+
+Ge 
+
+> 0.1
+> 8%
+> 0.1
+> 14%
+
+As 
+
+> 0.1
+> 10%
+> 0.1
+> 18%
+
+Se 
+
+> 2.0
+> 10%
+> 1.6
+> 17%
+
+Br 
+
+> 1.6
+> 10%
+> 1.3
+> 15%
+
+Kr Rb 
+
+> 0.0
+> 28%
+> 0.0
+> 22%
+
+Sr 
+
+> 0.0
+> 8%
+> 0.1
+> 13%
+
+Y
+
+> 0.2
+> 7%
+> 0.3
+> 14%
+
+Zr 
+
+> 0.3
+> 7%
+> 0.5
+> 14%
+
+Nb 
+
+> 0.7
+> 6%
+> 1.1
+> 16%
+
+Mo 
+
+> 1.3
+> 7%
+> 1.8
+> 15%
+
+Tc 
+
+> 1.5
+> 9%
+> 2.1
+> 19%
+
+Ru 
+
+> 0.8
+> 7%
+> 1.3
+> 16%
+
+Rh 
+
+> 0.4
+> 8%
+> 0.7
+> 14%
+
+Pd 
+
+> 0.3
+> 8%
+> 0.4
+> 14%
+
+Ag 
+
+> 0.2
+> 6%
+> 0.2
+> 13%
+
+Cd 
+
+> 0.0
+> 9%
+> 0.0
+> 13%
+
+In 
+
+> 0.0
+> 9%
+> 0.1
+> 11%
+
+Sn 
+
+> 0.1
+> 9%
+> 0.1
+> 14%
+
+Sb 
+
+> 0.1
+> 8%
+> 0.1
+> 14%
+
+Te 
+
+> 0.1
+> 7%
+> 0.1
+> 14%
+
+I
+
+> 1.7
+> 9%
+> 1.5
+> 15%
+
+Xe Cs 
+
+> 0.0
+> 22%
+> 0.0
+> 22%
+
+Ba 
+
+> 0.0
+> 7%
+> 0.0
+> 13%
+
+La 
+
+> 0.2
+> 6%
+> 0.3
+> 12%
+
+Ce 
+
+> 0.9
+> 5%
+> 1.2
+> 10%
+
+Pr 
+
+> 4.4
+> 5%
+> 3.5
+> 12%
+
+Nd 
+
+> 6.7
+> 9%
+> 5.9
+> 9%
+
+Pm 
+
+> 7.6
+> 13%
+> 6.9
+> 8%
+
+Sm 
+
+> 10.5
+> 9%
+> 8.7
+> 12%
+
+Eu 
+
+> 5.9
+> 5%
+> 5.1
+> 10%
+
+Gd 
+
+> 10.2
+> 5%
+> 9.7
+> 10%
+
+Tb 
+
+> 11.5
+> 6%
+> 10.3
+> 11%
+
+Dy 
+
+> 9.3
+> 3%
+> 8.5
+> 10%
+
+Ho 
+
+> 7.3
+> 4%
+> 7.2
+> 10%
+
+Er 
+
+> 5.3
+> 2%
+> 5.2
+> 10%
+
+Tm 
+
+> 2.5
+> 4%
+> 1.6
+> 11%
+
+Yb 
+
+> 0.4
+> 3%
+> 0.5
+> 9%
+
+Lu 
+
+> 0.1
+> 6%
+> 0.2
+> 12%
+
+Hf 
+
+> 0.3
+> 8%
+> 0.4
+> 14%
+
+Ta 
+
+> 0.4
+> 8%
+> 0.7
+> 15%
+
+W
+
+> 1.0
+> 7%
+> 1.4
+> 14%
+
+Re 
+
+> 0.8
+> 6%
+> 1.2
+> 14%
+
+Os 
+
+> 0.6
+> 6%
+> 1.0
+> 14%
+
+Ir 
+
+> 0.5
+> 7%
+> 0.7
+> 15%
+
+Pt 
+
+> 0.2
+> 7%
+> 0.3
+> 14%
+
+Au 
+
+> 0.1
+> 10%
+> 0.2
+> 14%
+
+Hg 
+
+> 0.1
+> 10%
+> 0.1
+> 14%
+
+Tl 
+
+> 0.1
+> 8%
+> 0.1
+> 12%
+
+Pb 
+
+> 0.1
+> 6%
+> 0.1
+> 13%
+
+Bi 
+
+> 0.1
+> 6%
+> 0.2
+> 13%
+
+Po At Rn Fr Ra Ac 
+
+> 0.1
+> 4%
+> 0.2
+> 11%
+
+Th 
+
+> 0.2
+> 5%
+> 0.3
+> 12%
+
+Pa 
+
+> 0.7
+> 1%
+> 1.1
+> 7%
+
+U
+
+> 1.8
+> 7%
+> 2.3
+> 16%
+
+Np 
+
+> 3.7
+> 17%
+> 5.6
+> 17%
+
+Pu 
+
+> 7.2
+> 50%
+> 9.6
+> 42%
+
+Am Cm Bk Cf Es Fm Md No Lr 
+
+La –Lu Ac –Lr Figure 3: Element-resolved magnetic ambiguity and force-accuracy improvement in MatPES. Each cell is divided along its diagonal, with MatPES-PBE in the upper-left half and MatPES-r 2SCAN in the lower-right half. Colors indicate the magnetic ambiguity 𝑇 8% on a common scale, and the numbers in each half give 𝑇 8% (in 𝜇 B) and the force MAE improvement 𝐼 𝐹 (in %) from MACE to mMACE. For nonmetals (dashed blue frames), 𝑇 8% is evaluated from the site ambiguities of their directly bonded 𝑑 - and 
+
+𝑓 -block atoms, while 𝐼 𝐹 is evaluated on the nonmetal atoms themselves. Lanthanides (faded cells) are excluded from the threshold fit (Methods). Gray cells denote elements with fewer than 1,000 sites or absent from MatPES. Configurations with reference forces above 20 eV/˚ A are excluded. The median 𝐼 𝐹 in the legend is taken over all 84 evaluated elements for each functional. 
+
+ambiguous Co sites, not widespread ambiguity (fig. S7). Most Co sites have moments close to zero, whereas the highly ambiguous population is concentrated around 2 𝜇 B and its ambiguity is predominantly related to moment magnitude. In NVP, the highly ambiguous sites are enriched in the negative-moment region, and the increase in 𝑇 8% from 𝑈 = 0 to 𝑈 = 3.1 eV is predominantly related to moment magnitude (fig. S7). The additional amplitude variation between the populations near 1 and 2 𝜇 B is consistent with the transition region in Fig. 1C, where the two moment-amplitude branches overlap in structural space. Magnetic ambiguity also varies within a single material as the structural sampling changes. Supple-mentary fig. S8 compares N 2VP and Co 3O4 datasets generated at MD temperatures from 50 to 900 K. 𝑇 8% 
+
+increases rapidly over 100–200 K in N 2VP, whereas Co 3O4 retains low ambiguity over a broader temperature range before increasing markedly above approximately 500 K. 
+
+2.3 Magnetic ambiguity across the periodic table 
+
+We apply the same analysis to the MatPES-PBE and MatPES-r 2SCAN datasets [9], which span diverse compounds and local environments under two exchange–correlation functionals. For each functional, MACE and mMACE are trained from scratch on the full MatPES dataset, not only on compounds containing the selected elements. All atomic sites of each element are treated as one population, and its magnetic ambiguity and force MAEs are evaluated with the same model pair. Because 𝑇 𝑝 is reliable only for populations of at least 1,000 sites (fig. S6), we include the 84 elements that meet this criterion. The nonmetals N, C, P, O, S, Se, F, Cl, Br and I carry almost no magnetic moment of their own, so their 𝑇 8% is evaluated from the site ambiguities of the directly bonded 𝑑 - and 𝑓 -block atoms, while their 𝐼 𝐹 is evaluated on the nonmetal atoms themselves. These elements are outlined in blue in Fig. 3. 7Elements above an ambiguity threshold account for more than half of the non-lanthanide sites in Mat-PES. For most non-lanthanide elements with low magnetic ambiguity, 𝐼 𝐹 clusters around a dataset-specific baseline. A clearer positive association between 𝐼 𝐹 and 𝑇 8% emerges at higher ambiguity (Fig. 2C for MatPES-PBE and fig. S9 for MatPES-r 2SCAN). We describe this pattern with a piecewise fit of a constant baseline and a linear segment, excluding the lanthanides (Methods). We retain 𝑇 ∗ = 1.25 𝜇 B for MatPES-PBE and use the fitted threshold of 0 .93 𝜇 B for MatPES-r 2SCAN, with median 𝐼 𝐹 below 𝑇 ∗ of 7.6% and 13.5%, respectively. Above 𝑇 ∗, 𝐼 𝐹 increases with 𝑇 8% in both datasets, with Spearman 𝜌 = 0.92 for PBE and 0.73 for r 2SCAN. Of the 69 non-lanthanide elements, 20 in MatPES-PBE and 28 in MatPES-r 2SCAN lie above their thresholds, including several transition metals, actinides, and all ten selected nonmetals. Although these are a minority of the elements, they account for 56% of the non-lanthanide sites in MatPES-PBE and 61% in MatPES-r 2SCAN. Magnetic ambiguity therefore identifies where explicit magnetic input could improve force fitting across a substantial fraction of a large, chemically diverse dataset. Fig. 3 maps 𝑇 8% and 𝐼 𝐹 
+
+across the periodic table for both functionals, with element-resolved force MAEs in tables S3 and S4 and magnetic-moment distributions in fig. S10. Among the transition metals, magnetic ambiguity is generally higher for the 3 𝑑 series than for the 4 𝑑 
+
+series and decreases down each group. At group 7, 𝑇 8% falls from 5.02 𝜇 B for Mn to 1.46 and 0.78 𝜇 B for Tc and Re in MatPES-PBE. A likely reason is that the more extended 4 𝑑 and 5 𝑑 orbitals overlap more strongly with their neighbors, which broadens the 𝑑 bands and increases the ligand-field splitting. Low-spin or non-magnetic states are then favored, and the local moments are small, with typical mean magnitudes of about 0.1 𝜇 B for the 4 𝑑 and 5 𝑑 metals compared with 0.9 𝜇 B for the 3 𝑑 metals. Within each series, the ambiguity peaks at group 7 and is generally lower toward either end. This trend is consistent with the large local moments permitted by nominally near-half-filled 𝑑 shells. In an idealized high-spin picture, a 𝑑 𝑛 configuration permits at most 𝑁 max unpaired = min (𝑛, 10 − 𝑛 ) unpaired electrons, reaching five at half filling. Near-half-filled 𝑑 shells can therefore support large local moments, which increase the absolute moment differences that arise when structurally similar sites have different moment amplitudes or opposite orientations. The actual oxidation states, spin states, and bonding environments vary across MatPES. The ambiguity also depends on the functional, being higher in MatPES-r 2SCAN for 66 of the 84 evaluated elements. One contributing factor may be the larger local moments predicted by r 2SCAN [36–38]. In MatPES, the mean moment magnitude of the 3 𝑑 metals is about 1.5 times as large with r 2SCAN as with PBE, and these larger moments amplify the contrast between sites whose moments are aligned with their element’s net moment in the configuration and those whose moments are opposed to it (fig. S11). For Fe and Np, 
+
+𝑇 8% increases from PBE to r 2SCAN, whereas 𝐼 𝐹 remains approximately unchanged, illustrating that greater magnetic ambiguity does not necessarily yield a larger force-fitting benefit. A possible reason is that r 2SCAN yields larger and more variable moments for these elements, while the forces respond only weakly to this additional variation. The lanthanides and the nonmetals O and F show that ambiguity and benefit can decouple in both directions. The lanthanides show no systematic increase in 𝐼 𝐹 with their large magnetic ambiguity. In MatPES-PBE, for example, 𝑇 8% spans 2.5–11.5 𝜇 B across Pr–Tm, while 𝐼 𝐹 ranges from 2% to 13%, around the low-ambiguity baseline of 7.6%. One possible explanation is that the filled 5 𝑠 and 5 𝑝 shells shield the 4 𝑓 electrons and limit their direct participation in bonding [39, 40], so differences in 4 𝑓 moments may have a limited effect on interatomic forces. Pu shows the opposite behavior, combining large ambiguity with the largest gain of any element ( 𝑇 8% = 7.2 𝜇 B and 𝐼 𝐹 = 50% in MatPES-PBE), as does Np to a lesser extent. This contrast is consistent with the greater participation of actinide 5 𝑓 electrons in bonding compared with the shielded lanthanide 4 𝑓 electrons [41]. O and F, by contrast, carry little local moment but show force MAE reductions above the baseline in both datasets. This is consistent with the forces on O and F depending on the magnetic states of their bonded metal neighbors through changes in the bonding electronic structure. Compared with the material-specific datasets in Fig. 2B, MatPES generally shows larger 𝑇 8% but smaller 
+
+𝐼 𝐹 . The scale of 𝑇 8% depends on the structural distances between neighbors, which can be larger in a 8chemically diverse dataset, and 𝐼 𝐹 , as a relative reduction in force MAE, depends on the baseline MACE error. Comparisons are therefore most informative within a common dataset and training strategy. Across material-specific and chemically diverse datasets, 𝑇 8% connects magnetic-state disagreement between similar local environments to the force-fitting benefit of explicit magnetic information, and it can be evaluated before MLIP training. The descriptor measures the learnability of the supplied reference data. Under consistent descriptor and neighborhood settings, lower ambiguity indicates smaller magnetic-moment differences unresolved by the structural representation, not greater physical accuracy of the reference calculations. Because 𝑇 8% 
+
+captures the moment disagreement of the central sites, the benefit of explicit magnetic input also depends on how strongly the forces respond to magnetic-state differences and on which atoms carry the relevant magnetic information. The lanthanides and the cross-functional comparisons for Fe and Np show that large or increasing magnetic ambiguity need not translate into commensurate gains in force accuracy, and O and F show how magnetic information from bonded metal neighbors can help predict forces on atoms with small local moments. For other elements, neighboring moments may also contribute to the forces, although their influence is less apparent alongside that of the central atom’s own moment. 
+
+2.4 Effect on physical properties 
+
+The substantial improvement in force accuracy obtained with mMACE raises the question of how strongly the missing magnetic information affects physical properties. We examine this question using two systems: the NVP models trained jointly across 1 ≤ 𝑥 ≤ 4 with Δ𝑥 = 0.25, and the Li xCoO 2 models trained at 𝑥 = 0.5and 1, with the results shown in Fig. 4 and 5. Both models trained with 𝑈 = 3.1 eV reproduce the main features of the NVP voltage profile, whereas the model trained without 𝑈 does not, despite its smaller training error (Fig. 4A). The profiles are derived from MLIP-calculated formation energies (fig. S12), and each calculated profile is shifted by a constant voltage offset to match the experimental voltage at the lowest measured Na content. With 𝑈 = 3.1 eV, MACE and mMACE reproduce the broad high-voltage plateau and the subsequent voltage drop at 𝑥 = 2.75 and 𝑥 = 3.0, respectively. For 𝑥 > 3, both models predict stable structures at each sampled composition on the lower convex hull, producing successive short voltage plateaus instead of the smooth experimental decline. MACE also reproduces the final low-voltage plateau at approximately 1.7 V versus Na/Na + near 𝑥 = 3.75. MACE trained on data with 𝑈 = 0 instead predicts every sampled composition over 1 < 𝑥 < 4 on the lower convex hull, and the slopes between successive hull vertices yield a descending voltage staircase that is inconsistent with the experimental voltage. The lower force error at 𝑈 = 0 therefore indicates that these reference data are easier for the model to fit, whereas the better agreement with experimental voltages at 𝑈 = 3.1 eV shows the importance of the Hubbard 𝑈 correction for describing the energetics of Na insertion and extraction. The mobile-ion energy landscapes are well reproduced by geometry-only MACE. For Na(1) →Na(2) migration in N 1VP (Fig. 4B), MACE at 𝑈 = 3.1 eV closely follows the DFT relative-energy profile, with endpoint energy differences of 0.605 and 0.607 eV, respectively. In LiCoO 2, MACE retains the main features of the oxygen-dumbbell pathway containing one Li vacancy and the tetrahedral-site pathway containing two Li vacancies, compared with literature DFT values (Fig. 4C) [42]. Finite-temperature Na transport provides a further comparison of the learned energy landscapes. In N3VP, the MACE conductivities at 𝑈 = 3.1 eV and 𝑈 = 0 remain of the same order of magnitude over 500–900 K (Fig. 4D), with activation energies of 0 .199 ± 0.007 and 0 .188 ± 0.005 eV, respectively. Although the two models describe reference potential-energy surfaces generated with different Hubbard 𝑈 settings, their substantially different force-fitting errors are not accompanied by comparably large differences in the predicted Na transport. The phonon density of states (DOS), which probes the local curvature of the potential-energy surface, is also reproduced for its main features (Fig. 5A). For N 3VP, the MLIPs reproduce most of the DFT peak frequencies and their dominant elemental contributions over 0–30 THz, and at 𝑈 = 3.1 eV both MACE 9Polyhedral net force Atomic force     
+
+> 0.0 0.1 0.2 0.3 0.4 0.5
+> RMSE (eV/Å) NVP, MACE U = 3.1 eV
+> VO 6octahedra PO 4tetrahedra Observed mean Random-sign mean
+
+A B CF 
+
+> VOP
+
+D E FCDFT: ΔE = 0.607 eV MACE: ΔE = 0.605 eV Figure 4: Physical properties and force-error cancellation in NVP and Li xCoO 2. (A) Voltage profiles of NVP predicted by MACE at 𝑈 = 0 and 𝑈 = 3.1 eV and by mMACE at 𝑈 = 3.1 eV, compared with experiment [32]. Each calculated profile is shifted by a constant to match the experimental voltage at the lowest measured Na content. ( B) Relative-energy profiles along the Na(1) →Na(2) path in N 1VP from DFT and MACE at 𝑈 = 3.1 eV. The plotted profiles rise monotonically. Δ𝐸 denotes the energy difference between their endpoints. ( C) Relative-energy profiles for Li migration in LiCoO 2 along the oxygen-dumbbell pathway, with one Li vacancy, and the tetrahedral-site pathway, with two Li vacancies, from MACE at 𝑈 = 3.4 eV and literature DFT (DFT*) [42], with the migration barriers 𝐸 𝑎 indicated. ( D) Arrhenius plots of the Na-ion conductivity of N 3VP predicted by MACE at 𝑈 = 0and 𝑈 = 3.1 eV. Error bars show the standard deviation for each conductivity point calculated with kinisi [43]. ( E) Distributions of polyhedral net force RMSEs and atomic force RMSEs for VO 6 octahedra and PO 4 tetrahedra across the evaluated NVP dataset, from MACE at 𝑈 = 3.1 eV. For a polyhedron containing 𝑁 atoms, these quantities are | Í𝑖 ΔF𝑖 |/( √3𝑁 ) and √︁ Í𝑖 |ΔF𝑖 |2/( 3𝑁 ),respectively, where ΔF𝑖 = FMACE  
+
+> 𝑖
+
+− FDFT  
+
+> 𝑖
+
+. White circles indicate means, and dashed lines indicate the means of the random-sign baseline. ( F) Schematic of force-error cancellation within the NVP framework. Black arrows denote atomic force-error vectors, and red arrows show their net vector sums within each polyhedral unit. 
+
+and mMACE also reproduce the high-frequency peaks above 30 THz. All of the MLIPs remove the shallow imaginary modes present in the corresponding DFT calculations (not shown in Fig. 5A), which may reflect the limitations of MLIPs in describing soft modes or numerical noise in the DFT forces used to construct the force constants. The models therefore capture the vibrational response near equilibrium for the main spectral features. These mobile-ion properties remain robust despite large atomic force errors, partly because the errors on framework atoms cancel within each polyhedron. The properties examined above are largely governed by the motion of the mobile Na and Li ions, so we examine the force errors of the constituent VO 6 octahedra and PO 4 tetrahedra (Fig. 4E). Across the evaluated NVP dataset, the overall atomic component RMSE is 0.173 eV/˚ A. For the VO 6 framework units, the mean polyhedral net force RMSE is 0.029 eV/˚ A, while the mean atomic force RMSE is 0.130 eV/˚ A. For the PO 4 polyanions, the corresponding mean polyhedral net force and atomic force RMSEs are 0.041 and 0.146 eV/˚ A, respectively. Because vector summation can 10 A BCFigure 5: Phonon densities of states and magnetic-state-dependent local structures after relaxation. (A) Element-projected phonon densities of states of N 3VP from DFT and MACE at 𝑈 = 3.1 eV and 𝑈 = 0, and from mMACE at 𝑈 = 3.1 eV, calculated from finite-displacement force constants using 2 × 2 × 1 supercells and an 8 × 8 × 8 q-point mesh with the tetrahedron method. ( B)Mean V–O bond lengths in N xVP after MACE (left) and mMACE (right) relaxation against the corresponding DFT-relaxed values at     
+
+> 𝑈 =3.1 eV. Each point is the mean of the six V–O bonds around a V site, colored by its DFT-relaxed magnetic moment magnitude. (C) Mean Co–O bond lengths in LiCoO 2(squares) and Li 0.5 CoO 2(circles) after MACE (left) and mMACE (right) relaxation against the DFT-relaxed values. In ( B) and ( C), the adjacent histograms show the magnetic moment distributions in the training data.
+
+reduce the net residual even for randomly signed errors, we construct a random-sign baseline for reference, with means of 0.0455 and 0.0590 eV/˚ A for VO 6 and PO 4, respectively. The observed mean net residuals are 37.4% and 30.5% below this baseline, indicating additional cancellation beyond the intrinsic reduction from vector summation. A similar pattern is observed for the CoO 6 units in Li xCoO 2, where the mean net residual of 0.033 eV/˚ A lies 25% below the random-sign baseline of 0.044 eV/˚ A (fig. S13). The force errors on individual framework atoms are therefore largely compensating rather than accumulating, as illustrated schematically in Fig. 4F. A possible source of these atomic force errors is orbital information unresolved by the model inputs, since self-consistent DFT solutions with similar local magnetic moments can differ in orbital occupations [11]. When these electronic states are indistinguishable from the model inputs, the MLIP must represent their force labels through a single response, which approximates a sampling-weighted average when several states are represented in the training data, or the surface of the single state when only one is sampled. Related work on thermal transport also shows that agreement in macroscopic observables can arise from compensation of errors in microscopic phonon contributions [23]. Structural relaxation from off-equilibrium configurations is where the geometry-only model departs most clearly from DFT (Fig. 5). Detailed settings, including cell optimization and magnetic-moment initialization and optimization, are described in Methods. For NVP, we select 15 structures containing V sites within PC1 ∈ [− 2, 2] in Fig. 1C. The analysis comprises 120 V atoms spanning seven compositions between 
+
+𝑥 = 1.25 and 3, with each relaxed local environment characterized by the mean length of its six V–O bonds. Fig. 5B compares these DFT-relaxed bond lengths with the MACE and mMACE predictions. After DFT 11 relaxation, the local magnetic moments are closely associated with the mean V–O bond lengths, consistent with the branches in Fig. 1C. Sites with moments of approximately 1–1.2 𝜇 B have shorter bonds around 1.95 ˚ A, whereas those with moments of approximately 1.8–2 𝜇 B have longer bonds around 2.03 ˚ A, consistent with V(IV) and V(III), respectively. MACE broadly retains the two bond-length populations, but some low-moment sites relax to bond lengths characteristic of the longer-bond population, while some high-moment sites show the opposite deviation. These cross-population discrepancies are consistent with the difficulty of distinguishing the overlapping magnetic branches identified above. With explicit magnetic input, mMACE brings the mean V–O bond lengths of high-moment sites closer to the DFT values and better preserves the distinction between the magnetic-state-dependent structural branches. The overall mean-bond-length MAE decreases from 8.7 to 5.3 m˚ A, although some local environments remain imperfectly reproduced. MACE, in contrast, reproduces the VO 6 distortion better than mMACE, particularly for V(IV) octahedra (fig. S14). Remaining discrepancies may also reflect differences in relaxation algorithms and limited training-data coverage of the relevant structural and magnetic configurations. For Li xCoO 2, we relax ten structures at each of 𝑥 = 0.5 and 1 (Fig. 5C). The DFT-relaxed structures again show a correspondence between local magnetic moments and mean Co–O bond lengths, whereas geometry-only MACE does not fully retain this magnetic-state-dependent structural variation. For LiCoO 2,MACE predicts nearly uniform mean Co–O bond lengths of approximately 1.922 ˚ A. This behavior can be understood from the training magnetic-moment distribution, which is dominated by low-moment Co sites, and is consistent with a learned effective surface biased toward the more frequently sampled low-spin-like environments. With mMACE, the overall mean-bond-length MAE decreases from 10.8 to 8.0 m˚ A. Although this reduction is modest, mMACE recovers longer bonds for a subset of high-moment sites and brings them closer to the DFT high-moment branch. It reduces the absolute error in the mean Co–O bond length at 68.8% of Co sites, including 82.9% in LiCoO 2 and 47.5% in Li 0.5 CoO 2.The mMACE relaxations above start from the magnetic moments optimized by corresponding DFT relaxations. In LiCoO 2, initializing every Co moment at a uniform 0 .6 𝜇 B in both the DFT and mMACE relaxations instead leads to low-moment structures. Against these DFT-relaxed structures, geometry-only MACE has a mean-bond-length MAE of 3.5 m˚ A, compared with 8.0 m˚ A for the same LiCoO 2 subset under the original magnetic initialization (fig. S15), consistent with its learned effective surface favoring low-moment environments. Geometry-only MACE cannot respond to a change in magnetic initialization at a fixed starting geometry, since its inputs contain only atomic species and positions. When the intended calculation requires distinguishing and following magnetic-state-dependent relaxation branches, the model must therefore include information that distinguishes those states. These comparisons separate the accuracy of selected physical properties from the preservation of magnetic-state-dependent local structures. A geometry-only effective surface can retain useful mobile-ion migration landscapes while failing to reproduce the structural distinctions between magnetic branches, and magnetic models partly recover these distinctions in the present tests. 
+
+# 3 Discussion 
+
+Machine-learning interatomic potentials are increasingly trained on large DFT datasets in which many compounds are magnetic. This is especially true for foundational MLIPs, yet most of these models see only atomic positions. We have shown that this becomes a problem where the geometry does not determine the magnetic state, and that the problem can be detected in the training data before any model is trained. Force errors are large exactly where similar geometries support distinct magnetic states, a dataset-level descriptor of this magnetic ambiguity predicts the benefit of explicit magnetic input, and the consequences for physical properties depend on which features of the energy landscape a property relies on. Fig. 6 brings these observations into a common picture. The scenarios discussed here all assume adequate training data 12 Insensitive to 𝒎 
+
+A B
+
+Property accuracy Force accuracy          
+
+> Local structure coordinate q
+> Energy  Unique geometry-𝒎 mapping Rarely sampled PES Shifted equilibrium Well sampled PES
+> FA
+> FB
+> Data amount low
+> Egeom MLIP (R)
+> 𝐸 !"#$ &'() 𝑅 ≈ Σ *𝑤 *(𝑅)𝐸 𝑅, 𝑚 Ambiguous mapping geometry MLIP adequate explicit 𝑚 input needed
+
+C
+
+> Similar curvature
+
+Figure 6: How magnetic input affects force and property predictions of MLIPs. (A) Influence of training-data sampling on the effective potential-energy surface (PES) learned by a geometry-only MLIP. Red and blue curves represent the magnetic branches 
+
+𝐸 (R, 𝑚 𝐴 ) and 𝐸 (R, 𝑚 𝐵 ), and the gray dashed curve represents the learned PES. Line thickness indicates the amount of training data along each branch, with 𝑤 𝑚 (R) its schematic sampling weight, and 𝑞 is a structural coordinate. ( B) Need for explicit magnetic input for force accuracy, when geometry distinguishes the sampled magnetic states (left) and when similar geometries support distinct magnetic states (right). Shading marks the region of magnetic ambiguity. Arrows 𝐹 𝐴 and 𝐹 𝐵 illustrate different branch gradients at the same coordinate, even where the branch energies are similar. ( C) Need for explicit magnetic input for property accuracy. In the left panel, the relevant PES features depend weakly on the magnetic state. In the middle panel, the effective surface follows a well-sampled branch but deviates from a rarely sampled one. In the right panel, similar local curvatures coexist with shifted equilibrium positions. Blue and orange annotations indicate targets for which geometry-only input is adequate and those that require explicit magnetic information, respectively. 
+
+and converged model performance. A geometry-only MLIP assigns a single energy and force to each atomic configuration. In magnetic materials, a fixed geometry can admit several self-consistent DFT solutions, that is, distinct electronic states to which the calculation can converge [44]. These solutions define distinct potential-energy surfaces (PESs) 
+
+𝐸 (R, 𝑚 ) that coexist over a range of geometries. As plotted in Fig. 6A, the PES learned by a geometry-only model can be represented schematically as their sampling-weighted combination, 
+
+𝐸 geom MLIP (R) ≈ ∑︁ 
+
+> 𝑚
+
+𝑤 𝑚 (R)𝐸 (R, 𝑚 ), (1) where R denotes the atomic coordinates at fixed composition, 𝑚 denotes the magnetic configuration, and 
+
+𝑤 𝑚 (R) represents the relative sampling weight in the training data. This picture is consistent with the LiCoO 2
+
+results, where low-moment Co sites dominate the training data and MACE relaxes even high-moment sites toward bond lengths characteristic of the low-moment population (Fig. 5C). In practice, the learned PES also depends on the relative weights assigned to energy and force errors during training. Which magnetic states enter the training data is decided by the DFT calculations, in which the magnetic state is relaxed self-consistently at each fixed geometry. When DFT consistently converges to one magnetic branch, that branch dominates the sampled reference data, and a geometry-only MLIP can reproduce it closely. When competing magnetic solutions are close in energy, the converged state can depend on calculation settings such as the initial magnetic moments, the starting wavefunction (table S5) and the electronic 13 minimization algorithm (fig. S16). These choices strongly affect the reference labels, as listed in Table 1. Recomputing all 2,600 NVP training configurations at identical geometries with blocked-Davidson instead of conjugate-gradient minimization changes the force labels by 141 meV/˚ A (RMSE), and additionally switching from Gaussian to tetrahedron smearing changes them by 153 meV/˚ A, while the energy RMSE remains 2.2– 2.5 meV/atom (Table 1, fig. S16 and Sections S2.2 and S5). Both relabelled datasets are also easier to fit, with the MACE validation force RMSE decreasing from 204.7 to 175.0 and 187.0 meV/˚ A as 𝑇 8% decreases from 0.86 to 0.67 and 0.79 𝜇 B. However, as we discussed in the Results section, the force accuracy discussed here reflects how learnable the supplied labels are for a geometry-only MLIP, not their physical correctness, and DFT settings should be chosen on physical grounds, such as reaching the lowest-energy self-consistent solution, rather than by the resulting MLIP error.           
+
+> Table 1: Effect of DFT settings on the NVP dataset. All settings use identical geometries. Δ𝐸 RMSE and Δ𝐹 RMSE are the per-atom energy RMSE and the force RMSE between the labels of each setting and those of the production setting. RMSE 𝐸 and RMSE 𝐹
+> are the validation errors after fine-tuning from MACE-MP-0. The preconditioned conjugate-gradient (CG) and blocked-Davidson algorithms were selected using ALGO=All and ALGO=Normal in VASP, respectively.
+
+Smearing Algorithm Δ𝐸 RMSE Δ𝐹 RMSE 𝑇 8% RMSE 𝐸 RMSE 𝐹 
+
+(meV/atom) (meV/˚ A) (𝜇 B) (meV/atom) (meV/˚ A) Gaussian Preconditioned CG – – 0.86 3.0 204.7 Gaussian Blocked-Davidson 2.51 140.6 0.67 2.9 175.0 Tetrahedron (Bl¨ ochl) Blocked-Davidson 2.18 153.2 0.79 3.2 187.0 
+
+The consequences for force prediction depend on how strongly the magnetic branches overlap in structure (Fig. 6B). In the left schematic, geometry-only models remain effective because the magnetic states are distinguishable through structural features, such as the Jahn–Teller distortions in Li xMn 2O4, or because a preferred spin state dominates, as in CrO 2. In the right schematic, similar geometries support distinct magnetic states. Their PES branches can be nearly degenerate while retaining different gradients, and hence different forces 𝐹 𝐴 and 𝐹 𝐵 , with 𝐹 𝑞 = −𝜕𝐸 /𝜕𝑞 . A geometry-only model assigns a single force response to a given geometry and cannot resolve these competing force labels, whereas explicit magnetic information allows the branches to be distinguished. The descriptor 𝑇 𝑝 quantifies this magnetic ambiguity for a given dataset and provides an a priori estimate of the potential benefit of magnetic input. In this work, large 𝑇 𝑝 
+
+values arise in three practical situations. The first is electron localization in the DFT calculations. The Hubbard 𝑈 correction, which favors localized electronic states by penalizing fractional orbital occupations [12], can increase the number of metastable self-consistent solutions and change their relative energies [11]. This is consistent with the NVP results in Fig. 1C, where similar local environments exhibit distinct moment amplitudes in the region where the two branches overlap. The choice of functional has a similar effect. In MatPES, the higher ambiguity of r2SCAN relative to PBE involves both a larger magnetic-moment scale and a greater sign-related increment (fig. S11), possibly because SCAN-family functionals predict larger moments [36–38], which amplify both amplitude differences and opposite-sign contrasts between structurally similar sites. The second is the range of local magnetic moments permitted by the electronic configuration. In MatPES, 
+
+𝑇 8% peaks at group 7 and is generally lower for 4 𝑑 than for 3 𝑑 elements. Near-half-filled 𝑑 shells permit a wider range of signed magnetic moments and hence more distinct magnetic states in geometrically similar environments. The third is structural sampling, which affects both the accessibility of magnetic states and their distinguishability from local geometry. Through the coupling between magnetic states and lattice distor-tions [45, 46], higher sampling temperatures broaden the distribution of local distortions and can change which self-consistent magnetic solutions are recorded in the subsequent DFT calculations. The contrasting temperature dependences of N 2VP and Co 3O4 show that this effect is material dependent, consistent with dif-14 ferences in their spin–lattice coupling. Magnetic ambiguity is therefore also a useful diagnostic for assessing dataset construction before model training. For physical properties, the question is whether the effective surface retains the features that govern the target observable (Fig. 6C). The left schematic illustrates a target coordinate along which the PES is insensitive to the magnetic state, such as the Li- and Na-ion migration coordinates examined in this work. A geometry-only model can then retain the target property, partly through the cancellation of force errors within the coordinating environment. This robustness is not universal. Ahn et al. found that local hole-polaron formation in delithiated LiCoO 2 changes the Li-migration barrier from approximately 0.21 to 0.34 eV [47], so agreement with one reference pathway does not establish that a model can describe coupled ion–polaron migration. In the middle schematic, the effective PES follows a well-sampled magnetic branch but deviates from a less frequently sampled one, and property accuracy then depends on the magnetic state of interest. In this work, for example, the geometry-only model captures the relaxed structures associated with low-moment Co sites more accurately than those associated with high-moment Co sites. In the right schematic, the effective PES retains a local curvature similar to those of the magnetic branches, but its minimum lies at a different structural coordinate. Comparable harmonic responses, such as similar phonon spectra, can therefore coexist with an inaccurate equilibrium structure for a specified magnetic state. Omitting magnetic information therefore affects different properties differently. The effective PES learned by a geometry-only MLIP may preserve relative energies or local curvature while shifting minima or losing the distinctions between magnetic branches. Beyond the cases examined here, explicit magnetic information is also necessary to distinguish magnetic excited states at a fixed geometry, as in a paramagnetic-to-ferromagnetic transition. It may also be important for defects that support competing charge-localization or spin states when their associated lattice distortions do not sufficiently distinguish these states. More generally, the same analysis could be applied to other electronic quantities absent from the model input, such as atomic charges, orbital occupations, or the local spin and charge populations that distinguish excited states, by replacing the local moment in 𝑎 𝑖 with the corresponding per-atom quantity. The need for explicit magnetic information therefore depends on both the magnetic ambiguity of the training data and the sensitivity of the target properties to the resulting PES differences. The descriptor 
+
+𝑇 𝑝 connects dataset magnetic ambiguity to the force-fitting benefit of explicit magnetic information across material-specific datasets and MatPES, and it can be evaluated before model training from quantities that spin-polarized DFT calculations already provide. This assessment concerns the learnability of the reference data, while the suitability of a geometry-only model for an application depends on whether its effective surface retains the relevant PES features. Explicit magnetic information becomes particularly important when the objective is to resolve competing force responses or to select and follow distinct magnetic-state-dependent branches. Combining dataset-level assessment with validation of the target properties provides a practical basis for choosing an MLIP description. For the large datasets now used to train foundation models across battery, catalysis and magnetic-materials research, this means that the decision to store and learn magnetic degrees of freedom can be made from the data, element by element, and that DFT settings should be judged by the physical states they produce rather than by how easily the resulting labels are fitted. 
+
+# 4 Methods 
+
+4.1 DFT calculations 
+
+DFT calculations were performed using the Vienna ab initio Simulation Package (VASP), version 6.3.2 [48, 49]. The exchange-correlation energy was approximated by the Perdew–Burke–Ernzerhof (PBE) generalized gradient approximation [50]. Wave functions were expanded in a plane-wave basis set truncated at a kinetic energy cutoff of 520 eV, and projector augmented-wave (PAW) potentials were employed to describe core– valence electron interactions [51]. The PAW (PBE 54) potentials used were Na pv (19 Sep 2006), Li sv 
+
+15 (10 Sep 2004), V (07 Sep 2000), Cr (06 Sep 2000), Co (02 Aug 2007), P (06 Sep 2000) and O (08 Apr 2002). The first Brillouin zone was integrated using Γ-centered Monkhorst–Pack sampling with a spacing of approximately 0.2 ˚ A−1 in each lattice direction. Total energies were converged within 10 −5 eV/cell during the electronic minimization, without preserving any symmetry. The Hubbard 𝑈 correction [12] was applied following the MITRelaxSet settings in pymatgen , with 𝑈 values of 3.1, 3.5 and 3.4 eV for V, Cr and Co, respectively, and an additional exchange parameter of 𝐽 = 0.9 eV for Cr. Datasets without the Hubbard correction were computed with 𝑈 = 0 and otherwise identical settings. Spin-polarized calculations were initialized with V moments set to approximately 1 𝜇 B, and Co moments to 0 .6 𝜇 B, and used conjugate-gradient electronic minimization ( ALGO = All ) with Gaussian smearing (ISMEAR = 0 , SIGMA = 0.05) and LMAXMIX = 4 . Local magnetic moments were obtained using the PAW-projector-based site decomposition implemented in VASP. Non-spin-polarized reference data were com-puted at the same geometries with ISPIN = 1 and otherwise identical settings. The alternative electronic-minimization settings used to recompute the NVP training configurations are listed in Table 1. For the fixed-geometry calculations in fig. S4, one V atom in the ground-state N 3VP structure was displaced by 0.25 ˚ A. Each structure contains eight V atoms. Ferromagnetic initializations assigned +2 𝜇 B to all eight V sites, while antiferromagnetic initializations assigned −2 𝜇 B to four sites and +2 𝜇 B to the other four. 
+
+4.2 Dataset construction 
+
+Reference configurations for the material-specific datasets were generated following the workflow of Deng et al. [27]. MD simulations were performed using MACE-MP-0a at 800 K for 15 ps with a time step of 1 fs. After discarding the first 5 ps for equilibration, configurations were randomly selected from the remaining trajectories and subjected to random strains within ±3%. Single-point DFT calculations were then performed using the settings described above. The number of configurations in each dataset is listed in table S1. For the temperature-dependent ambiguity analysis in fig. S8, the same sampling procedure was repeated at 50, 100, 200, 300, 400, 500, 600, 700, 800 and 900 K. 
+
+4.3 Model training 
+
+All material-specific MACE models were fine-tuned from the medium-size MACE-MP-0 foundation model pre-trained on the MPtrj dataset [6], using multi-head fine-tuning. Each dataset was randomly split into training and validation sets with a validation fraction of 0.2. Models were trained with a learning rate of 0.01 for at most 500 epochs, with early stopping if the validation loss did not improve for 100 consecutive epochs, and a batch size of 32. The energy, force and stress loss weights were 1, 10 and 1, respectively. The radial cutoff was 6 ˚ A, inherited from the foundation model. The mMACE models were fine-tuned from an mMACE model pre-trained on the MatPES-PBE dataset, with all other settings identical to those above. For MatPES-PBE and MatPES-r 2SCAN [9], we trained the MACE and mMACE models from scratch using the training settings of Ho et al. [21]. The models used the same training and validation datasets, with two interaction layers, hidden representations of 128 × 0𝑒 + 128 × 1𝑜 , a correlation order of 3, a radial cutoff of 6 ˚ A, eight radial basis functions, and a maximum spherical-harmonic degree of 3. The mMACE model additionally incorporated local DFT magnetic moments, with eight magnetic radial basis functions and a maximum magnetic angular degree of 1. Training used the Adam optimizer with AMSGrad, an initial learning rate of 0.005, exponential moving averaging, and energy, force, and stress loss weights of 1, 10, and 5, respectively. Models were trained in double precision for up to 300 epochs, with an early-stopping patience of 40 epochs. MACE and mMACE were trained on two and four NVIDIA B200 GPUs, respectively, with a batch size of 300 configurations per GPU, giving total batch sizes of 600 and 1200. Configurations with reference forces above 20 eV/˚ A were excluded from both training and the element-resolved analysis. 16 The CHGNet model used for comparison on the NVP dataset at 𝑈 = 3.1 eV was fine-tuned from the CHGNet 0.3.0 universal model, pretrained on the MPtrj dataset [2]. 
+
+4.4 Dataset-level magnetic ambiguity 
+
+For an atomic site 𝑖 with DFT reference moment 𝑚 𝑖 , its local environment is represented using periodic SOAP descriptors implemented in DScribe [35], with 𝑟 cut = 6 ˚ A, 𝑛 max = 8, 𝑙 max = 3 and a Gaussian width of 1 ˚ A. The descriptors retain species-pair channels and include all atomic species in the surrounding environment. Each raw SOAP vector s𝑖 is L2-normalized, ˆx𝑖 = s𝑖 
+
+∥s𝑖 ∥2
+
+. (2) The distance between sites is the Euclidean distance between their normalized SOAP vectors, 
+
+𝑑 𝑖 𝑗 =√︃ max  2 − 2ˆ x𝑖 · ˆx 𝑗 , 0. (3) Exact nearest-neighbor searches are performed over the full same-element population, excluding only the query site itself. The 100 nearest candidates are sorted by distance to form a set 𝐾 𝑖 , and the fifth-nearest distance, 𝑑 𝑖, 5, is used to determine the adaptive neighborhood as 
+
+𝑁 𝑖 =  𝑗 ∈ 𝐾 𝑖 : 𝑑 𝑖 𝑗 ≤ 𝛿 𝑖 , 𝛿 𝑖 = 1.25 𝑑 𝑖, 5, 5 ≤ | 𝑁 𝑖 | ≤ 100 . (4) For each element, we reverse the reference moments 𝑚 𝑖 of all atoms within a DFT configuration whenever the net moment of that element is negative, and denote the resulting sign-fixed moments by ˜ 𝑚 𝑖 . If the net moment vanishes, the sign is chosen such that the largest-magnitude moment of that element is positive. This convention is used only to compute the descriptor. With these neighbor sites, the site ambiguity 𝑎 𝑖 of atom 𝑖 
+
+is defined as 
+
+𝑎 𝑖 = median 𝑗 ∈ 𝑁 𝑖 | ˜𝑚 𝑖 − ˜𝑚 𝑗 |. (5) The median limits the influence of unusually large outliers. For a dataset with 𝑁 target sites, the ambiguities are ranked as 𝑎 (1) ≥ 𝑎 (2) ≥ · · · ≥ 𝑎 ( 𝑁 ) . The dataset descriptor 𝑇 𝑝 , in units of 𝜇 B, is the mean over the fraction 𝑝 of sites with the largest site ambiguities, 
+
+𝑇 𝑝 = 
+
+> ⌊𝑁 𝑝 ⌋
+
+∑︁ 
+
+> 𝑟 =1
+
+𝑎 (𝑟 )
+
+⌊𝑁 𝑝 ⌋ . (6) For a pair of sign-aligned moments, the absolute difference can be written as 
+
+| ˜𝑚 𝑖 − ˜𝑚 𝑗 | = | ˜𝑚 𝑖 | − | ˜𝑚 𝑗 | + 2 min (| ˜𝑚 𝑖 |, | ˜𝑚 𝑗 |) 1 ˜𝑚 𝑖 ˜𝑚 𝑗 <0. (7) We compute the magnitude-only site ambiguity as the median of the first term over the same neighbors 𝑁 𝑖 .To decompose 𝑇 𝑝 , we average these magnitude-only scores over the sites selected by the signed scores 𝑎 𝑖 ,giving 𝑇 mag  
+
+> 𝑝
+
+. The difference Δ𝑇 sign  
+
+> 𝑝
+
+= 𝑇 𝑝 − 𝑇 mag  
+
+> 𝑝
+
+gives the additional ambiguity associated with retaining the signs on that same set of sites, 
+
+𝑇 𝑝 = 𝑇 mag  
+
+> 𝑝
+
++ Δ𝑇 sign  
+
+> 𝑝
+
+. (8) For each site of the nonmetals N, C, P, O, S, Se, F, Cl, Br and I in MatPES, we assign a site ambiguity equal to the mean site ambiguity of its directly bonded 𝑑 - and 𝑓 -block neighbors. Bonds are identified using a distance cutoff of 1.2 times the sum of the two atoms’ covalent radii tabulated in ASE. We then calculate 17 𝑇 8% from these nonmetal-site scores using the same upper-tail average, while 𝐼 𝐹 is evaluated from forces on the nonmetal atoms themselves. Sensitivity tests for the adaptive-distance multiplier, fixed neighbor count and upper-tail fraction are provided in fig. S5. The descriptor also requires a sufficiently large site population. Subsampling the five material-specific datasets shows that, from about 1,000 central-element sites onward, the median deviation of 
+
+𝑇 8% from its full-dataset value is below 15% (fig. S6). We therefore recommend evaluating 𝑇 𝑝 on populations of at least 1,000 sites. For each population, force MAEs are calculated over identical central-element sites for the matched MACE and mMACE models, MAE 𝑀 = 13𝑁 
+
+> 𝑁
+
+∑︁ 
+
+> 𝑖 =1
+
+∑︁ 𝛼 =𝑥,𝑦,𝑧 
+
+𝐹 𝑀 𝑖 𝛼 − 𝐹 DFT  
+
+> 𝑖 𝛼
+
+, (9) where 𝑀 denotes the model and 𝐹 𝑖 𝛼 is a Cartesian force component. The relative improvement in force accuracy, 𝐼 𝐹 , is calculated from the force MAEs as 
+
+𝐼 𝐹 = 100 
+
+
+
+1 − MAE mMACE 
+
+MAE MACE 
+
+
+
+%, (10) so positive values indicate smaller force errors with mMACE. The SOAP power spectrum is not a complete description of the local environment, and environments that MACE separates through message passing can lie close together in SOAP space. Such environments are counted as neighbors, and their moment differences raise 𝑎 𝑖 , so 𝑇 𝑝 tends to overestimate the ambiguity seen by a more complete representation. 
+
+4.5 Ambiguity threshold in MatPES 
+
+For the element populations of each MatPES functional, the dependence of 𝐼 𝐹 on 𝑇 8% is described by a constant baseline followed by a linear rise, 
+
+𝐼 𝐹 = 𝑏 0 + 𝑠 max (0, 𝑇 8% − 𝑇 ∗) , (11) where 𝑇 ∗ is the threshold, 𝑏 0 the baseline and 𝑠 the slope above the threshold. The parameters are obtained by minimizing the sum of absolute deviations over all non-lanthanide elements, which limits the influence of individual outlying elements. 𝑇 ∗ is scanned from 0.3 to 4.0 𝜇 B in steps of 0.01 𝜇 B, with 𝑏 0 and 𝑠 optimized at each value. For MatPES-PBE, we retain 𝑇 ∗ = 1.25 𝜇 B for consistency with the preceding analysis, whereas for MatPES-r 2SCAN, the fitted minimum lies at 𝑇 ∗ = 0.93 𝜇 B. With 𝑇 ∗ fixed, the line above the threshold is a separate least-absolute-deviation linear fit to the non-lanthanide elements with 𝑇 8% ≥ 𝑇 ∗.
+
+4.6 Structural relaxation 
+
+DFT structural relaxations optimized both atomic positions and cell parameters using the conjugate-gradient algorithm, with a force convergence threshold of 0 .01 eV/˚ A and a maximum of 300 ionic steps. MACE and mMACE relaxations used the LBFGS optimizer in ASE with a FrechetCellFilter at zero external pressure and the same convergence threshold. During mMACE relaxation, the local magnetic moments were optimized using the calculator’s self-consistent spin optimization procedure. For each structure, the initial local magnetic moments were taken from the corresponding DFT-relaxed structures. The spin optimization allowed up to 1000 iterations, with a step size of 10 −3 and a convergence tolerance of 10 −4. In the initialization test of fig. S15, the DFT and mMACE relaxations of LiCoO 2 were instead initialized to the default pymatgen 
+
+Co moment of 0 .6 𝜇 B, with otherwise identical settings. 18 4.7 Polyhedral force errors 
+
+For each VO 6 octahedron or PO 4 tetrahedron 𝑃 containing 𝑁 𝑃 atoms, the atomic force RMSE is RMSE atom  
+
+> 𝑃
+
+=√︃ 
+
+> 13𝑁 𝑃
+
+Í𝑖 ∈ 𝑃 |ΔF𝑖 |2 and the polyhedral net force residual is ΔF𝑃 = 1
+
+> 𝑁 𝑃
+
+Í𝑖 ∈ 𝑃 ΔF𝑖 , with RMSE net  
+
+> 𝑃
+
+= |ΔF𝑃 |/ √3. The reported values are means over all polyhedra in the evaluated NVP dataset. For the random-sign baseline, the sign of each atomic force-error vector ΔF𝑖 is reversed independently, and the net residual is averaged over all 2 𝑁 𝑃 sign combinations and all polyhedra. 
+
+4.8 Voltage profile 
+
+The voltage profile of Na xV2(PO 4)3 was obtained from the calculated energies of the stored configurations at each composition 𝑥 . For each model, the lowest energy per formula unit at each 𝑥 , 𝐸 (𝑥 ), was referenced to the line joining the N 1VP and N 4VP endpoints to construct the convex hull of formation energies, and the compositions on the lower hull were taken as the stable phases. The average voltage between two adjacent stable compositions 𝑥 1 < 𝑥 2 is [52] 
+
+𝑉 (𝑥 1 → 𝑥 2) = − 𝐸 (𝑥 2) − 𝐸 (𝑥 1) − ( 𝑥 2 − 𝑥 1) 𝜇 Na 
+
+(𝑥 2 − 𝑥 1) 𝑒 , (12) where 𝜇 Na is the energy per Na atom in the reference state, and 𝑒 is the elementary charge. Taking fully sodiated N 4VP as the starting point, the voltage for extracting (4 − 𝑥 ) Na per formula unit down to N xVP is 
+
+𝑉 = −[ 𝐸 (4) − 𝐸 (𝑥 ) − ( 4 − 𝑥 )𝜇 Na ]/[( 4 − 𝑥 )𝑒 ], and the step-wise profile in Fig. 4A is obtained by applying Eq. 12 to consecutive lower-hull vertices. The same 𝜇 Na is used for all segments of a given model, so it shifts the entire profile by a constant. Because each calculated profile is aligned to the first experimental voltage point, the comparison between models and experiment depends only on the relative energies of the stable compositions. 
+
+4.9 MD simulations 
+
+MD simulations for ionic transport were performed with ASE using 2 × 2 × 1 supercells of N 3VP at 500, 600, 700, 800 and 900 K. The simulations were run in the canonical (NVT) ensemble with a Berendsen thermostat [53]. The integration time step and thermostat coupling time were both 1 fs. Each simulation was run for 1 ns, with the initial 100 ps discarded for equilibration. 
+
+4.10 Ionic transport properties 
+
+The temperature-dependent mean squared displacement (MSD) of the mobile ions was calculated from their trajectories using the kinisi package [43], MSD (𝑇, 𝑡 ) = 1
+
+𝑁 
+
+> 𝑁
+
+∑︁ 
+
+> 𝑖 =1
+
+|R𝑖 (𝑡 ) − R𝑖 (0)| 2 , (13) where 𝑁 is the number of mobile ions in the simulation cell and R𝑖 (𝑡 ) is the position of the 𝑖 -th ion at time 
+
+𝑡 . The tracer diffusion coefficient 𝐷 (𝑇 ) is extracted from the linear slope of the MSD as a function of time according to the Einstein relation, 
+
+𝐷 (𝑇 ) = 12𝑛 lim 
+
+> 𝑡 →∞
+
+𝑑 𝑑𝑡 MSD (𝑇, 𝑡 ), (14) 19 where 𝑛 = 3 is the dimensionality of the Na diffusion considered here. The temperature dependence of the diffusivity was fitted to an Arrhenius relationship to determine the activation energy 𝐸 𝑎 ,
+
+𝐷 (𝑇 ) = 𝐷 0𝑒 −𝐸 𝑎 /( 𝑘 B𝑇 ) , (15) where 𝐷 0 is the pre-exponential factor and 𝑘 B is the Boltzmann constant. The uncertainties of 𝐸 𝑎 were estimated from the standard deviation of this fit. The ionic conductivity 𝜎 (𝑇 ) is related to the diffusion coefficient by the Nernst–Einstein equation, 
+
+𝜎 (𝑇 ) = 𝑁𝑞 2
+
+𝑉 𝑘 B𝑇 𝐻 𝑅 
+
+𝐷 (𝑇 ), (16) where 𝑉 is the volume of the simulation cell, 𝑞 is the charge of the mobile ion and 𝐻 𝑅 is the Haven ratio, which accounts for correlations between ionic motions and is set to 𝐻 𝑅 = 1 here. 
+
+4.11 Phonon calculations 
+
+Phonon calculations were performed using the finite-displacement method implemented in Phonopy [54], with a 2 × 2 × 1 supercell for each structure. Symmetry-inequivalent displaced supercells were generated using the default displacement amplitude of 0.01 ˚ A, and the forces on the displaced structures were calculated with DFT, MACE at 𝑈 = 0 and 𝑈 = 3.1 eV, or mMACE. For mMACE, the local magnetic moments were fixed at the values obtained from the corresponding relaxed structure. The resulting harmonic force constants were used to calculate the total and element-projected phonon densities of states on an 8 × 8 × 8 q-point mesh using the tetrahedron method. For each comparison, the same initial structure was relaxed separately with each method before the phonon calculation. 
+
+# Acknowledgments 
+
+Funding: Z.D. acknowledges the support from A*STAR under its MTC-YIRG (H24-MRG0889), NRF-Singapore under its Competitive Research Programme (NRF-CRP30-2023-0001), and the Ministry of Ed-ucation, Singapore, under the Academic Research Fund Tier 1 (FY2026). B.Z. acknowledges the support by the National Natural Science Foundation of China (Grant No.12404068). Computational work involved in this research work is partially supported by NUS IT’s Research Computing group using grant number NUSREC-HPC-00001. 
+
+Author contributions: Conceptualization: Z.D. Methodology: Y.D., C.H.H., B.Z., Z.D. Investigation: Y.D., M.L., L.L., B.Z., Z.D. Formal analysis: Y.D., L.L. Supervision: Z.D. Writing, original draft: Y.D., Z.D. Writing, review and editing: all authors. 
+
+Competing interests: C.H.H. is currently employed as a research intern at Mistral AI. This work was conducted independently of Mistral AI, which provided no funding or resources for this research. 
+
+Data, code and materials availability: The data supporting the findings of this study, including atomic con-figurations, corresponding atomic force errors, and magnetic ambiguity results, together with the code used to calculate magnetic ambiguity, are publicly available at https://github.com/deng-group/magnetic_ ambiguity .
+
+Supplementary materials: Supplementary Text, Figs. S1 to S16, Tables S1 to S5. 20 References 
+
+[1] C. Chen, S. P. Ong, A universal graph deep learning interatomic potential for the periodic table. Nat. Comput. Sci. 2 (11), 718–728 (2022). [2] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J. Bartel, G. Ceder, CHGNet as a pretrained universal neural network potential for charge-informed atomistic modelling. Nat. Mach. Intell. 5 (9), 1031–1041 (2023). [3] I. Batatia, D. P. Kovacs, G. Simm, C. Ortner, G. Csanyi, MACE: Higher order equivariant message passing neural networks for fast and accurate force fields, in Advances in neural information pro-cessing systems , S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, A. Oh, Eds. (Curran Associates, Inc.), vol. 35 (2022), pp. 11423–11436, https://proceedings.neurips.cc/paper_ files/paper/2022/file/4a36c3c51af11ed9f34615b81edb5bbc-Paper-Conference.pdf .[4] A. Musaelian, S. Batzner, A. Johansson, L. Sun, C. J. Owen, M. Kornbluth, B. Kozinsky, Learning local equivariant representations for large-scale atomistic dynamics. Nat. Commun. 14 (1), 579 (2023). [5] X. Fu, B. M. Wood, L. Barroso-Luque, D. S. Levine, M. Gao, M. Dzamba, C. L. Zitnick, Learn-ing Smooth and Expressive Interatomic Potentials for Physical Property Prediction. Forty-second International Conference on Machine Learning (2025), https://openreview.net/forum?id= R0PBjxIbgm .[6] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kov´ acs, J. Riebesell, X. R. Advincula, M. Asta, M. Avaylon, W. J. Baldwin, F. Berger, N. Bernstein, A. Bhowmik, F. Bigi, S. M. Blau, V. C˘ arare, M. Ceriotti, S. Chong, J. P. Darby, S. De, F. Della Pia, V. L. Deringer, R. Elijoˇ sius, Z. El-Machachi, E. Fako, F. Falcioni, A. C. Ferrari, J. L. A. Gardner, M. J. Gawkowski, A. Genreith-Schriever, J. George, R. E. A. Goodall, J. Grandel, C. P. Grey, P. Grigorev, S. Han, W. Handley, H. H. Heenen, K. Hermansson, C. H. Ho, S. Hofmann, C. Holm, J. Jaafar, K. S. Jakob, H. Jung, V. Kapil, A. D. Kaplan, N. Karimitari, J. R. Kermode, P. Kourtis, N. Kroupa, J. Kullgren, M. C. Kuner, D. Kuryla, G. Liepuoniute, C. Lin, J. T. Margraf, I.-B. Magd˘ au, A. Michaelides, J. H. Moore, A. A. Naik, S. P. Niblett, S. W. Norwood, N. O’Neill, C. Ortner, K. A. Persson, K. Reuter, A. S. Rosen, L. A. M. Rosset, L. L. Schaaf, C. Schran, B. X. Shi, E. Sivonxay, T. K. Stenczel, C. Sutton, V. Svahn, T. D. Swinburne, J. Tilly, C. van der Oord, S. Vargas, E. Varga-Umbrich, T. Vegge, M. Vondr´ ak, Y. Wang, W. C. Witt, T. Wolf, F. Zills, G. Cs´ anyi, A foundation model for atomistic materials chemistry. J. Chem. Phys. 163 (18), 184110 (2025). [7] R. Jacobs, D. Morgan, S. Attarian, J. Meng, C. Shen, Z. Wu, C. Y. Xie, J. H. Yang, N. Artrith, B. Blaiszik, G. Ceder, K. Choudhary, G. Csanyi, E. D. Cubuk, B. Deng, R. Drautz, X. Fu, J. Godwin, V. Honavar, O. Isayev, A. Johansson, B. Kozinsky, S. Martiniani, S. P. Ong, I. Poltavsky, K. Schmidt, S. Takamoto, A. P. Thompson, J. Westermayr, B. M. Wood, A practical guide to machine learning interatomic potentials – Status and future. Curr. Opin. Solid State Mater. Sci. 35 , 101214 (2025). [8] E. C.-Y. Yuan, Y. Liu, J. Chen, P. Zhong, S. Raja, T. Kreiman, S. Vargas, W. Xu, M. Head-Gordon, C. Yang, S. M. Blau, B. Cheng, A. Krishnapriyan, T. Head-Gordon, Foundation mod-els for atomistic simulation of chemistry and materials. Nat. Rev. Chem. pp. 1–19 (2026), doi: 10.1038/s41570-025-00793-5. [9] A. D. Kaplan, R. Liu, J. Qi, T. W. Ko, B. Deng, J. Riebesell, G. Ceder, K. A. Persson, S. P. Ong, A Foundational Potential Energy Surface Dataset for Materials (2025), doi:10.48550/ARXIV.2503.04070. 21 [10] L. Barroso-Luque, M. Shuaibi, X. Fu, B. M. Wood, M. Dzamba, M. Gao, A. Rizvi, M. Uyttendaele, C. L. Zitnick, Z. W. Ulissi, The Open Materials 2024 (OMat24) inorganic materials dataset and models. 
+
+Nat. Comput. Sci. 6 (6), 642–652 (2026). [11] L. Ponet, E. Di Lucente, N. Marzari, The energy landscape of magnetic materials. npj Comput. Mater. 
+
+10 (1), 151 (2024). [12] S. L. Dudarev, G. A. Botton, S. Y. Savrasov, C. J. Humphreys, A. P. Sutton, Electron-energy-loss spectra and the structural stability of nickel oxide: An LSDA+U study. Phys. Rev. B 57 (3), 1505–1509 (1998). [13] X. Geng, W. Zhang, L.-W. Wang, X. Meng, Origin of the machine learning forces field errors across metal elements. npj Comput. Mater. 12 (1), 102 (2026). [14] C. Malica, N. Marzari, Teaching oxidation states to neural networks. npj Comput. Mater. 11 (1), 212 (2025). [15] M. H. Petersen, S. Lysgaard, A. Bhowmik, K. Hippalgaonkar, J. M. G. Lastra, Importance of Config-urational Charge Ordering for Machine Learning Interatomic Potentials (2026), doi:10.48550/arXiv. 2603.26471, arXiv:2603.26471 [cond-mat.mtrl-sci]. [16] M. H. Petersen, C. Parida, J. Busk, J. H. Chang, A. Bhowmik, J. M. G. Lastra, Limitations of Foundation Models in Energy Materials Simulations: A Case Study in Polyanion Sodium Cathode Materials. Adv. Intell. Discov. 2 (5), e202500065 (2026). [17] I. Novikov, B. Grabowski, F. K¨ ormann, A. Shapeev, Magnetic Moment Tensor Potentials for collinear spin-polarized materials reproduce different magnetic states of bcc Fe. npj Comput. Mater. 8 (1), 13 (2022). [18] W. Xu, R. Y. Sanspeur, A. Kolluru, B. Deng, P. Harrington, S. Farrell, K. Reuter, J. R. Kitchin, Spin-informed universal graph neural networks for simulating magnetic ordering. Proc. Natl. Acad. Sci. U.S.A. 122 (27), e2422973122 (2025). [19] Z. Yuan, Z. Xu, H. Li, X. Cheng, H. Tao, Z. Tang, Z. Zhou, W. Duan, Y. Xu, Equivariant neural network force fields for magnetic materials. Quantum Front. 3 (1), 8 (2024). [20] M. Rinaldi, M. Mrovec, A. Bochkarev, Y. Lysogorskiy, R. Drautz, Non-collinear magnetic atomic cluster expansion for iron. npj Comput. Mater. 10 (1), 12 (2024). [21] C. H. Ho, C. van der Oord, J. P. Darby, T. Keane, R. L. Benson, C. R. Espinoza, R. Kulkarni, E. Spinu, M. Papanikolaou, R. Tomsett, R. M. Forrest, J. J. Bean, G. Cs´ anyi, C. Ortner, Equivariant Many-body Message Passing Interatomic Potentials for Magnetic Materials (2026), doi:10.48550/ARXIV.2604. 08143. [22] X. Fu, Z. Wu, W. Wang, T. Xie, S. Keten, R. Gomez-Bombarelli, T. Jaakkola, Forces are not Enough: Benchmark and Critical Evaluation for Machine Learning Force Fields with Molecular Simulations. 
+
+Transact. Mach. Learn. Res. (2023), https://openreview.net/forum?id=A8pqQipwkt .[23] B. P´ ota, P. Ahlawat, G. Cs´ anyi, M. Simoncelli, Thermal conductivity predictions with foundation atomistic models. Nat. Commun. 17 (1), 10566 (2026). [24] N. Ran, C. Li, Q. Cui, D. Xue, J. Liu, Dynamic oxygen-redox evolution of cathode reactions based on the multistate equilibrium potential model. npj Comput. Mater. 11 (1), 208 (2025). 22 [25] Y. Zhou, S. Fop, A. C. Mclaughlin, J. A. Dawson, Elucidating oxide-ion and proton transport in ionic conductors using machine learning potentials. npj Comput. Mater. 11 (1), 328 (2025). [26] P. Zhang, C. Shang, Z. Liu, J.-H. Yang, X.-G. Gong, Origin of performance degradation in high-delithiation LixCoO2: insights from direct atomic simulations using global neural network potentials. 
+
+J. Mater. Chem. A 11 (10), 5370–5379 (2023). [27] Y. Deng, Y. Li, G. S. Gautam, B. Zhu, Z. Deng, Accelerating the discovery of disordered multi-component solid-state electrolytes using machine learning interatomic potentials. J. Mater. Chem. A 
+
+(2025), doi:10.1039/D5TA05321H. [28] M. Dillenz, J. M. Castillo–Robles, A. Benediktovitch, M. A. Essendrop, M. L. Haubro, A. O. Dohn, K. Haldrup, M. M. Nielsen, C. Milne, N. Rohringer, R. Pandya, I. E. Castelli, J. M. G. Lastra, Interplay of polaron hopping and Jahn–Teller dynamics defines the mechanism of electronic transport in LiMn2O4 (2026), doi:10.26434/chemrxiv.15004823/v1. [29] M. A. Korotin, V. I. Anisimov, D. I. Khomskii, G. A. Sawatzky, CrO 2 : A Self-Doped Double Exchange Ferromagnet. Phys. Rev. Lett. 80 (19), 4305–4308 (1998). [30] L. Montoro, M. Abbate, E. Almeida, J. Rosolen, Electronic structure of the transition metal ions in LiCoO2, LiNiO2 and LiCo0.5Ni0.5O2. Chem. Phys. Lett. 309 (1-2), 14–18 (1999). [31] Z. Deng, T. P. Mishra, E. Mahayoni, Q. Ma, A. J. K. Tieu, O. Guillon, J.-N. Chotard, V. Seznec, A. K. Cheetham, C. Masquelier, G. S. Gautam, P. Canepa, Fundamental investigations on the sodium-ion transport properties of mixed polyanion solid-state battery electrolytes. Nat. Commun. 13 (1), 4470 (2022). [32] Z. Wang, S. Park, Z. Deng, D. Carlier, J.-N. Chotard, L. Croguennec, G. S. Gautam, A. K. Cheetham, C. Masquelier, P. Canepa, Phase stability and sodium-vacancy orderings in a NaSICON electrode. J. Mater. Chem. A 10 (1), 209–217 (2022). [33] Z. Wang, T. P. Mishra, W. Xie, Z. Deng, G. S. Gautam, A. K. Cheetham, P. Canepa, Kinetic Monte Carlo Simulations of Sodium Ion Transport in NaSICON Electrodes. ACS Mater. Lett. 5 (9), 2499–2507 (2023). [34] A. P. Bart´ ok, R. Kondor, G. Cs´ anyi, On representing chemical environments. Phys. Rev. B 87 (18), 184115 (2013). [35] L. Himanen, M. O. J¨ ager, E. V. Morooka, F. Federici Canova, Y. S. Ranawat, D. Z. Gao, P. Rinke, A. S. Foster, DScribe: Library of descriptors for machine learning in materials science. Comput. Phys. Commun. 247 , 106949 (2020). [36] Y. Fu, D. J. Singh, Applicability of the Strongly Constrained and Appropriately Normed Density Functional to Transition-Metal Magnetism. Phys. Rev. Lett. 121 (20), 207201 (2018). [37] M. Ekholm, D. Gambino, H. J. M. J¨ onsson, F. Tasn´ adi, B. Alling, I. A. Abrikosov, Assessing the SCAN functional for itinerant electron ferromagnets. Phys. Rev. B 98 (9), 094413 (2018). [38] M. Kothakonda, A. D. Kaplan, E. B. Isaacs, C. J. Bartel, J. W. Furness, J. Ning, C. Wolverton, J. P. Perdew, J. Sun, Testing the r 2 SCAN Density Functional for the Thermodynamic Stability of Solids with and without a van der Waals Correction. ACS Mater. Au 3 (2), 102–111 (2023). 23 [39] M. Dolg, H. Stoll, A. Savin, H. Preuss, Energy-adjusted pseudopotentials for the rare earth elements. 
+
+Theor. Chim. Acta 75 (3), 173–194 (1989). [40] S. A. Cotton, P. R. Raithby, Systematics and surprises in lanthanide coordination chemistry. Coord. Chem. Rev. 340 , 220–231 (2017). [41] K. T. Moore, G. van der Laan, Nature of the 5 f states in actinide metals. Rev. Mod. Phys. 81 (1), 235–298 (2009). [42] A. Van Der Ven, G. Ceder, M. Asta, P. D. Tepesch, First-principles theory of ionic diffusion with nondilute carriers. Phys. Rev. B 64 (18), 184307 (2001). [43] A. R. McCluskey, S. W. Coles, B. J. Morgan, Accurate Estimation of Diffusion Coefficients and their Uncertainties from Computer Simulation. J. Chem. Theory Comput. 21 (1), 79–87 (2025). [44] H. G. A. Burton, Energy Landscape of State-Specific Electronic Structure Theory. J. Chem. Theory Comput. 18 (3), 1512–1526 (2022). [45] V. L. Moruzzi, P. M. Marcus, K. Schwarz, P. Mohn, Ferromagnetic phases of bcc and fcc Fe, Co, and Ni. Phys. Rev. B 34 (3), 1784–1791 (1986). [46] F. K¨ ormann, B. Grabowski, B. Dutta, T. Hickel, L. Mauger, B. Fultz, J. Neugebauer, Temperature Dependent Magnon-Phonon Coupling in bcc Fe from Theory and Experiment. Phys. Rev. Lett. 113 (16), 165503 (2014). [47] S. Ahn, J. Kim, B. Kim, S. Kim, First-principles study on small polaron and Li diffusion in layered LiCoO 2 . Phys. Chem. Chem. Phys. 25 (40), 27848–27853 (2023). [48] G. Kresse, J. Furthm¨ uller, Efficiency of ab-initio total energy calculations for metals and semiconductors using a plane-wave basis set. Comput. Mater. Sci. 6 (1), 15–50 (1996). [49] G. Kresse, J. Furthm¨ uller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set. Phys. Rev. B 54 (16), 11169–11186 (1996). [50] J. P. Perdew, K. Burke, M. Ernzerhof, Generalized Gradient Approximation Made Simple. Phys. Rev. Lett. 77 (18), 3865–3868 (1996). [51] G. Kresse, D. Joubert, From ultrasoft pseudopotentials to the projector augmented-wave method. Phys. Rev. B 59 (3), 1758–1775 (1999). [52] M. K. Aydinol, A. F. Kohan, G. Ceder, K. Cho, J. Joannopoulos, Ab initio study of lithium intercalation in metal oxides and metal dichalcogenides. Phys. Rev. B 56 (3), 1354–1365 (1997). [53] H. J. C. Berendsen, J. P. M. Postma, W. F. Van Gunsteren, A. DiNola, J. R. Haak, Molecular dynamics with coupling to an external bath. J. Chem. Phys. 81 (8), 3684–3690 (1984). [54] A. Togo, L. Chaput, T. Tadano, I. Tanaka, Implementation strategies in phonopy and phono3py. J. Phys. Condens. Matter 35 (35), 353001 (2023). 24

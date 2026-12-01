@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-30</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-01</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 1 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 17 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>0</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-11-30 01:30:02 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-01 09:21:54 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,9 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精读 1 篇论文，聚焦《OrbACE: Orbital and Atomic Cluster Expansion》（9.0/10）。该研究将轨道自由度与原子簇展开结合，值得关注其在原子尺度建模精度与可解释性上的改进思路。普通读者可先了解原子簇展开的基本框架，再重点阅读该文的方法设计部分。</p>
+<p>今日共筛读 17 篇文献，其中精读 6 篇、速读 11 篇，重点集中在量子自由能重构与钠离子电池正极材料筛选两条主线。</p>
+<p>最值得看的是两项 9.0 分工作：用路径积分分子动力学结合贝叶斯方法重构量子自由能，以及用 SchNet 主动学习加速钠离子电池正极材料筛选；速读中的 GPU 流式内存优化和电荷感知势函数可解释性也值得顺带了解。</p>
+<p>普通读者可先读这两篇高分精读，抓住“方法如何降低计算成本”这一共同点，再按需查阅速读中的工程实现细节。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +80,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">1 篇</strong>
+    <strong class="dpr-home-dashboard-count">6 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="OrbACE: Orbital and Atomic Cluster Expansion">OrbACE: Orbital and Atomic Cluster Expansion</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Bayesian reconstruction of quantum free energies from path-integral molecular dynamics">Bayesian reconstruction of quantum free energies from path-integral molecular dynamics</span></li><li><span class="dpr-home-dashboard-paper-title" title="SchNet-Active Learning for Accelerated Screening of Sodium-Ion Battery Cathode Materials">SchNet-Active Learning for Accelerated Screening of Sodium-Ion Battery Cathode Materials</span></li><li><span class="dpr-home-dashboard-paper-title" title="OMNIA: Universal Neural Samplers for Atomistic Simulation">OMNIA: Universal Neural Samplers for Atomistic Simulation</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>1</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>6</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +93,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">0 篇</strong>
+    <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming">Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming</span></li><li><span class="dpr-home-dashboard-paper-title" title="Interpreting Latent Electrostatics in Charge-Aware Machine Learning Potentials for Battery Electrolytes">Interpreting Latent Electrostatics in Charge-Aware Machine Learning Potentials for Battery Electrolytes</span></li><li><span class="dpr-home-dashboard-paper-title" title="When Is Magnetic Information Needed in Machine-Learning Interatomic Potentials?">When Is Magnetic Information Needed in Machine-Learning Interatomic Potentials?</span></li></ul>
   </div>
-
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">mlip <strong>11</strong></span></div>
 </section>
 </div>
 

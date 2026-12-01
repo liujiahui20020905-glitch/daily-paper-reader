@@ -1,0 +1,965 @@
+Title: Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming
+
+URL Source: https://arxiv.org/pdf/2611.37665v1
+
+Published Time: Mon, 30 Nov 2026 05:34:24 GMT
+
+Number of Pages: 18
+
+Markdown Content:
+# Scaling charge-aware machine learning molecular dynamics through memory-bounded GPU streaming 
+
+Xiaoyun Yu, 1 Yicheng Chen, 1 and Peichen Zhong 1, ∗
+
+> 1
+
+Department of Materials Science and Engineering, National University of Singapore, Singapore 
+
+(Dated: November 30, 2026) Charge-aware machine learning interatomic potentials (MLIPs) capture long-range electrostatics and electrical response, but retaining neural activations across the global electrostatic solve creates an activation memory wall that limits simulation scale. Here we introduce ERStream, a GPU engine for learned-charge equivariant MLIPs, applied to one- and two-layer MACE-ER and DPA4C-ER. ERStream discards forward activations before the global solve and rematerializes them per tile af-terward, confining neural memory to one tile without altering the trained potential. Evaluating long-range forces and Born-effective-charge response at every step, one-layer MACE-ER accommo-dates 300 million water atoms on one NVIDIA B200 and 81 million on one RTX 5090, while eight GPUs achieve a 7.8-fold speed-up for a 2.1-million-atom solvated protein. Trained solely on ener-gies and forces, these models reproduce SrTiO 3 phonon splitting and water-cluster infrared spectra. ERStream also runs explicit-solvent protein dynamics, a 10-million-atom isolated water droplet, and solid–liquid wetting. Removing this activation memory wall brings device-scale simulations of collective electrostatic, interfacial, and field-driven phenomena within reach of routine atomistic modeling. 
+
+I. INTRODUCTION 
+
+Long-range electrostatic interactions couple atomic motion to collective thermal and electrical response. Macroscopic polarization [1], ion transport [2], and di-electric response to external fields [3–5] emerge from this coupling through correlations extending beyond local atomic environments [6]. Simulating these phenomena requires ab initio accuracy, explicit long-range electro-statics and electrical response, and device-scale system sizes. Machine learning interatomic potentials (MLIPs) approximate density functional theory (DFT) potential energy surfaces at linear cost in system size by decom-posing energies into local environments with finite cutoffs or bounded message-passing depths [7–11]. This locality has enabled Deep Potential molecular dynamics (MD) simulations of 100 million atoms [12], but it omits electro-static coupling and electrical response beyond the finite receptive field [13, 14]. To capture long-range electrostatics, recent MLIPs in-corporate charge equilibration [15], learned Wannier cen-ters [16], or latent charges inferred directly from ener-gies and forces [17, 18]. Latent Ewald Summation links these charges to macroscopic polarization and Born ef-fective charges (BECs) [19], whereas differentiable field-dependent potentials offer an alternative route to electri-cal response [1]. We previously augmented the strictly local DPA4C descriptor [20] with learned-charge elec-trostatics, factoring long-range forces and BECs into one system-wide electrostatic calculation (hereafter, the global solve) and local charge derivatives [21]. Yet scal-ing these charge-aware MLIPs to device-sized systems re-mains an open challenge.  
+
+> ∗zhongpc@nus.edu.sg
+
+For short-range potentials, recent GPU engines reach device scale along two routes: multi-GPU parallelism and single-GPU streaming. Spatial domain decomposition distributes Deep Potential, Allegro, and DPA4C across GPUs [11, 12, 20], whereas SevenNet, DistMLIP, and Tessera parallelize multi-hop graph neural networks [22– 24]. On a single GPU, Symmetrix-XL evaluates 11 mil-lion atoms with a pretrained short-range MACE model in 80 GB of memory by streaming sequential subsets of atoms (tiles) [25]. Operator libraries such as cuEquiv-ariance and NVIDIA ALCHEMI Toolkit-Ops further ac-celerate equivariant tensor products and atomistic ker-nels [26, 27]. Both scaling routes rely on locality, allowing each domain or tile to be evaluated independently from a finite surrounding neighborhood (halo). Charge-aware MLIPs break this locality at the global solve, where all learned charges enter one system-wide electrostatic calculation that returns electrostatic deriva-tives (charge adjoints) to every atom. Because no do-main or tile can complete backpropagation for forces un-til the solve finishes, retaining the forward neural activa-tions of all atoms across the solve creates a GPU memory wall [28]. Computing BECs and electrical response fur-ther requires the position Jacobian of the learned charges, and equivariant message passing compounds both mem-ory and derivative costs through high-dimensional tensor features and multi-hop dependencies. To date, charge-aware MD with BECs has reached million-atom systems on consumer GPUs with the neuroevolution potential qNEP [29] and 5.2 million atoms on four GPUs with our strictly local equivariant model [21]. Matching short-range engine scale without altering the trained potential requires bounding per-GPU memory, distributing execu-tion across GPUs, and computing response derivatives across the global solve. We present ERStream, a GPU execution engine for charge-aware equivariant MLIPs, applied to DPA4C-arXiv:2611.37665v1 [physics.comp-ph] 27 Nov 2026 2ER [21] and new one- and two-layer MACE-ER models (MACE-ER-T1 and MACE-ER-T2), where ER denotes extended range and electrical response (Fig. 1). ER-Stream treats the global solve as an electrostatic bar-rier, discarding forward neural activations beforehand and rematerializing them tile by tile afterward. Only two scalars per atom cross this barrier: the raw learned charge entering the solve and its adjoint returning from it. This partition confines neural memory to one active tile per GPU, makes the tile the unit of multi-GPU distri-bution, and returns local forces together with the pair-response tensor underlying the BECs for both strictly local and multi-hop models. Both the trained parame-ters and the electrostatic formulation remain unchanged; in mixed precision, forces agree with a double-precision (FP64) evaluation of the same checkpoint to within 8.5 × 10 −5 eV ˚ A−1 across the tested water and SrTiO 3
+
+benchmarks. We use compact architectures rather than large foundation potentials [30–32] because distillation already produces compact short-range potentials that run more than tenfold faster [33, 34]. At the same time, our learned charges supply long-range electrostatics and electrical response. Evaluating long-range forces and the pair-response ten-sor at every step, ERStream reaches about 83 million water atoms with MACE-ER-T2 and 300 million with MACE-ER-T1 on one NVIDIA B200 (180 GB). On one consumer-grade NVIDIA GeForce RTX 5090 (32 GB), MACE-ER-T1 reaches 81 million water atoms, while DPA4C-ER reaches 40 million SrTiO 3 atoms and a bulk-water step time down to 9 .49 × 10 −8 s/step/atom (at 5.2 million atoms). Across eight NVIDIA B200 GPUs on one node, evaluating forces and the pair-response ten-sor achieves a 7.8-fold speed-up for a 2.1-million-atom periodic solvated protein. ERStream also handles open boundary conditions for isolated systems, demonstrated on a 10-million-atom water droplet. Trained on energies and forces alone, these models reproduce reference first-principles electrical observables, from the longitudinal– transverse optical (LO–TO) phonon splitting of SrTiO 3
+
+to molecular infrared intensities.   
+
+> II. RESULTS A. ERStream execution engine
+
+For atomic positions r in a simulation cell h, the local network ϕ predicts a site energy Ei and a raw learned charge qraw  
+
+> i
+
+for each atom i. The site energies sum to the short-range energy ESR , while the neutrality projec-tion Π Q maps the raw charges qraw onto charges q with prescribed total charge Q. These projected charges deter-mine the long-range electrostatic energy ELR , giving the total energy E = ESR + ELR . The global solve evaluates 
+
+ELR and its derivatives across all atoms using smooth particle-mesh Ewald (SPME) for periodic cells and a free-space solver for isolated systems. It also returns the charge adjoint w with components wi = ∂E LR /∂q raw  
+
+> i
+
+,which equals the electrostatic potential at atom i minus the system-wide mean potential owing to the total-charge projection Π Q. By the chain rule, the energy gradient splits into two terms [21], 
+
+∂E ∂r = ∂E LR 
+
+∂r q
+
++ VJP ϕ
+
+(1 , w),
+
+VJP ϕ
+
+(1 , w) = X
+
+> i
+
+ ∂E i
+
+∂r + wi
+
+∂q raw 
+
+> i
+
+∂r
+
+
+
+,
+
+(1) with F = −∂E/∂ r. The first term is the electrostatic gradient at fixed charges, −FLR . The second term is a vector–Jacobian product (VJP ϕ), evaluated in one reverse-mode pass through the network with cotangent (1 , w) applied to the site-energy and raw-charge out-puts. Because w becomes available only after the global solve, this stage acts as an electrostatic barrier between the forward and reverse passes of the network. Conven-tional reverse-mode automatic differentiation retains the forward computational graph and all intermediate neu-ral activations ( d ∼ 10 4 scalar values per atom in our equivariant models) across this barrier to backpropagate gradients. For an N -atom system, this creates an O(N d )activation memory wall that worsens with message pass-ing, because T interaction layers with cutoff rc expand the receptive field of each learned charge to T r c. Evalu-ating the electrical response additionally requires differ-entiating each learned charge with respect to all atomic positions within this T r c neighborhood. Evaluated this way, the unoptimized MACE-ER base-line stores hundreds of kilobytes per atom and runs out of memory at 24,000 water atoms on one NVIDIA GeForce RTX 5090 (32 GB). To remove this activation memory wall, ERStream partitions each MD step at the electro-static barrier. ERStream groups atoms into spatial tiles of B atoms and evaluates the local network sequentially over all tiles (a sweep). Figure 1a illustrates the resulting three-stage step. First, the forward sweep computes and stores the site energies and raw charges for each tile and immediately discards its intermediate activations. Sec-ond, the global solve evaluates ELR , the fixed-charge electrostatic forces, and the charge adjoint w. Third, the reverse sweep rebuilds each tile from the atomic co-ordinates and evaluates Eq. (1) together with the pair-response tensor Z∗
+
+> pair
+
+, which converts to the BECs via one global scaling factor (see Methods). Only two FP64 scalars per atom cross this electrostatic barrier, namely the raw charge entering the solve and its adjoint leaving it (8 bytes per atom each). As shown in Fig. 1b, all tiles reuse a single activation workspace of peak size W (B), so only O(N ) per-atom arrays remain resident in GPU memory. Figure 1c,d illustrates how a single MACE-ER-T2 tile is rebuilt and differentiated. Each tile carries a sur-rounding halo of thickness T r c containing all neighboring atoms that send messages to its owned atoms. Because neighboring tiles own halo atoms, the reverse sweep ac-3tile sweep · split over GPUs global solve · FP64 · all GPUs tile sweep · split over GPUs 
+
+a   
+
+> MD integrator Assemble Neighbors
+> MACE-ER: cell list DPA4C-ER: compact CSR
+> Tiled forward Projection Adjoint Tiled reverse
+> Rebuild tile
+
+b electrostatic barrier      
+
+> Compute FP32 neural kernels FP64 geometry / readout FP64 electrostatics cuFFT (periodic) FP32 neural VJP / JVP FP64 readout / accumulation
+> Workspace tile 1 tile 2 tile 1 tile 2 SPME mesh
+> GPU bu ff ers
+
+c
+
+> sorted atoms
+
+d        
+
+> Rebuilt tile
+> Reverse VJP Centered evaluation
+> column term
+> Six strain JVPs Pair assembly
+> Release tile activations Evaluate derivatives (d) Energy head Charge head
+> Electrostatic solve
+> Periodic SPME Isolated erf pair sum
+> 123
+> O(N) state: geometry · neighbors · charges / adjoints · outputs
+> Tile and halo Layer 1 Layer 2
+> kji
+> B
+> rc
+> 2r c
+> halo 2 rc= 8 Å updates rcupdates owned
+> tile workspace W( B) tile workspace W( B)
+
+Figure 1. ERStream partitions each MD step at the electrostatic barrier. a, Step data flow. The tiled forward sweep writes site energies Ei and raw charges qraw  
+
+> i
+
+and discards activations. After neutrality projection Π Q, the global solve (periodic SPME or isolated erf sum) returns adjoint w. The tiled reverse sweep rebuilds each tile for local forces Floc , stress 
+
+σloc and charge-response term ∆ Z of Z∗
+
+> pair
+
+. b, Compute, workspace and GPU buffers aligned with a. Only qraw and w cross the global stage (8 bytes per atom each). Tiles reuse one workspace of peak size W (B), leaving only O(N ) buffers resident. c,ERStream tiling and halo, shown for MACE-ER-T2. Morton-sorted tiles of B owned atoms are rebuilt with inner ( rc, blue) and outer (2 rc, lavender) shells, with updated regions outlined in bold and messages in red. d, Sequential passes on one rebuilt MACE-ER-T2 tile: reverse VJP for Floc and σloc , centered evaluation for the column term (Eq. (7)) and six strain JVPs for the row term (Eq. (10)), assembling Z∗
+
+> pair
+
+.
+
+cumulates any force and pair-response contributions gen-erated on halo atoms onto their owning tiles. On each rebuilt tile, one reverse-mode pass returns the local forces and stress (Fig. 1d). For MACE-ER-T2, explicitly stor-ing the charge Jacobian ∂qraw /∂ r would scale quadrati-cally with the two-hop neighborhood size, so ERStream evaluates Z∗ 
+
+> pair
+
+without materializing this Jacobian. Six forward-mode strain Jacobian–vector products (JVPs) through the rebuilt tile yield the row term of Z∗
+
+> pair
+
+, and one centered evaluation yields the column term (Fig. 1d; see Methods). Algorithm 1 summarizes one complete ERStream step, pairing the shared forward sweep and global solve with backbone-specific derivative passes for MACE-ER-T2, MACE-ER-T1, and DPA4C-ER. Each derivative pass re-leases its computational graph before the next begins. All neural activations therefore remain confined to one tile, decoupling the system-wide O(N ) memory footprint from the feature dimension d and interaction depth T .4
+
+Algorithm 1. The ERStream step. Ot and Ht are the owned atoms and the halo of tile t, ai = ∂E i/∂ Di
+
+and bi = ∂q raw  
+
+> i
+
+/∂ Di the cotangents with respect to the DPA4C descriptor Di of atom i, eq the unit cotangent on the charge output and ϵαβ the six strain components.                                                                                                          
+
+> Input :positions r, cell h, total charge Q, tiles t= 1 , . . . , n B
+> Output: E,F,σ,q,Z∗
+> pair
+> 1foreach tile tdo
+> 2(Ei, q raw
+> i)i∈Ot←ϕ(rOt∪Ht); // forward; activations discarded
+> 3end
+> 4q←ΠQ(qraw ); (ELR ,FLR ,σLR , ∂E LR /∂ q)←SPME( r,h,q); w←P⊤∂E LR /∂ q;// global solve, FP64
+> 5foreach tile tdo
+> 6rebuild tile tfrom r;
+> 7if MACE-ER-T2 then
+> 8(F,σ) += VJP ϕ[(1 ,w)]; Z∗
+> pair ,i += JVP ϕ[∂q raw
+> i/∂ϵ αβ ]; // column term and six strain JVPs (row term)
+> 9else if MACE-ER-T1 then
+> 10 (F,σ) += VJP ϕ[(1 ,w)]; Z∗
+> pair += r⊗VJP ϕ[eq]; // shared tile graph
+> 11 else
+> 12 ui←ai+wibi,vi←bi;(F,σ,Z∗
+> pair ) += EdgeKernel (u,v, ∂ D/∂ r); // DPA4C-ER; one traversal
+> 13 end
+> 14 release t;
+> 15 end
+> 16 E←P
+> iEi+ELR ;F+= FLR ;σ+= σLR ;Z∗
+> pair += q I ;// assemble
+
+B. Memory floor and multi-GPU scaling 
+
+After partitioning at the electrostatic barrier, the per-sistent GPU memory per atom approaches a floor (in bytes per atom), 
+
+mfloor = mgraph + 8 κ + 168 + O(1 /N ), (2) where mgraph is the persistent neighbor-structure stor-age in bytes per atom and κ is the number of FP64 SPME mesh points per atom. The constant 168 bytes per atom stores the persistent FP64 per-atom arrays: positions and velocities (48 bytes), raw charges and ad-joints (16 bytes), and projected charges, forces, and nine-component pair-response tensors (104 bytes). The avail-able device memory Mdev then bounds the reachable sys-tem size as 
+
+Nmax ≤ Mdev − W (B) − M0
+
+mfloor 
+
+, (3) where W (B) is the single-tile activation workspace and 
+
+M0 is the fixed context and library allocation. By con-trast, an unpartitioned whole-system evaluation adds an 
+
+O(d) activation term to the denominator. We verified this bound against the peak device mem-ory for bulk water on one NVIDIA GeForce RTX 5090 (32 GB). Figure 2a plots the peak memory per atom against system size. At their largest executed sizes, peak memory falls to 875 bytes per atom for MACE-ER-T2 (36 million atoms), 322 bytes per atom for MACE-ER-T1 (81 million atoms), and 870 bytes per atom for DPA4C-ER (37 million atoms). In contrast, the unoptimized MACE-ER baselines require hundreds of kilobytes per atom be-fore running out of memory at 24,000 atoms, whereas the baseline DPA4C-ER evaluator [21] requires 24.4 kB per atom (27.3 GB at 1.12 million atoms; SI Sec. 5). Across all three ERStream models, the measured per-atom memory converges toward the linear floor of Eq. (2) as N increases. Figure 2b shows the largest executed system size Nmax 
+
+with Z∗ 
+
+> pair
+
+evaluated at every step across models, GPUs, and materials (SI Sec. 5). In bulk water, MACE-ER-T2, MACE-ER-T1, and DPA4C-ER reach 36, 81, and 37 million atoms on one RTX 5090 (32 GB), and 83, 300, and 216 million atoms on one NVIDIA B200 (180 GB), respectively. Because the unoptimized MACE-ER base-line passes 12,288 water atoms on the RTX 5090 before failing at 24,000 atoms, ERStream increases single-GPU capacity by 1,500- to 2,900-fold for MACE-ER-T2 and 3,400- to 6,600-fold for MACE-ER-T1 (and 14- to 33-fold for DPA4C-ER; SI Sec. 5). Table 1a lists Nmax and the per-atom step time τ for both water and SrTiO 3,where MACE-ER-T1 reaches around 300 million atoms on one B200. To isolate numerical errors from tile partitioning and mixed-precision arithmetic, we compared the final con-figuration of each benchmark against an FP64 evaluation of the same checkpoint at identical coordinates. When executed entirely in FP64, tiled evaluation reproduces whole-system forces to within 6 ×10 −15 eV ˚ A−1, matching floating-point rounding precision. Figure 2c shows the maximum per-atom energy (∆ E) and force-component (∆ F ) deviations of mixed-precision ERStream relative to FP64 in water. Across 1,536 to 270 million wa-ter atoms, ∆ F remains below 5 .6 × 10 −5 eV ˚ A−1, and across all tested water and SrTiO 3 systems it stays within 8.5×10 −5 eV ˚ A−1 (SI Sec. 4). Every benchmark stays be-low our 10 −4 eV ˚ A−1 acceptance limit and remains 230-to 12,000-fold smaller than the corresponding model force RMSEs against DFT. Because each tile depends only on atomic coordinates within its local halo, ERStream distributes disjoint tile 510 3 10 4 10 5 10 6 10 7 10 8 10 9
+
+N [atoms]           
+
+> 10 2
+> 10 3
+> 10 4
+> 10 5
+> 10 6
+> m = Mpeak /N [B/atom]
+> 32 GB Water, RTX 5090 MACE-ER DPA4C-ER
+> 875 B/atom 870 B/atom 322 B/atom Water SrTiO 3Water SrTiO 3Water SrTiO 3
+> 0100 200 300
+> Nmax  [million atoms]
+> 36M 83M 30M 92M 81M 300M 67M 299M 37M 216M 40M 231M
+> MACE-ER-T2 MACE-ER-T1 DPA4C-ER RTX 5090 B200 1248
+
+GPUs  
+
+> 10 −6
+> 10 −5
+> τ [s/step/atom]
+> ideal
+> 7.8× 7.4× 7.7× 6.8× 12
+
+τFP64 /τmixed       
+
+> 1248
+> GPUs
+> 1.5 1.5 2.0 1.2 1.4 1.5 1.5 1.5 10 −8
+> 10 −5
+> 10 −2
+> ΔE [eV/atom]
+> Water
+> 10 310 410 510 610 710 810 9
+
+N [atoms] 
+
+> 10 −6
+> 10 −4
+> 10 −2
+> ΔF [eV/Å]
+
+a bc d            
+
+> MACE-ER-T2 MACE-ER-T1 DPA4C-ER Baseline Out of memory Periodic Open Forces +Z*pair
+> RTX 5090 B200 WPE Acceptance limit Model RMSE Baseline Baseline, FP64 heads
+
+Figure 2. Memory, capacity, fidelity and multi-GPU scaling. a , Peak memory per atom m = Mpeak /N for water on one NVIDIA GeForce RTX 5090 (32 GB dashed limit, exceeded region shaded). Model colors (MACE-ER-T2 red, MACE-ER-T1 orange, DPA4C-ER blue) apply across a–c. Gray markers show unoptimized baselines and crosses mark out-of-memory limits. 
+
+b, Largest executed system Nmax with Z∗ 
+
+> pair
+
+at every step for water and SrTiO 3 on one RTX 5090 (filled) and one NVIDIA B200 (open). c, Maximum per-atom energy (∆ E, top) and force (∆ F , bottom) deviations of MACE-ER-T2 and MACE-ER-T1 in water relative to an FP64 evaluation of the same checkpoint at identical coordinates (GPU fill as in b). Dashed lines mark acceptance limits (10 −5 eV/atom, 10 −4 eV ˚ A−1) and dotted lines mark DFT RMSEs. Gray markers at N = 1 ,536 show the FP32 baseline (filled) and FP32 with FP64 heads (open). The gray bar shows the deviation of qNEP evaluated with the Wisevolve Potential Engine (WPE) [35] from the same model evaluated with native GPUMD [36], both in FP32 and measured in this work. d, Mixed-precision step time per atom τ on one 8-GPU B200 node with distributed global solves (left) and droplet speed-up τFP64 /τ mixed (right). Periodic chignolin in water (teal circles, BioMol MACE-ER-T2, 2,148,768 atoms) and an open-boundary droplet (purple triangles, two-head MACE-ER-T2 water, 1,000,002 atoms) are shown without (solid, filled, Forces) and with (dashed, open, + Z∗
+
+> pair
+
+) the pair-response tensor. Dotted lines show ideal scaling and boxed numbers give 8-GPU speed-ups. 
+
+subsets across GPUs without exchanging intermediate neural activations, communicating only compact per-atom vectors and the electrostatic mesh at the global solve (see Methods). Figure 2d shows the mixed-precision step time per atom τ on one to eight NVIDIA B200 GPUs for a 2.1-million-atom periodic solvated chigno-lin box (BioMol MACE-ER-T2) and a 1.0-million-atom open-boundary water droplet (two-head MACE-ER-T2). For forces alone, scaling to eight GPUs accelerates the step by 7.7-fold for chignolin (96% parallel efficiency) and 6.8-fold for the droplet (85% efficiency). Evaluating 
+
+Z∗ 
+
+> pair
+
+at every step raises these eight-GPU speed-ups to 7.8-fold (98% efficiency) and 7.4-fold (93% efficiency), be-cause the response passes add tile-local compute without increasing the serial time of the global solve. Distributing the global electrostatic solve across GPUs keeps the un-parallelized serial time tG small (see Methods, Eq. (13)). The right panel of Fig. 2d compares mixed-precision and FP64 step times for the droplet across one to eight GPUs. 6−5 0 5
+
+DFT force [eV Å −1 ]
+
+−5 05    
+
+> Model force [eV Å −1 ]
+> −50 50 ΔF[meV Å −1 ]10 [%] −20 20
+> δE /N[meV] −20 20
+
+−2 0 2
+
+DFPT Z* 
+
+> αα
+
+[e]
+
+−2 −1 012
+
+> Model  Z*
+> αα  [e]
+
+0.076 e  
+
+> −0.8 0.8
+> Z*
+> αβ [e]−0.8 0.8
+
+10 3 10 4 10 5 10 6 10 7 10 8
+
+N [atoms] 
+
+10 −6 
+
+10 −4 
+
+10 −2 
+
+> τ [s/step/atom]
+
+67× 92×  
+
+> tstep = 100 s
+
+−5 0 5
+
+DFT force [eV Å −1 ]
+
+−5 05    
+
+> Model force [eV Å −1 ]
+> −500 500 ΔF[meV Å −1 ]30 [%] −150 150
+> δE /N[meV] −150 150
+
+−5 0 5
+
+DFPT Z* 
+
+> αα
+
+[e]
+
+−5 05
+
+> Model  Z*
+> αα  [e]
+
+0.302 e  
+
+> −2.5 2.5
+> Z*
+> αβ [e]−2.5 2.5
+
+10 4 10 5 10 6 10 7 10 8
+
+N [atoms] 
+
+10 −7 
+
+10 −6 
+
+10 −5 
+
+10 −4 
+
+10 −3  
+
+> τ [s/step/atom]
+> tstep = 100 s
+
+−10 0 10 
+
+DFT force [eV Å −1 ]
+
+−10 010     
+
+> Model force [eV Å −1 ]
+> −80 80 ΔF[meV Å −1 ]20 [%] −0.5 0.5
+> δE /N[keV] −0.5 0.5
+
+−2 0 2
+
+DFT Z* 
+
+> αα
+
+[e]
+
+−2 02
+
+> Model  Z*
+> αα  [e]
+
+0.067 e  
+
+> −1 1
+> Z*
+> αβ [e]−1 1
+
+Energy RMSE [meV/atom] 
+
+> 1.17 3.52 ≈0.72
+
+Force RMSE [meV Å −1 ]
+
+> 20.8 54.4 ≈15.3
+
+BEC RMSE [ e]
+
+> 0.067 0.164 0.071
+
+0 3 6
+
+DFT | μ| [ e Å] 
+
+036
+
+> Model | μ| [ e Å]
+
+0.088 e Å
+
+Water SrTiO 3
+
+BioMol 
+
+a b cd e fg h i j
+
+MACE-ER-T2 MACE-ER-T1 DPA4C-ER MACELES-OFF RTX 5090 B200 Baseline H OTi O Sr H C N O
+
+Figure 3. Model accuracy and performance. a–c, Water. d–f, SrTiO 3. a,d, MACE-ER-T2 forces against DFT. b,e,MACE-ER-T2 diagonal Born effective charges Z∗ 
+
+> αα
+
+against DFPT. c,f, Step time per atom τ versus N on one NVIDIA GeForce RTX 5090 (filled) and one NVIDIA B200 (open) for MACE-ER-T2 (red), MACE-ER-T1 (orange) and DPA4C-ER (blue), with dotted tstep = 100 s lines. Gray markers and arrows in c show unoptimized baselines and speed-ups. g–j, BioMol. g,MACE-ER-T2 forces on the 11,037 test structures. h, Z∗ 
+
+> αα
+
+on the 368-structure response pool. i, RMSE bars for MACE-ER-T2 (red), MACE-ER-T1 (orange) and MACELES-OFF (gray). The hatched MACELES-OFF energy and force bars combine the per-subset values of Ref. [18] with the subset composition of our test set. j, Dipole magnitudes |μ| of MACE-ER-T2 against DFT for 10,948 test structures with dipole labels. Force panels include species-resolved ∆ F histograms (upper left) and δE/N 
+
+parity relative to the DFT test mean (lower right, meV in a,d, keV in g). Born-charge panels include off-diagonal Z∗ 
+
+> αβ
+
+insets and nine-component RMSEs (energy and force RMSEs in Table 1). Models are trained on energies and forces alone, with one fitted scaling factor per periodic model and none for molecular models. 
+
+Mixed precision accelerates execution by 1.2- to 2.0-fold for forces alone and by 1.4- to 1.5-fold when Z∗ 
+
+> pair
+
+is eval-uated. 
+
+C. Model accuracy and performance 
+
+To evaluate accuracy and throughput, we bench-marked our models against DFT and density-functional perturbation theory (DFPT) across two periodic systems (bulk water and SrTiO 3) and the BioMol dataset of iso-7                                                                                               
+
+> Table 1. Capacity, speed and accuracy on one GPU. a ,Nmax is the largest executed system and τthe time per atom-step of the largest benchmark on one NVIDIA GeForce RTX 5090 (32 GB) or one NVIDIA B200 (180 GB), 20 warm-up and 60 timed NVE steps with an FP64 end-point check. b, Test RMSEs against DFT and DFPT, shaded from green (low) to red (high). Water uses 50 test structures of 192 atoms and SrTiO 31,445. Periodic Born charges carry one scaling factor per model, fitted on 65 water or eight SrTiO 3structures and evaluated on 100 water or 22 held-out SrTiO 3structures. BioMol Born charges are molecular and use no fitted scaling factor.
+> aCapacity and speed
+> Nmax τ(s/step/atom) System Model RTX 5090 B200 RTX 5090 B200 Water MACE-ER-T2 36M 83M 4 .52 ×10 −52.32 ×10 −5
+> MACE-ER-T1 81M 300M 3 .82 ×10 −62.23 ×10 −6
+> DPA4C-ER 37M 216M 1 .37 ×10 −78.12 ×10 −8
+> SrTiO 3MACE-ER-T2 30M 92M 4 .98 ×10 −53.25 ×10 −5
+> MACE-ER-T1 67M 299M 5 .68 ×10 −62.02 ×10 −6
+> DPA4C-ER 40M 231M 1 .31 ×10 −78.94 ×10 −8
+> bAccuracy (RMSE)
+> EFBEC System Model (meV/atom) (meV/˚ A) (e)Water MACE-ER-T2 0.440 9.71 0.076 MACE-ER-T1 0.328 18.80 0.056 DPA4C-ER 0.293 22.11 0.047 SrTiO 3MACE-ER-T2 0.700 27.99 0.302 MACE-ER-T1 4.01 49.47 0.473 DPA4C-ER 3.10 95.02 0.351 BioMol MACE-ER-T2 1.17 20.78 0.067 MACE-ER-T1 3.52 54.43 0.164
+
+lated molecules and clusters. We trained MACE-ER-T2 and MACE-ER-T1 for all three systems and DPA4C-ER for the two periodic systems, using only energies and forces. Table 1b lists the test-set root-mean-square errors (RMSEs) of each model against DFT energies and forces and DFPT (or finite-difference DFT) BECs. Across all three benchmarks, MACE-ER-T2 achieves the low-est force RMSEs, reducing errors by 43 to 62% relative to MACE-ER-T1. Its second interaction layer expands the local receptive field from 6 ˚ A (one layer, rc = 6 ˚ A) to 8 ˚ A (two layers, rc = 4 ˚ A) and captures higher-order many-body correlations that a single layer misses. Figure 3a,b compares the MACE-ER-T2 forces and BECs against DFT and DFPT for bulk water. MACE-ER-T2 achieves a force RMSE of 9.7 meV ˚ A−1 and, after calibrating one global scaling factor per periodic model, a BEC RMSE of 0.076 e (compared with 0.056 e
+
+for MACE-ER-T1 and 0.047 e for DPA4C-ER). Fig-ure 3d,e shows the corresponding SrTiO 3 parity plots, where MACE-ER-T2 achieves RMSEs of 28.0 meV ˚ A−1
+
+in force and 0.302 e in BEC. Compared with short-range counterparts sharing the same backbones and training data (SI Sec. 6), adding ELR (with staged fine-tuning for MACE-ER-T1) reduces the SrTiO 3 force RMSE by 21% for both MACE-ER-T1 (63.0 to 49.5 meV ˚ A−1) and DPA4C-ER (119.8 to 95.0 meV ˚ A−1), and lowers the water force RMSE of MACE-ER-T1 by 15% (22.2 to 18.8 meV ˚ A−1). The BioMol benchmark extends this evaluation to organic and biomolecular chemistry, spanning 198,696 training and 11,037 test C–H–O–N structures drawn from five subsets of the SPICE dataset [37] (DES370K monomers, DES370K dimers, dipeptides, solvated amino acids, and water clusters). Figure 3g–j compares the forces, BECs, and dipole magnitudes of BioMol MACE-ER-T2 against DFT references and baseline mod-els. On the 11,037 test structures, our compact 32-channel MACE-ER-T2 reaches an overall force RMSE of 20.8 meV ˚ A−1 (18.6 to 29.1 meV ˚ A−1 across subsets). For comparison, the 192-channel MACELES-OFF model achieves 11.7 to 25.3 meV ˚ A−1 on the full SPICE sub-sets [18] (Fig. 3i). On a 368-structure response pool span-ning the same five subsets, MACE-ER-T2 predicts DFT BECs without any fitted scaling factor to an RMSE of 0.067 e, compared with 0.071 e for MACELES-OFF and 0.164 e for MACE-ER-T1. MACE-ER-T2 achieves lower BEC RMSEs than MACELES-OFF in four of the five subsets, all except dipeptides (SI Sec. 6). Across 10,948 test structures, predicted dipole magnitudes agree with DFT to an RMSE of 0.088 e ˚A (Fig. 3j). Thus, with one-sixth the channel width of MACELES-OFF, MACE-ER-T2 yields slightly higher force errors but comparable BEC accuracy. Figure 3c,f plots the step time per atom τ = tstep /N 
+
+against system size N on one RTX 5090 and one B200. Above 10 5 atoms, τ plateaus for both MACE-ER models, because tile evaluation cost is independent of N and the tile count grows linearly with N . In bulk water on one B200, τ plateaus at 2 .3 × 10 −5 s/step/atom for MACE-ER-T2 and 2 .2 × 10 −6 s/step/atom for MACE-ER-T1, with comparable plateaus in SrTiO 3 (Table 1a). Be-cause the strictly local DPA4C backbone requires no mes-sage passing, DPA4C-ER reaches 8 .1×10 −8 s/step/atom in water on the B200, 286-fold faster than MACE-ER-T2. Within each tile, MACE-ER runs cuEquivariance tensor-product kernels [26] in 32-bit floating-point pre-cision (FP32) with tabulated radial functions, whereas DPA4C-ER evaluates forces and pair-response contribu-tions in a single fused edge kernel (SI Sec. 2). Relative to the unoptimized FP32 baselines on the same RTX 5090 with identical checkpoints (gray markers in Fig. 3c), ER-Stream accelerates 1,536-atom water runs by 67-fold for MACE-ER-T2 and 92-fold for MACE-ER-T1. 8 
+
+> D. Electrical response
+
+Beyond static BEC parity, we evaluated three physical observables governed by learned charges and their deriva-tives: the LO–TO phonon splitting and infrared reflectiv-ity of SrTiO 3, harmonic infrared spectra of water clus-ters, and macrodipoles of an extended peptide. In the polar oxide SrTiO 3, the macroscopic electric field gen-erated by polar lattice vibrations splits the longitudinal and transverse optical (LO and TO) phonons. Figure 4a– c compares the predicted LO–TO splitting and normal-incidence infrared reflectivity against PBE DFPT refer-ences. Each model combines its own force constants and calibrated BECs (one scaling factor per model) with the PBE DFPT electronic dielectric tensor of the same struc-ture [38, 39]. Across three held-out SrTiO 3 structures (SI Sec. 6), MACE-ER-T2 reproduces the LO–TO splitting with an RMSE of 1.7 to 2.9 cm −1. For the structure in Fig. 4a,b, MACE-ER-T2 achieves a splitting RMSE of 2.0 cm −1, compared with 5.2 cm −1 for MACE-ER-T1, 6.9 cm −1 for DPA4C-ER, and 14.1 cm −1 for short-range MACE-T1 (which predicts zero splitting). Corre-spondingly, the normal-incidence reflectivity predicted by MACE-ER-T2 closely tracks the DFPT reference across the Reststrahlen bands (Fig. 4c). The learned BECs therefore capture the coupling between polar phonons and the macroscopic electric field that governs the in-frared optical response of SrTiO 3.Figure 4d,e compares the harmonic infrared spectra of the water tetramer and pentamer computed with BioMol MACE-ER-T2 against ωB97M-D3(BJ)/def2-TZVPPD DFT at identical DFT-optimized geometries [40]. For the tetramer and pentamer, MACE-ER-T2 reproduces the harmonic frequencies to RMSEs of 10.3 and 10.7 cm −1
+
+and correlates with DFT mode intensities at Pearson 
+
+r = 0 .995 and 0.987, respectively. Without any fitted scaling factor, the learned charge response thus repro-duces the mode-resolved dipole derivatives that govern the vibrational infrared intensities of hydrogen-bonded water clusters. As an out-of-distribution test beyond the dipeptide size limit of the BioMol training set, Fig. 4f–h compares the learned charges, cumulative axial dipoles, and total dipoles of the decapeptide Ace–Ala 10 –NMe from BioMol MACE-ER-T2 against DFT. In the α-helix, peptide-unit dipoles align constructively along the chain axis (Fig. 4g) to produce a macrodipole of 38.5 D, compared with 42.0 D from DFT (Fig. 4h). In the β-strand, alternating peptide-unit dipoles largely cancel, yielding 7.0 D com-pared with 9.1 D from DFT. The learned charges thus distinguish the two secondary structures by their collec-tive dipole.  
+
+> E. Protein dynamics in explicit water
+
+To test ERStream on a solvated biomolecule where charged side chains, salt bridges, and water polariza-tion couple electrostatically, we simulated all-atom MD of the ten-residue β-hairpin chignolin (sequence GYD-PETGTWG, PDB 1UAO) [41] in explicit water. Each periodic box contains the peptide (net charge −2 e at pH 5.5), two NH +4 counterions for charge neutrality, and 27,692 water molecules (83,224 atoms), matching the 277 K temperature and 2 mM peptide concentration of the nuclear magnetic resonance (NMR) measurements (BMRB 5694). Reference DFT scans of ammonium– carboxylate pairs confirm no spurious proton transfer by BioMol MACE-ER-T2, and all ions retain their charge states throughout production MD (SI Sec. 7). We prop-agated four 1 ns replicas from distinct NMR ensemble structures with BioMol MACE-ER-T2 (about 1 ns per day per replica on two B200 GPUs) and repeated the same four trajectories with Amber ff14SB [42] and TIP3P water [43] as a classical baseline. Figure 5a shows a MACE-ER-T2 replica after 1 ns. The β-hairpin remains folded in all four MACE-ER-T2 replicas, with a mean backbone root-mean-square de-viation (RMSD) of 0.89 ˚ A from the first NMR struc-ture. Figure 5b compares the backbone 3J(H N, Hα)couplings back-calculated via the Karplus relation [44] against the NMR measurements. MACE-ER-T2 matches seven of the eight couplings within experimental uncer-tainty (RMSE 1.38 Hz), compared with four of eight for Amber ff14SB (RMSE 1.49 Hz). Hierarchical bootstrap resampling over replicas and 25 ps blocks yields overlap-ping 95% confidence intervals for the coupling RMSEs (1.01–1.99 Hz for MACE-ER-T2 versus 1.27–1.74 Hz for Amber), showing that the two ensembles are statistically indistinguishable on this metric. The two ensembles dif-fer most at Y2, T6, and W9, and both underestimate the G7 H α3 coupling of the turn. Figure 5c compares the effective interproton distances from both ensembles against the 172 deposited nuclear Overhauser effect (NOE) upper distance bounds. Both ensembles show two violations exceeding 0.5 ˚ A (both in-volving the W9 indole proton H ε3), with RMS violations of 0.082 ˚ A for MACE-ER-T2 and 0.084 ˚ A for Amber. Figure 5e presents the H α secondary chemical shifts pre-dicted with SPARTA+ [45]. MACE-ER-T2 yields an H α
+
+secondary-shift RMSE of 0.23 ppm (95% bootstrap in-terval 0.17–0.29 ppm), matching the 0.25 ppm valida-tion error of SPARTA+, whereas Amber ff14SB gives 0.34 ppm. Across these back-calculated NMR observ-ables, the MACE-ER-T2 ensemble is consistent with the solution structure of chignolin and matches or improves upon the Amber ff14SB/TIP3P baseline. ERStream thus scales a quantum-chemistry-trained long-range potential to explicit-solvent protein trajectories at the experimen-tal peptide concentration. To validate the learned charges directly on trajectory-sampled peptide conformations, we extracted 20 chigno-lin frames without solvent and compared their isolated-peptide dipoles from BioMol MACE-ER-T2 against 
+
+ωB97M-D3(BJ)/def2-TZVPPD DFT (Fig. 5d). With-out any fitted scaling factor, the unscaled learned-charge 90 5 10 15 
+
+Splitting RMSE [cm −1 ]
+
+Short-range MACE-T1 MACE-ER-T2 MACE-ER-T1 DPA4C-ER 14.1 2.0 5.2 6.9 
+
+> 584 547 646 492 228 24 333 360 291 386 349 276 207
+
+Polar mode, DFT ωTO [cm −1 ]
+
+020 40 60 
+
+> LO−TO splitting Δ ω [cm −1 ]
+
+01 MACE-ER-T2 
+
+01
+
+> Re fl ectivity
+> MACE-ER-T1
+
+100 300 500 700 900 
+
+Wavenumber [cm −1 ]
+
+01 DPA4C-ER 
+
+0 1000 2000 3000 4000 
+
+Wavenumber [cm −1 ]
+
+0123
+
+Tetramer r(I) = 0.995 Δν RMSE 10.3 cm −1   
+
+> 10 −3 10 0
+> DFT I
+> 10 −3
+> 10 0
+> Model  I
+
+0 1000 2000 3000 4000 
+
+Wavenumber [cm −1 ]
+
+0.0 0.5 1.0 1.5 
+
+Pentamer r(I) = 0.987 Δν RMSE 10.7 cm −1   
+
+> 10 −3 10 0
+> DFT I
+> 10 −3
+> 10 0
+> Model  I
+
+1 6 11 
+
+Peptide unit (N → C) 
+
+010 20 30 
+
+> Σ μ ∥ [D]
+> α-Helix
+> β-Strand
+
+|μ| μ ∥ |μ| μ ∥
+
+020 40 60 
+
+> Dipole moment [D]
+
+α-Helix β-Strand 
+
+> DFT ( ωB97M-D3(BJ)) BioMol MACE-ER-T2
+> −0.4 0.0 0.4
+> Learned charge [ e] IR intensity [ e2 amu −1 ]
+
+α-Helix β-Strand 
+
+a b cd ef g hDFT dipole BioMol MACE-ER-T2 dipole DFT (PBE) Short-range MACE-T1 MACE-ER-T2 MACE-ER-T1 DPA4C-ER DFT ( ωB97M-D3(BJ)) BioMol MACE-ER-T2 Intermolecular H−O−H bend O−H stretch 
+
+Figure 4. Electrical response from learned charges. a –c, SrTiO 3 LO–TO splitting and infrared reflectivity of a held-out structure. a, Splitting RMSE across 57 Γ-point optical modes (short-range MACE-T1 omits electrostatics and yields zero splitting). b, Splitting ∆ ω = ωLO − ωTO of the 13 modes with PBE splitting ≥ 10 cm −1 (gray bars, PBE). c, Normal-incidence reflectivity of the three long-range models (curves) against PBE (gray fill). d,e, Harmonic infrared spectra of the water tetramer (d) and pentamer ( e) from BioMol MACE-ER-T2 (red lines) and ωB97M-D3(BJ) DFT (gray fill) at identical DFT geometries, with bottom ticks marking mode wavenumbers. Log–log insets compare modes with non-zero DFT intensity I (dashed parity, shaded two-fold band) for intermolecular ( < 1,000 cm −1), H–O–H bend and O–H stretch modes, listing Pearson r(I) and frequency RMSE (∆ ν). f, Out-of-distribution Ace–Ala 10 –NMe α-helix and β-strand colored by BioMol MACE-ER-T2 learned charges, with DFT (gray) and model (orange) dipole arrows. g, Cumulative axial dipole P μ∥ of BioMol MACE-ER-T2 from the N to the C terminus. h, Total |μ| and μ∥ against DFT. Panels a–c apply one calibrated scaling factor per periodic model, whereas d–h use unscaled molecular charges. 10 dipoles agree with DFT to a mean absolute error of 1.5 D in magnitude ( r = 0 .996) and a mean angular deviation of 4 ◦. 
+
+> F. Water droplets and surface wetting
+
+To simulate isolated systems without periodic images (e.g., droplets and nanoparticles), ERStream retains the same step partition and replaces only the periodic SPME stage with an open-boundary electrostatic solver. In-stead of evaluating the erf-screened Coulomb sum of Eq. (11) directly at O(N 2) cost, ERStream splits the kernel into a short-ranged real-space pair sum and a smooth long-range term evaluated by zero-padded fast Fourier transform (FFT) convolution [46]. This split solver scales as O(N log N ), reproduces the direct sum to within 5 .3 × 10 −5 eV ˚ A−1 in force at one million atoms (see SI Sec. 5), and distributes across GPUs alongside the spatial tiles. We evaluated this open-boundary solver at scale by simulating an isolated 10-million-atom water droplet at 300 K using the bulk-water head of the two-head MACE-ER-T2 water model on eight B200 GPUs. Following 63 ps of equilibration, we ran 60 ps of Nos´ e–Hoover pro-duction dynamics (removing evaporated molecules be-yond 600 ˚ A once at 38 ps) and averaged radial charge profiles over 1 to 53 ps (SI Sec. 3). Below, we report projected learned charges scaled by the calibrated fac-tor |s| = 5 .5398 and give radii relative to the equimolar radius Re = 313 .8 ˚ A. Figure 5f–h shows the equatorial RMS molecular charge and surface snapshot ( f ), radial atomic and molec-ular charge-density profiles in 1 ˚ A shells ( g), and shell-resolved molecular charge distributions ( h). The droplet develops a negative subsurface atomic charge-density layer reaching −0.049 e nm −3 roughly 4 ˚ A inside Re,beneath a hydrogen-enriched positive outer layer peak-ing at +0 .068 e nm −3. The molecular charge density exhibits the same double layer ( −0.031 e nm −3 subsur-face minimum and +0 .050 e nm −3 surface peak; Fig. 5g), showing that whole surface molecules carry net positive charge above a negatively charged subsurface layer while the droplet interior remains neutral. This layer sequence agrees qualitatively with Liang and Yang [47], who simu-lated a 10,327-molecule droplet using a polarizable model trained explicitly on MP2 charges. ERStream thus re-solves interfacial charge layering in isolated systems at the 10-million-atom scale without charge-label training. For multi-element solid–liquid interfaces, we deployed a separately trained long-range model (Interface MACE-ER) without modifying the engine. Interface MACE-ER is a one-layer, 64-channel model with code-specific read-out heads trained on RPBE-D3(BJ) energies and forces of water, ice, solid surfaces, and interfaces [48, 49] (see Methods and SI Sec. 1). We placed 558,234-molecule water nanodroplets on graphite (3.2 million atoms) and polytetrafluoroethylene (PTFE, 3.4 million atoms) and propagated each for 200 ps at 300 K on eight B200 GPUs, switching from periodic to slab electrostatics af-ter 50 ps (SI Sec. 3). Figure 5i,j shows the final droplet profiles and contact lines at 200 ps. Averaged over 190 to 200 ps, the contact angles are 74 .7◦ ±0.7◦ on graphite and 113 .4◦ ± 1.8◦ on PTFE. ERStream thus extends learned-charge MD to multi-element solid–liquid interfaces at the multi-million-atom scale.  
+
+> III. DISCUSSION
+
+In conventional evaluations of charge-aware MLIPs, retaining the forward neural computation graph of ev-ery atom across the global electrostatic solve creates an 
+
+O(N d ) activation memory wall. ERStream removes this bottleneck by discarding tile activations after the for-ward charge prediction and passing only one raw charge 
+
+qraw  
+
+> i
+
+and one electrostatic adjoint wi per atom across the global electrostatic solve to evaluate local forces and the pair-response tensor Z∗
+
+> pair
+
+. This forward–solve–reverse step decomposition confines the neural workspace to a single tile of B atoms, so system-wide GPU memory scales with the persistent per-atom state mfloor (Eq. (2)) rather than with the feature dimension d or interac-tion depth T . Single-GPU capacity is therefore decou-pled from the computational complexity of the equivari-ant backbone. Across DPA4C-ER, MACE-ER-T1 and MACE-ER-T2, the step time varies by a factor of 286 on one NVIDIA B200. Yet, all three models accommo-date 83 to 300 million water atoms with full pair-response evaluation at every step (Table 1). Evaluating long-range electrostatics and BECs at hundred-million-atom scales brings collective electrical phenomena within reach of MLIP-based molecular dy-namics. In ferroelectric superlattices, polar vortices and skyrmions span tens of nanometers [50, 51], while at electrochemical interfaces, electric double layers couple electrode charge to the bulk electrolyte over comparable screening lengths [52]. Because the BEC tensors deter-mine the forces induced by an applied electric field [53], simulations at this scale could follow polarization switch-ing, ion migration and electrothermal heat transport un-der bias in nanoscale devices [54]. In aqueous solution, large periodic boxes allow biomolecules to be simulated at experimental peptide concentrations and temperatures, as shown by our chignolin trajectories at 2 mM and 277 K, which are consistent with measured NMR ob-servables (Fig. 5). With potentials trained for extreme pressures and temperatures, charge-aware simulations at this scale could also model superionic water in ice-giant interiors [55] and predict the infrared spectra of astro-physical ices [56] and planetary water plumes [57] probed by space-based infrared spectroscopy. Rematerializing tile activations across the global elec-trostatic solve evaluates the exact computational graph of the trained checkpoint without modifying model pa-rameters or truncating long-range interactions. In dou-11 β1
+
+β2turn Tyr2 Trp9 40 60 
+
+DFT | μ| [D] 
+
+40 60  
+
+> Model | μ| [D]  MAE 1.5 D
+> r= 0.996 angle 4° Isolated peptide
+
+β1 β2turn 369
+
+> 3J(H N, H α)[Hz]  Hα2Hα3
+
+Within uncertainty 7 of 8 4 of 8 G1 Y2 D3 P4 E5 T6 G7 T8 W9 G10 −0.4 0.0 0.4 
+
+> ΔδHα
+> [ppm]
+
+RMSE 0.23 ppm 0.34 ppm 20 0 20 
+
+Restraints 
+
+−3 −2 −1 01
+
+> reff  − rupper  [Å]
+> MACE-ER-T2 2 of 172 RMS 0.082 Å Amber 2 of 172 RMS 0.084 Å
+> violation > 0.5 Å
+
+a b cd e
+
+BioMol MACE-ER-T2 Amber ff 14SB Experiment (BMRB 5694) ± uncertainty 100 Å 
+
+Re
+
+Re10 Å 53 ps 
+
+−0.05 0.00 0.05 
+
+> ρq [e nm −3 ]
+
+Re
+
+> atoms molecules
+
+225 275 325 
+
+r, rCOM [Å] 
+
+66 68 70 
+
+> xH [%]
+> 2:1
+
+−0.4 0.0 0.4 
+
+qmol [e] 
+
+0246
+
+> P(qmol ) [e −1 ]
+> rCOM
+> 0–298 Å 305–307 Å 309–311 Å 313–315 Å 317–319 Å
+
+0.06 0.08 
+
+σ(qmol ) [e] 
+
+−0.2 0.0 0.2 
+
+qmol [e] 
+
+f g hGraphite θ = 74.7° ± 0.7° 10 nm 
+
+> 74.7°
+> zs
+> 1 nm
+
+PTFE θ = 113.4° ± 1.8° 
+
+> 113.4°
+> zs
+
+i j
+
+Figure 5. Protein dynamics and water at interfaces. a–e, Chignolin in water at 277 K (four 1 ns replicas) comparing BioMol MACE-ER-T2 (red circles), Amber ff14SB (orange diamonds) and NMR experiment (BMRB 5694, navy). a, BioMol MACE-ER-T2 structure at 1 ns with nearest water molecules. b, Backbone couplings 3J(H N, Hα) showing replica means (markers), ranges (bars), experiment ± uncertainty (navy lines, blue boxes) and couplings matched only by MACE-ER-T2 (pink columns). c, NOE distance excesses reff − rupper across 172 restraints (MACE-ER-T2 left, Amber right), with violations 
+
+> 0.5 ˚ A shaded and marked alongside RMS violations. d, Isolated-peptide dipole magnitudes |μ| of 20 frames (DFT versus unscaled learned charges), shaded by replica, with a ±5% band. e, Secondary chemical shifts ∆ δHα. f –h, Isolated 10-million-atom water droplet at 300 K (two-head MACE-ER-T2 bulk-water head, scaled charges, 1–53 ps average). f, RMS molecular charge σ(qmol ) in equatorial slab |z| < 10 ˚ A (left) and surface snapshot at 53 ps colored by qmol (right). g, Radial charge density 
+
+ρq of atoms versus r (solid) and molecules versus rCOM (dashed, top), and hydrogen percentage xH (bottom, dotted 2:1 line). Dashed lines in f and g mark the equimolar radius Re. h, Distributions P (qmol ) across rCOM shells. i,j, Water nanodroplets on graphite ( i) and PTFE ( j) at 300 K with Interface MACE-ER, after 200 ps. Left, a 1.2 nm slice through the droplet axis, cut at 45 ◦ to the chains for PTFE. Right, the magnified right contact line, showing the contact plane zs (dotted), the fit band (shaded) and the contact angle θ (blue lines, mean ± s.d. over 190–200 ps). 12 ble precision (FP64), tiled execution reproduces whole-system force evaluations to within 6 × 10 −15 eV ˚ A−1,matching floating-point rounding precision. In mixed precision, where the equivariant backbone runs in FP32 while readouts, charge projection and the electrostatic solve remain in FP64, forces deviate by at most 8 .5 ×
+
+10 −5 eV ˚ A−1 from the FP64 reference across all water and SrTiO 3 benchmarks. This numerical deviation is 230 to 12,000 times smaller than the corresponding force RMSEs of the models against DFT. With memory bounded near the per-atom floor, prac-tical simulations are governed by the trade-off between model accuracy and step time. The nearest charge-aware engine at comparable system sizes is the Wisevolve Po-tential Engine (WPE) running qNEP [35], which eval-uates forces and BECs from analytical derivatives of a compact local descriptor. In our benchmarks on one RTX 5090, WPE executes qNEP with BECs for up to 8.9 million water atoms at 1 .6 × 10 −8 s/step/atom, run-ning six to nine times faster than DPA4C-ER, whereas our equivariant model designs prioritize higher force and response accuracy [21]. Trained on the same SCAN water dataset as qNEP, MACE-ER-T2 achieves a force RMSE of 17.8 meV ˚ A−1, compared with 70 to 76 meV ˚ A−1 for qNEP (SI Sec. 5). The two engines thus target different regimes of the speed–accuracy frontier, while ERStream accommodates four to nine times more water atoms (36 to 81 million) on the same 32 GB GPU. Within ERStream, the time per MD step similarly sets the accessible simulation timescale for each archi-tecture. The strictly local DPA4C-ER is the fastest of our three models at 8 .1 × 10 −8 s/step/atom on one NVIDIA B200, delivering about 0.5 ns per day for one million atoms at a 0.5 fs time step. At 216 million water atoms, this throughput drops to about 2.5 ps per day, meaning that hundred-million-atom runs currently serve as capacity benchmarks or short relaxations rather than long production trajectories. At the high-accuracy end, MACE-ER-T2 retains full O(3) equivariant tensor prod-ucts over a two-hop neighborhood and yields the lowest force RMSEs across all three benchmarks (Table 1b), but runs 286 times slower than DPA4C-ER. Most of this cost arises from evaluating the two-hop pair-response tensor 
+
+Z∗ 
+
+> pair
+
+via sequential forward-mode strain tangents, which lengthens each MACE-ER-T2 step six- to ninefold com-pared with evaluating energies and forces alone (Fig. 2d). A microsecond trajectory of a million-atom solvated pro-tein, the timescale on which fast-folding proteins fold [58], remains beyond single-node throughput. Streaming spatial tiles with activation rematerializa-tion across the global electrostatic solve requires two structural properties of the interatomic potential. First, the site energy Ei and raw learned charge qraw  
+
+> i
+
+of each atom must depend only on neighbors within a finite re-ceptive field T r c. Second, the local neural network and the global electrostatic solver must couple exclusively through low-dimensional per-atom scalars, here qraw  
+
+> i
+
+in the forward pass and the electrostatic adjoint wi in the reverse pass. Self-consistent charge-equilibration poten-tials such as the fourth-generation high-dimensional neu-ral network potential [15] and global-attention architec-tures [59–61] violate these locality conditions by coupling all atoms through a system-wide charge-equilibration matrix or all-to-all attention layers. By contrast, we ex-pect any long-range MLIP that pairs a finite-range lo-cal backbone with a global electrostatic stage coupled through a few scalars or vectors per atom to remain streamable at arbitrary feature dimension d and finite interaction depth T .For distributed execution across GPUs, ERStream adopts a different communication architecture from message-passing engines such as Tessera and DistM-LIP [23, 24], which distribute deep short-range graph net-works by exchanging intermediate node features across domain boundaries at every interaction layer. To reach a 23 ˚ A receptive field without an explicit electrostatic term, Tessera stacks four message-passing layers and transfers 14 kB of hidden features per boundary atom at each layer. Because ERStream delegates long-range inter-actions to the explicit electrostatic solve over learned charges, its equivariant backbones require only one or two interaction layers with a local reach of 6 to 8 ˚ A(SI Sec. 1). Each GPU can therefore evaluate the halos of its tiles directly from atomic coordinates rather than exchanging intermediate layer features, reducing inter-GPU communication on a node to 72 bytes per atom per step outside the global solve (Eq. (12), or 144 bytes with Z∗
+
+> pair
+
+). Extending ERStream across multiple nodes would replace the single-node position broadcast with spatial domain decomposition that exchanges only co-ordinates, forces and pair-response contributions within the 6 to 8 ˚ A boundary halo between neighboring nodes. The global SPME or free-space electrostatic solve would then run on a distributed three-dimensional FFT mesh, while the local–global interface across the solve remains a single scalar charge qraw  
+
+> i
+
+and adjoint wi per atom. Finally, we envision that replacing the O(3) tensor products inside each tile with faster equivariant opera-tions that keep a finite receptive field and a scalar cou-pling to the solve, such as the SO(2) convolutions of eSEN and DPA4 [32, 62] accelerated by low-precision matrix-multiplication emulation [63], would directly reduce the tile evaluation time. In parallel, multiple-time-step in-tegration could evaluate the slower multi-hop forces and pair-response tensor at a larger outer time step [64]. In summary, ERStream removes the activation mem-ory wall of charge-aware MLIPs by decoupling tiled neu-ral evaluation from the global electrostatic solve through activation rematerialization, without altering the trained potential. This execution schedule evaluates long-range forces and the pair-response tensor at every step within a tile-bounded memory footprint on a single GPU and scales across multiple GPUs on a node. With memory bounded near the per-atom floor, the wall-clock time per MD step now determines the accessible simulation timescales. Combining this streaming execution archi-13 tecture with faster equivariant kernels and algorithm– hardware co-design will further extend the timescale reach of device-scale charge-aware atomistic simulations. 
+
+> METHODS
+
+Electrostatic barrier partition. The total energy of a long-range MLIP with learned charges is the sum of short-range and long-range terms, E = ESR + ELR . The local network ϕ maps the atomic numbers Zj and posi-tions rj within the dependency neighborhood Ni of each atom i to the site energy and the raw learned charge [21], 
+
+ESR = X
+
+> i
+
+Ei, qraw  
+
+> i
+
+= ϕq ({Zj , rj }j∈N i ), (4) where the dependency reach is T r c for MACE-ER with T
+
+interaction layers and the descriptor cutoff rc for DPA4C-ER [18, 21]. The charges are learned from reference ener-gies and forces without charge labels, as in Ref. [17]. For a system of N atoms, the raw charges are neutralized to the prescribed total charge Q by the projection 
+
+qi = Π Q(qraw )i = qraw  
+
+> i
+
++ Q − P 
+
+> ℓ
+
+qraw 
+
+> ℓ
+
+N , (5) whose Jacobian is the symmetric projector P = IN −
+
+11 ⊤/N , with IN the N ×N identity matrix and 1 the N -vector of ones. Under periodic boundary conditions with cell matrix h, the projected charges q interact through a Gaussian-screened Coulomb kernel evaluated by smooth particle-mesh Ewald (SPME) [65] with splitting param-eter α, yielding the long-range energy ELR (r, h, q). The total force on atom j comprises three terms [21], 
+
+Fj = − ∂E SR 
+
+∂rj
+
+− ∂E LR 
+
+∂rj q
+
+− X
+
+> i
+
+wi
+
+∂q raw 
+
+> i
+
+∂rj
+
+wi ≡ ∂E LR 
+
+∂q raw 
+
+> i
+
+(6) the short-range force, the electrostatic force at fixed charges and the local charge-response force. The charge adjoint is w = P⊤ ∂E LR /∂ q and incorporates the deriva-tive of the neutrality projection in Eq. (5). For peri-odic models, we evaluate the polarization and Born effec-tive charges (BECs) using the rescaled charges ˜ qi = s q i,where s is a signed calibration factor. The BEC of atom 
+
+i decomposes into a direct charge contribution and a charge-response contribution, 
+
+Z∗ 
+
+> i
+
+= ˜ qi I + s
+
+2
+
+X 
+
+> j̸=i
+
+
+
+rij ⊗ ∂q raw 
+
+> i
+
+∂rij 
+
+− rji ⊗ ∂q raw 
+
+> j
+
+∂rji 
+
+
+
+= s Z∗
+
+> pair ,i
+
+,
+
+(7) where ⊗ denotes the outer product. The global charge projection cancels from the pairwise response term, which therefore acts on the raw charges. The tensor 
+
+Z∗ 
+
+> pair
+
+is the unscaled pair-response tensor that the en-gine returns at every step, with the projected charge 
+
+qi in its direct term. Its pairwise term sums to zero over all atoms. Z∗ 
+
+> pair
+
+therefore obeys the acoustic sum rule P 
+
+> i
+
+Z∗ 
+
+> pair ,i
+
+= Q I, which the FP64 evaluations of the test structures satisfy to 8 × 10 −14 e for water and 6 × 10 −15 e for SrTiO 3. Following Ref. [21], we fit s
+
+for each periodic model as the least-squares slope of the DFPT BECs against the pair-response tensor on a cali-bration set and keep it fixed for evaluation. We report its square, εfit = s2, in SI Table S18. Equations (4)–(7) define the three stages of one MD step (Fig. 1a and Algorithm 1), (r, h) ϕ
+
+−−→ (ESR , qraw ),
+
+(r, h, qraw ) ΠQ, SPME , P⊤
+
+−−−−−−−−−−−→ (ELR , q, FLR , σLR , w),
+
+(r, h, q, w) VJP ϕ, ∂ qraw /∂ r
+
+−−−−−−−−−−−−→ (F, σ, Z∗
+
+> pair
+
+),
+
+(8) where FLR and σLR are the force and stress at fixed charges. ERStream executes the first and third stages se-quentially over spatial tiles, and the second stage remains the only system-wide computation. Across the partition between the local and global stages, ERStream passes only the raw learned charges qraw and the scalar adjoints 
+
+w, FP64 scalars of 8 bytes per atom each. Atomic geome-try, neighbor structures, the FP64 reciprocal-space mesh and the output arrays remain system-sized, whereas ev-ery neural activation is confined to a single tile. 
+
+Rematerialized tile streaming. The partition at the electrostatic barrier confines every neural activation to one tile. Tiles are contiguous ranges of B atoms in a fixed atom order. MACE-ER-T2 sorts atoms by the Morton key of their cell-list bin, MACE-ER-T1 uses the input configuration order, and DPA4C-ER schedules atoms in cell order. A tile owns one such range and alone writes the site energies, learned charges, and pair-response ten-sors of its atoms. Its halo is the complete dependency neighborhood of the owned atoms to depth T r c, with periodic images entering through lattice translations of the edge vectors (Fig. 1c). Interaction layer ℓ of T up-dates only the nodes within ( T − ℓ) rc of an owned atom. For MACE-ER-T2, a tile holds its owned atoms and a halo of two shells: an inner shell of atoms within rc of an owned atom and an outer shell of atoms within rc of the inner shell (Fig. 1c). The first interaction layer reads both shells and updates the inner shell and the owned atoms. The second reads the inner shell and updates the owned atoms only. When the pair-response tensor is evaluated in a periodic cell, periodic images enter the tile as distinct nodes at r + nh , with n an integer lattice vec-tor. The neural layers run in FP32. Geometry, output heads, charges and the accumulation of forces and pair-response tensors use FP64, as does the electrostatic solve, which evaluates SPME with cuFFT. Geometry, neigh-bor data, charges, adjoints and outputs stay resident as system-sized buffers. The SPME mesh is a single FP64 14 array that holds the real-space grid and, after an in-place transform, its half-spectrum. The forward sweep evalu-ates the local network tile by tile, writes the short-range energies and raw learned charges of the owned atoms, and immediately discards all intermediate activations. After the global solve, the reverse sweep rebuilds each tile’s activations from the retained coordinates and neighbor structure, evaluates the derivatives in Eqs. (6) and (7), and accumulates them into system-sized output arrays in FP64 before releasing the tile. This schedule applies ac-tivation rematerialization [66, 67] across the global elec-trostatic barrier (Fig. 1b). The neural working set scales with B and is independent of N , and the tiled sweeps re-turn the same outputs as a single evaluation of the whole system, up to floating-point rounding and accumulation order. For a compact tile whose owned atoms fill a cube of edge LB = ( B/ρ )1/3 at number density ρ, the halo is the shell of thickness T r c around it and adds the halo factor 
+
+h(B) = 
+
+
+
+1 + 2 T r c
+
+LB
+
+3
+
+− 1, LB =
+
+ Bρ
+
+1/3
+
+, (9) to the evaluated atoms. Tiles of other shapes have a larger surface and a larger halo. The forces cost 2 [1 + h(B)] forward evaluations per owned atom and step, one half of which is the cost of rematerialization, and the response passes add to this. The tile workspace is W (B) = O B [1 + h(B)] d. Larger tiles reduce both the halo factor h(B) and the kernel-launch count while in-creasing the workspace W (B). The tile size is chosen per device and model from this trade-off. A planner selects the number of tiles from the structure and the available device memory, and the user can also set it explicitly. Adopted values and ablations are given in SI Sec. 5 and 8. 
+
+Local Jacobian contractions. The reverse sweep con-tracts the local Jacobian ∂qraw /∂ r of each rebuilt tile twice. The (1 , w)-weighted contraction gives the forces and virial in Eq. (6) in one reverse-mode pass for any interaction depth. The unweighted contraction gives the charge-response contribution in Eq. (7), and its evalu-ation depends on the dependency reach of the network (Algorithm, lines 7–13, and Fig. 1d). For MACE-ER-T2, each learned charge depends on atoms two hops away. Its Jacobian couples all atoms of the dependency neighborhood, and storing it explic-itly would scale quadratically with the neighborhood size. ERStream evaluates the pair-response tensor with-out materializing this Jacobian. The charge-response sum in Eq. (7) contains two terms. The row term, P  
+
+> j̸=i
+
+rij ⊗ ∂q raw  
+
+> i
+
+/∂ rij , collects the derivatives of the charge of atom i with respect to the positions of its neigh-bors, which form row i of the Jacobian ∂qraw /∂ r. The column term collects the derivatives of the neighboring charges with respect to the position of atom i, which form column i. The row term equals the derivative of 
+
+qraw  
+
+> i
+
+with respect to a homogeneous strain ϵ applied to the environment of atom i,
+
+X 
+
+> j̸=i
+
+rij ⊗ ∂q raw 
+
+> i
+
+∂rij 
+
+= ∂q raw 
+
+> i
+
+∂ϵ ϵ=0 
+
+, rij → (I + ϵ) rij , (10) where rij = rj −ri and j runs over the dependency neigh-borhood of atom i. Because qraw  
+
+> i
+
+is rotation-invariant, this tensor is symmetric, and ERStream obtains its six independent components by propagating six strain tan-gents in forward mode (JVP) through the rebuilt tile. ERStream accumulates the column term in a separate centered evaluation of the same tile. The atom-index symmetrization in Eq. (7) is applied when the contri-butions of all tiles are summed. The force contraction, column evaluation, and six tangent passes execute se-quentially on one rebuilt tile, and each pass releases its computational graph before the next begins. Each tan-gent pass costs about one forward evaluation of the tile, and the peak memory is bounded by a single compu-tational graph of the tile. On several GPUs, the same tensor is obtained for any dependency reach from four tile VJPs and nine strain JVPs (SI Sec. 5). For MACE-ER-T1 and DPA4C-ER, the dependency reach is one cutoff and the Jacobian is edge-local. Each learned charge depends only on the edge vectors rij of its own atom, and one further reverse-mode pass with a unit cotangent on the charge output returns every edge derivative ∂q raw  
+
+> i
+
+/∂ rij of the tile. Both terms of Eq. (7) follow from these edge derivatives. In MACE-ER-T1 the force and response passes share the rebuilt tile graph. The strictly local DPA4C-ER contracts the force and re-sponse terms in a single fused edge kernel (SI Sec. 2). 
+
+Linear memory floor. The persistent state of Eq. (2) comprises the positions and velocities (48 bytes per atom), the raw charges and adjoints (16 bytes) and the forces, projected charges and pair-response tensors (104 bytes), together with κ = K3/N points of the FP64 SPME mesh per atom and mgraph bytes per atom for the neighbor structure (Fig. 1b). MACE-ER holds a cell list of O(N ) storage as its only persistent neighbor state and builds the edges of a tile when the tile is evaluated. DPA4C-ER holds a compressed neighbor graph of 5 bytes per edge slot (SI Sec. 2). The tile workspace W (B) of Eq. (3) follows from the halo factor of Eq. (9). To approach mfloor in practice, ERStream assigns ex-plicit lifetimes to temporary system-sized buffers, stores the SPME reciprocal-space grid as a half-spectrum in a shared FFT workspace, restricts the intermediate buffers of the output heads to the owned atoms, and evaluates the memory model of Eq. (3) for every stage before allo-cation (SI Sec. 2 and 5). 
+
+Free-space electrostatics. Under open boundary con-ditions, periodic images and the reciprocal-space SPME mesh are absent, and only the global stage of Eq. (8) 15 changes. The long-range energy is the erf-regularized Coulomb sum 
+
+ELR = C
+
+2
+
+X
+
+> i̸=j
+
+qiqj
+
+erf( αr ij )
+
+rij 
+
+, (11) where C = 1 /(4 πε 0) = 14 .3996 eV ˚ A e−2 is the Coulomb constant, which also enters the periodic SPME energy, and α is the Gaussian screening parameter. The global stage evaluates Eq. (11) in FP64 together with the neu-trality projection Π Q and the complete charge adjoint 
+
+w. The potential and its gradient at each site are com-puted in one pass per step and provide ELR , w, and 
+
+FLR . The direct sum costs O(N 2) operations. For larger systems, a free-space solver splits the kernel as erf( αr )/r = [erf( αr ) − erf( βr )] /r + erf( βr )/r with β < α .The first term is short-ranged and is summed over pairs within a cutoff. The second term is smooth and is eval-uated on a uniform mesh by a zero-padded FFT convo-lution [46]. Atoms outside the mesh box interact with every atom through the direct sum. The split lowers the cost to O(N log N ) at a bounded deviation from Eq. (11) (SI Sec. 5). Single-point evaluations that exceed device memory partition the direct sum through host memory. 
+
+Multi-GPU execution. The partition at the electro-static barrier also defines how a step is distributed over several GPUs. Each GPU runs one process of the same program (single program, multiple data), evaluates the local network for its share of the atoms together with their halos, and takes part in the exchange of per-atom vectors around the global solve. MACE-ER distributes tiles. Each GPU evaluates every P -th tile of a spatially ordered tile sequence, where periodic cells are divided into the boxes of a fractional-coordinate grid, reordered so that the tiles of each GPU carry similar cost, and iso-lated systems into Morton-ordered chunks of B atoms. Halo atoms and layer features remain on the GPU that evaluates them, and no GPU holds the edge list of the whole system. All GPUs take part in the global solve, through a slab decomposition of the SPME reciprocal sum for periodic cells and of the long-range part of the split free-space solver for isolated systems. DPA4C-ER, which is strictly local, assigns one spatial domain with its cutoff halo to each GPU in periodic cells and evaluates the global solve on the first GPU. For both backbones, the remaining exchange of a step is confined to system-sized vectors. Positions and charge adjoints are broadcast from the first GPU over the NVIDIA Collective Commu-nications Library (NCCL), and site energies, raw charges and forces of the owned atoms are reduced onto it. In FP64 the exchange amounts to 
+
+mx = 24 + 8 
+
+| {z } 
+
+> broadcast
+
++ 16 + 24 
+
+| {z }
+
+> sum
+
+= 72 bytes per atom (12) with a further 72 bytes per atom when the pair-response contributions are summed. A distributed solve adds charge broadcast and the reduction of partial potentials and fields (40 bytes per atom for SPME), plus transposes of the charge mesh, which scale with the number of mesh points. None of these terms depends on the feature di-mension d or the interaction depth T . Exchanging layer features at domain boundaries instead grows with both. The step time on P GPUs decomposes as 
+
+t(P ) ≃ tG + tL
+
+P + tx(P ), (13) where tG is the part of the global solve that does not shrink with P , tL the evaluation of all tiles on one GPU, and tx the exchange of Eq. (12). The tile workspace 
+
+W (B) and the halo factor h(B) of Eq. (9) apply per GPU. The first GPU additionally holds the system-sized state of Eq. (2) and receives the reductions, so its mem-ory sets the capacity on several GPUs. The tiled multi-GPU evaluation reproduces the whole-graph evaluation to FP64 round-off. The global solve bounds the speed-up by 1 + tL/t G.
+
+DFT calculations. We generated candidate configu-rations for Interface MACE-ER with MD using founda-tion models, then selected 1,935 structures by applying DIRECT sampling separately to each structural cate-gory [31, 68, 69]. We labeled these configurations at the RPBE-D3(BJ) level [48, 49]: GPU4PySCF for 220 isolated clusters [70, 71], VASP for 385 solid configura-tions [38], and ABACUS for 1,330 liquid, ice and interface configurations [72]. The DFT labels for the 1,345 slab and interface configurations were computed with 20 ˚ Aof vacuum and a dipole correction normal to the slab (SI Sec. 1). We trained Interface MACE-ER on energies and forces with a separate short-range energy head for each code and one charge head shared across all codes. Frames labeled by the same code use the same short-range head regardless of the long-range sum. During training, we evaluated the long-range energy with the di-rect erf-screened Coulomb sum for isolated clusters, with three-dimensional SPME for fully periodic frames, and with SPME and the Yeh–Berkowitz correction for slab frames [73]. For the SrTiO 3 Born effective charges and electronic dielectric tensors, we performed PBE DFPT calculations with VASP for 30 structures, using the pseu-dopotentials and settings of the training labels [38, 39]. 
+
+> DATA AVAILABILITY
+
+The water, SrTiO 3, C–H–O–N, BioMol, and qNEP wa-ter datasets are available from Refs. [18, 19, 29, 37, 74, 75] and the repositories cited there. The chignolin structure and NMR data are available from the Protein Data Bank (1UAO) and the Biological Magnetic Resonance Data Bank (5694). All datasets, trained models, and anal-ysis code generated in this work will be released upon acceptance. 16 
+
+CODE AVAILABILITY 
+
+ERStream is available at https://github.com/ AM3GroupHub/ERStream under the GNU Lesser Gen-eral Public License v3.0 and will be archived on Zen-odo upon publication. The MACE-ER and DPA4C-ER model code is available at https://github. com/AM3GroupHub/mace-lr and https://github.com/ AM3GroupHub/deepmd-lr .
+
+ACKNOWLEDGMENTS 
+
+This work was supported in part by the AI2050 pro-gram at Schmidt Sciences (Grant G-25-69776 and Com-puting Fund) and the NUS High Performance Computing facility (NUSREC-HPC-00001). 
+
+AUTHOR CONTRIBUTIONS 
+
+X.Y. and P.Z. conceived and designed the research. X.Y. developed the ERStream engine and codebase. Y.C. contributed to large-scale MD simulations and inter-preted the results. X.Y. and P.Z. wrote the manuscript with input from Y.C. All authors contributed to discus-sions. 
+
+[1] S. Falletta, A. Cepellotti, A. Johansson, C. W. Tan, M. L. Descoteaux, A. Musaelian, C. J. Owen, and B. Kozinsky, Unified differentiable learning of electric response, Nat. Commun. 16 , 4031 (2025). [2] A. Gomez, W. H. Thompson, and D. Laage, Neural-network-based molecular dynamics simulations reveal that proton transport in water is doubly gated by se-quential hydrogen-bond exchange, Nat. Chem. 16 , 1838 (2024). [3] K. Joll, P. Schienbein, K. M. Rosso, and J. Blumberger, Machine learning the electric field response of condensed phase systems using perturbed neural network potentials, Nat. Commun. 15 , 8192 (2024). [4] A. Montenegro, C. Dutta, M. Mammetkuliev, H. Shi, B. Hou, D. Bhattacharyya, B. Zhao, S. B. Cronin, and A. V. Benderskii, Asymmetric response of interfacial wa-ter to applied electric fields, Nature 594 , 62 (2021). [5] R. Wang, M. Souilamas, A. Esfandiar, R. Fabregas, S. Benaglia, H. Nevison-Andrews, Q. Yang, J. Nor-mansell, P. Ares, G. Ferrari, A. Principi, A. K. Geim, and L. Fumagalli, In-plane dielectric constant and con-ductivity of confined water, Nature 646 , 606 (2025). [6] A. Gao and R. C. Remsing, Self-consistent determination of long-range electrostatics in neural network potentials, Nat. Commun. 13 , 1572 (2022). [7] J. Behler and M. Parrinello, Generalized neural-network representation of high-dimensional potential-energy sur-faces, Phys. Rev. Lett. 98 , 146401 (2007). [8] A. P. Bart´ ok, M. C. Payne, R. Kondor, and G. Cs´ anyi, Gaussian approximation potentials: the accuracy of quantum mechanics, without the electrons, Phys. Rev. Lett. 104 , 136403 (2010). [9] L. Zhang, J. Han, H. Wang, R. Car, and W. E, Deep potential molecular dynamics: A scalable model with the accuracy of quantum mechanics, Phys. Rev. Lett. 120 ,143001 (2018). [10] I. Batatia, D. P. Kov´ acs, G. N. C. Simm, C. Ortner, and G. Cs´ anyi, MACE: higher order equivariant message passing neural networks for fast and accurate force fields, in Advances in Neural Information Processing Systems ,Vol. 35 (2022) pp. 11423–11436. [11] B. Kozinsky, A. Musaelian, A. Johansson, and S. Batzner, Scaling the leading accuracy of deep equivari-ant models to biomolecular simulations of realistic size, in Proceedings of the International Conference for High Performance Computing, Networking, Storage and Anal-ysis (2023) pp. 1–12. [12] W. Jia, H. Wang, M. Chen, D. Lu, L. Lin, R. Car, W. E, and L. Zhang, Pushing the limit of molecular dynam-ics with ab initio accuracy to 100 million atoms with machine learning, in SC20: International Conference for High Performance Computing, Networking, Storage and Analysis (2020) pp. 1–14. [13] A. Grisafi and M. Ceriotti, Incorporating long-range physics in atomic-scale machine learning, J. Chem. Phys. 
+
+151 , 204105 (2019). [14] D. M. Anstine and O. Isayev, Machine learning inter-atomic potentials and long-range physics, J. Phys. Chem. A 127 , 2417 (2023). [15] T. W. Ko, J. A. Finkler, S. Goedecker, and J. Behler, A fourth-generation high-dimensional neural network po-tential with accurate electrostatics including non-local charge transfer, Nat. Commun. 12 , 398 (2021). [16] L. Zhang, H. Wang, M. C. Muniz, A. Z. Panagiotopou-los, R. Car, and W. E, A deep potential model with long-range electrostatic interactions, J. Chem. Phys. 156 ,124107 (2022). [17] D. S. King, D. Kim, P. Zhong, and B. Cheng, Machine learning of charges and long-range interactions from en-ergies and forces, Nat. Commun. 16 , 8763 (2025). [18] D. Kim, X. Wang, S. Vargas, P. Zhong, D. S. King, T. Jaffrelot Inizan, and B. Cheng, A universal augmenta-tion framework for long-range electrostatics in machine learning interatomic potentials, J. Chem. Theory Com-put. 21 , 12709 (2025). [19] P. Zhong, D. Kim, D. S. King, and B. Cheng, Ma-chine learning interatomic potential can infer electrical response, npj Comput. Mater. 11 , 384 (2025). [20] T. Li, J. Xue, L. Zhang, D. Zhang, and H. Wang, Uni-versal machine-learning molecular dynamics at the speed of empirical potentials (2026), arXiv:2608.19041. 17 
+
+[21] Y. Chen, X. Yu, H. Song, X. Wang, Z. Li, Z. Xia, J. Chen, and P. Zhong, Scalable long-range machine learning in-teratomic potentials with electrical response for atomistic material modeling (2026), arXiv:2610.23643. [22] Y. Park, J. Kim, S. Hwang, and S. Han, Scalable parallel algorithm for graph neural network interatomic poten-tials in molecular dynamics simulations, J. Chem. Theory Comput. 20 , 4857 (2024). [23] K. Han, B. Deng, A. Barati Farimani, and G. Ceder, DistMLIP: A distributed inference platform for ma-chine learning interatomic potentials, in Interna-tional Conference on Learning Representations (2026) arXiv:2506.02023. [24] A. Kan, J. Zhang, H. Yin, H. Li, O. Fu, X. Chen, L. Huang, Z. Wang, L. Li, J. Cheng, A. Jiang, J. Zhao, and J. Zhang, Ab initio accuracy beyond the cutoff: Dis-tributed message-passing equivariant attention at tens-of-millions-of-atom scale (2026), arXiv:2611.06122. [25] L. Fu, Z. Feng, Y. Li, H. Du, X. He, J. Wu, K. Bao, Y. Zhang, Z. Deng, Z. Lu, and B. Zhu, Train for ac-curacy, execute at scale: Architecture-preserving infer-ence for equivariant atomistic foundation models (2026), arXiv:2610.01036. [26] NVIDIA, cuEquivariance: CUDA kernels for equivariant neural networks (2025), software; accessed 20 October 2026. [27] NVIDIA, ALCHEMI Toolkit-Ops, version 0.5.0 (2026), software release, 13 October 2026; accessed 20 October 2026. [28] A. Gholami, Z. Yao, S. Kim, C. Hooper, M. W. Mahoney, and K. Keutzer, AI and memory wall, IEEE Micro 44 ,33 (2024). [29] Z. Fan, B. Tang, E. Berger, E. Berger, E. Fransson, K. Xu, Z. Yan, Z. Liu, Z. Song, H. Dong, S. Chen, L. Li, Z. Wang, Y. Zhu, J. Wiktor, and P. Erhart, qNEP: A highly efficient neuroevolution potential with dynamic charges for large-scale atomistic simulations, J. Chem. Theory Comput. 22 , 4787 (2026). [30] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, et al. ,A foundation model for atomistic materials chemistry, J. Chem. Phys. 163 , 184110 (2025). [31] B. M. Wood, M. Dzamba, X. Fu, M. Gao, M. Shuaibi, L. Barroso-Luque, K. Abdelmaqsoud, V. Gharakhanyan, J. R. Kitchin, D. S. Levine, K. Michel, A. Sriram, T. Co-hen, A. Das, A. Rizvi, S. J. Sahoo, Z. W. Ulissi, and C. L. Zitnick, UMA: A family of universal models for atoms, in Advances in Neural Information Processing Systems ,Vol. 38 (2025) pp. 143528–143564. [32] T. Li, W. Li, A. Peng, J. Xue, L. Zhang, D. Zhang, and H. Wang, DPA4: pushing the accuracy-cost frontier of interatomic potentials with EMFA SO(2) convolution (2026), arXiv:2606.02419. [33] J. L. A. Gardner, D. F. Thomas du Toit, C. Ben Mah-moud, Z. Faure Beaulieu, V. Juraskova, L.-B. Pa¸ sca, L. A. M. Rosset, F. Duarte, F. Martelli, C. J. Pickard, and V. L. Deringer, Distillation of atomistic founda-tion models across architectures and chemical domains (2025), arXiv:2506.10956. [34] I. Amin, Y. Jian, N. Kumar, C. Zhang, J. Lai, C. S. Mezerkor, A. M. Melemed, J. R. Thurston, N. P. Das-gupta, J. D. Bazak, E. J. Crumlin, S. Blau, and A. S. Krishnapriyan, Distilling large-scale machine learning in-teratomic potentials to predict long-timescale electrolyte transport properties (2026), arXiv:2610.39513. [35] H. Bu and Z. Fan, Wisevolve Potential Engine: Machine-learning molecular dynamics at 100 million atom-steps per second on a single GPU (2026), arXiv:2610.17366. [36] Z. Fan, Y. Wang, P. Ying, K. Song, J. Wang, Y. Wang, Z. Zeng, K. Xu, E. Lindgren, J. M. Rahm, A. J. Gabourie, J. Liu, H. Dong, J. Wu, Y. Chen, Z. Zhong, J. Sun, P. Erhart, Y. Su, and T. Ala-Nissila, GPUMD: A package for constructing accurate machine-learned po-tentials and performing highly efficient atomistic simula-tions, J. Chem. Phys. 157 , 114801 (2022). [37] P. Eastman, P. K. Behara, D. L. Dotson, R. Galvelis, J. E. Herr, J. T. Horton, Y. Mao, J. D. Chodera, B. P. Pritchard, Y. Wang, G. De Fabritiis, and T. E. Markland, SPICE, a dataset of drug-like molecules and peptides for training machine learning potentials, Sci. Data 10 , 11 (2023). [38] G. Kresse and J. Furthm¨ uller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set, Phys. Rev. B 54 , 11169 (1996). [39] G. Kresse and D. Joubert, From ultrasoft pseudopoten-tials to the projector augmented-wave method, Phys. Rev. B 59 , 1758 (1999). [40] Q. Sun, X. Zhang, S. Banerjee, P. Bao, M. Barbry, N. S. Blunt, N. A. Bogdanov, G. H. Booth, J. Chen, Z.-H. Cui, et al. , Recent developments in the PySCF program package, J. Chem. Phys. 153 , 024109 (2020). [41] S. Honda, K. Yamasaki, Y. Sawada, and H. Morii, 10 residue folded peptide designed by segment statistics, Structure 12 , 1507 (2004). [42] J. A. Maier, C. Martinez, K. Kasavajhala, L. Wickstrom, K. E. Hauser, and C. Simmerling, ff14SB: Improving the accuracy of protein side chain and backbone parameters from ff99SB, J. Chem. Theory Comput. 11 , 3696 (2015). [43] W. L. Jorgensen, J. Chandrasekhar, J. D. Madura, R. W. Impey, and M. L. Klein, Comparison of simple potential functions for simulating liquid water, J. Chem. Phys. 79 ,926 (1983). [44] B. V¨ ogeli, J. Ying, A. Grishaev, and A. Bax, Limits on variations in protein backbone dynamics from pre-cise measurements of scalar couplings, J. Am. Chem. Soc. 
+
+129 , 9377 (2007). [45] Y. Shen and A. Bax, SPARTA+: a modest improvement in empirical NMR chemical shift prediction by means of an artificial neural network, J. Biomol. NMR 48 , 13 (2010). [46] R. W. Hockney and J. W. Eastwood, Computer Simula-tion Using Particles (Adam Hilger, Bristol, 1988). [47] Q. Liang and J. Yang, Polarizable water model with ab initio neural network dynamic charges and sponta-neous charge transfer, J. Chem. Theory Comput. 21 ,3360 (2025). [48] B. Hammer, L. B. Hansen, and J. K. Nørskov, Improved adsorption energetics within density-functional theory using revised Perdew-Burke-Ernzerhof functionals, Phys. Rev. B 59 , 7413 (1999). [49] S. Grimme, S. Ehrlich, and L. Goerigk, Effect of the damping function in dispersion corrected density func-tional theory, J. Comput. Chem. 32 , 1456 (2011). [50] A. K. Yadav, C. T. Nelson, S. L. Hsu, Z. Hong, J. D. Clarkson, C. M. Schlep¨ utz, A. R. Damodaran, P. Shafer, E. Arenholz, L. R. Dedon, D. Chen, A. Vishwanath, A. M. Minor, L. Q. Chen, J. F. Scott, L. W. Martin, and R. Ramesh, Observation of polar vortices in oxide superlattices, Nature 530 , 198 (2016). 18 
+
+[51] S. Das, Y. L. Tang, Z. Hong, et al. , Observation of room-temperature polar skyrmions, Nature 568 , 368 (2019). [52] X. Wang, J. Chen, Z. Zeng, F. Stein, J. Lim, and B. Cheng, Ion-modulated structure, proton transfer, and capacitance in the Pt–water electric double layer, npj Comput. Mater. 12 , 371 (2026). [53] E. Stocco, C. Carbogno, and M. Rossi, Electric-field driven nuclear dynamics of liquids and solids from a multi-valued machine-learned dipolar model, npj Com-put. Mater. 11 , 304 (2025). [54] K. Aryana, J. A. Tomko, R. Gao, E. R. Hoglund, T. Mimura, S. Makarem, A. Salanova, M. S. B. Hoque, T. W. Pfeifer, D. H. Olson, J. L. Braun, J. Nag, J. C. Read, J. M. Howe, E. J. Opila, L. W. Martin, J. F. Ihlefeld, and P. E. Hopkins, Observation of solid-state bidirectional thermal conductivity switching in antiferro-electric lead zirconate (pbzro 3), Nat. Commun. 13 , 1573 (2022). [55] B. Cheng, M. Bethkenhagen, C. J. Pickard, and S. Hamel, Phase behaviours of superionic water at planetary con-ditions, Nat. Phys. 17 , 1228 (2021). [56] S. K. Trumbo and M. E. Brown, The distribution of CO 2
+
+on Europa indicates an internal source of carbon, Science 
+
+381 , 1308 (2023). [57] G. L. Villanueva, H. B. Hammel, S. N. Milam, V. Kof-man, S. Faggi, C. R. Glein, R. Cartwright, L. Roth, K. P. Hand, L. Paganini, J. Spencer, J. Stansberry, B. Holler, N. Rowe-Gurney, S. Protopapa, G. Strazzulla, G. Li-uzzi, G. Cruz-Mermy, M. El Moutamid, M. Hedman, and K. Denny, JWST molecular mapping and characteriza-tion of Enceladus’ water plume feeding its torus, Nat. Astron. 7, 1056 (2023). [58] K. Lindorff-Larsen, S. Piana, R. O. Dror, and D. E. Shaw, How fast-folding proteins fold, Science 334 , 517 (2011). [59] T. Kreiman, Y. Bai, F. Atieh, E. Weaver, E. Qu, and A. S. Krishnapriyan, Transformers discover molecular structure without graph priors (2025), arXiv:2510.02259. [60] J. T. Frank, S. Chmiela, K.-R. M¨ uller, and O. T. Unke, Machine learning global atomic representations with Eu-clidean fast attention, Nat. Mach. Intell. 8, 388 (2026). [61] E. Qu, B. M. Wood, A. S. Krishnapriyan, and Z. W. Ulissi, A recipe for scalable attention-based MLIPs: un-locking long-range accuracy with all-to-all node attention (2026), arXiv:2603.06567 [cs]. [62] X. Fu, B. M. Wood, L. Barroso-Luque, D. S. Levine, M. Gao, M. Dzamba, and C. L. Zitnick, Learning smooth and expressive interatomic potentials for physical prop-erty prediction, in Proceedings of the 42nd International Conference on Machine Learning , Proceedings of Ma-chine Learning Research, Vol. 267 (2025) pp. 17875– 17893, arXiv:2502.12147. [63] D. Lu, A. Maeder, A. N. Ziogas, M. Luisier, and M. Kaniselvan, Accelerating SO(2)-equivariant mate-rials models through low-precision emulation (2026), arXiv:2610.35164. [64] M. Tuckerman, B. J. Berne, and G. J. Martyna, Re-versible multiple time scale molecular dynamics, J. Chem. Phys. 97 , 1990 (1992). [65] U. Essmann, L. Perera, M. L. Berkowitz, T. Darden, H. Lee, and L. G. Pedersen, A smooth particle mesh Ewald method, J. Chem. Phys. 103 , 8577 (1995). [66] T. Chen, B. Xu, C. Zhang, and C. Guestrin, Train-ing deep nets with sublinear memory cost (2016), arXiv:1604.06174. [67] P. Jain, A. Jain, A. Nrusimha, A. Gholami, P. Abbeel, K. Keutzer, I. Stoica, and J. E. Gonzalez, Checkmate: Breaking the memory wall with optimal tensor remate-rialization, in Proceedings of Machine Learning and Sys-tems , Vol. 2 (2020) pp. 497–511, arXiv:1910.02653. [68] I. Batatia, C. Lin, J. Hart, E. Kasoar, A. M. Elena, S. W. Norwood, T. Wolf, and G. Cs´ anyi, Cross learning be-tween electronic structure theories for unifying molecu-lar, surface, and inorganic crystal foundation force fields (2025), arXiv:2510.25380. [69] J. Qi, T. W. Ko, B. C. Wood, T. A. Pham, and S. P. Ong, Robust training of machine learning interatomic potentials with dimensionality reduction and stratified sampling, npj Comput. Mater. 10 , 43 (2024). [70] X. Wu, Q. Sun, Z. Pu, T. Zheng, W. Ma, W. Yan, et al. ,Enhancing GPU-acceleration in the Python-based simu-lations of chemistry frameworks, WIREs Comput. Mol. Sci. 15 , e70008 (2025). [71] R. Li, Q. Sun, X. Zhang, and G. K.-L. Chan, Introduc-ing GPU acceleration into the Python-based simulations of chemistry framework, J. Phys. Chem. A 129 , 1459 (2025). [72] P. Li, X. Liu, M. Chen, P. Lin, X. Ren, L. Lin, C. Yang, and L. He, Large-scale ab initio simulations based on systematically improvable atomic basis, Comput. Mater. Sci. 112 , 503 (2016). [73] I.-C. Yeh and M. L. Berkowitz, Ewald summation for systems with slab geometry, J. Chem. Phys. 111 , 3155 (1999). [74] B. Schmiedmayer and G. Kresse, Derivative learning of tensorial quantities—predicting finite temperature in-frared spectra from first principles, J. Chem. Phys. 161 ,084703 (2024). [75] P. Wisesa, T. Tadano, and W. A. Saidi, Deep-learning neural network potentials for titanate perovskites, Com-put. Mater. Sci. 250 , 113719 (2025).

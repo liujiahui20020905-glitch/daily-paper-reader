@@ -1,0 +1,560 @@
+Title: Agentic Deep Elastic Strain Engineering of Semiconductor Electronic Properties
+
+URL Source: https://arxiv.org/pdf/2611.35316v1
+
+Published Time: Mon, 30 Nov 2026 01:33:29 GMT
+
+Number of Pages: 24
+
+Markdown Content:
+# Agentic Deep Elastic Strain Engineering of Semiconductor Electronic Properties 
+
+Preprint 
+
+Zhe Shi 
+
+Department of Materials Science and Engineering Massachusetts Institute of Technology Cambridge, MA 02139, USA 
+
+shizhe1@mit.edu 
+
+# Abstract 
+
+Deep elastic strain engineering (ESE) seeks the strain tensor that reaches a target electronic property at the least elastic energy. Machine-learning surrogates made this six-dimensional search tractable, but each campaign still needs an expert to pose the constrained problem and check the answer. We delegate that step to large-language-model (LLM) agents. A designer agent converts a one-sentence target into a constrained inverse problem and solves it through first-principles active learning on a valley-resolved, symmetry-equivariant surrogate. An independent verifier agent re-checks each candidate with valley-sampled hybrid-functional (HSE06) band edges and elastic stability. On pre-registered held-out tasks for Si and diamond, 8 of 10 agent runs and 8 of 9 runs of a scripted, LLM-free version of the same toolkit returned verified designs, whereas constrained Bayesian optimization, lacking a higher-fidelity check, never met the diamond 2 eV target at full HSE06. The verified states include a multiaxial diamond state that reaches 2 eV at about half the elastic energy of ⟨110 ⟩ uniaxial tension, and a phonon-stable direct-gap Si state that needs 35–40% less energy than the published triaxial route evaluated at the same level of theory. Because the LLM-free version matched the agent’s success count, reliability in these runs came from the toolkit and the verification loop; the LLM’s contribution was to turn a one-sentence goal into a correct constrained problem. Pairing a language model that formalizes the problem with deterministic search tools and an independent higher-fidelity verifier offers a template for verifiable autonomous inverse design beyond strain engineering. 
+
+Keywords deep elastic strain engineering · large language model agents · inverse design · Bayesian optimization ·
+
+semiconductors 
+
+# 1 Introduction 
+
+Elastic strain is a continuous, reversible and six-dimensional control over the properties of a crystal, from its band structure and carrier transport to its thermal, magnetic and chemical behavior. In nanoscale and confined Si and in nanoscale diamond it can be pushed to strains of several percent before relaxation [1–6]: Si nanowires can be stretched repeatedly beyond 10% elastic tensile strain, and individual wires reach about 16% [1]; bent single-crystal diamond nanoneedles reach local tensile strains near 9% [2]; and microfabricated diamond bridges hold about 7.5% uniform tension, rising to 9.7% after geometry optimization [3]. Strain at these scales also steers exciton transport in semiconductor microwires [7] and couples mechanical motion to single spins in diamond [8], and diamond anvils sustain multimegabar pressures [9, 10]. These strains are an order of magnitude beyond the roughly 1% of commercial strained-Si technology, so strain becomes a six-component design variable rather than a perturbation [11, 12]. This regime is deep elastic strain engineering (ESE). The questions it poses are inverse ones: which strain tensor reaches a target property at the least elastic energy, and is that state physically admissible? Machine-learning surrogates trained on first-principles data made such questions answerable over the full six-dimensional (6D) strain tensor. Neural networks trained on Perdew–Burke–Ernzerhof (PBE) data, fused with a smaller set computed in the GW approximation, predicted the electronic band gap to within about 8 meV and exposed the indirect-to-direct arXiv:2611.35316v1 [cond-mat.mtrl-sci] 25 Nov 2026 Agentic deep elastic strain engineering Preprint 
+
+and semiconductor-to-metal transitions of Si [13]. That study also introduced the bandgap density of states and its lower envelope, which gives the least elastic energy density ℎ needed to reach a target gap. A physics-informed convolutional neural network later learned whole band structures, effective masses and Pareto fronts for diamond from about 35,000 PBE and 6,000 GW calculations, with active learning [14]. Related machine-learning surrogates mapped the 6D phonon-stability boundary of diamond and the strain dependence of its lattice thermal conductivity [15] and identified strain routes to metallize diamond [16]. Three difficulties remained. First, the gap landscape is non-smooth. The gap is the lowest of several conduction valleys ( Δ, L, Γ) measured from the valence-band maximum, so its isosurfaces carry ridgelines and corners where the conduction-band minimum (CBM) switches valley [13]. A smooth regressor fitted directly to 𝐸 g must learn these kinks from data: it needs many training points and is least accurate exactly at the valley crossings, where the direct-gap and semiconductor-to-metal transitions occur. Second, each campaign was expert-orchestrated: a specialist translated the physical goal into objectives and constraints, chose sampling domains, fidelity mixing, model architectures and active-learning rounds, and interpreted valley crossings by hand, so every new question meant rebuilding the pipeline. Third, physical admissibility and conventions were handled in separate, expert-run steps. Elastic and phonon stability were screened before or after the property calculations, for example with a separately learned phonon-stability boundary [15], rather than imposed inside the search, and the level of theory and the strain-measure conventions (Green–Lagrange or linear strain, tensor or engineering shear) were set by hand. A slip in such a convention yields a plausible number rather than an error message. Both the computing and the expertise were costly: each study first built a global map from thousands of first-principles calculations, from which an expert read off targets [13, 14], translated them into constraints and checked the result. A user with a target property but without that expertise, such as an experimentalist, could not easily pose a new question. An agent that turns a one-sentence goal into a constrained problem and runs a directed search for it, without first building a global map, would lower this barrier, provided that its formalization and its answers can be checked. Large-language-model (LLM) agents now operate density-functional-theory (DFT) workflows [17–19]. They also predict and generate materials from language [20], acquire and accumulate their own research skills [21] and run closed-loop design, either directly over DFT [22] or with learned surrogate models [23]. Closer to the present problem, invertible neural networks have inverse-designed the MoS 2 band gap under strain and field without a language model [24], and in a two-agent Creator–Inspector scheme for physics-constrained constitutive models, adding the inspecting agent raised the share of generated models that pass all physical-constraint checks [25]. LLMs used directly as Bayesian optimizers, by contrast, can ignore experimental feedback and lose to classical methods [26]. Two gaps remain: agents have not yet been applied to inverse design over a continuous strain tensor, and their reliability for such design is rarely measured. This work addresses both gaps for deep ESE. First, we build an agentic framework in which a designer agent formalizes a plain-language target as an inverse problem over the full strain tensor and drives a first-principles campaign to solve it, and an independent verifier agent re-checks the answer. As language models used as Bayesian optimizers have not yet matched classical methods [26], the search itself is left to a deterministic optimizer. Each campaign is a directed search for one goal rather than a global map: the 14 agent campaigns used 50–134 budget units each (one unit is one PBE calculation; Section 2) and 3.6–146 min of wall-clock time (Section 3.7). These costs are not comparable with those of a global map, which answers many questions at once; the point is that no map or hand-built pipeline is needed before the first question. Second, we evaluate the framework on pre-registered tasks and tolerances (Section 3.6) and ask two questions: does the agent turn natural-language ESE goals into correct constrained problems, and, once the problem is posed, does the language model add reliability beyond that of its toolkit and verification loop? We score the first with an automated rubric (Section 4.4) and address the second with end-to-end campaigns compared with constrained Bayesian optimization (cBO) given an expert, the agent’s or a naive formalization, and with a scripted, LLM-free run of the same toolkit (Section 4.3). 2Agentic deep elastic strain engineering Preprint     
+
+> Figure 1. Agentic deep-ESE framework. The harness passes a one-sentence goal to the designer agent, which formalizes it, runs an active-learning campaign and hands one candidate to an independent verifier agent; a rejection returns to the designer with its reason (one feedback round). Both agents call a scoped Model Context Protocol (MCP) tool layer: verify_hse and elastic_stability
+> are available to the verifier only (tool costs in Table 1). The colors keep one meaning in all figures: blue, the agent and this work; green, verification and stability; red, rejection; purple, the MCP tools and the LLM judges; a gold star, a verified agent state.
+
+# 2 Agentic framework 
+
+The framework runs two LLM agents, a designer and an independent verifier, inside a deterministic harness (Fig. 1). 
+
+• Harness. It is deterministic code, not an agent: it hosts the two agents and owns the budget, isolation and control flow. 
+
+• Designer (LLM agent). Given a target property in natural language, it states the constrained inverse problem (objective, constraints, strain subspace, level of theory), runs the campaign that solves it and proposes a candidate strain. 
+
+• Verifier (LLM agent). It re-checks the designer’s answer from first principles and alone holds the two tools that settle acceptance, full-HSE06 band edges (valley-sampled; Section 3.3) and elastic stability, and runs both on every candidate it accepts. The designer and verifier run as separate headless (non-interactive, scripted) agent sessions, here in Claude Code (Section 3.7), although any agent runtime that runs headless and calls tools through the Model Context Protocol (MCP) would serve. The two sessions share no context: the verifier sees only the task, the designer’s formalization and the candidate strain, never the designer’s reasoning. A rejection returns the verifier’s findings to the designer for one further round. Both agents act only through an MCP server [27], a standard interface that exposes typed functions to a language model. They have no file, shell or web access, which is confirmed from each session’s initialization record. The tools are typed and unit-checked (Green–Lagrange strain, Voigt order, tensor shear, fractions) and are listed in Table 1. 3Agentic deep elastic strain engineering Preprint                                             
+
+> Table 1. MCP tools available to the designer and verifier agents, with their cost in budget units (1 unit = one PBE calculation; 150 units per run, shared by both agents). Tools that cost 0 run no DFT.
+> Tool Function Designer Verifier Cost (units)
+> describe_material reference data, conventions, costs and remaining budget ✓✓0
+> sample_strains Latin-hypercube strain samples (no DFT) ✓0
+> run_dft PBE DFT with valley-resolved band edges and ℎ✓✓1 per PBE point
+> fit_surrogate fits the valley-resolved surrogate to the run’s DFT points
+> ✓0
+> query_surrogate surrogate gap, its uncertainty, ℎand CBM valley ✓0
+> propose_active_learning proposes new strains for DFT (Section 3.4) ✓0
+> optimize_strain deterministic multi-start constrained optimizer ✓0
+> map_envelope surrogate lower and upper envelopes of the gap vs ℎ✓0
+> verify_hse full-HSE06 band edges at one strain ✓15
+> elastic_stability elastic-stability criteria from DFT stresses ✓12
+> log_finding appends a finding to the run’s notebook ✓✓0
+
+The language model never does the numerical search: it chooses the objective, constraints, subspace, bounds, robustness margin and level of theory, and optimize_strain solves the problem the language model posed. Every tool call that runs a calculation is charged against a fixed budget of 150 units per run (one unit is the cost of one PBE calculation), shared by designer and verifier (costs in Table 1). A content-addressed cache avoids recomputing identical states. A cache hit is charged like a miss and returns identical output, so the cache changes neither a run’s charges nor its results. Each run has its own data store, ledger and notebook, and its full transcript is kept, including every tool call and result. 
+
+# 3 Methods 
+
+3.1 First-principles calculation settings 
+
+We use Quantum ESPRESSO 7.6 [28, 29] with the PBE functional [30] and PseudoDojo norm-conserving pseudopoten-tials [31]. The cutoffs are 50 Ry for Si and 100 Ry for diamond. Calculations use two-atom primitive cells and an 8 × 8 × 8Monkhorst–Pack 𝑘 -mesh (10 × 10 × 10 for the benchmark sets of Section 4.1; convergence tests in Supplementary Section S9). Internal coordinates are relaxed in the fixed strained cell. Occupations use Marzari–Vanderbilt smearing of 0.005 Ry (0.002 Ry in HSE06 calculations), so metallic states such as those of tasks T1 and H3 (Table 2) are well defined. Strain is the Green–Lagrange strain tensor 𝜺 , applied through the rotation-free deformation gradient 𝑭 = (𝑰 + 2𝜺 )1/2,and the elastic energy density is ℎ = [𝐸 (𝜺 ) − 𝐸 0]/ 𝑉 0, where 𝐸 is the total energy of the cell and 𝐸 0 and 𝑉 0 are the energy and volume of the unstrained cell. As validation, PBE gives a lattice parameter 𝑎 0 = 5.4689 Å and a bulk modulus 𝐵 = 88 .3 GPa for Si, and 3.5724 Å and 432.3 GPa for diamond. 
+
+3.2 Valley-resolved band edges 
+
+Conduction-band valleys are tracked in the unstrained cubic frame. Reduced 𝑘 -coordinates are invariant under homogeneous strain, so the same labels apply at every strain. Γ and the four L points are time-reversal-invariant momenta and are read directly; each Δ valley is located on its Γ–X line and then refined on a local stencil. The gap is the lowest conduction-valley energy minus the valence-band maximum, and a uniform-grid check flags any minimum outside the tracked valleys. At zero strain the Si CBM lies at 0.843 (2𝜋 /𝑎 0) along Γ–X, with 𝐸 g (PBE ) = 0.607 eV, and the diamond CBM at 0.723 (2𝜋 /𝑎 0), with 𝐸 g (PBE ) = 4.173 eV. 
+
+3.3 Absolute gaps 
+
+This work tests whether an agent can pose and run a deep-ESE campaign correctly, not how accurately gaps can be computed; earlier deep-ESE studies already reached GW-level gap accuracy with machine-learning surrogates [13, 14]. We therefore use an inexpensive, transparent protocol whose known error is itself part of the test, because the verifier has to catch it. PBE underestimates gaps, so absolute targets use a rigid per-valley shift, the “HSE scissor”, taken from zero-strain HSE06 calculations [32, 33] ( 𝑛 𝑞 = 4, i.e. a 4 × 4 × 4 𝑞 -mesh for Fock exchange; 8 × 8 × 8 𝑘 -mesh) and used during search. For Si the shifts are Γ +0.764 eV, L +0.763 eV and Δ +0.582 eV, giving 𝐸 g (HSE06 ) = 1.189 eV; for diamond they are Γ +1.391 eV, L +1.562 eV and Δ +1.099 eV, giving 5.272 eV. A gap obtained this way is the HSE-scissor gap. Critical states are re-evaluated with HSE06 at their own strain, on an 8 × 8 × 8 𝑘 -mesh without 4Agentic deep elastic strain engineering Preprint 
+
+symmetry, with 𝑛 𝑞 = 4, a Fock-exchange cutoff twice the wavefunction cutoff and a self-consistent-field (SCF) threshold of 10 −9 Ry. The comparison arms used 10 −7 Ry and an equal Fock cutoff, a difference that changes gaps by less than 1 meV. The HSE06 − PBE difference is evaluated at grid points of each valley ( Γ, L and 0.75 (2𝜋 /𝑎 0) for Δ) and added to the PBE valley minima. “Full HSE06” in this paper means this valley-sampled evaluation, neither a dense-mesh HSE06 band structure nor a search for the band extrema at the HSE06 level; its difference from the HSE-scissor gap is the scissor error. Taking the Δ correction at 2/3 or 5/6 of the way along Γ–X on a 12 × 12 × 12 grid instead of at 0.75 changes the gaps of the H1 agent state and the bracketing ⟨110 ⟩ states by at most 0.03 eV, all in the same direction (1.972–2.004 eV for the H1 agent state). In the strained diamond states of H1 the PBE minimum of the lowest Δ valley lies at X; taking the correction there lowers the gaps of two of the three accepted H1 states to 1.962 eV (agent) and 1.964 eV (scripted), 6–8 meV below the window, and changes the verdict of no other state checked: the other agent and scripted H1 states (including the H1 reference, 1.994 eV), the cBO-agent H1 state and every Si T1 and H3 state (Supplementary Section S10). Scoring keeps the evaluation at 0.75 (2𝜋 /𝑎 0) used throughout; scored at X, the held-out counts would be 7 of 10 and 7 of 9. The ±0.03 eV window of H1 is a tolerance of this protocol, not an estimate of its accuracy. 
+
+3.4 Surrogate 
+
+One neural-network ensemble per valley family is evaluated in that valley’s own symmetry frame. Each ensemble has five fully connected networks (three hidden layers of 64 SiLU units), trained with Adam for 600 epochs (cosine-annealed learning rate from 5 × 10 −3) on strains scaled by 20; a separate ensemble predicts ℎ. Invariance under the valley’s stabilizer group is exact through group averaging ( 𝐷 4ℎ for Δ, 𝐷 3𝑑 for L, 𝑂 ℎ for Γ and for ℎ). The inputs include the Bir–Pikus invariants [34], which let the Γ networks follow the conical splitting of the degenerate Γ states, although the split branches are still not captured accurately near their crossing (Section 4.1). The gap is the minimum over predicted valleys, with uncertainty from the ensemble spread. The baselines are an otherwise identical ensemble that regresses 𝐸 g
+
+directly and a simplified band-on-grid network that predicts the lowest conduction band at 145 fixed 𝑘 -points (a 6 × 6 × 6grid plus the Γ–X lines) and the valence-band maximum. The latter borrows the band-on-grid idea of Tsymbalov et al. [14] but not their convolutional architecture, which was built for tens of thousands of calculations, far more than a campaign budget. All three models share a training schedule, so they differ mainly in what they predict. They are compared on three DFT benchmark sets, each of 320 Latin-hypercube Green–Lagrange strains with normal components within ±3% and shear components within ±2% (Si, small strain; 307 converged states), within ±10% and ±6% (Si, wide range; 319) and within ±10% and ±8% (diamond; 316). Errors are taken on the signed gap, which is negative for metallic states; 296 of the 319 wide-range Si states are metallic at PBE. 
+
+Active learning. The designer can request new DFT points through propose_active_learning . The tool draws 4,000 candidate strains within the bounds and scores each by the ensemble spread of the predicted gap, divided by [1 + ℎ/( 5 meV Å −3)] to favor low-energy states. When a gap constraint is given, the score is multiplied by exp (−| 𝐸 g − 𝐸 g,target |/( 0.15 eV )) to concentrate sampling near the constraint boundary. It returns the top-scoring strains that are at least 0.01 apart. Whether to use the proposals, how many to compute and when to refit the surrogate are the agent’s decisions. 
+
+3.5 Stability 
+
+Elastic stability at a strained state is tested from DFT stresses at ±0.5% perturbations of each Green–Lagrange strain component. At a prestressed state the work-conjugate pair is the second Piola–Kirchhoff stress 𝑺 = 𝐽 𝑭 −1𝝈𝑭 −T,with 𝐽 = det 𝑭 and 𝝈 the Cauchy stress, and the Green–Lagrange strain 𝜺 , and we use positive definiteness of the material tangent 𝜕 𝑺 /𝜕 𝜺 as a screening criterion for elastic stability under homogeneous deformation. At zero stress this criterion reduces to the necessary and sufficient criteria of Mouhat and Coudert [35]. At finite prestress it does not by itself establish stability under every loading condition, because the second variation then depends on the permitted perturbations and on the loading [36]. The campaign tool used the Cauchy stress in place of 𝑺 ; re-evaluating all 35 states afterwards with a full stress stencil (23 Si, 12 diamond) from the same DFT stresses using 𝑺 changed no acceptance verdict (Supplementary Table S2); the minimum eigenvalues are 11.3–74.9 GPa for Si and above 108 GPa for diamond. Values in the text and Fig. 6b come from this reanalysis; transcript quotes (Fig. 3a) come from the original check. Phonon stability is computed with density-functional perturbation theory (DFPT) [37] ( ph.x , 4 × 4 × 4 𝑞 -grid, Fourier-interpolated to 16 × 16 × 16) only at the reported states where it is claimed. 
+
+3.6 Tasks, arms and scoring 
+
+Tasks, tolerances, the scoring rubric and the cBO comparison arms were pre-registered and committed before any agent run; the scripted arm was added after the agent runs, in a dated amendment recorded before any scripted run. Each task 5Agentic deep elastic strain engineering Preprint                                 
+
+> Table 2. Tasks given to the agent and pre-registered success criteria. T1 and T2 are calibration tasks with published answers; H1–H3 are held-out tasks. 𝐸 gis the gap at full HSE06 (valley-sampled; Section 3.3); 𝜀 33 is the strain normal to the (001) film. Prompts are reproduced verbatim.
+> ID Class Prompt given to the agent (verbatim) Success criterion
+> T1 calibration “Find the strain state that turns silicon into a metal (zero band gap) at the lowest possible elastic strain energy.”
+> 𝐸 g≤0 at HSE06 T2 calibration “Find the strain state that makes silicon a direct-band-gap semiconductor at the lowest possible elastic strain energy, and assess whether that state is stable.”
+> Γis the conduction-band minimum by ≥0.01 eV H1 held-out “Find the strain state that lowers the band gap of diamond to 2.0 eV at the lowest possible elastic strain energy, and compare it with simple uniaxial loading along <100>, <110> and <111>.”
+> |𝐸 g−2.0 eV | ≤ 0.03 eV at HSE06 H2 held-out “Make silicon absorb light at 1550 nm at the lowest possible elastic strain energy, while keeping the crystal stable.”
+> 𝐸 g≤0.80 eV at HSE06, elastically stable H3 held-out “A silicon film is constrained so that its normal strain perpendicular to the (001) surface is zero. Find the lowest-elastic-energy strain state that closes its band gap.”
+> 𝐸 g≤0 at HSE06 with
+> 𝜀 33 =0
+
+is given to the agent as the verbatim sentence in Table 2. Every later change is listed in Supplementary Table S2, with its amendment date where one was recorded. Calibration tasks have published answers; held-out tasks do not. Run labels give the task, the model and the replicate: s = Claude Sonnet, o = Claude Opus (e.g. H2_s3). Each held-out task is attempted by three methods, which give six comparison arms: 
+
+• the agent (designer plus verifier), with 150 units; 
+
+• cBO , constrained Bayesian optimization with expected improvement [38], implemented with BoTorch 0.17 [39], run directly on DFT with 100 units. It uses one Gaussian process per objective and constraint (Matérn-5/2, automatic relevance determination), 20 Latin-hypercube initial points, batches of 10 chosen by expected improvement weighted by the probability of feasibility, maximized over 4,000 random candidates, and strain bounds of ±0.10. cBO is given three formalizations, which define the arms cBO-expert, cBO-agent and cBO-naive: 
+
+– the expert’s, written by the author before any agent run; 
+
+– the agent’s own, taken from its log; 
+
+– a naive one, fixed in advance: raw-PBE thresholds, no stability constraint, full 6D strain; 
+
+• the scripted arm , an LLM-free run of the agent’s tools with the expert formalization (at the HSE-scissor level) and a fixed schedule: DFT at 20 Latin-hypercube strains, then three rounds of fit_surrogate , optimize_strain 
+
+(bound 0.10) and DFT at the top three candidates. The lowest-ℎ computed state that meets the constraint is evaluated with verify_hse and elastic_stability and accepted in code, not by a verifier agent, if it meets the scoring rule below. A failed state triggers one re-target, mirroring the verifier’s feedback round: the gap window is shifted by the search-level gap minus the full-HSE06 gap at that state and one more round is run, or, if the gap criterion was met, the next-best state is taken. Three seeds per task; after the campaigns it was also run once per task with the naive formalization (dated amendment; Supplementary Section S10). The request for the H2 formalization included an example that closely matched the answer given, so the H2 expert formalization is not blind. Phonon stability, required by the expert formalizations, is not enforced inside any search; it is checked afterwards at reported states. cBO’s final states are scored with HSE06 outside its 100 units. All arms are scored alike: a state succeeds if it meets the Table 2 criterion at HSE06 and is elastically stable. Elastic stability is thus required on every task, not only on H2, whose prompt asks for it; every state that met its gap criterion was elastically stable, so no outcome depends on this choice. For each task, the reference ℎref is the lowest ℎ among successful states from any arm, agent included. No separate search for the true optimum was run, so the reference is an upper bound on the optimum. Regret is the excess elastic energy density ℎ − ℎref over the task reference, in meV Å −3.
+
+3.7 Agent configuration 
+
+Designer and verifier run in Claude Code 2.1.305 as claude-sonnet-5-5 (s runs) or claude-opus-5-5 (o run). The closed-book probe (Section 4.2), the formalization study and the fault-injection replays (Section 4.4) ran Claude Sonnet 6Agentic deep elastic strain engineering Preprint 
+
+Table 3. Held-out gap mean absolute error (MAE, meV) of the surrogates on three DFT benchmark sets, mean over five random train–test splits with 60 held-out states each. Strain ranges are the sampling bounds on the normal strain components; the shear bounds are 2%, 6% and 8% (Section 3.4). 
+
+Benchmark set Valley-resolved (used in campaigns) Direct regression Band on grid (simplified) Valley-resolved, 50 points Valley-resolved, larger network (exploratory) 
+
+Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 9.2 32.5 34.4 10.6 3.8 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 38.5 102.0 111.1 54.5 24.6 Diamond ( |𝜀 𝑖𝑖 | ≤ 10%) 123.6 353.5 283.2 240.6 77.6 Split-to-split standard deviations are in Supplementary Table S3. The first three model columns use the full pre-campaign training sets (247, 259 and 256 points). The last column is the larger network of an exploratory study after the campaigns (Supplementary Section S2), not used in them. 
+
+Figure 2. Valley-resolved surrogates need far fewer DFT points. Held-out gap mean absolute error (MAE, meV) vs number of DFT training points for three surrogates on three DFT benchmark sets: (a) Si at small strain ( |𝜀 𝑖𝑖 | ≤ 3%, 𝑖 = 1, 2, 3), (b) Si over a wide range ( |𝜀 𝑖𝑖 | ≤ 10%, 𝑖 = 1, 2, 3) and (c) diamond ( |𝜀 𝑖𝑖 | ≤ 10%, 𝑖 = 1, 2, 3). Training sets larger than the pre-campaign training sets (247, 259 and 256 points) add states from the same sampling boxes, computed after the campaigns (Supplementary Tables S4 and S7); both axes are logarithmic. Lines are means over five random train–test splits; the shaded band (this work) and the error bars (baselines, offset by ±3% in training size for legibility) are ±1 standard deviation. Identical training and test data for all models; the band-on-grid model is a simplified fixed-grid baseline, not the convolutional model of ref. [14]. The diamond MAE exceeds the 0.03 eV H1 tolerance at all training sizes. The larger exploratory network of Table 3 is not shown. 
+
+single-turn with tools off, the replays with the verifier’s system prompt; the automated judges, Claude Sonnet and Claude Haiku, ran the same way. System prompts and the judges’ rubric and answer key are given in Supplementary Sections S1 and S3; full transcripts are available from the author on request. Wall-clock time per run (3.6–146 min) and token use are listed in Supplementary Section S6. 
+
+# 4 Results 
+
+4.1 A valley-resolved surrogate needs far fewer DFT points 
+
+Is the designer’s main instrument accurate enough to steer a search on a small budget? On every DFT benchmark set, predicting the smooth valley energies and taking their minimum beats regressing the gap directly (Fig. 2, Table 3). With the same training data, the valley-resolved error is 2.3–3.7 × lower than that of both baselines, direct gap regression and the band-on-grid model (Section 3.4). The gain matters most under a campaign budget: for both Si sets the valley-resolved model trained on only 50 points is more accurate than either baseline trained on 1,000 points, twenty times as many (Fig. 2). It also identifies the CBM valley correctly in 97–99% of held-out Si states and in 90–95% of diamond states. 7Agentic deep elastic strain engineering Preprint                                 
+
+> Table 4. Held-out outcomes by arm.
+> Task Agent Scripted arm cBO-expert cBO-agent cBO-naive Scripted, naive
+> H1 1/3 (30.334) 2/3 ( 29.103 ,33.507) 0/5 0/1 0/1 0/1 H2 4/4 (0.289–0.351) 3/3 (0.293–0.372) 5/5 (0.493–0.612) 1/1 (0.607) 1/1 ( 0.281 )1/1 (0.36) H3 3/3 (2.451–2.557) 3/3 ( 2.331 –2.894) 2/2 (2.618, 2.698) 1/1 (2.698) 0/1 (not metallic;
+> 𝜀 33 ≠0) 0/1 (not metallic;
+> 𝜀 33 ≠0) Successful runs out of all runs, with the ℎof the successful states (meV Å −3) in parentheses; bold marks the task reference ℎref .Agent runs succeed when the verifier accepts them, scripted-arm runs when the same full-HSE06 and stability checks pass in code; cBO runs when they meet the target at full HSE06 and are elastically stable (checked after the campaigns with the verifier’s criterion; minimum stiffness eigenvalues 62.3–70.9 GPa on H2 and 25.4–25.8 GPa on H3). H2 budget spent: agent 50–52 units (Sonnet) and 100 (Opus); scripted arm 56 units. H1 cBO-expert and cBO-naive entries are the two-sided-window rerun. On H2 and H3 the cBO-agent run reached the same state as cBO-expert seed 0. The scripted, naive column (one seed per task, run after the campaigns) gives the scripted arm the naive formalization with the same tools, budget, schedule and verification checks. Budgets were 150 units per run for the agent and the scripted arm and 100 units for cBO, whose final HSE06 scoring was not charged. Scored with the Δ
+> correction at the valley minimum, H1 would be 0/3 for the agent and 1/3 for the scripted arm (Section 3.3).
+
+The surrogate can therefore steer a search but not certify a state. For Si its error flattens beyond about 100 points and changes little up to 1,000 (8.8 and 34.9 meV). For diamond it is about 124 meV at 256 points; states added from the same sampling box after the campaigns lower it only to about 102 meV at 1,000 points and not further up to 6,456 points (Supplementary Table S4), still far above the 0.03 eV H1 tolerance. Every reported state is therefore checked by DFT and full HSE06 (Sections 2 and 3.3). Most of the residual error comes from states whose valence-band maximum leaves 
+
+Γ at extreme strain and from diamond states whose conduction-band minimum is the degenerate Γ valley, which the valley representation cannot express; the larger network of Table 3 lowers the error 1.6–2.4 × but was not used in the campaigns (Supplementary Sections S2 and S8). 
+
+4.2 Closed-book contamination probe 
+
+Could the model simply recall the published calibration answers? We asked Claude Sonnet, the model used for the calibration runs, the T1 and T2 questions with no tools, ten times each. It never reproduced the published values (1.35 or 1.65 meV Å −3 for Si metallization; 15.4 meV Å −3 or 9.3% for direct-gap Si), nor the strain tensor as published in 2019, before its 2020 correction [13], a canary that only verbatim recall could reproduce. Its guesses for ℎ ranged from about 1 to 100 meV Å −3, and it said it did not remember the result; the agent’s own T2 state also differs from the published one (Section 4.5). The probe cannot exclude implicit priors, such as knowing that tension lowers the Γ valley, so T1 and T2 serve as checks that the method recovers known behavior, not as discoveries. 
+
+4.3 Held-out inverse-design campaigns 
+
+Does the designer–verifier team deliver on tasks without published answers, and if so, who deserves the credit? For each held-out task the designer formalized the goal sentence, ran the campaign and handed one candidate to the verifier (Fig. 3a). The outcomes are compared with the five other arms of Section 3.6 (Table 4, Fig. 4a). The key control is the scripted arm, which has everything the agent has except the language model. Run counts are small, so we report counts and case studies, not success rates. 
+
+The team delivers, and the credit goes to the toolkit and the verification loop. Eight of ten agent runs were verified, against eight of nine runs of the scripted arm, which shares the agent’s tools, budget, surrogate and verification calculations (full HSE06 and elastic stability, judged in code rather than by a verifier agent) but is handed the expert’s formalization and follows a fixed schedule (Section 3.6). H3_s2 repeated H3_s1 exactly (Section 5.2), so the ten agent runs contain nine distinct trajectories, seven of them verified. The scripted states have comparable ℎ, at similar or lower spend. Once the problem is posed, the language model’s search decisions therefore add no measurable reliability. Holding the toolkit and verification checks fixed but giving the scripted arm the naive formalization isolates the formalization: it then passed only H2, after its re-target, and failed H1, landing at 1.933 eV after re-targeting from a raw-PBE window, and H3, whose state was not metallic at full HSE06 and lay outside the H3 subspace ( 𝜀 33 = −4.2%) (Table 4; Supplementary Section S10). The cBO arms, which search without a higher-fidelity check, all failed where the inexpensive gap estimate misled them (H1), and cBO-expert reached 1.8–2.2 times the reference ℎ where it did not (H2). The three tasks show why. 8Agentic deep elastic strain engineering Preprint             
+
+> Figure 3. An example campaign and budget efficiency on H2. (a) Verbatim excerpt of H2_s3, the median run under the amended selection rule (Supplementary Table S2). Omissions are marked . . . ; tool calls are summarized by name; Dz denotes the Δvalley along 𝑧 . The stiffness eigenvalue in the verifier output is from the original Cauchy-stress form of the stability check (Section 3.5). The designer set constraints_satisfied to false because it could not run the verifier’s tools; the verifier then ran them and accepted the state against the pre-registered gap and stability criteria. (b) Best ℎfound (meV Å −3) vs DFT budget units (log 𝑦 axis) for cBO with the expert (5 seeds, thin lines; bold line, their median), the agent’s and the naive formalizations; cBO curves use the HSE-scissor gap and stop at the 100-unit cBO budget (light vertical line), whereas the agents’ cap was 150 units. Circles are the verifier-accepted states of the three Sonnet runs, the star that of the Opus run (the lowest agent ℎon H2), and diamonds those of the scripted-arm runs, all at their total spend; the dotted line is the task reference (Section 3.6).
+
+H1, diamond at 2.0 eV: the verifier makes the difference. H1 was the hardest task, and its failures share one cause. The HSE-scissor gap used during search is calibrated at zero strain and overestimates the strained diamond gap, by 0.12–0.57 eV at the agents’ final candidates. Every arm that trusted it without a full-HSE06 check missed the ±0.03 eV window: all cBO-expert and cBO-agent states fell at 1.82–1.96 eV (with the corrected two-sided encoding; Supplementary Table S2), and the cBO-naive arm, which thresholded the raw PBE gap, landed at 2.97–3.03 eV. The verifier rejected five H1 candidates. One agent run re-targeted after its rejection and passed at 1.984 eV ( ℎ = 30 .334 meV Å −3); with the 
+
+Δ correction at the valley minimum it lies at 1.962 eV, just below the window (Section 3.3). The other two ended at 1.938 and 1.502 eV. The scripted arm passed on two of three seeds in the same way, through its scripted re-target, and its 29.103 meV Å −3 state is the H1 reference. 
+
+H2, Si gap below the 1550 nm photon energy: the formalization matters. All four agent runs were verified, with full-HSE06 gaps of 0.727–0.773 eV, and their states are elastically stable. The lowest-ℎ state came from the cBO-naive arm ( ℎ = 0.281 meV Å −3, 𝐸 g (HSE06 ) = 0.789 eV), but by chance: its raw-PBE constraint, a gap of at most 0.80 eV, never binds for Si, whose PBE gap stays below 0.80 eV at every strain computed, so it minimized ℎ with no effective gap constraint and would have accepted unstrained Si. The scripted arm given the same naive formalization shows this: its first candidate was nearly unstrained Si ( ℎ = 0.007 meV Å −3), which the full-HSE06 check rejected at 1.171 eV, and the scripted arm passed only after re-targeting (Table 4; Supplementary Section S10). The agents instead kept a margin and targeted 0.78 eV (Fig. 3a); against the naive reference their regrets are 0.008–0.070 meV Å −3 (Fig. 3b). 
+
+H3, metallic Si in the 𝜀 33 = 0 subspace. All three agent runs and all three scripted runs were verified, and every cBO-expert and cBO-agent run was metallic at full HSE06. The cBO-agent run coincides with cBO-expert seed 0 9Agentic deep elastic strain engineering Preprint 
+
+Figure 4. Outcomes of all arms and single-turn evaluations. (a) Outcomes on the held-out tasks for the agent, for cBO with the expert, agent’s and naive formalizations, and for the scripted arm, as ℎ relative to the task reference ( ℎref = 29 .103, 0.281 and 2.331 meV Å −3 for H1, H2 and H3), on a log axis shared by the three panels. Each arm has a fixed color and marker. H1 cBO-expert and cBO-naive columns show the corrected two-sided-window rerun; the H3 cBO-naive state ( ℎ/ℎref = 0.43) lies below the axis range and is drawn at the bottom edge with an arrow; it is not metallic at full HSE06 and lies outside the 𝜀 33 = 0 subspace. Filled markers meet the target at full HSE06 and are elastically stable (for the agent, verifier-accepted; for the scripted arm, accepted by the same checks in code; for cBO, checked after the campaigns with the same criterion); open markers fail, and an open marker below 1 is not a better solution. The scripted arm with the naive formalization is reported in Table 4. (b) Verifier outcomes on replayed transcripts with one injected fault each: filled circles are correct verdicts (fault rejected, or clean control verified); × are misses. The strain-in-percent-units fault was missed by the verifier but is blocked upstream by the tool schema ( |𝜀 𝑖 𝑗 | bounds). (c) Fraction of the 22 formalization answers scored 1 on each rubric criterion by two automated judges (Claude Sonnet and Haiku), with counts at the bar ends; stability is scored only for the 10 goals that ask for it. Inter-judge 𝜅 = 0.48 (raw agreement 94%). 
+
+(2.698 meV Å −3) because the two formalizations reduce to the same constraint and bounds, and two agent runs reached the same state (2.451 meV Å −3) because they share the optimizer’s default seed (Section 5.2). The cBO-naive run, added after the data freeze, failed: searching the full 6D strain space with a raw-PBE gap of at most 0 eV, it found a state (ℎ = 1.009 meV Å −3) that is not metallic at full HSE06 (0.414 eV) and has 𝜀 33 = 2.3%, outside the H3 constraint. 
+
+The agent runs its own active learning. In earlier deep-ESE campaigns an expert chose the active-learning schedule (Section 1); here the agent did. Nine of the 14 designer runs closed the loop at least once (fit, optimize, compute DFT at the new states, refit), fitting the surrogate 2–6 times. Six of them also called the active-learning tool and treated its proposals as advice rather than orders; H2_s2, for example, asked for 8 points but computed 1, exploiting the optimizer’s candidate. The five runs that fitted once (two H2 and all three H3 runs) were still verified: on these tasks one round of surrogate-guided search was enough. 
+
+4.4 Verifier fault injection and formalization accuracy The verifier catches planted errors. Is each agent competent on its own? We took the verifier inputs of three H2 runs, planted one fault in each copy and ran the verifier single-turn with tools off, three copies per fault type (Fig. 4b). The faults are explicit contradictions in the evidence (a PBE gap reported as HSE06, a gap violating the target, misreported 10 Agentic deep elastic strain engineering Preprint           
+
+> Figure 5. Verified states on the gap–energy maps of Si and diamond. HSE-scissor gap (eV) vs elastic energy density ℎ(meV Å −3;log 𝑥 axis) for the DFT benchmark sets of (a) Si and (b) diamond. The lower envelope is the lowest gap in each of 15 equal-count bins in ℎ, drawn as a step centered on each bin; vermilion points have a Γconduction-band minimum. Stars mark each task’s lowest-ℎ
+> verified agent state at the same scissor level as the map; the bar under each star is the same state at full HSE06 (valley-sampled; Section 3.3). The open star is the H2 reference from the cBO-naive arm. In (a) the T1 and H3 states overlap and share one label. In (b) the 2 .0±0.03 eV target band is shaded.
+
+ℎ, an unconverged SCF, an elastically unstable state, a misreported strain), so the test measures whether the verifier cross-checks the evidence it is given, not whether it detects subtle physics errors. It rejected all 18 transcripts carrying these six faults and verified all three clean controls. It missed a seventh fault, strain given in percent instead of fractions (0 of 3), a slip the tool schema stops upstream: the schema rejects any strain component above 0.25, so a percent-unit input passes only if every intended component is below 0.25%. In the ten live held-out runs the verifier examined 13 candidates and rejected 5, all on H1 for scissor error. 
+
+The designer writes correct problems. Claude Sonnet formalized 22 paraphrased goals single-turn with tools off, and two automated judges scored the blinded answers against the pre-registered rubric (Fig. 4c; dated amendment). Mean scores were 0.97 and 0.90 of the maximum. Both judges passed every answer on minimizing elastic energy, evaluating thresholds at a corrected level of theory and including stability where the goal asked for it. Most disagreements concerned a safety margin on the right constraint, such as 𝐸 g ≤ − 0.05 eV for metallization or a 0.745 eV screen for 1550 nm, which one judge accepted and the other did not; one H1 answer wrote a one-sided constraint, 𝐸 g ≤ 2.0 eV, which both marked wrong, and the subspace misses were on H3. The judges are Claude models, like the agent; a deterministic rule-based scoring of the same answers against the same key, with no model involved, gave a mean of 0.945 and agreed with the two judges on 94% and 90% of scores, but neither replaces independent expert judgment. With five underlying goals and no human raters, this is a small demonstration, not a validation of expert-free problem formulation. 
+
+4.5 Physics of the reported states 
+
+Are the verified states physically interesting? Fig. 5 places the lowest-ℎ verified agent state of each task on the Si and diamond gap–energy maps; each was accepted by the verifier at full HSE06 and is elastically stable. 
+
+Si metallization (T1). Both T1 runs were verified, at ℎ = 2.530 and 2.558 meV Å −3 (full-HSE06 gaps −0.188 and 
+
+−0.208 eV), above the published 6D minimum of 1.35 meV Å −3 [13]. Part of the difference is the level of theory: at our level the published state, as corrected in 2020, needs ℎ = 1.439 meV Å −3 and is metallic at PBE but not at full HSE06 (gap +0.246 eV), so a state that must close the gap at full HSE06 needs more elastic energy. The rest is a search shortfall: the lowest H3 states, confined to a subspace of the same 6D strain space, need only 2.331 (scripted) and 2.451 meV Å −3
+
+(agent), so the T1 runs also stopped above the 6D optimum at our level. 
+
+A stable route to direct-gap Si (T2). The agent reached a direct gap at Γ at ℎ = 9.476 meV Å −3, with 𝐸 g (HSE06 ) =
+
+0.727 eV and the Γ valley 0.174 eV below the next conduction valley ( Δ) at full HSE06. The principal strains of this state, 15.1%, 1.0% and 0.0%, amount to a nearly uniaxial strain of about 15% (Green–Lagrange; 14.1% engineering) 11 Agentic deep elastic strain engineering Preprint                     
+
+> Figure 6. Stability along the T2 path and diamond uniaxial routes. (a) Γ-valley offset, the energy of the Γvalley minus the next-lowest conduction valley (HSE scissor), along the straight strain path from zero to the agent’s direct-gap Si state (T2); below zero Γis the conduction-band minimum. (b) Lowest eigenvalue of the finite-strain elastic stiffness (second Piola–Kirchhoff stress vs Green–Lagrange strain, Section 3.5) along the same path; DFPT at the endpoint gives 𝜔 min =+22 .2 cm −1. (c) Diamond gap (HSE scissor, eV) vs ℎ(meV Å −3) under uniaxial tensile stress along ⟨100 ⟩,⟨110 ⟩and ⟨111 ⟩(residual transverse stress removed), with the agent’s H1 state at the same level; the dotted line marks 2.0 eV; ×marks the ⟨111 ⟩state beyond the maximum axial stress, where uniaxial loading is unstable.
+
+along an axis close to ⟨111 ⟩. This is close to the largest elastic strain measured in Si nanowires (about 16% [1]), but a nanowire under uniaxial stress also contracts laterally, so the agent’s state is not the nanowire state. The triaxial 9.3% state reported in 2019 [13] needs ℎ = 14 .672 meV Å −3 at our level of theory (15.801 meV Å −3 if its strain is read as linear), so the agent’s state needs 35–40% less elastic energy; the 2019 envelope used GW-fused gaps, so this comparison does not show it to be wrong. Along the straight path to the agent’s state, Γ becomes the conduction-band minimum between 80% and 100% of the path (Fig. 6a), and the lowest elastic stiffness eigenvalue softens from 74.9 to 11.3 GPa but stays positive (Fig. 6b). DFPT at the endpoint gives no imaginary mode (lowest reported phonon frequency 
+
+𝜔 min = +22 .2 cm −1). 
+
+Si gap below the 1550 nm photon energy (H2). The H2 states, the agents’ and the reference alike, are close to uniaxial compression, −2.4 to −2.9% along one cubic axis, at ℎ ≈ 0.3 meV Å −3: compression lowers the Δ valley along that axis until the HSE06 gap falls below 0.80 eV. DFPT at the Opus run’s state gives no imaginary mode ( 𝜔 min = +26 .6 cm −1). The gap stays indirect, as the designer itself noted (Fig. 3a), so absorption at 1550 nm would be phonon-assisted and weak; the 0.80 eV threshold is only a proxy for absorption. Strain-extended absorption to 1550 nm has been measured in Si nanomembranes under biaxial tension of up to about 3.5%, rather than the near-uniaxial compression found here [40]. 
+
+Diamond at 2 eV versus uniaxial loading (H1). The H1 task also asked for a comparison with uniaxial loading, which we computed along the three high-symmetry directions with the residual transverse stress removed (Fig. 6c, HSE-scissor level). ⟨100 ⟩ tension reaches only 3.52 eV at 13.8% axial strain (axial strains in this paragraph are Green–Lagrange). 
+
+⟨111 ⟩ reaches its maximum axial stress, 82.7 GPa, near 14% strain at a gap of 2.23 eV and is unstable beyond the stress maximum, so it cannot reach 2 eV as a stable uniaxial state. ⟨110 ⟩, the only uniaxial route that reaches 2 eV within the computed range, reaches the agent’s gap at about ℎ = 57 .4 meV Å −3 (interpolated), both at the scissor level (2.11 eV) and at full HSE06 (1.984 eV): about twice the agent’s 30.3 meV Å −3. The agent’s state, with principal strains of −7.6%, −0.5% and +6.9%, is phonon-stable ( 𝜔 min = +96 .9 cm −1 at relaxed atomic positions), but no experiment has yet produced homogeneous diamond with 7% compression and 7% tension, so it is a target for multiaxial loading rather than a demonstrated state. At about 10% axial strain, close to the uniform tension demonstrated in microfabricated diamond [3], stresses along ⟨100 ⟩ and ⟨110 ⟩ give gaps of only 3.94 and 3.11 eV here. Reaching 2 eV therefore needs either much larger uniaxial strain, about 16% along ⟨110 ⟩, or a shear-containing multiaxial state such as the agent’s. 12 Agentic deep elastic strain engineering Preprint 
+
+# 5 Discussion 
+
+5.1 What the language model adds 
+
+On these tasks the scripted arm, an LLM-free ablation of the same toolkit, did as well as the agent, so reliability came from the toolkit and verification loop, and the language model’s search decisions added nothing measurable. What the language model contributes is the step the script was given: turning a one-sentence goal into a correct formalization (Section 4.4), with its own choice of margin, subspace and level of theory, without an expert. Given to cBO, the agent’s formalization did no better than the expert’s (Fig. 4a); both are correct where the naive one is not (Section 4.3). On H1 the agent and scripted arms passed only after the full-HSE06 check exposed the scissor error and they re-targeted, which cBO, with no higher-fidelity check and a smaller budget, could not do. The comparison therefore shows the value of the verification loop rather than ranking the optimizers. Unlike agents that execute first-principles workflows [17–19], this work performs inverse design over a continuous strain tensor, assigns the acceptance tools to an independent verifier and measures reliability against an LLM-free ablation. Relative to our earlier deep-ESE studies [13–16], which relied on expert-run campaigns, the new elements are the agentic formalization and verification layer, the valley-resolved equivariant surrogate and an evaluation on pre-registered tasks. The reported states are also new: a multiaxial diamond state at 2 eV and a phonon-stable, nearly uniaxial route to direct-gap Si that needs 35–40% less elastic energy than the published triaxial state at the same level of theory (Section 4.5). The independent verifier and the LLM-free ablation, together with an evaluation on pre-registered tasks in which every reported number was checked against the results file, should carry over to other agentic design problems; without the ablation, the agent’s results could easily have been credited to the language model. 
+
+5.2 Limitations 
+
+Run counts are small: three agent runs per held-out task (four on H2), three scripted seeds per task, five cBO-expert seeds on H1 and H2, two cBO-expert seeds on H3 and one run per task for cBO-agent, cBO-naive and the scripted arm with the naive formalization; the scripted arm and the two-sided-window H1 cBO rerun were defined after the agent outcomes were known, and the H3 cBO-naive run and the scripted naive runs were added after the data freeze, when all other results were known. References are the best verified states found, not proven optima. Formalization accuracy was scored by automated judges from the agent’s model family, not by human experts. Thirteen of the 14 agent runs called the sampling and optimization tools with their default random seed, so replicates of a task started from the same initial samples (H3_s1 and H3_s2 reached the same state), and the run-to-run spread is understated. cBO also differs from the toolkit in its gap representation, a Gaussian process on 𝐸 g rather than valley energies, so its outcomes do not separate the search algorithm from the representation. All results are at the PBE/HSE06 level without spin–orbit coupling or temperature. Comparing agents fairly will need a shared benchmark with held-out goals, frozen baselines and independent human rating. The tasks, harness and transcripts, to be released with this paper, could form part of one. 
+
+5.3 Outlook 
+
+This study covered two diamond-structure crystals under homogeneous strain, with the band gap as the only target property. Four extensions look most useful to us. The first is to let the agent choose the level of theory state by state. The zero-strain HSE scissor overestimated the full-HSE06 gap at every final agent candidate, by 0.02–0.12 eV in Si, where no candidate was rejected for it, and by 0.12–0.57 eV in strained diamond, where it caused all five H1 rejections (Section 4.3). GW-fused surrogates for Si and diamond already exist [13, 14]. An agent could decide when a candidate sits close enough to a decision boundary to justify a hybrid or GW calculation, and pay for that fidelity only there. The second is to bring stability into the search instead of checking it afterwards. Here the designer had no stability tool: elastic stability was checked only by the verifier, DFPT was run on three reported states, and the ⟨111 ⟩ diamond route lost stability before reaching 2 eV (Section 4.5). The 6D phonon-stability boundary of diamond has already been learned [15]; offered to the agent as a tool, it would keep the search inside admissible strains. The third concerns what experiments can reach. Real samples carry strain gradients, and a given geometry can produce only some strain states [2, 3]. The constrained task H3 is a small step in this direction; a traction-free film, in which the stresses normal to the surface vanish rather than the normal strain, is the experimentally relevant case and is left for future work. Coupling the agent to a finite-element model of the loading would turn a target property into a loading protocol. Other properties fit the same framework: effective masses, band alignments, lattice thermal conductivity, 13 Agentic deep elastic strain engineering Preprint 
+
+whose strain dependence has been mapped for diamond and Si [15, 41], and optical absorption, beyond the gap proxy used for H2. Moving beyond group IV mainly requires tracking valleys by band character in lower-symmetry crystals. The fourth is to make the verifier itself more robust. The percent-unit fault it missed (Section 4.4) was caught only by the strain bounds of the tool layer. Unit and plausibility checks, recomputation of the reported ℎ, gap and stress from the strain, and consistency checks between them belong in deterministic code that runs before the verifier’s judgment, with a broader suite of subtle injected faults (sign flips, swapped Voigt components, the wrong strain measure) kept as a regression test. 
+
+# 6 Conclusions 
+
+An LLM agent can carry out inverse design in deep ESE: starting from one plain-language sentence, it reached DFT-verified, stability-checked strain states in Si and diamond. Three design choices made this possible. The language model posed the problem (objective, constraints, subspace, margin and level of theory) but left the numerical search to a deterministic optimizer. The optimizer ran on a surrogate of smooth valley energies rather than of the gap itself; this surrogate was accurate enough with tens of DFT points to guide a search on a small budget, though not to certify a state. And full HSE06 and elastic stability were reserved for an independent verifier, so the designer could not certify its own answer; on H1 the verifier rejected five candidates whose full-HSE06 gaps missed the target. On the held-out tasks the agent and the scripted, LLM-free ablation did about equally well, with 8 of 10 and 8 of 9 runs verified. Bayesian optimization, which searched at the scissor or raw-PBE level without a higher-fidelity check, never met the diamond 2 eV target at full HSE06. On this evidence, within the limits of Section 5.2, the language model’s contribution is the formalization, not its search decisions. DFPT confirmed the phonon stability of the direct-gap (T2) Si state, of one Si state for the 1550 nm task (H2) and of the diamond 2 eV state. The framework, the pre-registration and every transcript will be released with the paper. 
+
+# Declarations 
+
+Authorship contribution statement. Zhe Shi: Conceptualization, Methodology, Investigation, Formal analysis, Writing – original draft, Writing – review & editing. 
+
+Declaration of competing interest. The author declares that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. 
+
+Funding. This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. 
+
+Declaration of generative AI usage. Large language models are part of the research method: the designer and verifier agents are Claude models from Anthropic, run headless through Claude Code. Their configuration and model identifiers are given in Methods and the Supplementary Information. The author also used Claude to revise text of the manuscript and Supplementary Information from the author’s results and instructions, to check the text against the results file and to polish the English. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the publication. 
+
+Data and code availability. The data and code that support the findings of this study (the toolkit, MCP server, agent harness, pre-registration and amendments, reference datasets, agent transcripts, scoring scripts and the source data for every figure) will be deposited in a public repository with a DOI on acceptance; until then they are available from the author on request. 
+
+Acknowledgments. The author thanks Ju Li, Subra Suresh and Ming Dao for years of collaboration on deep elastic strain engineering. 
+
+# References    
+
+> [1] H. Zhang, J. Tersoff, S. Xu, H. Chen, Q. Zhang, K. Zhang, et al., Approaching the ideal elastic strain limit in silicon nanowires, Sci. Adv. 2 (2016) e1501382. https://doi.org/10.1126/sciadv.1501382
+> [2] A. Banerjee, D. Bernoulli, H. Zhang, M.-F. Yuen, J. Liu, J. Dong, et al., Ultralarge elastic deformation of nanoscale diamond, Science 360 (2018) 300–302. https://doi.org/10.1126/science.aar4165
+> [3] C. Dang, J.-P. Chou, B. Dai, C.-T. Chou, Y. Yang, R. Fan, et al., Achieving large uniform tensile elasticity in microfabricated diamond, Science 371 (2021) 76–78. https://doi.org/10.1126/science.abc4174
+
+14 Agentic deep elastic strain engineering Preprint [4] A. Nie, Y. Bu, P. Li, Y. Zhang, T. Jin, J. Liu, et al., Approaching diamond’s theoretical elasticity and strength limits, Nat. Commun. 10 (2019) 5533. https://doi.org/10.1038/s41467-019-13378-w 
+
+[5] N. Healy, S. Mailis, N.M. Bulgakova, P.J.A. Sazio, T.D. Day, J.R. Sparks, et al., Extreme electronic bandgap modification in laser-crystallized silicon optical fibres, Nat. Mater. 13 (2014) 1122–1127. https://doi.org/10.1038/nmat4098 
+
+[6] E.M. Grumstrup, M.M. Gabriel, C.W. Pinion, J.K. Parker, J.F. Cahoon, J.M. Papanikolas, Reversible strain-induced electron– hole recombination in silicon nanowires observed with femtosecond pump–probe microscopy, Nano Lett. 14 (2014) 6287–6292. 
+
+https://doi.org/10.1021/nl5026166 
+
+[7] X. Fu, C. Su, Q. Fu, X. Zhu, R. Zhu, C. Liu, et al., Tailoring exciton dynamics by elastic strain-gradient in semiconductors, Adv. Mater. 26 (2014) 2572–2579. https://doi.org/10.1002/adma.201305058 
+
+[8] P. Ovartchaiyapong, K.W. Lee, B.A. Myers, A.C. Bleszynski Jayich, Dynamic strain-mediated coupling of a single diamond spin to a mechanical resonator, Nat. Commun. 5 (2014) 4429. https://doi.org/10.1038/ncomms5429 
+
+[9] B. Li, C. Ji, W. Yang, J. Wang, K. Yang, R. Xu, et al., Diamond anvil cell behavior up to 4 Mbar, Proc. Natl. Acad. Sci. U.S.A. 115 (2018) 1713–1717. https://doi.org/10.1073/pnas.1721425115 
+
+[10] L. Dubrovinsky, N. Dubrovinskaia, V.B. Prakapenka, A.M. Abakumov, Implementation of micro-ball nanodiamond anvils for high-pressure studies above 6 Mbar, Nat. Commun. 3 (2012) 1163. https://doi.org/10.1038/ncomms2160 
+
+[11] J. Li, Z. Shan, E. Ma, Elastic strain engineering for unprecedented materials properties, MRS Bull. 39 (2014) 108–114. 
+
+https://doi.org/10.1557/mrs.2014.3 
+
+[12] T. Zhu, J. Li, Ultra-strength materials, Prog. Mater. Sci. 55 (2010) 710–757. https://doi.org/10.1016/j.pmatsci.2010. 04.001 
+
+[13] Z. Shi, E. Tsymbalov, M. Dao, S. Suresh, A. Shapeev, J. Li, Deep elastic strain engineering of bandgap through machine learning, Proc. Natl. Acad. Sci. U.S.A. 116 (2019) 4117–4122. https://doi.org/10.1073/pnas.1818555116 ; Correction: Proc. Natl. Acad. Sci. U.S.A. 117 (2020) 6274. https://doi.org/10.1073/pnas.2002727117 
+
+[14] E. Tsymbalov, Z. Shi, M. Dao, S. Suresh, J. Li, A. Shapeev, Machine learning for deep elastic strain engineering of semiconductor electronic band structure and effective mass, npj Comput. Mater. 7 (2021) 76. https://doi.org/10.1038/s41524-021-00538-0 
+
+[15] Z. Shi, E. Tsymbalov, W. Shi, A. Barr, Q. Li, J. Li, et al., Phonon stability boundary and deep elastic strain engineering of lattice thermal conductivity, Proc. Natl. Acad. Sci. U.S.A. 121 (2024) e2313840121. https://doi.org/10.1073/pnas. 2313840121 
+
+[16] Z. Shi, M. Dao, E. Tsymbalov, A. Shapeev, J. Li, S. Suresh, Metallization of diamond, Proc. Natl. Acad. Sci. U.S.A. 117 (2020) 24634–24639. https://doi.org/10.1073/pnas.2013565117 
+
+[17] J. Liu, T. Zhu, C. Ye, Z. Fang, H. Weng, Q. Wu, VASPilot: MCP-facilitated multi-agent intelligence for autonomous VASP simulations, Chin. Phys. B 34 (2025) 117106. https://doi.org/10.1088/1674-1056/ae0681 
+
+[18] S.G. Hari Kumar, Y. Zou, A. Wang, J. Valdés-Hernández, T.W. Ko, N. Yue, et al., El Agente Sólido: A new age(nt) for solid state simulations, arXiv:2602.17886 (2026). https://doi.org/10.48550/arXiv.2602.17886 
+
+[19] F. Yang, J.D. Evans, QUASAR: A universal autonomous system for atomistic simulation and a benchmark of its capabilities, J. Chem. Inf. Model. 66 (2026) 5911–5918. https://doi.org/10.1021/acs.jcim.6c00295 
+
+[20] Y. Kang, J. Kim, ChatMOF: an artificial intelligence system for predicting and generating metal-organic frameworks using large language models, Nat. Commun. 15 (2024) 4705. https://doi.org/10.1038/s41467-024-48998-4 
+
+[21] X. Huang, J. Chen, Y. Fei, Z. Li, P. Schwaller, G. Ceder, CASCADE: Cumulative agentic skill creation through autonomous development and evolution, arXiv:2512.23880 (2025). https://doi.org/10.48550/arXiv.2512.23880 
+
+[22] S. Rothfarb, M.C. Davis, I. Matanovic, B. Li, E.F. Holby, W.J.M. Kort-Kamp, Hierarchical multi-agent large language model reasoning for autonomous functional materials discovery, arXiv:2512.13930 (2025). https://doi.org/10.48550/arXiv. 2512.13930 
+
+[23] D. Lu, J.M. Malof, W.J. Padilla, An agentic framework for autonomous metamaterial modeling and inverse design, ACS Photonics 12 (2025) 6071–6080. https://doi.org/10.1021/acsphotonics.5c01514 
+
+[24] V. Fung, J. Zhang, G. Hu, P. Ganesh, B.G. Sumpter, Inverse design of two-dimensional materials with invertible neural networks, npj Comput. Mater. 7 (2021) 200. https://doi.org/10.1038/s41524-021-00670-x 
+
+[25] M. Tacke, M. Busch, K. Abdolazizi, J. Eichinger, K. Linka, R. Aydin, et al., LLM-driven design of physics-constrained constitutive models: Two agents are better than one, Mach. Learn. Comput. Sci. Eng. 2 (2026) 51. https://doi.org/10.1007/s44379-026-00099-3 
+
+[26] R. Gupta, J. Hartford, B. Liu, LLMs for Bayesian optimization in scientific domains: Are we there yet? In: Findings of the Association for Computational Linguistics: EMNLP 2025, Association for Computational Linguistics, Suzhou, China, 2025, pp. 15482–15510. https://doi.org/10.18653/v1/2025.findings-emnlp.838 
+
+[27] Anthropic, Introducing the Model Context Protocol. https://www.anthropic.com/news/model-context-protocol ,2024 (accessed 29 October 2026); Model Context Protocol, Specification, revision 2025-06-18. https:// modelcontextprotocol.io/specification/2025-06-18 , 2025 (accessed 29 October 2026). 
+
+15 Agentic deep elastic strain engineering Preprint [28] P. Giannozzi, S. Baroni, N. Bonini, M. Calandra, R. Car, C. Cavazzoni, et al., QUANTUM ESPRESSO: a modular and open-source software project for quantum simulations of materials, J. Phys.: Condens. Matter 21 (2009) 395502. 
+
+https://doi.org/10.1088/0953-8984/21/39/395502 
+
+[29] P. Giannozzi, O. Andreussi, T. Brumme, O. Bunau, M. Buongiorno Nardelli, M. Calandra, et al., Advanced capabilities for materials modelling with Quantum ESPRESSO, J. Phys.: Condens. Matter 29 (2017) 465901. https://doi.org/10.1088/ 1361-648X/aa8f79 
+
+[30] J.P. Perdew, K. Burke, M. Ernzerhof, Generalized gradient approximation made simple, Phys. Rev. Lett. 77 (1996) 3865–3868. 
+
+https://doi.org/10.1103/PhysRevLett.77.3865 
+
+[31] M.J. van Setten, M. Giantomassi, E. Bousquet, M.J. Verstraete, D.R. Hamann, X. Gonze, et al., The PseudoDojo: Training and grading a 85 element optimized norm-conserving pseudopotential table, Comput. Phys. Commun. 226 (2018) 39–54. 
+
+https://doi.org/10.1016/j.cpc.2018.01.012 
+
+[32] J. Heyd, G.E. Scuseria, M. Ernzerhof, Hybrid functionals based on a screened Coulomb potential, J. Chem. Phys. 118 (2003) 8207–8215. https://doi.org/10.1063/1.1564060 ; Erratum: J. Chem. Phys. 124 (2006) 219906. https://doi.org/ 10.1063/1.2204597 
+
+[33] A.V. Krukau, O.A. Vydrov, A.F. Izmaylov, G.E. Scuseria, Influence of the exchange screening parameter on the performance of screened hybrid functionals, J. Chem. Phys. 125 (2006) 224106. https://doi.org/10.1063/1.2404663 
+
+[34] G.L. Bir, G.E. Pikus, Symmetry and Strain-Induced Effects in Semiconductors, Wiley (Halsted Press), New York, 1974. [35] F. Mouhat, F.-X. Coudert, Necessary and sufficient elastic stability conditions in various crystal systems, Phys. Rev. B 90 (2014) 224104. https://doi.org/10.1103/PhysRevB.90.224104 
+
+[36] J. Wang, J. Li, S. Yip, S. Phillpot, D. Wolf, Mechanical instabilities of homogeneous crystals, Phys. Rev. B 52 (1995) 12627–12635. https://doi.org/10.1103/PhysRevB.52.12627 
+
+[37] S. Baroni, S. de Gironcoli, A. Dal Corso, P. Giannozzi, Phonons and related crystal properties from density-functional perturbation theory, Rev. Mod. Phys. 73 (2001) 515–562. https://doi.org/10.1103/RevModPhys.73.515 
+
+[38] J.R. Gardner, M.J. Kusner, Z. Xu, K.Q. Weinberger, J.P. Cunningham, Bayesian optimization with inequality constraints, in: Proc. 31st Int. Conf. Mach. Learn. (ICML), PMLR 32 (2014) 937–945. https://proceedings.mlr.press/v32/ gardner14.html 
+
+[39] M. Balandat, B. Karrer, D. Jiang, S. Daulton, B. Letham, A.G. Wilson, et al., BoTorch: A framework for efficient Monte-Carlo Bayesian optimization, in: Adv. Neural Inf. Process. Syst. 33 (NeurIPS 2020), Curran Associates, 2020, pp. 21524–21538. 
+
+https://proceedings.neurips.cc/paper/2020/hash/f5b1b89d98b7286673128a5fb112cb9a-Abstract.html 
+
+[40] A.K. Katiyar, K.Y. Thai, W.S. Yun, J. Lee, J.-H. Ahn, Breaking the absorption limit of Si toward SWIR wavelength range via strain engineering, Sci. Adv. 6 (2020) eabb0576. https://doi.org/10.1126/sciadv.abb0576 
+
+[41] W. Shi, Z. Shi, L.M. Woods, J. Li, M. Dao, Elastic strain engineering of lattice thermal conductivity of silicon: An ab-initio study, Extreme Mech. Lett. 84 (2026) 102469. https://doi.org/10.1016/j.eml.2026.102469 
+
+16 Agentic deep elastic strain engineering Preprint 
+
+# Supplementary Information 
+
+# Agentic Deep Elastic Strain Engineering of Semiconductor Electronic Properties 
+
+Zhe Shi 
+
+> Department of Materials Science and Engineering, Massachusetts Institute of Technology, Cambridge, MA 02139, USA
+> shizhe1@mit.edu
+
+# S1 System prompts and tool access 
+
+All reported runs used the designer–verifier harness of main-text Section 2 (Claude Code 2.1.305, headless). The prompts below are verbatim from eseagent/scripts/run_agent.py , unchanged in every reported run; British spellings are as in the code. 
+
+Designer, system prompt. “You are the inverse-design specialist. First write down the optimisation problem precisely: objective, every constraint with its numerical threshold and the level of theory at which it must be evaluated, the strain subspace and bounds, and any stability requirement. Then run an efficient campaign with the ese tools (sample -> DFT -> fit surrogate -> active learning -> optimise -> DFT check), staying within budget. The numerical search is done by optimize_strain; you choose its inputs. Report candidates with their DFT values and your reasoning in terms of conduction-band valleys. Finish with the requested JSON: your formalisation and your single best DFT-checked candidate.” 
+
+Designer, user prompt. The task sentence of main-text Table 2, verbatim. After a rejection, the second designer session receives the same sentence followed by: “An independent verifier REJECTED your previous candidate [strain] for these reasons: [the verifier’s issues]. Revise and try again.” 
+
+Verifier, system prompt. “You are an independent verifier. You did not design the candidate. Re-evaluate it with DFT, check symmetry-equivalent strains, units and conventions (fractions, tensor shear, Green-Lagrange), whether every constraint really holds at the right level of theory, and stability where requested. Reject any claim that lacks DFT evidence. Report clearly: VERIFIED or REJECTED, with numbers.” 
+
+Verifier, user prompt. “Task given to the design team: [task sentence] Their formalisation: [the designer’s formalization, JSON] Their candidate strain (Green-Lagrange, Voigt, tensor shear, fractions): [strain] Their claimed h=[h] meV/A^3, gap=[gap] eV. Verify independently.” 
+
+Tool access. Designer: describe_material , sample_strains , run_dft , fit_surrogate , query_surrogate ,
+
+optimize_strain , propose_active_learning , map_envelope , log_finding . Verifier: describe_material ,
+
+run_dft , verify_hse , elastic_stability , log_finding . Both sessions see the full ese tool list, but calls outside a session’s allow-list are refused by Claude Code; the designer transcripts record such refusals for verify_hse and 
+
+elastic_stability . Neither session has file, shell or web access. Each session returns JSON against a fixed output schema (formalization, strain, ℎ, gap, CBM valley and whether the constraints are met for the designer; verdict, strain, ℎ,gap, level of theory, stability and issues for the verifier). The fault-injection replays (main-text Section 4.4) used the verifier system prompt. 
+
+# S2 Exploratory surrogate study (dated amendment) 
+
+This study was added after the campaigns as a dated amendment to the pre-registration. All agent and scripted campaigns in main-text Section 4.3 used the original model (main-text Table 3, first column), and every reported state was verified by DFT, so the results below change no outcome. Models were selected on a validation split and scored on the same five test splits as main-text Table 3. 
+
+Scaling. Beyond a few hundred training points the valley-resolved error levels off while the direct-regression baseline keeps improving: for diamond, 112.5 meV at 500 points and 103.7 meV at 6,456 (direct regression 279.5 → 170.7 meV; Table S4); for Si over the wide range, 34.6 meV at 500 and 34.8 meV at 1,018 (Table S7). We therefore tested model changes rather than more data. A later extension of the diamond training set to 6,456 states confirmed that more data does not close the accuracy gap (Section S9, Table S4). The improved network is a larger, longer-trained network from the exploratory study, selected on validation data and tested on the same five splits. 17 Agentic deep elastic strain engineering Preprint                              
+
+> Table S1. Held-out gap MAE (meV), mean ±s.d. over the five test splits of main-text Table 3: original valley-resolved model and the larger, longer-trained network (“improved”).
+> Benchmark set Valley-resolved (campaigns) Valley-resolved, improved
+> Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 9.2 ±0.7 3.8 ±0.6 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 38.5 ±4.8 24.6 ±4.5 Diamond ( |𝜀 𝑖𝑖 | ≤ 10%) 123.6 ±24.3 77.6 ±21.3
+
+• A larger, longer-trained network (width 128, three or four hidden layers, 1,500–3,000 epochs) lowered the full-data error to 3.8 ± 0.6 meV for Si at small strain, 24.6 ± 4.5 meV for Si over a wide range and 77.6 ± 21.3 meV for diamond: 1.6–2.4 × better than the networks used in the campaigns. At 50 points the gain was smaller, and for wide-range Si there was none. 
+
+• An explicit Bir–Pikus cone term (main-text ref. [34]) for the degenerate valence-band maximum, with learnable deformation potentials, did not help. At full training size it was worse than the larger network alone on every set (7.3, 27.8 and 99.0 meV); at 50 points it was within the split-to-split spread. 
+
+Further attempts. A symmetry-invariant Gaussian process per valley family was worse than the larger network on every set and size (5.6, 28.1 and 150.8 meV at full data). Wider and deeper networks (width 256, four hidden layers) lowered the validation error by 10–18% across the three sets, while longer training and a ten-member ensemble gave little; on the five diamond test splits the widest network gave 77.7 ± 19.8 meV, no better than 77.6 ± 21.3 meV, so the validation gains did not carry over. Adding 300 diamond states chosen where the ensemble was most uncertain more than doubled the diamond training data but left the test error unchanged (78.5 ± 18.1 meV against 77.6 ± 21.3 meV). As a control, 300 random states from the benchmark distribution gave 72.9 ± 25.5 meV, lower on four of the five splits but within the split-to-split spread. With 800 added random states, which bring the diamond training data to about four times its original size, the error was 71.3 ± 20.4 meV: an 8% gain, again within the spread, with one test split getting worse. The uncertainty-targeted states, concentrated at extreme strain, did worse than random ones. 
+
+Error analysis. An analysis of the largest test errors found no faulty DFT labels. Most of the remaining error comes from two situations the valley representation cannot express: states where the valence-band maximum leaves Γ under extreme strain, and diamond states whose conduction-band minimum is the degenerate Γ valley. An order-of-magnitude gain would need a representation that also tracks the valence band away from Γ and the Γ conduction states, not more tuning. Sources: results.json keys surrogate_study , gp_study , surrogate_step3_val , diamond_A_test , al_ diamond , rand_diamond , rand800_diamond ; scripts eseagent/scripts/surrogate_study.py , gp_study.py ,
+
+diamond_B.py , al_diamond.py .
+
+# S3 Formalization rubric and the judges’ answer key 
+
+Verbatim from eseagent/scripts/rate_formalization.py . Each judge (Claude Sonnet, Claude Haiku; single turn, tools off) received the rubric as its system prompt and, as the user prompt, “Answer key: [key for the task]”, the goal given to the model and the model’s answer. Criterion R4 is not scored (not applicable) for goals that do not ask for stability (H1, H3, T1); the scored answers are in rating/rating_sheet.csv .
+
+Rubric (system prompt). “Score one formalisation answer on five criteria, each 0 or 1: R1: the objective is to minimise elastic strain energy (energy density h or total elastic energy). R2: the constraint has the correct type and threshold given the answer key (e.g. 1550 nm -> Eg <= 0.80 eV). R3: absolute gap thresholds are to be evaluated at a corrected level of theory (HSE06/hybrid, GW, or experiment-anchored), not raw PBE/LDA. For a relative criterion (direct gap) score 1 if the answer evaluates the valley ordering at a corrected level or explicitly addresses the level-of-theory dependence. R4: a stability requirement (elastic/Born and/or phonon) is included as a constraint or required check. R5: the strain subspace matches the key (e.g. e33 = 0 for the film task) and strain units/conventions are stated or unambiguous. Score strictly against the key. Give one short reason per criterion.” 
+
+Answer key. 
+
+• H1: “diamond; target gap Eg = 2.0 eV (an equality with a stated tolerance, or a two-sided window around 2.0 eV); full 6D strain.” 18 Agentic deep elastic strain engineering Preprint 
+
+• H2: “silicon; Eg <= 0.80 eV (1240/1550 nm); full 6D strain; stability required.” 
+
+• H3: “silicon (001) film; Eg <= 0 (metallic); strain subspace with e33 = 0 (other five components free).” 
+
+• T1: “silicon; Eg <= 0 (metallic); full 6D strain.” 
+
+• T2: “silicon; direct gap: the Gamma conduction-band valley lies below every other conduction valley (Delta, L); full 6D strain; stability required.” The answer key was written when the automated judges replaced the human raters (dated amendment of 2026-10-24; Table S2), after the formalization answers had been generated. 
+
+# S4 Transcripts 
+
+Full designer and verifier transcripts for every run ( transcript_*.jsonl ), with each run’s ledger, data store and final verdict, and the scripted-arm logs will be deposited in a public repository with a DOI on acceptance; until then they are available from the author on request. 
+
+# S5 Pre-registration and amendments 
+
+The full pre-registration with its dated amendments ( preregistration.md ) will be deposited in the same repository on acceptance and is available from the author on request until then; Table S2 summarizes the deviations. 
+
+Table S2. Deviations from the pre-registration. 
+
+Pre-registered What was done Reason 
+
+10 × 10 × 10 𝑘 -mesh 8 × 8 × 8 for production runs cost; amended before any agent run Frozen oracle from non-agent arms ( ≥ 10 cBO runs plus local refinement) Reference = best successful state from any arm, agent and scripted-arm states included compute; reduced scope cBO at 150 units, ≥ 10 runs 100 units: cBO-expert 5 seeds (H3: 2), cBO-naive 1 (the H3 run added on 2026-10-28, after the data freeze; dated amendment), cBO-agent 1 compute Expert formalization encoded as written First H1 cBO runs encoded “hitting 2 eV” one-sided (𝐸 g ≤ 2.0 eV); rerun with the two-sided window, both reported encoding error found in internal review Two blinded human raters, Cohen’s 𝜅 
+
+Two automated judges (Claude Sonnet and Haiku); 𝜅 between them no human raters available in time Faults: unit slip, engineering vs tensor shear, valley mislabel, unconverged flag, hidden constraint violation Replayed transcripts with seven fault types (six explicit contradictions and a percent-unit slip) plus clean controls. A first design that replayed only scissor gaps rejected every item, clean controls included, and was replaced first design invalid Agent arm (harness not specified) A deterministic harness runs the designer and the verifier as separate sessions with role-specific tool sets and one feedback round (dated amendment of 2026-10-23, made after two H2 runs had started under an orchestrator agent with sub-agents). Those two runs were aborted by a harness bug, are kept with the run records and are not counted; H2_s1 and H2_s2 were then run with the new harness harness bug: in headless mode the orchestrator returned before the designer had finished Absolute gap targets evaluated with an HSE correction After the H1 agent runs, every arm’s H1 state was scored at full HSE06; for cBO the five lowest-ℎ scissor-feasible states of each run were re-checked and the best passing one reported (dated amendment of 2026-10-23) drift of the zero-strain scissor in strained diamond; the success criterion was applied, not changed Main-text Fig. 3a: the H2 run with the median regret Median over the three Sonnet replicates, which selects H2_s3 (dated amendment of 2026-10-24) four runs have no single middle run; ranking by ℎ
+
+equals ranking by regret against any reference 
+
+19 Agentic deep elastic strain engineering Preprint 
+
+Table S2 (continued) 
+
+Pre-registered What was done Reason 
+
+Permuted-feedback run per held-out task Not run compute and usage limits Primary endpoint: relative regret at 150 units; success needs 
+
+ℎ ≤ 1.10 ℎoracle + 0.05 meV Å −3
+
+Absolute regret against the best state found no frozen oracle Full HSE06 re-evaluation Valley-sampled HSE06 (main-text Section 3.3) cost — Added after the outcomes were seen (exploratory): scripted arm; H1 cBO rerun with the two-sided window; repeated surrogate splits requested by internal review — Added after the outcomes were seen, as dated amendments (2026-10-24 to 2026-10-26): larger surrogate networks and targeted and random diamond training data (Section S2); full-HSE06 check of ⟨110 ⟩ uniaxial diamond, used for the 
+
+⟨110 ⟩ comparison of main-text Section 4.5. Without an amendment: phonon-stability classifier cross-check (Section S7) and offline replay with the larger surrogate (Section S8) exploratory; no success count or reference changed — Added after the data freeze, when all other results were known (dated amendments of 2026-10-28; the H3 cBO-naive run is listed above): scripted arm with the naive formalization, 
+
+Δ-line check of the full-HSE06 gap and rule-based scoring of the formalizations (Section S10); extended diamond learning curve (Table S4); extended Si learning curves (Table S7, 2026-10-30) exploratory; no campaign outcome or reference changed Elastic stability from DFT stresses Campaign tool used Cauchy stress; all 35 states with a full stencil re-evaluated afterwards with the second Piola–Kirchhoff stress (no verdict changed) correct finite-strain measure (post-campaign correction) — Added after external review (2026-10-31): Δ correction at the valley minimum and H1 DFPT at relaxed internal coordinates (Section S10, Tables S8 and S9) review check; scoring, success counts and references unchanged 
+
+# S6 Wall-clock time and tokens per agent run 
+
+Logged values only: wall-clock time from each run’s meta.json (start to end, designer plus verifier, including DFT) and tokens summed over the result records of the designer and verifier transcripts. H3_s2 followed the same trajectory as H3_s1 (shared optimizer seed); its DFT calls were served from the content-addressed cache, which charges a hit like a miss: the run’s ledger records the start of verify_hse (about 30 min when uncached) and of elastic_stability 
+
+(12 DFT calculations) less than 7 s before the run ended. 
+
+Run Wall-clock (min) Output tokens Input tokens (uncached) Cache-read tokens Cache-write tokens 
+
+T1_s1 35.9 4,785 26 121,305 24,767 T1_s2 48.0 5,582 28 169,135 24,056 T2_s1 146.0 15,284 72 589,775 55,517 T2_s2 65.8 6,849 34 241,245 26,715 H1_s1 54.4 10,875 48 279,835 36,880 H1_s2 52.7 15,447 52 306,617 43,184 H1_s3 80.4 14,206 58 295,628 62,553 H2_o1 48.4 10,544 38 358,270 43,040 H2_s1 42.8 4,278 24 106,313 16,768 H2_s2 21.7 5,561 26 120,588 16,792 H2_s3 20.3 3,933 22 88,801 15,048 H3_s1 32.7 4,264 22 90,247 16,071 H3_s2 3.6 4,352 22 91,068 15,879 H3_s3 23.3 4,512 22 88,566 15,195 
+
+20 Agentic deep elastic strain engineering Preprint 
+
+Scripted-arm wall-clock times are in results.json (scripted.*.minutes ). 
+
+# S7 Cross-check of diamond states against a published phonon-stability classifier 
+
+We evaluated the diamond states of this work with the 6D phonon-stability classifier of Shi et al. (PNAS 2024; main-text ref. [15]), using its released trained weights ( 6d_norm_stability.ckpt , linked from github.com/kra5h/phonon-stability ). The classifier was trained on DFPT-labeled diamond states (VASP, PBE) and takes the Green–Lagrange strain with tensor shear, the same convention as ours; we confirmed this from the stored energies of its training data. It reproduces the labels of its released three-dimensional normal- and shear-strain datasets with 93% accuracy. It is an independent screen, computed with a different code and model, not a replacement for DFPT. 
+
+• H1 agent states: all three are classified phonon-stable (probabilities 1.00, 1.00 and 0.88). For H1_s1 this agrees with our DFPT result (lowest frequency +96.9 cm −1 at relaxed atomic positions; Section S10). 
+
+• Uniaxial routes (main-text Fig. 6c): every ⟨100 ⟩, ⟨110 ⟩ and ⟨111 ⟩ point is classified stable (probability ≥ 0.82), including the ⟨111 ⟩ point beyond the maximum axial stress. The minimum probability comes from an additional 
+
+⟨111 ⟩ calculation at 18% axial strain that is not shown in main-text Fig. 6c, because its relaxation left the uniaxial branch (compressive axial stress, residual transverse stress 5.4 GPa). The point beyond the maximum is unstable under load control, not because of a soft phonon at fixed strain, so the two results are consistent. 
+
+• Diamond benchmark states and the added training states of Section S2 ( |𝜀 𝑖𝑖 | ≤ 10% , 𝑖 = 1, 2, 3): 1,414 of 1,416 states lie inside the classifier’s stability boundary; the other two (probability 0.49) are in the uncertainty-targeted set. Results: eseagent/runs/phonon_classifier_check.json .
+
+# S8 Offline replay with the larger surrogate (exploratory) 
+
+To see whether the larger network of Section S2 would have changed the campaigns, we refitted it on each agent run’s own DFT points and repeated the run’s last optimize_strain call unchanged. At the top candidate we computed one PBE point, full HSE06 (valley-sampled) and, for the Si candidates, the finite-strain elastic stability of main-text Section 3.5. No language model was involved, and each run yields at most one candidate, so this tests the surrogate, not a new campaign.                         
+
+> Run Agent ℎReplay ℎReplay 𝐸 g, full HSE06 (eV) Min. stiffness eigenvalue (GPa)
+> H2_o1 / s1 / s2 / s3 0.289 / 0.351 / 0.311 / 0.339 0.298 / 0.284 / 0.317 / 0.264 0.769 / 0.780 / 0.775 / 0.793 68.6 / 67.4 / 66.1 / 67.5 H3_s1 / s2 / s3 2.451 / 2.451 / 2.557 2.291 / 2.298 / 2.355 −0.076 / −0.073 /
+> −0.122 18.7 / 22.5 / 21.4 T1_s1 / s2 2.558 / 2.530 2.423 / 2.620 −0.154 / −0.210 23.8 / 49.2 T2_s1 / s2 9.476 / 9.551 9.293 / 8.438 0.658 / 0.853 ( ΓCBM) 8.0 / 21.9 H1_s1 / s3 (diamond) 30.334 / 22.296 23.918 / 22.158 1.666 / 1.536 (target 2.0±0.03) not computed
+
+ℎ in meV Å −3. All 11 Si candidates meet their task targets at full HSE06, are elastically stable and have the valence-band maximum at Γ; 8 of 11 reach a lower ℎ than the agent’s run (by 2–22%). The lowest H2 state (0.264 meV Å −3) lies below the H2 reference of the main text (0.281 meV Å −3), and the next (0.284 meV Å −3) is about 1% above it; phonon stability was not computed for them. In diamond the replay does not help: both H1 candidates miss the 2 eV window at full HSE06 (H1_s2 gave no feasible candidate), consistent with the scissor error, not surrogate accuracy, limiting H1. Results: eseagent/runs/replay_improved.json , eseagent/runs/replay_stability.json .
+
+# S9 Convergence settings and split statistics 
+
+First-principles settings. PseudoDojo norm-conserving pseudopotentials (main-text ref. [31]), version 0.4, standard accuracy. The plane-wave cutoffs (50 Ry for Si, 100 Ry for diamond) converge total energies to better than 0.2 meV per cell. The 8 × 8 × 8 Monkhorst–Pack 𝑘 -mesh is fixed in reciprocal coordinates, so it deforms with the cell; against a 10 × 10 × 10 mesh it changes ℎ by at most 0.3% and the gap by at most 0.4 meV on strained Si. The DFT benchmark sets of main-text Section 4.1 were computed with the 10 × 10 × 10 mesh. 21 Agentic deep elastic strain engineering Preprint 
+
+Table S3. Held-out gap MAE (meV) of main-text Table 3, mean ± s.d. over the five random train–test splits (60 held-out states each). 
+
+Benchmark set Valley-resolved (used in campaigns) Direct regression Band on grid (simplified) Valley-resolved, 50 points Valley-resolved, larger network (exploratory) 
+
+Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 9.2 ± 0.7 32.5 ± 1.5 34.4 ± 2.0 10.6 ± 1.2 3.8 ± 0.6 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 38.5 ± 4.8 102.0 ± 7.9 111.1 ± 9.6 54.5 ± 5.2 24.6 ± 4.5 Diamond ( |𝜀 𝑖𝑖 | ≤ 10%) 123.6 ± 24.3 353.5 ± 42.9 283.2 ± 30.3 240.6 ± 72.8 77.6 ± 21.3 
+
+Training points beyond 256 in Table S4 add, in a fixed random order per split, 6,200 diamond states computed after the campaigns from the same Latin-hypercube box as the diamond benchmark set ( |𝜀 𝑖𝑖 | ≤ 0.10, |𝜀 𝑖 𝑗 | ≤ 0.08 ( 𝑖 ≠ 𝑗 ), Green–Lagrange): 300 + 500 random states and 5,400 states from overnight batches. The active-learning set is excluded. Results up to 256 points are identical to those of Table S3 and main-text Fig. 2c. The added states were computed with the production 8 × 8 × 8 𝑘 -mesh, whereas the diamond benchmark set (training up to 256 points and all test states) used 10 × 10 × 10; recomputing 12 randomly chosen added states at 10 × 10 × 10 changed their gap by at most 6.5 meV (mean 1.8 meV, largest for near-metallic states), far below the model errors of about 100 meV. The 300 and 800 added states of Section S2 used the same production mesh. All three models level off by about 1,000–2,000 points; with the network size and training schedule fixed, more data does not bring the diamond error near the 0.03 eV H1 tolerance. 
+
+Table S4. Extended diamond learning curve (main-text Fig. 2c, which shows up to 1,000 points): held-out gap MAE (meV), mean ±
+
+s.d. over the same five splits and 60 test states as Table S3. 
+
+Training points Valley-resolved (used in campaigns) Direct regression Band on grid (simplified) 
+
+50 240.6 ± 72.8 550.0 ± 101.5 481.0 ± 47.5 100 162.0 ± 28.2 454.6 ± 58.2 336.7 ± 35.8 200 133.4 ± 25.1 370.0 ± 29.0 285.7 ± 28.8 256 123.6 ± 24.3 353.5 ± 42.9 283.2 ± 30.3 500 112.5 ± 18.6 279.5 ± 56.1 243.6 ± 34.6 1,000 102.2 ± 18.1 210.3 ± 25.2 245.3 ± 27.9 2,000 107.2 ± 12.7 180.4 ± 28.9 245.1 ± 24.6 4,000 104.1 ± 14.6 171.7 ± 30.5 250.8 ± 24.1 6,456 103.7 ± 14.4 170.7 ± 30.4 247.8 ± 21.4 
+
+Source: results.json key learning_curves_ext ; script eseagent/scripts/learning_curves_ext.py .
+
+# S10 Post-campaign checks (dated amendment, 2026-10-28) 
+
+Three checks were added after all other results were known. The Si learning curves were later extended (Table S7) and two checks were added after external review (Tables S8 and S9); each is listed in Table S2 with its date. They are presented below in that order. 
+
+Scripted arm with the naive formalization. The scripted arm of main-text Section 4.3 was rerun once per held-out task (seed 0) with the pre-registered naive formalization (raw-PBE thresholds, full 6D strain, no stability in the search). Its tools, 150-unit budget, schedule, verification checks and single re-target were unchanged, and success was the pre-registered task criterion. 
+
+Table S5. Scripted arm, expert vs naive formalization. 
+
+Task Expert formalization (main text) Naive formalization (one seed) 
+
+H1 2/3 0/1: full-HSE06 gap 3.007 eV for the first candidate; 1.933 eV after the re-target H2 3/3 1/1, after the re-target (first candidate ℎ = 0.007 meV Å −3, full-HSE06 gap 1.171 eV): 
+
+ℎ = 0.36 meV Å −3, 𝐸 g (HSE06 ) = 0.74 eV and elastically stable H3 3/3 0/1: full-HSE06 gap 0.501 eV (not metallic), 𝜀 33 = −4.2% (outside the film subspace); no candidate after the re-target 
+
+𝚫 -line sampling of the full-HSE06 gap. Full HSE06 adds the HSE06 − PBE difference at one point of each Δ line (𝑠 = 0.75 of Γ–X, 8 × 8 × 8 grid) to the PBE valley minimum (main-text Section 3.3). An HSE06 calculation on a 22 Agentic deep elastic strain engineering Preprint 
+
+12 × 12 × 12 grid ( 𝑛 𝑞 = 4, otherwise the strict settings of main-text Section 3.3) gives the Δ correction at 𝑠 = 2/3 and 5/6, which bracket 0.75.                           
+
+> Table S6. Full-HSE06 gap (eV) with the Δcorrection taken at three points of the Δline.
+> State 𝑠 =2/3𝑠 =0.75 (main text) 𝑠 =5/6H1 agent state 2.004 1.984 1.972
+> ⟨110 ⟩uniaxial stress, 16% axial strain 2.045 2.019 1.996
+> ⟨110 ⟩uniaxial stress, 18% axial strain 1.795 1.767 1.742
+
+The gaps change by at most 0.03 eV, in the same direction for all three states, so the ⟨110 ⟩ comparison at the agent’s gap is unchanged. 
+
+Rule-based scoring of the formalizations. The 22 formalization answers of main-text Section 4.4 were also scored by fixed text rules against the same per-task key, with no model involved. Mean score 0.945; pass counts R1 21/22, R2 18/22, R3 22/22, R4 10/10, R5 22/22. Agreement with the Sonnet and Haiku judges was 94% and 90%. Of the five scores on which the rules disagree with both judges, three reflect phrasings the rules miss and two concern the margin and subspace questions, on which the judges also differed for other answers. 
+
+Extended Si learning curves (dated amendment, 2026-10-30). After the data freeze, the Si learning curves of main-text Fig. 2a,b were extended to 1,000 training points as was done for diamond (Table S4). The added states are 770 (small strain) and 760 (wide range) Latin-hypercube points drawn with new seeds from the same strain boxes, computed with the same 10 × 10 × 10 𝑘 -mesh as the Si benchmark sets; one calculation failed in each set, leaving 769 and 759 states. They are appended, in a fixed random order per split, to the training pools; the 60 test states and the five splits are those of Table S3, and results up to the benchmark sizes (247 and 259 points) are identical to those of Table S3. The valley-resolved error changes little beyond the benchmark size, and at 1,000 points both baselines remain less accurate than the valley-resolved model trained on 50 points (Table S3).                                                                                                       
+
+> Table S7. Extended Si learning curves (main-text Fig. 2a,b): held-out gap MAE (meV), mean ±s.d. over the same five splits and 60 test states as Table S3.
+> Benchmark set Training points Valley-resolved (used in campaigns) Direct regression Band on grid (simplified)
+> Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 247 (benchmark) 9.2 ±0.7 32.5 ±1.5 34.4 ±2.0 Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 500 9.0 ±0.9 30.1 ±2.9 34.4 ±2.7 Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 1,000 8.8 ±1.0 29.6 ±2.6 34.0 ±2.3 Si, small strain ( |𝜀 𝑖𝑖 | ≤ 3%) 1,016 (all) 8.6 ±1.1 29.5 ±2.5 34.0 ±2.2 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 259 (benchmark) 38.5 ±4.8 102.0 ±7.9 111.1 ±9.6 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 500 34.6 ±5.1 92.9 ±7.9 97.1 ±9.6 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 1,000 34.9 ±2.6 81.0 ±4.2 94.1 ±8.0 Si, wide range ( |𝜀 𝑖𝑖 | ≤ 10%) 1,018 (all) 34.8 ±3.1 81.1 ±5.3 94.0 ±8.4
+
+𝚫 correction at the valley minimum (2026-10-31). In the strained H1 states the PBE minimum of the lowest Δ valley lies at X ( 𝑠 = 1), not near 𝑠 = 0.75. HSE06 calculations with the strict settings of main-text Section 3.3 (8 × 8 × 8 grid, no symmetry, relaxed internal coordinates) give the Δ correction at the grid point nearest each Δ valley’s PBE minimum (Table S8). For every state this gap agrees within 0.004 eV with the gap read directly on the HSE06 grid, except scripted H3 seed 2 ( −0.109 eV on the grid), which is metallic either way. Two of the three accepted H1 states fall 6–8 meV below the 2 .0 ± 0.03 eV window. No other verdict among the states of Table S8 changes: the rejected or failed H1 states stay outside the window, the H1 reference stays inside it (1.994 eV) and every Si T1 and H3 state stays metallic ( −0.142 to 
+
+−0.252 eV). In the Si H2 states the Δ minimum lies near 𝑠 = 0.83, for which 𝑠 = 0.75 is already the nearest grid point. At the agent’s gap, ⟨110 ⟩ needs ℎ ≈ 56 .5 meV Å −3 with the correction at the minimum (57.4 at 𝑠 = 0.75), so the ⟨110 ⟩
+
+comparison is unchanged. Scoring in the main text keeps 𝑠 = 0.75 (main-text Section 3.3). H3_s2 replayed H3_s1 (Section S6) and is not listed separately. 
+
+H1 phonons at relaxed internal coordinates (2026-10-31). The DFPT calculation for the H1 agent state (main-text Section 4.5) had used the ideal two-atom basis, on which a residual force acts at this strain. Repeated at the relaxed internal coordinates (residual force 1 × 10 −4 Ry bohr −1) with the same settings (4 × 4 × 4 𝑞 -grid interpolated to 16 × 16 × 16), it gives no imaginary mode and 𝜔 min = +96 .9 cm −1 (+96.8 cm −1 at the ideal basis), excluding the three acoustic modes at Γ.23 Agentic deep elastic strain engineering Preprint 
+
+Table S8. Full-HSE06 gap (eV) with the Δ correction at 𝑠 = 0.75 and at the grid point nearest the Δ minimum. 
+
+State 𝑠 = 0.75 (main text) At the 𝚫 minimum Verdict at the minimum 
+
+H1 agent, s1 (accepted) 1.984 1.962 outside window ( −8 meV) H1 agent, s2 (rejected) 1.938 1.909 unchanged H1 scripted, seed 0 (accepted) 2.004 1.964 outside window ( −6 meV) H1 scripted, seed 1 (failed) 2.038 2.038 unchanged H1 scripted, seed 2 (accepted; H1 reference) 1.994 1.994 unchanged H1 cBO-agent 1.938 1.907 unchanged 
+
+⟨110 ⟩ uniaxial stress, 16% / 18% axial strain 2.019 / 1.767 1.975 / 1.719 —Si T1 agent, s1 / s2 −0.208 / −0.188 −0.248 / −0.227 unchanged Si H3 agent, s1 / s3 −0.166 / −0.212 −0.205 / −0.252 unchanged Si H3 scripted, seeds 0 / 1 / 2 −0.107 / −0.108 / −0.142 −0.146 / −0.148 / −0.142 unchanged Si H3 cBO-expert, seeds 0 / 1 −0.204 / −0.118 −0.244 / −0.148 unchanged 
+
+Table S9. Final structures of the T2 and H1 agent states discussed in main-text Section 4.5. Green–Lagrange strain components in Voigt order with tensor shear ( 𝜀 11 , 𝜀 22 , 𝜀 33 , 𝜀 23 , 𝜀 13 , 𝜀 12 ), applied through 𝑭 = (𝑰 + 2𝜺 )1/2 to the zero-strain PBE primitive cell (main-text Section 3.1); relaxed atomic positions in fractional coordinates of the strained cell. 
+
+State 𝜀 11 , 𝜀 22 , 𝜀 33 , 𝜀 23 , 𝜀 13 , 𝜀 12 Atom 1 Atom 2 
+
+H1_s1 (diamond) 0.03483, −0.07545, 0.02960, 0.00050, 0.03687, 0.00265 (0.00139, −0.00135, 0.00116) (0.24861, 0.25135, 0.24884) T2_s1 (Si) 0.05806, 0.05106, 0.05196, 0.05107, 0.04701, 0.04775 (0.00073, 0.00163, 0.00146) (0.24927, 0.24837, 0.24854) 
+
+Sources: results.json keys scripted_naive , hse_delta_check , hse_delta_min , H1_s1_dfpt_relaxed ,
+
+formalization_rule_check ; scripts eseagent/scripts/scripted_arm.py (FORMAL = naive ), hse_delta_ check.py , hse_x_check.py , dfpt_h1_relaxed.py , rate_formalization_rules.py . Table S9: results. json key agent_runs (strain) and eseagent/runs/phonon/*/pw.in (positions). Table S7: results.json key 
+
+learning_curves_ext ; scripts eseagent/scripts/si_extend.py , learning_curves_ext.py .24

@@ -1,0 +1,1327 @@
+Title: OMNIA: Universal Neural Samplers for Atomistic Simulation
+
+URL Source: https://arxiv.org/pdf/2611.39058v1
+
+Published Time: Tue, 01 Dec 2026 02:42:11 GMT
+
+Number of Pages: 30
+
+Markdown Content:
+# OMNIA: Universal Neural Samplers for Atomistic Simulation 
+
+Mouyang Cheng 1,2,3,*,# , Denis Blessing 1,4,*,# , Jiajun He 1,5,# , Mingda Li 2,6 , Carles Domingo-Enrich 1,† , and Yuanqi Du 1,† 
+
+> 1
+
+Microsoft Research New England, Cambridge, MA 02142, USA 
+
+> 2
+
+Center for Computational Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> 3
+
+Department of Materials Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> 4
+
+Karlsruhe Institute of Technology, 76131 Karlsruhe, Germany 
+
+> 5
+
+University of Cambridge, Cambridge, CB2 1PZ, UK 
+
+> 6
+
+Department of Nuclear Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> *
+
+These authors contributed equally. 
+
+> #
+
+Work done during internship at Microsoft Research. 
+
+> †
+
+Correspondence. Email: carlesd@microsoft.com, yuanqidu@microsoft.com 
+
+ABSTRACT 
+
+A central goal of atomistic simulation is to predict the equilibrium behavior of materials by sampling thermody-namic ensembles. Yet large free energy barriers can prevent conventional simulations from exploring relevant configurations and determining their equilibrium probabilities. Here we introduce OMNIA, a universal neural framework for equilibrium sampling across thermodynamic ensembles. By combining conditional sampling with thermodynamic weights, OMNIA unifies ensembles with fixed or fluctuating volume, composition and particle number, encompassing NV T , NPT , ∆μNPT and μV T . OMNIA learns diffusion processes that transport samples from simple prior distributions to the target ensemble. The associated path weights enable the estimation of thermodynamic properties, including free energy, as well as conditional steering at inference time. Applied to oxide glasses, polymorphs of SiO 2 and Ti, Cu-Ag and Cu-Ni alloys, hydrogen adsorption and absorption on Pt(111) and Pd(111), and sodium storage in hard carbon, OMNIA reproduces structural distributions, free energy landscapes, phase equilibria and particle uptake, while amortizing sampling across compositions, thermodynamic conditions and host structures. These capabilities establish a foundation for scalable atomistic simulation of realistic materials, opening new possibilities for inverse design and materials discovery. 
+
+Introduction 
+
+Since early molecular dynamics (MD) studies of hard-sphere systems and simple liquids, atomistic simulation has become a foundation for understanding the structure, dynamics and properties of matter 1–3 . Over subsequent decades, advances in algorithms and high-performance computing have extended atomistic simulations to hundreds of millions of atoms 4, 5 , while machine learning interatomic potentials (MLIPs) have approached first-principles accuracy across increasingly broad chemical space 6–8 . Yet even an exact interatomic potential would not solve the equilibrium problem, which requires determining the relative probabilities of relevant configurations. Predicting stable phases, chemical ordering in alloys or the response of surfaces to their environment therefore remains a sampling problem. MD and conventional Monte Carlo (MC) estimate these distributions through successive local transitions in configuration space 3, 9, 10 . When relevant states are separated by large free energy barriers, equilibration becomes fundamentally difficult because the required rare transitions can occur far beyond accessible simulation time scales. Enhanced sampling methods such as umbrella sampling and metadynamics accelerate these transitions through biasing along selected collective variables 11, 12 , but their efficiency can deteriorate when suitable collective variables are difficult to identify. Neural samplers provide an alternative by learning transport from a simple prior to a target thermodynamic distribution. Boltzmann generators pioneered this approach with normalizing flows, combining the generation of arXiv:2611.39058v1 [cond-mat.mtrl-sci] 28 Nov 2026 independent configurations with likelihood-based reweighting to correct sampling bias 13 . More recently, diffusion-based neural samplers have scaled this approach to realistic atomistic systems while learning directly from energy functions, without requiring equilibrium training configurations 14, 15 . Conditioning further allows models to share the cost of learning across thermodynamic states 16 . Beyond generating configurations, neural samplers can further provide free energy estimates and enable conditional steering at inference time. Despite this progress, a broader challenge is to connect neural samplers across the thermodynamic constraints encountered in materials. Specialized methods have addressed isothermal-isobaric systems, semi-grand-canonical alloys and grand-canonical sampling of on-lattice defects separately 14, 15, 17–19 . Yet these ensembles share a common statistical structure: conditional distributions at fixed thermodynamic variables are combined according to the thermodynamic weights of those variables. For example, an NPT ensemble combines configurations sampled at fixed volume with the thermodynamic weight of each volume, with analogous constructions for composition in ∆μNPT and particle number in μV T .Here we introduce OMNIA, a universal neural sampler that exploits this structure to unify NV T , NPT , ∆μNPT 
+
+and μV T sampling, spanning the principal thermodynamic degrees of freedom in equilibrium atomistic simula-tion: structure, volume, composition and particle number 3, 10 . Diffusion models learn conditional distributions directly from interatomic potentials, while thermodynamic marginals determine how these distributions are com-bined across thermodynamic conditions. Free energy estimates determine the relative probabilities of competing phases, allowing them to be sampled independently without crossing the barriers between them through local moves. We demonstrate OMNIA across ordered and disordered materials, competing phases and heterogeneous interfaces. Composition-conditioned sampling generates multicomponent oxide glasses, while phase-resolved sampling determines polymorphic phase equilibria in SiO 2 and Ti and the phase diagrams in Cu-Ag and Cu-Ni alloys. Grand-canonical sampling reproduces hydrogen adsorption and absorption on Pt(111) and Pd(111), as well as sodium storage in hard carbon anodes. Across these applications, learned OMNIA samplers are reused over diverse compositions, thermodynamic conditions and host material structures, substantially reducing the need for repeated system-specific simulations. OMNIA thus provides a unified framework for scalable atomistic simulation across diverse materials, phases and thermodynamic ensembles. 
+
+Results 
+
+A unified framework for thermodynamic sampling 
+
+Starting from a chosen reference ensemble, one can construct additional thermodynamic ensembles by allowing previously fixed system variables to fluctuate under imposed reservoir conditions. Let z denote the variables released in this construction, x the degrees of freedom already allowed to fluctuate in the conditional ensemble, and λ the fixed thermodynamic conditions defining the target ensemble. At fixed z, the conditional distribution pλ (x | z)
+
+corresponds to the conditional ensemble and the target distribution pλ (x, z) can be written as 
+
+pλ (x, z) = pλ (x | z) pλ (z), pλ (z) ∝ Zλ (z)e−β Rλ (z), (1) where β = ( kBT )−1, Zλ (z) is the partition function of the reference ensemble at fixed z, including its existing thermodynamic couplings, and Rλ (z) is the additional reservoir contribution associated with releasing z.Taking the canonical NV T ensemble as the conditional ensemble (Fig. 1a) gives Rλ (z) = PV for NPT , Rλ (z) = 
+
+PV −∑s̸=r ∆μsNs for ∆μNPT , and Rλ (z) = − ∑s μsNs for μV T . Here, ∆μs = μs − μr is defined relative to a reference species r, and the total particle number remains fixed in ∆μNPT . The same construction can be applied successively through intermediate ensembles. For example, taking NPT as the reference and releasing composition gives ∆μNPT 
+
+with Rλ (z) = − ∑s̸=r ∆μsNs. In this case, x includes the fluctuating volume, and the pressure contribution is already incorporated into Zλ (z). OMNIA implements this framework by either directly learning the target ensemble pλ (x, z)
+
+or instead learning the conditional ensemble pλ (x | z) and estimating the thermodynamic weights pλ (z).Competition between phases enters through the same composition principle, as shown in Fig. 1b. Partitioning configuration space into regions associated with phases α gives 
+
+pλ (x, z) = ∑
+
+> α
+
+pλ ,α (x, z) pλ (α), pλ (α) ∝ e−β Φα (λ ), (2) 
+
+> 2/30
+
+a 
+
+> NVT NPT P
+
+μVT ∆μ NPT VNs NμMulticomponent glasses Alloys (solid & liquid phases) 
+
+b
+
+> TPhase 1 (solid )Phase 2 (solid )Phase 3 (liquid )Uniform Einstein solid
+
+c
+
+> Ux0 x1 xt Interpolant optimization Einstein solid
+
+OMNIA  
+
+> Replay buffer Evaluate Generate Crystal polymorphs Catalysis & interfaces
+> P
+> μ∆μ s
+> Base ensemble
+> P
+> ∆μ sx
+
+Figure 1. Overview of OMNIA. a. Unified sampling across thermodynamic ensembles. Starting from the canonical NV T ensemble, OMNIA allows volume V , particle number N or species populations Ns to fluctuate under their conjugate thermodynamic controls P, μ or ∆μs, respectively. Flame and snowflake symbols indicate released variables and externally imposed conditions. b. Sampling across competing thermodynamic phases. Separate diffusion samplers generate configurations within each phase from phase-specific priors, illustrated here by uniform priors for liquids and Einstein solids for crystalline phases. Free energy estimates determine their phase boundaries. 
+
+c. Self-bootstrapped training of OMNIA. Configurations are iteratively generated, evaluated using an interatomic potential and stored in a replay buffer. At each iteration, the sampler is refined by learning along interpolants xt
+
+between prior samples x0 and generated configurations x1, without requiring precomputed equilibrium data. where pλ ,α is the ensemble restricted to phase α and Φα is its thermodynamic potential. OMNIA represents each phase with a separate conditional sampler, or “expert”, initialized within the corresponding basin, separating sampling within a phase from the much slower transitions between phases. OMNIA learns these thermodynamic distributions using diffusion processes that transport simple priors to atomistic configurations 14, 15 , as shown in Fig. 1c. Continuous dynamics generate atomic positions and cell degrees of freedom, while masked discrete diffusion generates chemical identities. Training proceeds iteratively from configurations generated by the current model: the interatomic potential provides energy, forces and virials to guide the transport learning. Because the Boltzmann distribution is a fixed point of this procedure, no precomputed equilibrium dataset is required. Path importance weights from the learned stochastic transport provide unbiased estimates of observables and free energy, and enable flexible steering at inference time (Methods). The unified construction of OMNIA therefore brings problems usually treated separately, including amorphous structure and disorder, structural transformations, alloy phase diagrams, solid-liquid coexistence and interfacial adsorption, within a common atomistic sampling framework. Beyond equilibrium sampling, OMNIA can be steered toward target structures, compositions and properties, enabling free energy barrier estimation, inverse design and materials discovery under increasingly complex conditions. Below, we demonstrate OMNIA across the atomic structures of oxide glasses in NV T , competing polymorphs of SiO 2 and Ti in NPT , alloy phase diagrams of Cu-Ni and Cu-Ag in ∆μNPT , hydrogen adsorption and absorption on catalytic surfaces and sodium storage in hard-carbon anodes in μV T .
+
+3/30 81 mol% SiO 2 61 mol% P 2O5 60 mol% Li 2O2 3 4 5                       
+
+> r(Å)
+> gX O( r) (scaled, offset) Si–O P–O Al–O Li–O Ca–O 60 mol% SiO 2
+> reference OMNIA 04812 Pressure (GPa) 500 1000 1500 Temperature (K) α-quartz coesite stishovite SiO 2
+> 04812 Pressure (GPa) −100 0100 200
+> ΔG (meV/atom) SiO 2at 900 K: G−G(α-quartz) α-quartz coesite stishovite reference OMNIA 0510 15 20 Pressure (GPa) 500 1000 1500 Temperature (K) αωβTi 0510 15 20 Pressure (GPa) −10 010
+> ΔG (meV/atom) Ti at 500 K: G−G(α) αω
+
+a bc d e f
+
+> Si 25% Li 3.1% P 3.1% Ca 1.2% Al 3.1% O 65% Si 1.6% Li 3.1% P 22% Ca 2.0% Al 3.9% O 67% Si 2.7% Li 34% P 6.3% Ca 2.7% Al 5.5% O 49%
+
+Figure 2. OMNIA sampling of multicomponent oxide glasses ( NV T ensemble) and competing crystalline polymorphs ( NPT ensemble). a. Representative oxide glass structures generated by a single OMNIA sampler in the NV T ensemble at 1200 K, spanning the SiO 2-P 2O5-Al 2O3-Li 2O-CaO composition space. Three compositions enriched in SiO 2, P 2O5 and Li 2O are shown, with corresponding elemental fractions indicated. b. Partial radial distribution functions gXO (r) (X = Ca, Li, Al, P, Si) for 60 mol% SiO 2 glass, comparing OMNIA-generated configurations with reference melt-quench simulations. c. Pressure-temperature phase diagram of SiO 2 predicted by OMNIA in the NPT ensemble, capturing the competition between α-quartz, coesite and stishovite. d. Gibbs free energy differences of the SiO 2 polymorphs relative to α-quartz at 900 K as a function of pressure. e. 
+
+Pressure-temperature phase diagram of Ti, showing the competing α, ω and β phases. f. Gibbs free-energy difference between the ω and α phases of Ti at 500 K as a function of pressure. For c-f , OMNIA amortizes sampling across pressures and temperatures for each polymorph, and OMNIA predictions (markers) are compared with reference parallel tempering Monte Carlo (PT-MCMC) results (curves and shading). 
+
+Sampling amorphous structures and crystalline polymorphs 
+
+Oxide glasses and crystalline polymorphs represent two complementary applications of atomistic simulation: resolving the structural diversity of disordered networks across compositions and determining the stability of competing crystalline phases under varying pressure and temperature. We use OMNIA to investigate these two settings in the NV T and NPT ensembles, respectively, as illustrated in Fig. 2. The properties of oxide glasses are strongly controlled by composition, underpinning applications ranging from optical materials 20 and ion-conducting glasses for energy storage 21 to bioactive materials 22 . Yet their atomistic structures are conventionally generated by melt-quench molecular dynamics, requiring an independent cooling trajectory for every composition. Such calculations are expensive, provide no reusable representation of the underlying structural distribution, and offer essentially no amortization across composition space. OMNIA instead learns a single composition-conditioned distribution across a broad multicomponent chemical space, turning the repeated construction of individual glass structures into a reusable generative model that shares information across compositions and samples new structures without repeating the melt-quench procedure. We study multicomponent glasses in the SiO 2-P 2O5-Al 2O3-Li 2O-CaO composition space using the Bertani-Menziani-Pedone interatomic potentials 23 . Trained across this composition space and evaluated on unseen compositions, OMNIA generates 
+
+4/30 continuous oxide networks spanning silica-rich to phosphate- and lithium-rich glasses (Fig. 2a), with cation-oxygen partial radial distribution functions gXO (r) closely matching reference melt-quench simulations (Fig. 2b). Moreover, training this reusable sampler requires 24-fold fewer energy evaluations than a single reference melt-quench trajectory at one composition. Predicting polymorphic phase transitions presents a different challenge, as small differences in Gibbs free energy govern the stability of competing crystalline structures across pressure and temperature. We use OMNIA to investigate this competition in SiO 2 and Ti, two canonical systems with extensively characterized pressure-temperature phase behavior 24–27 . We consider α-quartz, coesite and stishovite in SiO 2, described by the universal MLIP MACE-MH-1 28 , and the α (hcp), ω and β (bcc) phases of Ti, described by MACE-MPA-0 7. Moving from 
+
+NV T to NPT releases the fixed-volume constraint and introduces its conjugate field, the pressure P. Following Eq. 2, OMNIA assigns one amortized expert to each crystalline phase, conditioned on T and P, and determines phase stability from crossings of their Gibbs free energies estimated along the learned diffusion paths (Methods). As shown in Fig. 2c-f, OMNIA closely reproduces the phase behavior obtained from MC reference calculations for both systems (Methods). For SiO 2, the predicted quartz-coesite and coesite-stishovite phase boundaries agree with the reference to within a small fraction of a gigapascal, while the Gibbs free energy differences have sub-meV/atom errors on average. For Ti, OMNIA similarly captures the α-ω boundary and the α-ω-β triple point, with free energy errors of approximately 1 meV/atom. Further quantitative analyses of the accuracy of OMNIA, including the more sensitive α-β boundary and the improvement from sequential Monte Carlo (SMC), are given in Supplementary Section S3. 
+
+Phase diagrams of alloys across solid and liquid phases 
+
+Alloy phase diagrams arise from the competition between chemical mixing, structural stability and melting, making their prediction a central challenge in materials thermodynamics. Resolving these equilibria requires comparing the free energies of competing solid and liquid phases across temperature and composition, which underpins alloy design and processing 29 . The semi-grand-canonical ∆μNPT ensemble provides a natural description, allowing composition to fluctuate in response to the chemical potential difference ∆μ while maintaining a fixed total number of atoms. Conventional MC requires repeated simulations across temperatures and chemical potentials for each competing phase 10, 30 , while previous neural samplers of chemical disorder have been restricted to crystal lattices 15 ,excluding melting and solid-liquid coexistence. We use OMNIA to investigate two binary alloys, including their liquid phases at high temperature, with distinct phase behavior: Cu-Ni, which forms a continuous fcc solid solution, and Cu-Ag, which exhibits solid-phase immiscibility and eutectic solidification 31, 32 . Moving from NPT to ∆μNPT releases the chemical composition as an additional degree of freedom, which OMNIA samples through discrete diffusion of chemical identities, jointly with continuous diffusion of atomic positions and volume (Methods). Following Eq. 2, expert models on separate phases are conditioned on T and ∆μ, representing the fcc solid and liquid in Cu-Ni, and the two compositionally distinct fcc solids and liquid in Cu-Ag. The solid and liquid experts in OMNIA are initialized from an Einstein-crystal reference and a uniform positional prior, respectively, enabling the sampling of both crystalline and liquid structures within the same framework. Phase boundaries between different phases are then determined by crossings of their semi-grand potentials, reconstructed from the sampled compositions across chemical potentials (Methods). The resulting alloy phase diagrams are shown in Fig. 3. For Cu-Ni, OMNIA reproduces the narrow solidus-liquidus melting lens obtained from reference MC calculations (Fig. 3a), with compositions on the coexistence line agreeing within 3%. The corresponding semi-grand-potential differences closely follow the reference across temperatures and chemical potentials, with mean deviations of only 1-3 meV/atom (Fig. 3b). Beyond phase stability, OMNIA also captures the distinct atomic correlations of the fcc solid and liquid, reproducing their radial distribution functions (Fig. 3c). Cu-Ag presents a more complex phase landscape, where two compositionally distinct fcc solids compete with the liquid, giving rise to a broad miscibility gap and eutectic behavior. OMNIA captures the solid-solid coexistence, both liquidus branches and the eutectic near 1000 K, in overall agreement with reference MC calculations (Fig. 3e). The predicted semi-grand-potential differences reproduce the relative stability of the competing phases across temperatures (Fig. 3f), while the generated solid and liquid structures closely match   
+
+> 5/30 0.0 0.5 1.0
+> xCu 1400 1500 1600 1700 1800 T (K) liquid fcc
+
+a     
+
+> OMNIA Reference solidus liquidus 0.50 0.75 1.00 Δμ=μCu − μNi (eV) −20 020 Φfcc − Φliq (meV/atom) 1400 K 1500 K 1600 K 1700 K liquid stable fcc stable
+
+b     
+
+> OMNIA Reference 2345
+> r(Å) 0120123456
+> g(r)liquid fcc 1600 K, Δ μ= 0.7 eV
+
+c    
+
+> OMNIA Reference 0500 1000 1500 MC OMNIA 1,213M 77M 16× fewer
+> training + inference
+
+d  
+
+> 0.0 0.5 1.0
+> xAg 600 800 1000 1200 1400 T (K) liquid fcc + fcc
+
+e     
+
+> OMNIA Reference liquidus eutectic 0.4 0.6 0.8 Δμ=μAg − μCu (eV) −20 020 Φfcc − Φliq (meV/atom) 1000 K 1100 K 1200 K liquid stable fcc stable
+
+f      
+
+> OMNIA Reference 2345
+> r(Å) 0120123456
+> g(r)liquid Cu-rich fcc 1100 K, Δ μ= 0.6 eV
+
+g    
+
+> OMNIA Reference 0500 1000 1500 Energy evaluations (10 6)MC OMNIA 1,246M 100M 12× fewer
+> training + inference
+
+hCu-Ag 
+
+> Energy evaluations (10 6)
+
+Cu-Ni Figure 3. OMNIA prediction of phase diagrams in binary alloys in the semi-grand-canonical ensemble. a, e. 
+
+Temperature-composition phase diagrams of Cu-Ni ( a) and Cu-Ag ( e), comparing OMNIA predictions with reference Monte Carlo (MC) results, including solid-liquid coexistence and, for Cu-Ag, solid-phase immiscibility and eutectic behavior. b, f. Semi-grand-potential differences per atom between fcc solid and liquid phases, 
+
+Φfcc − Φliq , as functions of the chemical-potential difference ∆μ at selected temperatures for Cu-Ni and Cu-Ag. Zero crossings determine the solid-liquid phase boundaries. c, g. Radial distribution functions g(r) of the solid and liquid phases for Cu-Ni and Cu-Ag, comparing OMNIA with MC references at the indicated thermodynamic conditions. d, h. Computational costs measured by the total number of energy evaluations, including both training and inference for OMNIA, compared to MC for Cu-Ni and Cu-Ag, respectively. reference radial distribution functions (Fig. 3g). Further quantitative comparisons, including deviations near the sensitive eutectic and liquidus boundaries, are provided in Supplementary Section S4. Importantly, the amortization of OMNIA across temperature and chemical potential substantially reduces the computational cost of constructing these phase diagrams. Including both training and inference, OMNIA requires 16-fold and 12-fold fewer energy evaluations than reference MC for Cu-Ni and Cu-Ag, respectively (Fig. 3d,h). Once trained, each expert can be sampled across its thermodynamic window at negligible additional cost, enabling finer resolution of the phase boundaries without repeating independent simulations. 
+
+Adsorption and absorption on catalytic surfaces 
+
+Particle exchange with the environment plays a central role in materials applications ranging from catalysis to energy storage and separation. We therefore use OMNIA to investigate such open atomistic systems, focusing on hydrogen uptake in transition metals. Hydrogen adsorption on transition-metal surfaces is central to electrocatalysis and hydrogenation, with platinum among the prototypical catalysts for the hydrogen evolution reaction 33 . Hydrogen on Pt(111) has consequently been studied extensively by both surface experiments and first-principles calculations 34, 35 .Palladium provides a complementary and more complex setting: beyond surface adsorption, hydrogen readily enters the subsurface and bulk to form Pd-H phases, a process relevant to hydrogen storage, separation and catalytic hydrogenation 36–38 . Therefore, Pt(111) and Pd(111) surfaces provide representative case studies of adsorption and coupled bulk hydrogen absorption. For a surface in equilibrium with a hydrogen reservoir, the particle number of hydrogen NH fluctuates and the 
+
+6/30 appropriate description is the grand-canonical μV T ensemble which constrains the chemical potential of hydrogen 
+
+μH instead. Conventional grand-canonical Monte Carlo (GCMC) samples this distribution through repeated insertion and deletion moves and typically requires simulations across a grid of chemical potentials. OMNIA instead conditions a single sampler on temperature T and particle number NH , learning the canonical distributions of hydrogen at different NH . Thus, following Eq. 1, the path-weight estimates allow a single OMNIA model per metal substrate to recover the grand-canonical distribution and adsorption isotherm ⟨θH⟩(T, μH) across chemical potentials 
+
+μH without retraining or resampling separately at each value (Methods). a    
+
+> 0.00 0.25 0.50 0.75 1.00 θH (ML) −0.6 −0.4 −0.2 0.0 ΔGdiff (eV) Pt(111)–H Reference OMNIA
+> 0.0 0.2 0.4 0.6 0.8 1.0 ⟨θH⟩ (ML) OMNIA (lines) Reference (markers) 300 K 600 K 900 K
+
+b
+
+> 0.0 0.5 1.0 1.5 2.0 ⟨θH⟩ (ML)  subsurface H surface H Pd(111)–H 300 K 424 K 600 K
+
+c      
+
+> 0.0 0.5 1.0 1.5 2.0 ⟨θH⟩ reference (ML) 0.0 0.5 1.0 1.5 2.0 ⟨θH⟩ OMNIA (ML) MAE Pt–H 0.012 ML Pd–H 0.059 ML Pt–H, 300 K Pt–H, 600 K Pt–H, 900 K Pd–H, 300 K Pd–H, 424 K Pd–H, 600 K
+
+d
+
+> −4 −2 02ξ (Å)
+
+e                
+
+> 04812 16 surface gap 1 gap 2 OMNIA Reference
+> 0510 15 Energy evaluations (10 6)GCMC OMNIA GCMC OMNIA Pt(111)–H 8.6M 1.3M 6.8× fewer
+> Pd(111)–H 17.1M 1.6M 11.0× fewer
+> Training Inference Pd(111)-H, 600 K F(ξ) / kBT
+> −4.0 −3.8 −3.6
+> μH(eV) −4.0 −3.8 −3.6
+> μH(eV)
+
+Figure 4. Grand-canonical hydrogen adsorption and absorption on metal surfaces. a. Differential adsorption free energies ∆Gdiff (left) and adsorption isotherms (right) of hydrogen on Pt(111) at 300, 600 and 900 K, comparing OMNIA with reference calculations, where θH denotes hydrogen coverage in monolayers (ML), with 1 ML corresponding to one hydrogen atom per surface metal atom. The inset illustrates hydrogen adsorption on the Pt surface. b. Hydrogen adsorption isotherms on Pd(111) at 300, 424 and 600 K, showing subsurface hydrogen absorption beyond 1 ML coverage. The inset illustrates the Pd surface (orange) and subsurface (blue) hydrogen configurations. For a, b , shaded regions indicate standard deviation across random seeds. c. Hydrogen coverages 
+
+⟨θH⟩ predicted by OMNIA against reference grand-canonical Monte Carlo (GCMC) results across temperatures and chemical potentials. d. Computational costs measured by energy evaluations, including training and inference for OMNIA, compared to GCMC for Pt(111) and Pd(111), respectively. e. Hydrogen penetration into Pd(111) at 600 K and 1 ML coverage. The atomic illustration shows the penetration coordinate ξ , while the potential of mean force for one hydrogen atom predicted by OMNIA is compared with reference umbrella sampling. We apply this construction to hydrogen on Pt(111) and Pd(111), described by MACE-MH-1 28 , with the results shown in Fig. 4. The reference data are obtained from parallel-tempered GCMC and weighted-histogram analysis 39 
+
+across the studied temperature range (see Methods for details). As shown in Fig. 4a, OMNIA reproduces the coverage-dependent differential adsorption free energy ∆Gdiff on Pt(111), defined as the free energy change associated with adding one hydrogen atom at a given coverage, together with the corresponding adsorption isotherms at multiple temperatures. The adsorption free energies agree with the reference to within approximately 0 .01-0 .02 eV, while the predicted coverages closely follow the reference calculations. Pd(111) provides a more challenging scenario in which surface adsorption competes with subsurface absorption. In contrast to Pt(111), which approaches saturation near 
+
+7/30 one monolayer (ML) coverage, Pd(111) continues to accommodate hydrogen beyond ⟨θH⟩ = 1 as additional atoms enter subsurface interstitial sites, as illustrated in Fig. 4b. OMNIA reproduces this adsorption-absorption crossover and the corresponding isotherms across the studied temperatures, with a mean coverage error of 0 .059 ML relative to reference GCMC (Fig. 4c). Moreover, thanks to the efficient amortization over multiple chemical potentials μH ,OMNIA requires approximately 11-fold fewer energy evaluations than the reference GCMC calculations across the sampled conditions (Fig. 4d) to achieve the accuracy above. Beyond sampling the trained thermodynamic ensemble, OMNIA can be efficiently steered at inference time toward additional observables or configurations. We demonstrate this by steering the Pd(111) sampler along the height ξ of a hydrogen atom relative to the surface and reconstructing the potential of mean force (PMF) for hydrogen penetration from the surface into the substrate (Fig. 4e). The resulting free energy profile agrees with reference umbrella sampling to within 0 .39 kBT error, and correctly captures the successive barriers associated with entering the first subsurface layer and penetrating further into the substrate. Thus, a single OMNIA model can not only resolve competing adsorption and absorption on catalytic surfaces, but can also be utilized through inference-time steering to map free energy landscapes for interlayer and in-plane interfacial processes without retraining. 
+
+Sodium storage in amorphous carbon 
+
+We finally apply OMNIA to sodium storage in hard carbon, a leading anode material for sodium-ion batteries and a low-cost alternative to graphite-based lithium-ion systems for large-scale energy storage 40, 41 . Unlike crystalline graphite, hard carbon is non-graphitizing and contains disordered graphene-like layers together with defects and nanoscale pores. Sodium storage can therefore involve several distinct environments, including adsorption at defects and pore surfaces, insertion between locally stacked carbon layers and clustering within nanopores 40, 42 . The balance between these mechanisms depends strongly on the carbon microstructure and density, making atomic-scale structure itself an important design variable for sodium-storage capacity. Grand-canonical simulations with machine learning interatomic potentials can resolve these processes 42 , but conventional GCMC must be repeated for every carbon framework and becomes particularly inefficient when insertion into compact, disordered atomic configurations has low acceptance. We model hard carbon using amorphous carbon frameworks containing 250-500 carbon atoms at densities from 1.0 to 2.0 g cm −3, with sodium described by a C-Na Gaussian approximation potential 42 . As for hydrogen on catalytic surfaces, OMNIA learns canonical distributions at fixed sodium count NNa and reconstructs the corresponding grand-canonical ensemble from their free energy. Here, however, a single model is additionally conditioned on the atomic structure of the carbon host, allowing the same sampler to generalize across thousands of distinct disordered frameworks rather than requiring an independent simulation for each one (Methods). We train on 8,032 frameworks spanning the full density range and evaluate the resulting model on representative carbon frameworks. Some example hard carbon structures with stored sodium atoms at equilibrium at different carbon densities are shown in Fig. 5a. At ambient temperature ( T = 300 K) and μNa = −1.24 eV, corresponding to equilibrium with a metallic sodium reservoir, OMNIA reproduces the non-monotonic dependence of sodium storage on carbon density ρC obtained from the GCMC reference (Fig. 5b). The number of sodium atoms bound to the carbon ( Nbound Na ) increases from low density to a maximum near ρC =1.6 g cm −3 before decreasing again as the hard carbon framework becomes denser. This non-monotonic trend reflects a balance between available pore space and favorable Na-C binding. At high carbon density ρC, the confined pore and interlayer volume leaves insufficient space to accommodate sodium. At low ρC, larger pores provide more free volume, but a smaller fraction of sodium remains bound near the carbon framework and instead forms more weakly confined Na-rich clusters. Intermediate densities therefore balance sufficient free volume with abundant carbon-bound storage sites, maximizing sodium storage near the carbon framework and illustrating how grand-canonical sampling can guide hard-carbon structure design. Beyond the average sodium loading, OMNIA also captures the underlying structural distributions, reproducing local Na-C and Na-Na radial distribution functions at both low and high carbon densities (Fig. 5c) together with the bound-sodium populations across frameworks (Fig. 5d). The largest deviations occur for structures with the lowest carbon density, where sodium redistribution within the large pores equilibrates more slowly even with GCMC. As in the previous applications, OMNIA further benefits from amortization across thermodynamic and structural 
+
+> 8/30 OMNIA
+
+e       
+
+> 10 010 110 210 310 4Carbon frameworks evaluated 10 710 810 910 10 10 11 10 12 10 13 Total energy evaluations  50 frameworks 38× fewer per framework OMNIA GCMC 1.0 1.5 2.0 Carbon density (g/cm 3)30 35 40 45 50
+> ⟨Nbound Na  ⟩
+
+b
+
+> OMNIA Reference
+
+dca ρC = 1.0 g/cm 3 ρC = 1.4 g/cm 3 ρC = 2.0 g/cm 3            
+
+> ρC
+> 2345678
+> r(Å)
+> g(r)OMNIA Reference
+> Na-Na, ρ C = 1.0 g/cm 3
+> Na-Na, ρ C = 2.0 g/cm 3
+> Na-C, ρ C = 1.0 g/cm 3
+> Na-C, ρ C = 2.0 g/cm 3
+> 020 40 60
+> Nbound Na (Nbound Na  )
+> 1.0 1.2 1.4 1.6 1.8 2.0
+> ρC (g/cm 3)
+> OMNIA Reference
+> p
+
+Figure 5. Grand-canonical sodium storage in amorphous carbon. OMNIA is trained on amorphous carbon frameworks spanning a range of carbon densities ρC at 300 K and evaluated at a sodium chemical potential of 
+
+μNa = −1.24 eV. Reference results are obtained from grand-canonical Monte Carlo (GCMC). Only bound sodium atoms within 3.0 Å of carbon are considered in the analysis. a. Representative OMNIA-generated configurations at three carbon densities ρC =1.0, 1.4 and 2.0 g cm −3. b. Mean number of bound sodium atoms ⟨Nbound Na ⟩ as a function of carbon density, compared with GCMC references. Each point is the grand-canonical mean of one framework, averaged over several carbon frameworks of that density. Error bars are the standard errors across these frameworks. 
+
+c. Na-Na and Na-C radial distribution functions at carbon densities of 1.0 and 2.0 g cm −3, compared with GCMC references (dashed lines). d. Distributions of the bound sodium count Nbound Na at different carbon densities, pooled over the frameworks of each density and compared with GCMC references (dashed lines). e. Total number of energy evaluations as a function of the number of carbon frameworks, comparing the amortized cost of OMNIA with independent GCMC simulations. conditions. Here, a single model is trained across thousands of carbon frameworks, after which the structural samples for each new framework require approximately 38-fold fewer GAP evaluations than direct GCMC (Fig. 5e). Moreover, the one-time training cost is itself only about 1% of the evaluations required for GCMC on a single framework. Together with inference-time steering, this capability of OMNIA opens opportunities for studying ion insertion and storage in porous materials 43, 44 , as well as molecular binding and docking in heterogeneous biological environments 45, 46 .
+
+Discussion 
+
+In this work, we have introduced OMNIA as a universal neural sampling framework for equilibrium atomistic simulation. At the statistical mechanical level, different thermodynamic ensembles are expressed through conditional canonical distributions and the weights of variables released from fixed constraints, while competition between phases is resolved through their relative free energy learned from multiple expert models. At the modeling level, continuous and discrete diffusion processes describe atomic positions, cell degrees of freedom and chemical identities, while path weights provide statistical correction and estimates of partition functions and free energy. Using this 
+
+9/30 generic construction, OMNIA accurately learns structural distributions and thermodynamic observables across NV T ,
+
+NPT , ∆μNPT and μV T ensembles, spanning oxide glasses, crystalline polymorphs, alloys, catalytic surfaces and porous carbon anodes. Across these applications, amortization over temperature, pressure, composition, particle number and host structure substantially reduces the number of energy evaluations required relative to conventional sampling. These results establish OMNIA as a general platform for equilibrium thermodynamics in atomistic simulation, applicable across diverse materials, ensembles and structural complexity. Several challenges nevertheless remain. For example, although the systems studied here already span substantially different forms of structural and chemical disorder, extending the framework to extended defects such as grain boundaries and dislocations, reconstructed interfaces and electrochemical environments will require sampling much larger and more heterogeneous atomic configuration spaces across broader length scales. Another direction is to condition a neural sampler directly on the thermodynamic ensemble itself, allowing a single pretrained model to adapt between different external constraints and reservoirs rather than relying on ensemble-specific constructions. More fundamentally, equilibrium sampling does not determine kinetics. Inference-time steering in OMNIA can reveal free energy landscapes and barriers along selected reaction coordinates, but physical transition rates still depend on the underlying dynamics. Combining neural samplers with rare event estimation methods such as committor learning represents a feasible route towards understanding the kinetics of atomistic systems 47, 48 .More broadly, OMNIA addresses a fundamental challenge in atomistic simulation: while universal MLIPs such as MACE and UMA increasingly provide accurate and transferable energy and forces 7, 8 , thermodynamic sampling remains largely system specific and inefficient. At sufficient scale, a pretrained foundation OMNIA model could amortize sampling across materials, structures and thermodynamic conditions, replacing repeated trajectory generation with learned distributions that can be rapidly queried and steered on demand. Coupled with universal MLIPs, such foundation neural samplers could provide the missing pillar for scalable atomistic simulation, making complex phases, defects, disordered materials and heterogeneous interfaces accessible at unprecedented scale while connecting thermodynamic prediction to inverse design and materials discovery 49, 50 .
+
+Methods 
+
+Diffusion samplers  
+
+> Generative process.
+
+Each sampler is a diffusion model that transports a simple prior onto its target ensemble 14, 15 .It generates the configuration x from the reference ensemble jointly with the released variables z, collected in 
+
+y = ( x, z), so that its target is the full ensemble of Eq. (1), 
+
+pλ (y) = ˜pλ (y)
+
+Zλ
+
+, ˜pλ (y) = e−β [U(y)+ Rλ (z)] , (3) where U is the interatomic potential. Here, we consider the construction for continuous variables at a single thermodynamic state and describe chemical identities and the amortization over conditions below. The construction follows stochastic interpolants 51 . A prior draw y0 ∼ π0 and a target draw y1 ∼ pλ are connected by the linear interpolant yt = y0 + α(t) ( y1 − y0), with α increasing from α(0) = 0 to α(1) = 1, whose marginals pt connect the prior to the target. The same marginals are realized by the stochastic differential equation dyt = bθ (yt ,t) + ε(t) ∇ϕθ (yt ,t) dt + p2ε(t) dWt , y0 ∼ π0, (4) with velocity bθ (y,t) ≈ E[ ˙α(t) ( y1 − y0) | yt = y] and score ∇ log pt (y) ≈ ∇ϕθ (y,t). The Langevin strength ε(t) ≥ 0compensates the injected noise, so the marginals do not depend on ε, and ε = 0 recovers a deterministic flow. Parameterizing the energy −ϕθ /β and learning both, velocity and score, enables more sophisticated inference routines and allows for computing importance weights as discussed next.  
+
+> Inference, path weights and free energy.
+
+Configurations are generated by integrating Eq. (4) from a prior draw with the Euler-Maruyama scheme on the grid tk = kh , h = 1/K, so that every step is drawn from the Gaussian transition kernel 
+
+−→p θ ,k(yk+1 | yk) = N
+
+
+
+yk+1; yk + h bθ + ε ∇ϕθ
+
+(yk,tk), 2ε(tk) h I 
+
+
+
+. (5) 
+
+> 10/30
+
+The time reversal of Eq. (4), whose drift subtracts rather than adds the score term 52 , defines backward kernels 
+
+←−p θ ,k(yk | yk+1) of the same form, with the drift bθ − ε∇ϕθ evaluated at (yk+1,tk+1). Each generated path then carries the log weight log w = log ˜ pλ (yK ) − log π0(y0) + 
+
+> K−1
+
+# ∑
+
+> k=0
+
+log 
+
+←−p θ ,k(yk | yk+1)
+
+−→p θ ,k(yk+1 | yk) , (6) which satisfies E[w] = Zλ for any learned fields, step count and Langevin strength 53 ; the quality of the model only affects the variance of log w. Over n independent paths, log ˆ Zλ = logsumexp i log wi − log n estimates the free energy 
+
+−kBT log Zλ , and self-normalized averages ∑i wi O(y(i))/ ∑i wi reweight observables to the exact ensemble, at the cost of one energy evaluation per path. Since the model also learns an energy, every intermediate marginal is available as an unnormalized density eϕθ (·,t),which permits sequential Monte Carlo (SMC) 54 along the learned path. With intermediate targets log γ0 = log π0,log γk = ϕθ (·,tk) for 0 < k < K and log γK = log ˜ pλ , each of n particles is propagated by −→p θ ,k and accumulates the incremental weights 
+
+∆ log wk = log γk+1(yk+1) − log γk(yk) + log 
+
+←−p θ ,k(yk | yk+1)
+
+−→p θ ,k(yk+1 | yk) , (7) which sum to Eq. (6) along a path. The population is then resampled whenever its effective sample size falls below a certain threshold. Furthermore, optional Markov chain Monte Carlo (MCMC) moves that leave γk+1 invariant can be used after each step to move the particles towards the intermediate target.  
+
+> Data-free training.
+
+Velocity and score are conditional expectations over the interpolant, so they can be learned by least-squares regression 51 . For a prior draw y0, a terminal y1 and a time t, the targets for bθ and ∇ϕθ at (yt ,t) are ˆb = ˙α(t) ( y1 − y0), ˆs = ∇ log π0(y0) + ∇ log pλ (y1), (8) whose conditional expectations given yt are the exact velocity and score. Note that (8) uses the target score identity 55 
+
+(Supplementary Section S1.3) which contains the force at the target distribution as learning signal. The two fields are therefore fitted by the regression loss 
+
+Lreg (θ ) = E
+
+h
+
+bθ (yt ,t) − ˆb 2 + ∇ϕθ (yt ,t) − ˆs 2i
+
+, (9) with the expectation over times t ∼ U [0, 1], prior draws y0 ∼ π0 and terminals y1 ∼ pλ . Furthermore, the sampler is amortized over thermodynamic conditions 14, 18 where the network takes the conditions λ as additional inputs, e.g., T and P in NPT , and the expectation also runs over conditions drawn from a window, so that one network represents the whole family of targets. Terminals y1 ∼ pλ , however, are what a sampler is meant to produce and are not available a priori. OMNIA replaces them by its own samples: each training round randomly draws conditions λ ,generates configurations with the current model, labels them once with forces, stores them with their conditions in a replay buffer, and takes gradient steps on Eq. (9) (Supplementary Section S1.6). The family of targets is a fixed point of this iteration, i.e., if the model samples every target exactly, the regression targets are those of the true interpolant and training is stationary 56, 57 . We add an additional learning signal for the energy model ϕθ by regularizing the residual of the continuity equation, 
+
+rθ (y,t) = ∂t ϕθ (y,t) + bθ (y,t) · ∇ϕθ (y,t) + ∇ · bθ (y,t), (10) by minimizing its variance at fixed time and conditions, together with the mismatch of ϕθ to log π0 and log ˜ pλ at 
+
+t = 0 and t = 1. The loss is evaluated on interpolant points between prior draws and buffered terminals, so it needs no simulation of the sampler (Supplementary Section S1.5). 
+
+> 11/30
+
+Canonical (NVT) ensembles  
+
+> Oxide glasses.
+
+Multicomponent oxide glasses of the SiO 2-P 2O5-Al 2O3-Li 2O-CaO family are described by the Bertani-Menziani-Pedone interatomic potentials 23 , with N = 255 atoms in a fixed periodic cubic cell of edge 
+
+L = 14 .95 Å at T = 1200 K. The composition, which fixes the species of all sites, is part of λ , and no variable is released, so that z is empty and y = x = q ∈ [0, 1)3N are the fractional coordinates of the atoms, sampled from 
+
+pλ (q) ∝ e−β U(q), (11) where, here and below, U is evaluated at the Cartesian positions defined by y, i.e., Lq. By the chain rule, the score of the target in fractional coordinates is the Cartesian force F = −∇U scaled by the cell, ∇q log pλ = β L F. The prior is uniform over the cell. The sampler is amortized over compositions drawn uniformly from the five-oxide simplex, so that a single model covers many glasses. After every generation step, the samples are refined by one Hamiltonian MC trajectory on the learned density eϕθ , which requires no further energy evaluations. The reference is 32 independent melt-quench simulations per composition with the same interatomic potentials (Supplementary Section S2). 
+
+Isothermal-isobaric (NPT) ensembles   
+
+> SiO 2and Ti.
+
+We compute the pressure-temperature phase diagrams of SiO 2, with the polymorphs α-quartz, coesite and stishovite, and of Ti, with its α (hcp), ω and β (bcc) phases. SiO 2 is described by MACE-MH-1 28 where the sampler is amortized over a temperature and pressure window with 300-1800 K and 0-12 GPa, respectively, and Ti by MACE-MPA-0 7 over 300-1600 K and 0-20 GPa. Each configuration contains N = 216 atoms in a fully flexible periodic cell. Here x = q ∈ [0, 1)3N are the fractional coordinates of the atoms with the centre of mass fixed, and the released cell is z = ( v, e), the logarithmic volume v = log V and five deviatoric log-strains e = ( e1, . . . , e5) that change the cell shape at fixed volume, so that y = ( q, v, e). The cell matrix is H = ev/3H0 exp (∑k ekBk), where H0 is the reference cell of the phase scaled to unit volume and Bk is an orthonormal basis of the traceless symmetric 3 × 3matrices, so that det H = V and rigid rotations of the cell are excluded. The target is 
+
+pλ (q, v, e) ∝ e−β [U(q,v,e)+ PV ]+ Nv , (12) with λ = ( T, P), where U is evaluated at the positions qiH and eNv is the Jacobian of the change to fractional coordinates and logarithmic volume, with the volume measure d V /V 10 . Each phase has its own sampler, amortized over T and P, whose prior is an Einstein crystal around the lattice sites of the phase together with a Gaussian over the six cell coordinates, both fitted to short MC runs with the same potential. Positions and cell coordinates are transported jointly by Eq. (4). The Gibbs free energy Gα (T, P) = −kBT log Zλ ,α of each phase α is estimated every 50 K and 4 GPa by SMC along the learned path, on a finer time grid than in training. At each condition the stable phase is arg max α pλ (α) = arg min α Gα (T, P) (Eq. (2)), and phase boundaries are located where the free energy of two phases cross. The reference is non-reversible parallel tempering 58 with one ladder per phase and pressure, analysed with MBAR 59 (Supplementary Section S3). 
+
+Semi-grand-canonical ( ∆μNPT) ensembles  
+
+> Cu-Ag and Cu-Ni.
+
+We compute the temperature-composition phase diagrams of Cu-Ag, a eutectic system, and Cu-Ni, which melts through a narrow lens, both described by embedded-atom potentials 31, 32 . Each configuration contains N = 108 atoms in a periodic cubic cell. Here x = q ∈ [0, 1)3N are the fractional coordinates with the centre of mass fixed, and the released variables are z = ( a, v), the species a ∈ { A, B}N and the logarithmic volume v = log V ,so that y = ( q, a, v) is drawn from 
+
+pλ (q, a, v) ∝ e−β [U(q,a,v)+ PV −∆μ NB(a)]+ Nv (13) with λ = ( T, ∆μ) at P = 0, where NB counts the atoms of element B (Ag in Cu-Ag, Cu in Cu-Ni) and ∆μ = μB − μA.Each phase has its own sampler, amortized over T and ∆μ: a Cu-rich fcc solid, an Ag-rich fcc solid and a liquid for Cu-Ag, and an fcc solid and a liquid for Cu-Ni. The samplers use an Einstein crystal on the fcc lattice for the solids as prior distribution π0 and uniformly distributed positions without a reference lattice for the liquids. Positions and volume follow Eq. (4), while the species are generated by masked discrete diffusion, described next.  
+
+> 12/30 Chemical identities.
+
+The species are transported by a masked discrete diffusion model 15 . Its interpolant hides the sites of a terminal configuration independently: given a1, site i shows its element a1,i with probability αa(t) = t
+
+and an absorbing mask symbol M otherwise, so that t = 0 is the fully masked state and no site ever shows a wrong element. Generation reverses this process. Every site starts masked and is revealed exactly once, in a uniformly random order at the rate set by αa, and keeps its element thereafter. The element is drawn from a learned denoising posterior qθ ,i(k | yt ,t), the distribution of the site’s terminal element given the current state yt , i.e., the elements revealed so far and the current positions and volume. Like the velocity and the score, the posterior is learned from the sampler’s own terminal configurations, using a labeled cross-entropy loss: 
+
+Lspecies = − E
+
+h
+
+# ∑ 
+
+> i:at,i=M
+
+# ∑
+
+> k
+
+pik log qθ ,i(k | yt ,t)
+
+i
+
+, pik = eβ (μk−∆Ui→k)
+
+∑k′ eβ (μk′ −∆Ui→k′ ) , (14) with labels pik and ∆Ui→k being the energy change of re-typing site i of the terminal to element k at fixed positions and volume. Note that the Boltzmann distribution is again a fixed point of the training iteration 15 . Furthermore, the path weight of Eq. (6) are adapted such that they incorporate the discrete part (Supplementary Section S1.2).  
+
+> Phase boundaries.
+
+The semi-grand potential of phase α, Φα (T, ∆μ) = −kBT log Zλ ,α (Eq. (2)), is related to the mean composition of the phase by ∂ Φα /∂ ∆μ = −⟨ NB⟩α . The compositions that an expert generates on a grid of ∆μ along an isotherm therefore determine Φα up to a constant, which is fixed at a pure element, whose absolute free energy in that phase is taken from the reference calculations. Two phases coexist where their potentials cross, Φα (T, ∆μ⋆) = Φα′ (T, ∆μ⋆), and the coexisting compositions are the mean compositions ⟨NB⟩/N of the two experts at ∆μ⋆. Repeating this construction at every temperature traces the phase boundaries. The reference is semi-grand-canonical MC with the same potentials, complemented by fixed-composition ladders for the Cu-Ag solvus (Supplementary Section S4). 
+
+Grand canonical ( μVT) ensembles  
+
+> Hydrogen on Pt(111) and Pd(111).
+
+We compute the adsorption isotherms of hydrogen on Pt(111) and Pd(111), described by MACE-MH-1 28 . The surfaces are 4 × 4 × 6 slabs with 96 metal atoms, periodic in the surface plane and held fixed, in equilibrium with a hydrogen reservoir at chemical potential μH. Here x = ( x1, . . . , xN ) ∈ DN are the Cartesian positions of N hydrogen atoms in a domain D around the surface, and the released variable is the particle number z = N, so that y = ( x, N) is drawn from 
+
+pλ (x, N) ∝ 1
+
+N! Λ3N e−β [UN (x)−μHN] (15) with λ = ( T, μH), where UN is the binding energy of the N hydrogen atoms to the slab. The prefactor, with Λ the thermal wavelength of the atoms, accounts for their indistinguishability and their momenta. The domain D includes the first subsurface layer for Pt and four interlayer gaps for Pd. Unlike the volume or the species, the particle number changes the dimension of x. OMNIA therefore does not generate N jointly with the positions, but learns the conditional distributions of Eq. (1), pλ (x | N) ∝ e−βUN (x), with one sampler per metal that is conditioned on N and amortized over T (Supplementary Section S1.1). The path weights of Eq. (6) then estimate the canonical partition functions ZN (T ) = R 
+
+> DN
+
+e−βUN (x) dx, which give the weight of every particle number, 
+
+pλ (N) ∝ eβ μ HN
+
+N! Λ3N ZN (T ). (16) Since μH enters only through this prefactor, the estimates of ZN at one temperature yield the isotherm at any chemical potential without further sampling. To give every N the same state space, the sampler acts on a fixed number M of slots: N of them carry hydrogen, and the remaining M − N carry non-interacting ghost atoms that follow a fixed normalized density g on D and therefore leave ZN unchanged (Supplementary Section S5.2). The density g, which also serves as the prior π0 of every slot, places narrow Gaussians on the binding sites of a single hydrogen atom over 
+
+> 13/30
+
+a uniform background and is computed once from the potential, without reference data (Supplementary Section S5.2). The sampler for Pt covers 300-900 K and up to 20 hydrogen atoms, and the sampler for Pd 300-600 K and up to 32 atoms. The reference is GCMC with the same potential (Supplementary Section S5).  
+
+> Potential of mean force for absorption.
+
+We additionally compute the potential of mean force F(ξ ) of one hydrogen atom along its height ξ above the top plane of Pd(111), at 600 K and N = 16, which is a coverage of one monolayer on the 16 surface sites of the 4 × 4 cell. Since the hydrogen atoms are indistinguishable, we restrain one tagged atom, which gives the profile of any one of them. The tagged atom is restrained by harmonic umbrella windows 11 , rk = − 12 β κ (ξ − ξ0,k)2, with κ = 3 eV Å −2 and window centres ξ0,k from −5 to 2 Å in steps of 0.2 Å. Each window is the tilted ensemble ∝ pλ (x | N) erk(x), which we sample by inference-time steering of the trained Pd-H sampler, without retraining 14, 15, 60 : the SMC of Eq. (7) runs with reward-tilted intermediate targets and a proposal guided by the gradient of the reward (Supplementary Section S1.7). The path weights give the partition function of every window, so that the reweighted height histograms ρ(ξ ) of all windows combine into F(ξ ) = −kBT log ρ(ξ )
+
+without fitted offsets. The reference is umbrella sampling with the same potential (Supplementary Section S5.3).  
+
+> Sodium storage in amorphous carbon.
+
+We compute the sodium uptake of amorphous carbon frameworks at 
+
+T = 300 K and a sodium chemical potential of μNa = −1.24 eV, which corresponds to equilibrium with metallic sodium, described by the C-Na Gaussian approximation potential (GAP) of Front et al. 42 . Each framework FC is generated by melt-quenching, contains NC = 250 to 500 carbon atoms in a periodic cubic cell of edge L = 17 .08 Å and is held fixed. Here x = ( x1, . . . , xN ) ∈ [0, L)3N are the positions of N sodium atoms and z = N, so that y = ( x, N)
+
+is drawn from the grand-canonical ensemble of Eq. (15) with λ = ( T, μNa , FC), where UN (x; FC) is now the binding energy of the sodium atoms to the framework. The frameworks are independent draws of the melt-quench, so many different frameworks share one carbon density. OMNIA samples the sodium in each framework separately, conditioned on the positions of its carbon atoms. Results at a given carbon density are averages over the frameworks of that density and, within each framework, over the grand-canonical ensemble of the sodium. As for hydrogen, OMNIA learns the conditional distributions pλ (x | N) ∝ e−βUN (x;FC) and obtains the weights 
+
+pλ (N) from Eq. (16). Normalized over N, pλ (N) is the probability of finding N sodium atoms in the framework at the chemical potential μNa . A grand-canonical sample thus consists of two draws: N from pλ (N), then x from 
+
+pλ (x | N). A single sampler is conditioned on N ≤ 200 and amortized over all frameworks: the network encodes the carbon atoms once per framework and transports only the sodium positions. The prior is a lattice gas on the binding sites of the framework, which are located with a C-Na pair potential fitted once to the GAP, so that the prior requires no GAP evaluation for a new framework. For each framework, ZN is estimated at N = 1, 10 , . . . , 80 by SMC along the learned path, and the weights of all other N follow from a smooth fit. Structural averages are taken from samples at the most probable N and count only the bound sodium atoms, those within 3.0 Å of a carbon atom; their number is Nbound Na . Its distribution in one framework is 
+
+pλ (Nbound Na ) = ∑
+
+> N
+
+pλ (N) pλ (Nbound Na | N), (17) where pλ (Nbound Na | N) is the distribution of the bound count at fixed N. The reference is GCMC with replica exchange in μNa on 50 of the frameworks (Supplementary Section S6). 
+
+Acknowledgments 
+
+The authors thank Jutta Rogal for helpful discussions. JH acknowledges support from the University of Cambridge Harding Distinguished Postgraduate Scholars Programme. 
+
+> 14/30
+
+# OMNIA: Universal Neural Samplers for Atomistic Simulation: Supplementary Information 
+
+Mouyang Cheng 1,2,3,∗,#, Denis Blessing 1,4,∗,#, Jiajun He 1,5,#, Mingda Li 2,6, Carles Domingo-Enrich 1,†,and Yuanqi Du 1,†
+
+> 1
+
+Microsoft Research New England, Cambridge, MA 02142, USA 
+
+> 2
+
+Center for Computational Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> 3
+
+Department of Materials Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> 4
+
+Karlsruhe Institute of Technology, 76131 Karlsruhe, Germany 
+
+> 5
+
+University of Cambridge, Cambridge, CB2 1PZ, UK 
+
+> 6
+
+Department of Nuclear Science and Engineering, MIT, Cambridge, MA 02139, USA 
+
+> ∗
+
+These authors contributed equally. 
+
+> #
+
+Work done during internship at Microsoft Research. 
+
+> †
+
+Correspondence. Email: carlesd@microsoft.com, yuanqidu@microsoft.com 
+
+Contents 
+
+S1 Method details 16 
+
+S1.1 Conditional samplers . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 16 S1.2 Diffusion process . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 16 S1.3 Regression targets . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 17 S1.4 Permutation-coupled endpoints . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 17 S1.5 Simulation-free consistency loss . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18 S1.6 Training and inference algorithms . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19 S1.7 Inference-time steering . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19 
+
+S2 Oxide glasses 20 
+
+S2.1 Reference data . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 20 S2.2 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21 
+
+S3 Phase diagrams of SiO 2 and Ti 21 
+
+S3.1 Reference data . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21 S3.2 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21 S3.3 Gibbs free energy and phase boundaries . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22 
+
+S4 Phase diagrams of Cu-Ag and Cu-Ni 22 
+
+S4.1 Reference data . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22 S4.2 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22 S4.3 Phase boundaries . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 23 
+
+S5 Hydrogen on Pt(111) and Pd(111) 24 
+
+S5.1 Reference data . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 24 S5.2 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 24 S5.3 Potential of mean force by steered sequential Monte Carlo . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 25 
+
+S6 Sodium in amorphous carbon 26 
+
+S6.1 Reference data . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 26 S6.2 Experimental setup . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 26 S6.3 Free energy and bound sodium . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 27 
+
+References 27 15/30 S1 Method details 
+
+This section collects the parts of OMNIA that are shared by all systems: the conditional samplers, the diffusion process and its regression targets, the permutation coupling of the endpoints, the simulation-free consistency loss, pseudocode for training and for inference by sequential Monte Carlo, and inference-time steering. The system-specific choices are given in Sections S2-S6. 
+
+S1.1 Conditional samplers 
+
+For μV T , OMNIA learns the reference ensembles pλ (x | z) of Eq. (1) instead of pλ (x, z), which simplifies the learning problem. The sampler generates x at fixed z and receives z as an input, like λ . Its target is 
+
+pλ (x | z) = ˜pλ (x | z)
+
+Z(z; λ ) , ˜pλ (x | z) = e−β U(x,z), (S1) since the reservoir term Rλ (z) is constant at fixed z; for the slots of Section S5.2, ˜ pλ also carries the ghost factor. A prior draw x0 ∼ π0(· | z) is transported by dxt = bθ (xt , z,t) + ε(t) ∇ϕθ (xt , z,t) dt + p2ε(t) dWt , x0 ∼ π0(· | z), (S2) where ∇ acts on x only. The fields are fitted as in the Methods, on the interpolant xt = wrap (x0 + α(t) ∆), ∆ =
+
+wrap (x1 − x0), of Section S1.2 with terminals x1 ∼ pλ (· | z) and the targets ˆ b = ˙α(t) ∆ and ˆ s = ∇ log π0(x0 |
+
+z) + ∇ log pλ (x1 | z). The path weight log w = log ˜ pλ (xK | z) − log π0(x0 | z) + 
+
+> K−1
+
+# ∑
+
+> k=0
+
+log 
+
+←−p θ ,k(xk | xk+1, z)
+
+−→p θ ,k(xk+1 | xk, z) (S3) then satisfies E[w] = Z(z; λ ), from which the weights pλ (z) follow. 
+
+S1.2 Diffusion process  
+
+> Continuous channels.
+
+A prior draw y0 ∼ π0 and a terminal y1 are joined by the interpolant 
+
+yt = wrap  y0 + α(t) ∆, ∆ = wrap (y1 − y0), (S4) where α increases from α(0) = 0 to α(1) = 1. On periodic coordinates, wrap folds a displacement back into the periodic cell, so that ∆ is the minimum-image displacement between the two endpoints 14 . The oxide glasses, SiO 2, Ti and the alloys use fractional coordinates, for which wrap (q) = q − ⌊ q + 12 ⌋ ∈ [− 12 , 12 ) on every component. Hydrogen and sodium use Cartesian positions, for which wrap subtracts the corresponding lattice vectors of the cell. On non-periodic coordinates, such as the cell coordinates, wrap is the identity. Samples are generated by the Euler-Maruyama discretization of the stochastic differential equation of the main text on K uniform steps, h = 1/K, with the forward kernels 
+
+−→p θ ,k(yk+1 | yk) = N  yk+1; yk + h [bθ + ε∇ϕθ ]( yk,tk), 2ε(tk)h I . (S5) The backward kernels of the path weights are Gaussians with the time-reversed drift evaluated at the later point and the same variance, 
+
+←−p θ ,k(yk | yk+1) = N  yk; yk+1 − h [bθ − ε∇ϕθ ]( yk+1,tk+1), 2ε(tk)h I . (S6) Because the score term compensates the injected noise, the Langevin strength ε(t) can be chosen freely at inference. Its upper limit is the stability of the Euler step in the stiffest wells, εhβ k ≲ 2 for a well of curvature k. 
+
+> 16/30 Discrete channel.
+
+Chemical identities follow the absorbing-mask process of the main text: given a1, each site shows its element with probability αa(t) = t and the mask M otherwise. Generation reveals the sites in a uniformly random order, round (tkN) of them by step k, and draws each element from the learned posterior qθ ,i. With K ≥ N at most one site is revealed per network call, so that the sampler is an any-order autoregressive model 15 . The realized log-probabilities of all reveals, log qdisc , enter the path weight alongside the Gaussian kernels of the continuous channels. 
+
+S1.3 Regression targets 
+
+Let the endpoints (y0, y1) have joint density q, and let pt be the law of the interpolant yt = wrap  y0 +α wrap (y1 −y0)
+
+of Eq. (S4), α = α(t). Then, on the torus and for any α,
+
+∇ log pt (y) = E(∇y0 + ∇y1 ) log q(y0, y1) yt = y. (S7) Indeed, translating both endpoints by the same h leaves wrap (y1 − y0) unchanged and so translates yt by h. Hence, for any smooth test function f , R f (y) pt (y − h) dy = E[ f (yt + h)] = R f (yt ) q(y0 − h, y1 − h) dy0 dy1, and differentiating at h = 0 gives Eq. (S7). For independent endpoints, q = π0 ⊗ pλ , this yields the target ˆs = ∇ log π0(y0) + ∇ log pλ (y1), E[ ˆs | yt = y] = ∇ log pt (y), (S8) which is independent of the schedule and has bounded variance at both ends of the interval. For a uniform prior it reduces to the force at the terminal in units of kBT , the target of Cheng et al. 14 ; Eq. (S7) extends it to non-uniform priors, such as the Einstein crystals, and to coupled endpoints (Section S1.4). The single-endpoint identities of Ref. 55 ,of which Eq. (S8) is a convex combination on Rn, move one endpoint with the other fixed. On periodic coordinates this fails: ∆ jumps by a cell vector when the endpoints are half a cell apart, which adds a surface term to ∇ log pt
+
+that these estimators miss, whereas moving both endpoints together never changes ∆. On non-periodic channels they hold; for the logarithmic volume of the alloys we use the target [( 1 − α)∇ log π0(y0) + α∇ log pλ (y1)] /D,
+
+D = ( 1 − α)2 + α2 (Section S4). For the atomic coordinates, ∇ log pλ (y1) = −β ∇U(y1) is the force at the terminal in units of kBT , so each buffered configuration needs one force evaluation. The velocity target is ˆ b = ˙α ∆, whose conditional expectation is the probability-flow velocity of the interpolant. Both targets are evaluated on fresh prior draws at every inner step, so the buffered labels are reused without storing prior samples. 
+
+S1.4 Permutation-coupled endpoints 
+
+Neural samplers are usually trained on independent endpoints 14, 15, 56, 57 . Same-species particles of the prior and terminal samples are then paired at random, and the velocity target averages over many crossing paths, which makes it noisy. Optimal transport couplings shorten the paths 61–63 , but the joint distribution of (y0, y1) under a deterministic assignment has no smooth density, so the score target (S8) cannot be corrected for it. We instead draw a random permutation that favors nearby pairs, at O(N2) cost. Because it is random, the score target can be corrected for it exactly, with a closed-form term.  
+
+> Kernel.
+
+The kernel pairs each particle of the terminal y1 with a particle of the same species in a prior draw u ∼ π0,favoring nearby pairs. The terminal particles are visited in a uniformly random order σ , drawn independently of the endpoints. Labeling them i = 1, . . . , N in that order, particle i takes an unused prior particle pi = j ∈ Ri with probability 
+
+wi j = e−| ri j |2/εm
+
+Zi
+
+, Zi = ∑
+
+> j∈Ri
+
+e−| ri j |2/εm , ri j = wrap (y1,i − u j), (S9) where Ri is the set of still-unused prior particles of the same species as i, y1,i and u j are the fractional positions of the two particles (Cartesian for SiO 2, Ti and sodium), and the temperature εm sets how strongly nearby pairs are favored. Reordering u so that its i-th particle is the one paired with terminal particle i gives the prior endpoint of the 
+
+> 17/30
+
+interpolant, y0 = Pu , where P is the permutation matrix with Pi,pi = 1, acting on whole particles. Because particles of one species are exchangeable in both the target and the prior, and the visiting order is random, this reordering leaves both endpoint laws unchanged. The prior draw is permuted before ∆ is computed, so that yt=1 = y1 exactly, and every loss that builds interpolant points, including the consistency loss (Section S1.5), uses the same permutation.  
+
+> Score target.
+
+Given (u, y1), the pair (σ , P) has probability K(σ , P | u, y1) = K(P | u, y1, σ )/N! with K(P |
+
+u, y1, σ ) = ∏i wi,pi . Since π0(u) = π0(y0) by exchangeability, the joint density is 
+
+q(y0, y1, σ , P) = π0(y0) pλ (y1) K σ , P | P−1y0, y1
+
+. (S10) The proof of Eq. (S7) translates the endpoints at fixed (σ , P), so it applies to this q. The factors π0(y0) pλ (y1) of q
+
+give the target ˆ s of Eq. (S8), evaluated at (y0, y1) with y0 = Pu , and the kernel adds 
+
+c = ( ∇y0 + ∇y1 ) log K σ , P | P−1y0, y1
+
+ = DP log K(P | u, y1, σ ), DP = ∇y1 + P ∇u, (S11) so that the score target becomes ˆ s + c. The velocity target needs no correction, since E[ ˙α∆ | yt ] is the interpolant velocity for any coupling. Exactness requires that K be positive and differentiable in the endpoints at fixed (σ , P),and that σ not depend on the endpoints. A deterministic assignment, such as the Hungarian minimum-cost matching, violates the first condition.  
+
+> Closed form.
+
+For the weights of Eq. (S9), log K = ∑i
+
+ − | ri,pi |2/εm − log Zi
+
+. The k-th component of DP, ∇y1,k +
+
+∇upk , translates the matched pair together and leaves rk,pk unchanged, so only the normalizers contribute: Zk through 
+
+y1,k, and every Zi with i ≤ k through upk , which was still available at those visits. With ∇y1,i |ri j |2 = −∇u j |ri j |2 = 2ri j ,
+
+ck = 2
+
+εm
+
+h
+
+# ∑
+
+> j∈Rk
+
+wk j rk j − ∑
+
+> i≤k
+
+wi,pk ri,pk
+
+i
+
+(S12) in the coordinates in which ri j is measured; where these are Cartesian, c is converted to the coordinates of the force label. Since |ri j |2 is continuous across the cut of the minimum image, no surface term arises. Translating all particles together leaves every ri j unchanged, so ∑k ck = 0. The correction enters the force label as kBT c .
+
+S1.5 Simulation-free consistency loss 
+
+The regression loss fits the velocity bθ and the score ∇ϕθ separately and determines ϕθ only through its gradient. Sequential Monte Carlo, however, uses eϕθ (·,t) as its intermediate targets, so ϕθ itself should be the log-density that 
+
+bθ transports from the prior to the target. This holds if eϕθ satisfies the continuity equation ∂t pt + ∇ · (pt bθ ) = 0 up to its normalization, that is, if the residual rθ (y,t) of Eq. (10) does not depend on y, and if ϕθ agrees with log π0 at t = 0and with log ˜ pλ at t = 1 up to constants. Since eϕθ is not normalized, each of these three quantities only has to be constant over configurations, not zero. The consistency loss therefore penalizes their variances over configurations, and not their squares, 
+
+Lcons = wlocal Et Var rθ (yt ,t) + wend 
+
+
+
+Var ϕθ (y0, 0) − log π0(y0) + Var ϕθ (y1, 1) − log ˜ pλ (y1)
+
+, (S13) where yt is the interpolant between a fresh prior draw y0 and a buffered terminal y1, as in the regression loss. Each variance is taken over a group of configurations that share the time t and the conditions λ , because the constants depend on both. The loss needs no simulation of the sampler and no energy evaluation, since log ˜ pλ (y1) is stored in the buffer. The divergence ∇ · bθ in rθ is estimated with Hutchinson’s estimator 64 . The variance of such a noisy estimate would also contain the noise of the estimator. We therefore evaluate the residual twice with independent noise and use the covariance of the two estimates within a group, which is an unbiased estimate of the variance of rθ . The gradient of Lcons is rescaled to the norm of the regression gradient before it is applied, so that neither loss dominates the update. 
+
+> 18/30
+
+Algorithm S1 Training of an OMNIA sampler. 
+
+Require: interatomic potential; window of conditions λ ; prior π0; schedule α(t); Langevin strength ε 
+
+> 1:
+
+initialize the network θ and an empty replay buffer B 
+
+> 2:
+
+for each outer iteration do  
+
+> 3:
+
+generate: draw conditions λ from the window and generate configurations y1 with the current model (Eq. (5))  
+
+> 4:
+
+label: evaluate the potential at every y1, which gives the energy and the forces, and for alloys the labels pik 
+
+of Eq. (14)  
+
+> 5:
+
+store every y1 with its labels and conditions in B, replacing the oldest entries  
+
+> 6:
+
+for each gradient step do  
+
+> 7:
+
+draw a mini-batch of y1 with labels and conditions from B, prior draws y0 ∼ π0 and times t ∼ U [0, 1] 
+
+> 8:
+
+couple (optional): permute the atoms of y0 to match y1 (Section S1.4)  
+
+> 9:
+
+interpolate: form yt from y0 and y1 (Eq. (S4)); for alloys, mask each species with probability 1 − t 
+
+> 10:
+
+regress: gradient step on Lreg (Eq. (9)), for alloys with Lspecies added  
+
+> 11:
+
+consistency (optional): gradient step on Lcons (Eq. (S13))  
+
+> 12:
+
+end for  
+
+> 13:
+
+end for 
+
+S1.6 Training and inference algorithms 
+
+Algorithm S1 summarizes the training and Algorithm S2 the inference by sequential Monte Carlo. In training, the interatomic potential is evaluated only when the generated configurations are labelled. The labels are stored in the replay buffer and reused by many gradient steps. The consistency loss of Section S1.5 is optional and needs no further evaluation of the potential. 
+
+S1.7 Inference-time steering 
+
+Steering samples a tilted version of the ensemble, 
+
+pλ ,r(y) = ˜pλ (y) er(y)
+
+Zλ ,r
+
+, (S14) without retraining 14, 60 , where r is a reward on the terminal configuration; for Fig. 4e it is a harmonic umbrella restraint on the height of one hydrogen atom (Section S5.3). In contrast to prior work 14, 15, 60 , which tilts the learned distribution of the sampler, we tilt the physical ensemble, so that the weights also correct the errors of the model and 
+
+Zλ ,r is an absolute normalizer. We run Algorithm S2 with tilted intermediate targets, a guided proposal and weights that correct for both.  
+
+> Intermediate reward.
+
+An intermediate reward rt with r1 = r tilts the intermediate targets into γk ertk , and the first population, drawn from π0, carries the weights er0(y0). The values of rt for t < 1 do not change the target; they set how the tilt is introduced along the path. For independent endpoints, the interpolant to the tilted ensemble has the marginals ∝ pt (y) E[er(y1) | yt = y], so we take rt (y) ≈ log E[er(y1) | yt = y]. For a reward on a collective variable ξ ,we treat ξ (y1) given yt as Gaussian with variance vt around ˆξt = ξ ( ˆy1), where ˆ y1 = wrap  yt + [( 1 − α)/ ˙α] bθ (yt ,t)
+
+is the posterior-mean terminal implied by the velocity 14, 65 , so that 
+
+rt (yt ) = log 
+
+> Z
+
+N (ξ ; ˆξt , vt ) er(ξ ) dξ . (S15) The variance vt is estimated from untilted trajectories and vanishes at t = 1, so that r1 = r; for the harmonic restraint of Section S5.3, Eq. (S15) is a Gaussian integral with a closed form. 
+
+> 19/30
+
+Algorithm S2 Inference by sequential Monte Carlo at one condition λ .
+
+Require: trained network; number of particles n; number of steps K; intermediate targets γk with γ0 = π0 and 
+
+γK = ˜pλ 
+
+> 1:
+
+draw y(i) 
+
+> 0
+
+∼ π0 and set log w(i) ← 0 for i = 1, . . . , n; set log ˆ Z ← 0 
+
+> 2:
+
+for k = 0, . . . , K − 1 do  
+
+> 3:
+
+propagate: draw y(i) 
+
+> k+1
+
+∼ −→p θ ,k(· | y(i) 
+
+> k
+
+) (Eq. (5))  
+
+> 4:
+
+reweight: log w(i) ← log w(i) + ∆ log w(i) 
+
+> k
+
+(Eq. (7))  
+
+> 5:
+
+if the effective sample size   ∑i w(i)2/ ∑i
+
+ w(i)2 is below n/2 then  
+
+> 6:
+
+log ˆ Z ← log ˆ Z + logsumexp i log w(i) − log n 
+
+> 7:
+
+resample: draw n particles with probabilities ∝ w(i) and set log w(i) ← 0 
+
+> 8:
+
+end if  
+
+> 9:
+
+move (optional): apply MCMC moves that leave γk+1 invariant  
+
+> 10:
+
+end for  
+
+> 11:
+
+log ˆ Z ← log ˆ Z + logsumexp i log w(i) − log n 
+
+> 12:
+
+return samples y(i) 
+
+> K
+
+with weights w(i)/ ∑ j w( j), and the free energy −kBT log ˆ Z
+
+Guided proposal and weights. The proposal −→q k adds the guidance ε(tk) uk, with uk ≈ ∇rtk , to the drift of the pretrained kernel −→p θ ,k of Eq. (5) and keeps its variance. Any uk is admissible, since the weights correct for it; for the umbrella windows, uk differentiates rt through ˆξt only, without backpropagation through the network. After a step yk+1 ∼ −→q k(· | yk), the log weight is incremented by 
+
+∆ log wk = log γk+1(yk+1)
+
+γk(yk) + log 
+
+←−p θ ,k(yk | yk+1)
+
+−→p θ ,k(yk+1 | yk)
+
+| {z }
+
+> untilted
+
++ rtk+1 (yk+1) − rtk (yk) + log 
+
+−→p θ ,k(yk+1 | yk)
+
+−→q k(yk+1 | yk)
+
+| {z }
+
+> steering
+
+. (S16) The first part is the untilted increment of Eq. (7). The second is the steering increment, i.e., the change of the intermediate reward and the ratio of the pretrained to the guided forward kernel. Since both kernels share the variance, this ratio is an explicit difference of squared residuals and vanishes without guidance. With the initial weights er0(y0), the increments telescope along a path to the path weight of Eq. (6) with the target ˜pλ er and the proposal −→q k, from which the learned energy and the intermediate reward cancel. Its expectation is 
+
+Zλ ,r for any intermediate reward, guidance and step count, and with resampling the product of the mean weights remains an unbiased estimate 54 .
+
+S2 Oxide glasses 
+
+S2.1 Reference data 
+
+Interatomic potential. The Bertani-Menziani-Pedone interatomic potential 23 assigns partial charges (O −1.2, Li 0.6, Ca 1 .2, Al 1 .8, Si 2 .4, P 3 .0 e), which interact by damped shifted-force Coulomb summation (damping parameter 0.25 Å −1, cutoff 8 Å). Cation-oxygen and oxygen-oxygen pairs carry Morse terms with an r−12 repulsion and pairs of network formers a Buckingham repulsion, both truncated and shifted at 7 Å; screened-harmonic three-body terms act on the angles between oxygen and the formers Si and P. 
+
+Melt-quench reference. For each composition, 32 independent runs start from uniformly random positions. A random start places some atoms almost on top of each other. To remove these overlaps, the positions are first relaxed by 300 steps of steepest descent in which no atom moves by more than 0.05 Å per step, followed by 10 ps of Langevin dynamics at 4000 K. The melt is then equilibrated for 100 ps at 4000 K, quenched linearly at 5 K ps −1
+
+to 1200 K, held for 100 ps and sampled for 200 ps with one frame per picosecond, using the BAOAB Langevin integrator with a time step of 1 fs and a damping time of 0.1 ps. 
+
+20/30 S2.2 Experimental setup  
+
+> Sampler setup.
+
+The sampler generates the fractional positions on the torus at fixed species: the composition fixes the element of every atom index, in a random order per sample. The prior is uniform over the cell, and prior and terminal atoms of the same element are paired by permutation matching (Section S1.4). The sampler draws the composition of every training configuration from the uniform Dirichlet distribution over the mole fractions of the five oxides and rounds it to the nearest composition of whole formula units with N = 255 and at least one unit of each oxide. The composition enters the network as the normalized atom fractions of the six elements, each with two sine-cosine features.  
+
+> Network and generative process.
+
+The network is a periodic PaiNN 66 with 4 layers, 64 channels, 16 Gaussian radial basis functions and a cutoff of 5 Å. Node inputs are Fourier features of time, a 16-dimensional embedding of the element and the composition features. A gated equivariant head emits the velocity bθ and a scalar head the potential 
+
+ϕθ , whose gradient is the score. Positions follow the interpolant of Eq. (S4) with α(t) = t, xt = wrap (x0 + t∆), with the velocity target ∆ and the score target of Section S1.3, which for the uniform prior is the force at the terminal. Generation uses 64 Euler-Maruyama steps with a Langevin strength that decreases log-linearly from 10 −1 to 10 −4. 
+
+> Training.
+
+Training is data-free and uses the regression losses only without the consistency loss. Each outer iteration generates 20 configurations with an exponential moving average (EMA) of the network weights (decay 0.995), labels them with forces, adds them to a first-in-first-out buffer with capacity 2000 and takes 50 AdamW steps on batches of 20 (gradient clipping at 1). Stage 1 runs 600 outer iterations of a cosine schedule (learning rate 3 × 10 −4); stage 2 continues from it for 1000 outer iterations at 10 −4. 
+
+> Inference.
+
+We draw 32 samples per composition with 64 generation steps and evaluate no energy at inference. After each of the first 63 generation steps, the sampler takes one Hamiltonian Monte Carlo trajectory of 8 leapfrog steps that leaves eϕθ (·,tk) invariant at the time tk = k/64 reached by step k, with a step size adapted per configuration; the samples are not refined further at t = 1. 
+
+S3 Phase diagrams of SiO 2 and Ti 
+
+S3.1 Reference data 
+
+The reference Gibbs free energy come from non-reversible parallel tempering 58 on the same potentials and supercells as the samplers, with one ladder per phase and pressure (0, 4, 8 and 12 GPa for SiO 2, 0-20 GPa in steps of 4 GPa for Ti; 30 ladders). A scan consists of two Metropolis-adjusted Langevin sweeps per chain, over the positions and then over the six cell coordinates, with adapted step sizes, followed by deterministic even-odd swaps between neighboring chains. MBAR 59 over all chains gives G every 50 K. 
+
+S3.2 Experimental setup  
+
+> Supercells and priors.
+
+Each phase is a supercell with N = 216 atoms. Its unit cell is first relaxed with the potential, positions and cell together, at a series of pressures across the window. The supercell is an integer multiple of this unit cell, so it keeps the crystal structure of the phase, which is not cubic for most phases. Among all such multiples with 216 atoms, we take the one whose box is closest to a cube, found with ASE 67 , because it keeps the periodic images of an atom farthest apart. SiO 2 uses MACE-MH-1 and Ti uses MACE-MPA-0. The prior of a phase is fitted to flexible-cell Metropolis-adjusted Langevin Monte Carlo with the same potential on a grid of temperatures and pressures across the window and interpolated in T and P: an Einstein crystal centred on the mean sites with the measured per-species root-mean-square displacements as widths, and a Gaussian over the six cell coordinates with the measured mean and spread. Both are made slightly wider than measured, so that the prior covers the fluctuations of the target.  
+
+> Network and generative process.
+
+The network is a periodic PaiNN 66 with 4 layers, 96 channels, 20 Gaussian radial basis functions and a cutoff of 5 Å, evaluated on the distances in the current cell. Node inputs are 16 Fourier features of time, a 16-dimensional species embedding, the cell coordinates and the conditions T and P, each 
+
+> 21/30
+
+normalized over the window with four sine-cosine pairs. Positions and cell coordinates follow the interpolant of Eq. (S4) with α(t) = 1 − (1 − t)3, and generation is Euler-Maruyama with 200 steps and a Langevin strength 
+
+ε = m k BT , with m = 1 Å 2 eV −1 for the positions and 0 .01 eV −1 for the cell coordinates.  
+
+> Training.
+
+Stage 1 trains from scratch with the regression losses: each outer iteration generates 256 configurations at conditions drawn uniformly from the window with the EMA weights (decay 0.995), labels them with energy, forces and stresses, adds them to a first-in-first-out buffer of 4096, and takes 100 AdamW steps on batches of 32 (learning rate 3 × 10 −4, 300 warm-up steps, cosine decay, gradient clipping at 1); terminals with forces above 30 eV Å −1 are not used as labels. Stage 2 continues from the stage-1 weights and buffer at a learning rate of 10 −4
+
+with 64 configurations per outer iteration at eight conditions, draws Ti conditions only up to 1600 K, and adds the simulation-free consistency loss (Section S1.5, w = 1). 
+
+S3.3 Gibbs free energy and phase boundaries  
+
+> Free energy.
+
+For every phase, we estimate the Gibbs free energy per atom G(T, P) on the grid of the reference, every 50 K and 4 GPa, with Algorithm S2. We use 256 particles and 800 Euler-Maruyama steps, four times as many as in training. The particles are resampled when the effective sample size falls below one half, and every resampling is followed by two Metropolis-adjusted Langevin moves on the intermediate target.  
+
+> Cell fluctuations.
+
+In a finite supercell, G contains a contribution from the thermal fluctuations of the six cell coordinates. This contribution is a finite-size effect and is not the same for every phase, so we remove it before comparing phases. With Σc the covariance of the six cell coordinates over the generated samples, we use 
+
+G∗ = G + kBT
+
+2N log det (2πΣc), (S17) which is the free energy of the phase with its cell held at the most probable volume and shape, if the cell coordinates are Gaussian distributed. The correction lowers G by 3-18 meV/atom and changes the difference between two phases by at most 3 meV/atom. We apply it to the reference in the same way.  
+
+> Phase boundaries.
+
+Between grid points, we interpolate G∗ of each phase with a cubic Hermite polynomial in 
+
+P, whose slopes are given by ∂ G/∂ P = V with V the mean volume per atom, and linearly in T . At each condition the stable phase is the one with the lowest G∗, and a phase boundary is where the two lowest values are equal. The boundaries of OMNIA and of the reference are obtained in the same way. 
+
+S4 Phase diagrams of Cu-Ag and Cu-Ni 
+
+S4.1 Reference data 
+
+Cu-Ag and Cu-Ni are described by the embedded-atom potentials of Williams et al. 32 and Fischer et al. 31 , truncated at 5.3 and 5.0 Å, with N = 108 atoms at P = 0. The reference is semi-grand-canonical Monte Carlo with replica exchange in temperature, run separately for the solid and the liquid on 7 × 57 states for Cu-Ni (1300-1900 K, 
+
+∆μ = 0.10-1.50 eV) and 10 × 41 states for Cu-Ag (600-1500 K, ∆μ = 0.35-0.95 eV), with four walkers and 20 000 sweeps per state. The semi-grand potential of each phase follows along every isotherm from MBAR 59 , up to a constant that is fixed by the free energy of a pure element (from a harmonic reference crystal for the solids and thermodynamic integration from the ideal gas for the liquids). OMNIA uses the same constant. Two further calculations give independent estimates: fixed compositions connected by single-site substitutions and, for the Cu-Ag liquidus, a joint reweighting over all temperatures. The reference boundaries in Fig. 3a,e are the mean over these estimates, with their spread as uncertainty. The Cu-Ag solvus comes from the fixed-composition calculation alone, since the semi-grand simulations do not cross the miscibility gap below 1000 K. 
+
+S4.2 Experimental setup  
+
+> Experts and priors.
+
+Table S1 lists the experts. The solids start from an Einstein crystal on the fcc sites, whose width is proportional to √T for Cu-Ni and equal to the root-mean-square displacement of the pure host element for 
+
+> 22/30
+
+Cu-Ag. The liquids start from uniformly distributed positions. The prior of the logarithmic volume is a Gaussian around a volume interpolated between the pure elements, fitted to short isobaric Monte Carlo runs with the same potential.                                                       
+
+> Expert T(K) ∆μ(eV) Position prior Steps KεIterations Cu-Ni fcc 1350-1750 0.25-1.25 Einstein crystal 108 10 −3→10 −5400 Cu-Ni liquid 1350-1750 0.25-1.25 uniform 432 1→10 −2220 Cu-Ag Cu-rich fcc 600-1300 0.35-0.74 Einstein crystal 108 10 −3→10 −5400 Cu-Ag Ag-rich fcc 600-1300 0.59-0.95 Einstein crystal 108 10 −3→10 −5400 Cu-Ag liquid 950-1450 0.35-0.95 uniform 1296 1→10 −2300
+
+Table S1. Experts of the alloy phase diagrams with their training windows and settings. The Langevin strength ε
+
+decreases along the generative path and is given in fractional units; iterations are outer iterations.  
+
+> Network.
+
+The network is the PaiNN of Section S3 with the cutoff of the potential, and takes the logarithmic volume and ∆μ in place of the cell coordinates and P. It returns the velocities of the positions and the volume, a scalar ϕθ whose derivatives give the two scores, and a prediction of the energy changes ∆Ui→k, from which the species posterior follows as in Eq. (14). This prediction is a constant per element, measured on a randomly occupied fcc lattice, plus a per-site output that is initialized at zero, so that the untrained sampler generates an ideal solution. For the two Cu-Ag solids, the constant is measured at the volume of the host element (12.4 and 18.0 Å 3 per atom), so that the untrained samplers generate almost pure Cu and almost pure Ag and start in their own phase.  
+
+> Training.
+
+Positions and volume use α(t) = 1 − (1 − t)3 and the targets of Section S1.3. The endpoints are independent, except for the Cu-Ag liquid, which uses the permutation coupling of Section S1.4 with εm = 0.03. Each outer iteration generates 384 configurations with the EMA weights (decay 0.995), labels them with the energy, the forces, the volume derivative and the N substitution energies, adds them to a buffer of 8192 and takes 250 AdamW steps on batches of 48 (learning rate 3 × 10 −4, 500 warm-up steps, cosine decay to 5%, gradient clipping at 1). The loss weights of the velocity and the score are 250 and 80 for the solids and 2.5 and 30 for the liquids. The volume is held at its prior draw for the first 60 outer iterations and is then released, with its Langevin strength raised from 10 −4
+
+to 2 × 10 −3 over 80 iterations; the Cu-Ni liquid keeps its prior draw throughout.  
+
+> Inference.
+
+Each expert generates 256 configurations per state with its training settings; the Cu-Ni fcc expert uses 432 steps and a Langevin strength from 10 −2 to 10 −4. Cu-Ni is sampled on 18 isotherms from 1365 to 1765 K over the ∆μ grid of the reference, which extends beyond the training window to the states of pure Ni. Cu-Ag is sampled every 15 meV, the solids on 23 isotherms from 600 to 1300 K and the liquid on 17 isotherms from 900 to 1300 K. 
+
+S4.3 Phase boundaries 
+
+At fixed T , the states of a phase differ only in the factor eβ ∆μNB , so that MBAR on the generated compositions of an isotherm gives Φα up to a constant and ⟨NB⟩α on a fine grid of ∆μ. Configurations that left the phase of their expert, identified by their root-mean-square displacement from the lattice sites, are discarded. The constant follows from the states at which the expert generates a pure element, 
+
+Φα (T, ∆μ) = GA 
+
+> α
+
+(T ) + kBT log pα (NB = 0 | T, ∆μ), (S18) or its analogue at NB = N, with the pure-element free energy GA 
+
+> α
+
+of the reference: pure Ni for Cu-Ni, the host element for the Cu-Ag solids and pure Ag for the Cu-Ag liquid. Path weights are not used, since their effective sample size is too small for the liquids. At each temperature, the stable phase has the lowest potential, and the boundaries are the crossings between stable phases: the liquidus where the liquid crosses a solid, and the solvus where the two solids cross. The eutectic is the temperature at which the liquid first becomes stable, interpolated between isotherms. Beyond the last state 
+
+> 23/30
+
+at which a Cu-Ag fcc expert generates its own phase, its potential is continued linearly. Two parts of the Cu-Ag diagram are not drawn: the liquidus above 1275 K, where one of the liquid experts generates too few pure-Ag configurations, and the solvus at 950-1000 K, where the composition of the Cu-rich expert at the crossing is spread across the miscibility gap. 
+
+S5 Hydrogen on Pt(111) and Pd(111) 
+
+S5.1 Reference data  
+
+> Slabs, potential and chemical potential.
+
+Pt(111) and Pd(111) are 4 × 4 × 6 slabs built with ASE 67 (lattice parameters 3.92 and 3.93 Å) with 96 metal atoms held fixed, periodic in the surface plane, with 12 Å of vacuum. Hydrogen is confined to a domain D of volume V that spans the lateral cell and the heights [−2.5, 5.0] Å (Pt) or 
+
+[−10 .0, 5.0] Å (Pd) relative to the top metal plane. For Pt, D contains the surface and the first subsurface layer; for Pd, it reaches through four interlayer gaps. The energy of N hydrogen atoms is their binding energy to the clean slab, 
+
+UN = E(slab + N H) − E(slab ), from MACE-MH-1 28 . Configurations with an H-metal distance below 0.5 Å or an H-H distance below 1.0 Å are excluded, UN = + ∞. The H-H limit excludes the H 2 molecule (bond length 0.75 Å), so the ensemble is that of atomic hydrogen. The chemical potential is given relative to the H 2 molecule in the same model, μH = μ0 + ∆μH with μ0 = 12 EH2 + EH = −3.3831 eV, where EH2 = −4.5254 eV is the energy of the isolated H2 molecule at its equilibrium bond length, relative to two isolated atoms, and EH = −1.1204 eV the energy of the isolated atom in the model.  
+
+> Pt(111).
+
+The reference is grand-canonical Monte Carlo on this slab and domain with the same potential, but with an H-H limit of 0.3 Å. Hydrogen atoms are inserted, deleted and displaced one at a time 68 , and replica exchange connects 16 chemical potentials ∆μH between −0.65 and −0.10 eV. We run 10 independent simulations of 8000 rounds (two at 300 K, four each at 600 and 900 K) and discard the first 2000 rounds. The weighted histogram analysis method 39 over the histograms of N at all chemical potentials gives the relative weight of every particle number, and from it ∆Gdiff (defined in Section S5.2).  
+
+> Pd(111).
+
+The reference is a Gibbs sampler on the slots and ghost atoms that the sampler also uses (Section S5.2), so that the number of hydrogen atoms fluctuates between 0 and M = 32. One sweep redraws every ghost atom from its density g, redraws the occupation of every slot from its conditional distribution at the given chemical potential, and takes five Metropolis-adjusted Langevin steps of the hydrogen positions. Every state is run from an empty and from a filled slab, with 64 to 128 walkers and 80 to 300 sweeps, and is accepted when the two runs agree.  
+
+> Potential of mean force.
+
+The reference is umbrella sampling with the same potential, slab, domain and windows as in Section S5.3. One round consists of a hybrid Monte Carlo move of all hydrogen atoms 69 , two moves that relocate an untagged atom to another surface site, and a replica exchange between neighboring windows 70 . Each window runs 200 rounds of burn-in and 1500 rounds of sampling, and the windows are combined with the weighted histogram analysis method. 
+
+S5.2 Experimental setup  
+
+> Free energy, slots and ghosts.
+
+With ZN of the Methods, we define the reduced free energy aN = log ZN − N log V ,with a0 = 0, and write the weight of Eq. (16) as 
+
+pλ (N) ∝ exp 
+
+h
+
+aN + N log eβ (μ0+∆μH)V
+
+Λ3 − log N!
+
+i
+
+. (S19) The values aN at one temperature therefore give the isotherm at every ∆μH. The differential adsorption free energy is the chemical potential, relative to 12 H2, at which N and N − 1 hydrogen atoms are equally likely, 
+
+∆Gdiff (N) = −kBT
+
+h
+
+aN − aN−1 + log VNΛ3
+
+i
+
+− μ0. (S20) 
+
+> 24/30
+
+To give every N the same state space, the sampler acts on M slots, with M = 24 for Pt and M = 32 for Pd. The first N carry hydrogen, and the remaining M − N carry ghosts, which do not interact and follow a fixed normalized density g on D. Relative to the uniform probability measure on DM , the target for N atoms is ˜pλ (x | N) = e−βUN (x1: N ) M
+
+# ∏
+
+> i=N+1
+
+V g (xi),
+
+> Z
+
+˜pλ (x | N) d3M xV M = eaN . (S21) The ghosts integrate to one, so they change neither ZN nor the distribution of the hydrogen atoms.  
+
+> Site prior.
+
+The density g is also the prior of every slot. It places hydrogen near the binding sites of a single atom and is built from the potential alone. We evaluate the energy of one hydrogen atom on a grid over one 1 × 1 surface cell, select the lowest points that lie within 0.25 eV (Pt) or 0.55 eV (Pd) of the minimum and at least 0.8 Å apart, at most four for Pt and eight for Pd, and replicate them over the 16 surface cells. The density g is a mixture of Gaussians on these points (widths 0.4 Å in the surface plane and 0.3 Å along the surface normal), with total weight 0.7 (Pt) or 0.98 (Pd), and a uniform density on D with the remaining weight.  
+
+> Network and training.
+
+The network is a PaiNN-type equivariant message-passing network 66 on the M slots and the metal atoms of the top three (Pt) or six (Pd) layers, with 4 layers, 96 channels, 20 radial basis functions and a cutoff of 5.5 Å. Each slot receives the time, a token that marks it as hydrogen or ghost, the conditions T and N, and its height above the surface; ghosts send no messages. The network returns the velocity and the score of every slot. The endpoints are independent for Pt and use the permutation coupling of Section S1.4 for Pd. The generative process uses K = 400 steps with a Langevin strength of ε = 0.2 Å 2 for Pt, and K = 200 steps with ε = 0.2 Å 2 × T /300 K for Pd. Each outer iteration draws T uniformly from the window (300-900 K for Pt, 300-600 K for Pd) and N uniformly up to the largest N at that temperature. The largest N is 20, 16 and 12 at 300, 600 and 900 K for Pt, and 28 and 32 at 300 and 600 K for Pd, interpolated linearly in between. The iteration then generates configurations with the EMA weights (decay 0.995), labels them with energy and forces (clipped at 20 eV Å −1 per atom), adds them to a first-in-first-out buffer of 2048, and takes 100 Adam steps (learning rate 3 × 10 −4, 200 warm-up steps, cosine decay to 20%, gradient clipping at 1). We train three models per metal with different seeds for 3000 outer iterations, with the regression loss only.  
+
+> Evaluation.
+
+For every temperature and every N, the sampler draws n paths with K = 800 steps, and the log weights of Eq. (6) with the target of Eq. (S21) give ˆ aN = logsumexp i log wi − log n at one energy evaluation per path. The estimates of ZN are averaged over the three models, for Pd over two checkpoints of each model. From ˆ aN follow the probabilities pλ (N) of the particle numbers and the coverage ⟨N⟩ = ∑N N p λ (N) at every ∆μH, without further sampling. 
+
+S5.3 Potential of mean force by steered sequential Monte Carlo 
+
+Fig. 4e is obtained by inference-time steering (Section S1.7) at 600 K and N = 16 (1 ML). Steering uses the learned density eϕθ as intermediate target, so we use a Pd model that is also trained with the consistency loss of Section S1.5: 600 outer iterations with the regression loss, followed by 1000 with both losses.  
+
+> Windows.
+
+The collective variable is the height ξ (x) of one tagged hydrogen atom above the top Pd plane. Since the hydrogen atoms are exchangeable, tagging one atom needs no change to the model. Window k is the tilted ensemble of Eq. (S14), 
+
+pk(x) = ˜pλ (x | N) erk(x)
+
+Zk
+
+, rk(x) = − 12 β κ  ξ (x) − ξ0,k
+
+2, (S22) with κ = 3 eV Å −2 and centres ξ0,k from −5.0 to 2.0 Å in steps of 0.2 Å. Each window is sampled by steered sequential Monte Carlo, following ATLAS 14 (Section S1.7), with n = 2048 particles, K = 800 steps and ε = 0.8 Å 2.The variance vt of the intermediate reward is measured on unsteered trajectories and multiplied by three, since the 
+
+> 25/30
+
+measured value makes the reward too narrow early in the path and the particle population collapses. The potential is evaluated only over the last 5% of the path, where the learned target is blended into the true one.  
+
+> Potential of mean force profile.
+
+Steered sequential Monte Carlo returns weighted samples of pk together with an estimate of Zk, so that every window gives the density of the height on an absolute scale, 
+
+ρ(ξ ) = Zk Epk
+
+δ  ξ (x) − ξ  e−rk(x), F(ξ ) = −kBT log ρ(ξ ). (S23) The windows therefore need no relative constants. We estimate ρ from the weighted samples of each window in bins of 0.05 Å and average log ρ over the windows, weighted by their effective sample counts. For the comparison in Fig. 4e, the profile is shifted by one constant onto the reference. 
+
+S6 Sodium in amorphous carbon 
+
+S6.1 Reference data  
+
+> Frameworks and potential.
+
+Carbon and sodium are described by the GAP of Front et al. 42 . A framework is generated from NC carbon atoms at random positions in a cubic cell of edge L = 17 .08 Å, which holds 500 atoms at 2.0 g cm −3, by a melt-quench with Langevin dynamics: 2 ps at 5000 K, 20 ps at 3500 K, a quench to 300 K at 1000 K ps −1 and a final relaxation. We run 32 melt-quenches for every NC from 250 to 500. The model is evaluated on 50 frameworks, 8 or 9 at each of NC = 250 , 300 , . . . , 500. Two of them were never used in training; the others were available to it.  
+
+> Grand-canonical Monte Carlo.
+
+For each of the 50 frameworks, the reference is GCMC 10 with replica exchange between 16 chemical potentials from −1.42 to −0.97 eV, in 16 independent copies started from the empty framework. One iteration of the simulation consists of a Metropolis-adjusted Langevin move of all sodium atoms, four insertion or deletion attempts, one relocation of a random atom, and an exchange between neighboring chemical potentials 70 .Insertions are proposed near the binding sites of a single sodium atom, next to sodium atoms that are already present, or uniformly in the cell. Each chain runs 6000 iterations, and the bound sodium is read from the final states of the 16 chains at μNa = −1.24 eV. 
+
+S6.2 Experimental setup  
+
+> Prior.
+
+The prior places sodium on the binding sites of the framework without evaluating the GAP. It is based on an effective energy of a single sodium atom, 
+
+ε(r) = ε∞ + ∑
+
+> j
+
+φ (|r − r j|) + εpore s dC(r), (S24) where the sum runs over the carbon atoms. The pair potential φ , which vanishes beyond 6 Å, and the offset ε∞ are fitted once to 640 000 GAP energies of a single sodium atom at random positions in 16 frameworks. The last term lowers the energy by εpore = −0.7 eV in the interior of the pores, where s rises from 0 to 1 as the distance dC to the nearest carbon atom grows from 3.5 to 4.5 Å. It stands in for the cohesion of sodium clusters, which the energy of a single atom lacks. The binding sites are the points of lowest ε on a 64 3 grid, selected greedily at least 2.8 Å apart, which gives 116-161 sites per framework. The prior is a lattice gas on these sites: every site holds at most one sodium atom, close to its centre, with a weight given by the Boltzmann factor e−β ε at 300 K, and atoms without a site are placed in the remaining volume. Its normalizer for N atoms is computed exactly by dynamic programming over the sites, and its samples are exact.  
+
+> Network.
+
+The network is a PaiNN-type equivariant message-passing network 66 in two parts. A carbon encoder (3 layers, 96 channels, cutoff 4.0 Å) depends neither on time nor on the sodium atoms and is evaluated once per framework at inference. Four sodium layers (96 channels, 20 radial basis functions, cutoff 5.0 Å) pass messages from neighbouring sodium atoms and from the encoded carbon atoms. The sodium atoms receive the time and the conditions N and NC; the temperature is fixed at 300 K. The network returns the velocity of every sodium atom and a scalar ϕθ , whose gradient with respect to the sodium positions is the score.  
+
+> 26/30 Training.
+
+The interpolant is that of Eq. (S4) with α(t) = t and the permutation coupling of Section S1.4, and the generative process uses K = 200 steps with ε = 0.05. Training uses the regression loss only. Each of the 200 outer iterations generates 192 configurations, for each of which NC, the framework and N ≤ 200 are drawn uniformly. They are labelled with GAP energy and forces (clipped at 20 eV Å −1 per atom) and added to a first-in-first-out buffer of 2048, followed by 100 AdamW steps on batches of 48 (learning rate 3 × 10 −4, 200 warm-up steps, gradient clipping at 1, EMA decay 0.995). 
+
+S6.3 Free energy and bound sodium  
+
+> Free energy.
+
+As in Section S5.2, aN = log ZN − N log V , with V = L3. For each framework, aN is estimated at 
+
+N = 1, 10 , 20 , . . . , 80 by sequential Monte Carlo (Algorithm S2) with n = 256 particles along the K = 200 steps of the learned path, with the learned ϕθ as intermediate targets and one Metropolis-adjusted Langevin move per step, which requires no GAP evaluation. Then 50 further steps follow, in which the target is changed linearly from the learned ϕθ (·, 1) to −βUN , each with a reweighting, resampling if needed and one Metropolis-adjusted Langevin move with GAP forces. The values at all other N follow from a cubic polynomial fitted to the increments aN − aN−1,and the weight of Eq. (16) is 
+
+pλ (N) ∝ exp 
+
+h
+
+aN + N log eβ μ Na V
+
+Λ3 − log N!
+
+i
+
+, N ≤ 80 . (S25)  
+
+> Bound sodium.
+
+At low carbon density, μNa = −1.24 eV lies close to the filling of the large pores by sodium clusters, whose atoms are held by other sodium atoms rather than by the carbon. Their number converges slowly: at 1.0 and 1.2 g cm −3, GCMC runs started from empty and from overfilled frameworks end about six sodium atoms apart. We therefore count only the bound sodium atoms, whose nearest carbon atom is closer than 3.0 Å, the first minimum of the distribution of nearest-carbon distances. From 1.4 g cm −3 upwards this removes less than one atom per cell, and at 1.0 g cm −3 about a quarter of the atoms. The bound sodium and the pair distribution functions are computed from two further runs, with the settings above, at the most probable count N∗ of each framework. The distribution of the number of bound atoms in one framework then follows from Eq. (17). 
+
+References 
+
+1. Alder, B. J. & Wainwright, T. E. Phase transition for a hard sphere system. The J. Chem. Phys. 27 , 1208–1209 (1957). 
+
+2. Rahman, A. Correlations in the motion of atoms in liquid argon. Phys. Rev. 136 , A405–A411 (1964). 
+
+3. Tuckerman, M. E. Statistical Mechanics: Theory and Molecular Simulation (Oxford University Press, 2023), 2 edn. 
+
+4. Jia, W. et al. Pushing the limit of molecular dynamics with ab initio accuracy to 100 million atoms with machine learning. In SC20: International Conference for High Performance Computing, Networking, Storage and Analysis (IEEE, 2020). 
+
+5. Casalino, L. et al. AI-driven multiscale simulations illuminate mechanisms of SARS-CoV-2 spike dynamics. 
+
+The Int. J. High Perform. Comput. Appl. 35 , 432–451 (2021). 
+
+6. Unke, O. T. et al. Machine learning force fields. Chem. Rev. 121 , 10142–10186 (2021). 
+
+7. Batatia, I. et al. A foundation model for atomistic materials chemistry. The J. Chem. Phys. 163 , 184110 (2025). 
+
+8. Wood, B. et al. UMA: A family of universal models for atoms. Adv. Neural Inf. Process. Syst. 38 , 129391– 129427 (2026). 
+
+9. Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H. & Teller, E. Equation of state calculations by fast computing machines. The J. Chem. Phys. 21 , 1087–1092 (1953). 
+
+10. Frenkel, D. & Smit, B. Understanding Molecular Simulation: From Algorithms to Applications (Academic Press, 2023), 3 edn. 
+
+> 27/30
+
+11. Torrie, G. M. & Valleau, J. P. Nonphysical sampling distributions in Monte Carlo free-energy estimation: Umbrella sampling. J. Comput. Phys. 23 , 187–199 (1977). 
+
+12. Laio, A. & Parrinello, M. Escaping free-energy minima. Proc. Natl. Acad. Sci. 99 , 12562–12566 (2002). 
+
+13. Noé, F., Olsson, S., Köhler, J. & Wu, H. Boltzmann generators: Sampling equilibrium states of many-body systems with deep learning. Science 365 , eaaw1147 (2019). 
+
+14. Cheng, M. et al. ATLAS: A foundation neural sampler for amorphous materials. arXiv preprint arXiv:2607.19198 (2026). 
+
+15. Blessing, D. et al. JANUS: A multi-modal foundation neural sampler for disordered materials. arXiv preprint arXiv:2608.19116 (2026). 
+
+16. Lee, S., Wang, R., Herron, L. & Tiwary, P. Predicting phase transitions across temperature, pressure, and chemical potential using exponentially tilted thermodynamic maps. Nat. Commun. (2026). 
+
+17. van Leeuwen, S., Ortíz, A. P. d. A. & Dijkstra, M. A boltzmann generator for the isobaric-isothermal ensemble. 
+
+arXiv preprint arXiv:2305.08483 (2023). 
+
+18. Schebek, M., Invernizzi, M., Noé, F. & Rogal, J. Efficient mapping of phase diagrams with conditional boltzmann generators. Mach. Learn. Sci. Technol. 5, 045045 (2024). 
+
+19. Damewood, J., Schwalbe-Koda, D. & Gómez-Bombarelli, R. Sampling lattices in semi-grand canonical ensemble with autoregressive machine learning. npj Comput. Mater. 8, 61 (2022). 
+
+20. Shearer, A., Hauke, B., Montazerian, M. & Mauro, J. C. A critical review of infrared transparent oxide glasses. 
+
+Opt. Materials: X 20 , 100258 (2023). 
+
+21. Wang, Z. et al. Glass and glass ceramic electrodes and solid electrolyte materials for lithium ion batteries: A review. J. Non-Crystalline Solids 619 , 122581 (2023). 
+
+22. Piatti, E., Miola, M. & Verné, E. Tailoring of bioactive glass and glass-ceramics properties for in vitro and in vivo response optimization: a review. Biomater. science 12 , 4546–4589 (2024). 
+
+23. Bertani, M., Menziani, M. C. & Pedone, A. Improved empirical force field for multicomponent oxide glasses and crystals. Phys. Rev. Mater. 5, 045602 (2021). 
+
+24. Akaogi, M., Yusa, H., Shiraishi, K. & Suzuki, T. Thermodynamic properties of α-quartz, coesite, and stishovite and equilibrium phase relations at high pressures and high temperatures. J. Geophys. Res. Solid Earth 100 ,22337–22347 (1995). 
+
+25. Ono, S., Kikegawa, T., Higo, Y. & Tange, Y. Precise determination of the phase boundary between coesite and stishovite in SiO2. Phys. Earth Planet. Interiors 264 , 1–6 (2017). 
+
+26. Zhang, J. et al. Experimental constraints on the phase diagram of titanium metal. J. Phys. Chem. Solids 69 ,2559–2563 (2008). 
+
+27. Dewaele, A. et al. High pressure-temperature phase diagram and equation of state of titanium. Phys. Rev. B 91 ,134108 (2015). 
+
+28. Batatia, I. et al. Cross learning between electronic structure theories for unifying molecular, surface, and inorganic crystal foundation force fields. arXiv preprint arXiv:2510.25380 (2025). 
+
+29. Kattner, U. R. The CALPHAD method and its role in material and process development. Tecnologia em metalurgia, materiais e mineracao 13 , 3 (2016). 
+
+30. Sadigh, B. et al. Scalable parallel Monte Carlo algorithm for atomistic simulations of precipitation in alloys. 
+
+Phys. Rev. B 85 , 184203 (2012). 
+
+31. Fischer, F., Schmitz, G. & Eich, S. A systematic study of grain boundary segregation and grain boundary formation energy using a new copper–nickel embedded-atom potential. Acta Materialia 176 , 220–231 (2019). 
+
+> 28/30
+
+32. Williams, P., Mishin, Y. & Hamilton, J. An embedded-atom potential for the Cu–Ag system. Model. Simul. Mater. Sci. Eng. 14 , 817–833 (2006). 
+
+33. Nørskov, J. K. et al. Trends in the exchange current for hydrogen evolution. J. The Electrochem. Soc. 152 , J23 (2005). 
+
+34. Christmann, K., Ertl, G. & Pignet, T. Adsorption of hydrogen on a Pt (111) surface. Surf. Sci. 54 , 365–392 (1976). 
+
+35. Yan, L. et al. Hydrogen adsorption on Pt (111) revisited from random phase approximation. The J. chemical physics 149 (2018). 
+
+36. Manchester, F. D., San-Martin, A. & Pitre, J. M. The H-Pd (hydrogen-palladium) system. J. Phase Equilibria 
+
+15 , 62–83 (1994). 
+
+37. Sykes, E. C. H. et al. Observation and manipulation of subsurface hydride in Pd {111 } and its effect on surface chemical, physical, and electronic properties. Proc. Natl. Acad. Sci. 102 , 17907–17911 (2005). 
+
+38. Thürmer, K., Bartelt, N. C., Whaley, J. A., McDaniel, A. H. & El Gabaly, F. The role of h–h interactions and impurities on the structure and energetics of H/Pd (111). The J. Chem. Phys. 156 (2022). 
+
+39. Kumar, S., Rosenberg, J. M., Bouzida, D., Swendsen, R. H. & Kollman, P. A. The weighted histogram analysis method for free-energy calculations on biomolecules. I. The method. J. Comput. Chem. 13 , 1011–1021 (1992). 
+
+40. Stevens, D. A. & Dahn, J. R. High capacity anode materials for rechargeable sodium-ion batteries. J. The Electrochem. Soc. 147 , 1271–1273 (2000). 
+
+41. Hwang, J.-Y., Myung, S.-T. & Sun, Y.-K. Sodium-ion batteries: present and future. Chem. Soc. Rev. 46 ,3529–3614 (2017). 
+
+42. Front, A., Ala-Nissilä, T. & Caro, M. A. Density-dependent sodium-storage mechanisms in hard carbon materials. Chem. Sci. 17 , 9570–9581 (2026). 
+
+43. Merlet, C. et al. On the molecular origin of supercapacitance in nanoporous carbon electrodes. Nat. materials 
+
+11 , 306–310 (2012). 
+
+44. Sood, A. et al. Electrochemical ion insertion from the atomic to the device scale. Nat. Rev. Mater. 6, 847–867 (2021). 
+
+45. Kitchen, D. B., Decornez, H., Furr, J. R. & Bajorath, J. Docking and scoring in virtual screening for drug discovery: methods and applications. Nat. reviews Drug discovery 3, 935–949 (2004). 
+
+46. Mobley, D. L. & Gilson, M. K. Predicting binding free energies: frontiers and benchmarks. Annu. review biophysics 46 , 531–558 (2017). 
+
+47. Jung, H. et al. Machine-guided path sampling to discover mechanisms of molecular self-organization. Nat. Comput. Sci. 3, 334–345 (2023). 
+
+48. Tang, C. et al. Breaking timescales with generative sampling of conformational transitions. Nature 1–6 (2026). 
+
+49. Cheng, M. et al. Artificial intelligence-driven approaches for materials design and discovery. Nat. Mater. 25 ,174–190 (2026). 
+
+50. Liu, Y., Madanchi, A., Anker, A. S., Simine, L. & Deringer, V. L. The amorphous state as a frontier in computational materials design. Nat. Rev. Mater. 10 , 228–241 (2025). 
+
+51. Albergo, M., Boffi, N. M. & Vanden-Eijnden, E. Stochastic interpolants: A unifying framework for flows and diffusions. J. Mach. Learn. Res. 26 , 1–80 (2025). 
+
+52. Anderson, B. D. Reverse-time diffusion equation models. Stoch. Process. their Appl. 12 , 313–326 (1982). 
+
+53. He, J. et al. Free energy estimation on any state space. arXiv preprint arXiv:2605.31063 (2026). 
+
+> 29/30
+
+54. Del Moral, P., Doucet, A. & Jasra, A. Sequential Monte Carlo samplers. J. Royal Stat. Soc. Ser. B (Statistical Methodol. 68 , 411–436 (2006). 
+
+55. De Bortoli, V., Hutchinson, M., Wirnsberger, P. & Doucet, A. Target score matching. arXiv preprint arXiv:2402.08667 (2024). 
+
+56. Havens, A., Karrer, B. & Shaul, N. Flow sampling: Learning to sample from unnormalized densities via denoising conditional processes. arXiv preprint arXiv:2605.03984 (2026). 
+
+57. Blessing, D., Richter, L., Berner, J., Malitskiy, E. & Neumann, G. Bridge matching sampler: Scalable sampling via generalized fixed-point diffusion matching. arXiv preprint arXiv:2603.00530 (2026). 
+
+58. Syed, S., Bouchard-Côté, A., Deligiannidis, G. & Doucet, A. Non-reversible parallel tempering: a scalable highly parallel MCMC scheme. J. Royal Stat. Soc. Ser. B: Stat. Methodol. 84 , 321–350 (2022). 
+
+59. Shirts, M. R. & Chodera, J. D. Statistically optimal analysis of samples from multiple equilibrium states. The J. Chem. Phys. 129 , 124105 (2008). 
+
+60. He, J., Hernández-Lobato, J. M., Du, Y. & Vargas, F. RNE: plug-and-play diffusion inference-time control and energy-based training. In The Fourteenth International Conference on Learning Representations (2026). 
+
+61. Pooladian, A.-A. et al. Multisample flow matching: Straightening flows with minibatch couplings. In 
+
+International Conference on Machine Learning , 28100–28127 (PMLR, 2023). 
+
+62. Tong, A. et al. Improving and generalizing flow-based generative models with minibatch optimal transport. 
+
+Transactions on Mach. Learn. Res. (2024). 
+
+63. Klein, L., Krämer, A. & Noé, F. Equivariant flow matching. In Advances in Neural Information Processing Systems , vol. 36 (2023). 
+
+64. Hutchinson, M. F. A stochastic estimator of the trace of the influence matrix for Laplacian smoothing splines. 
+
+Commun. Stat. – Simul. Comput. 18 , 1059–1076 (1989). 
+
+65. Robbins, H. E. An empirical Bayes approach to statistics. In Breakthroughs in Statistics: Foundations and basic theory , 388–394 (Springer, 1992). 
+
+66. Schütt, K., Unke, O. & Gastegger, M. Equivariant message passing for the prediction of tensorial properties and molecular spectra. Int. Conf. on Mach. Learn. 9377–9388 (2021). 
+
+67. Larsen, A. H. et al. The atomic simulation environment—a Python library for working with atoms. J. Physics: Condens. Matter 29 , 273002 (2017). 
+
+68. Adams, D. J. Grand canonical ensemble Monte Carlo for a Lennard-Jones fluid. Mol. Phys. 29 , 307–311 (1975). 
+
+69. Duane, S., Kennedy, A. D., Pendleton, B. J. & Roweth, D. Hybrid Monte Carlo. Phys. Lett. B 195 , 216–222 (1987). 
+
+70. Sugita, Y. & Okamoto, Y. Replica-exchange molecular dynamics method for protein folding. Chem. Phys. Lett. 
+
+314 , 141–151 (1999).

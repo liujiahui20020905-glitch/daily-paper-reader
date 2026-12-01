@@ -1,0 +1,897 @@
+Title: Linking information entropy to atomistic thermodynamics by dynamically coarse-graining graph latent representations
+
+URL Source: https://arxiv.org/pdf/2611.39626v1
+
+Published Time: Tue, 01 Dec 2026 03:37:54 GMT
+
+Number of Pages: 17
+
+Markdown Content:
+# Linking information entropy to atomistic thermodynamics by dynamically coarse-graining graph latent representations 
+
+Mengyi Chen, 1, 2, ∗ Xintian Wang, 1, ∗ Zihan Zhang, 1, ∗ Qianxiao Li, 2, 3 and Peichen Zhong 1, 3, †
+
+> 1
+
+Department of Materials Science and Engineering, National University of Singapore, Singapore 
+
+> 2
+
+Department of Mathematics, National University of Singapore, Singapore 
+
+> 3
+
+Institute for Functional Intelligent Materials, National University of Singapore, Singapore 
+
+(Dated: December 1, 2026) Predicting phase stability, transition temperatures, and polymorphic transformations requires ac-curate entropy and free-energy estimation. The thermodynamic entropy separates by timescale into electronic, vibrational and configurational parts, and the configurational part, set by slow hops be-tween metastable configurations, remains the main computational bottleneck. Information entropy, by contrast, is easy to compute for any probability distribution over a set of states, but acquires a thermodynamic meaning only when the states are separated by slow hops. Here we introduce EntroVAMP, a site-free approach for computing entropy that learns coarse-grained atomic states from the slow motions in a molecular dynamics trajectory. A graph neural network encodes each atomic environment and is trained with the variational approach for Markov processes to find the metastable states that persist over time. The configurational entropy is then computed as the in-formation entropy of these states, conditioned on the states of neighboring atoms. EntroVAMP reproduces the calorimetric transition entropy of the superionic conductor AgI and, combined with thermodynamic integration, recovers the polymorph stability sequence and transition regimes of the solid electrolyte Li 3PS 4. Beyond thermodynamics, the information entropy serves as a collec-tive variable for enhanced sampling, driving superionic AgI into its hexagonal, cubic and stacking-disordered forms. By linking information entropy to thermodynamics, EntroVAMP makes material entropy computable directly from molecular dynamics, bringing finite-temperature free energies and rare-event phase transitions within reach of atomistic simulation. 
+
+I. INTRODUCTION 
+
+Free energy governs the thermodynamic behavior of matter across materials science, chemistry, and biology, determining phase stability, transition temperatures, la-tent heats, and the free-energy barriers that control tran-sition kinetics [1–3]. In the free energy F = U − T S ,the internal energy U favors low-energy ordered struc-tures, whereas the entropic term −T S (where T is the temperature and S is the entropy) increasingly favors disordered states as temperature rises. In molecular dy-namics (MD) simulations, U can be computed directly as a time average of the frame energies, whereas entropy is a collective property of the probability distribution over high-dimensional phase space and cannot be ex-pressed as the average of a single-frame observable. High-throughput materials discovery pipelines therefore typi-cally rank candidates by their ground-state (0 K) ener-gies relative to the convex hull [4, 5], a limit in which the entropic term vanishes. However, predicting polymorph stability and guiding synthesis require free energies at elevated temperatures [6], where entropy stabilizes high-temperature polymorphs [7], superionic conductors [8], and high-entropy ceramics [9]. In condensed phases, the total entropy is commonly decomposed by the timescales of the underlying degrees   
+
+> ∗These authors contributed equally.
+> †zhongpc@nus.edu.sg
+
+of freedom [10]: 
+
+S = Selec + Svib + Sconfig . (1) The electronic contribution Selec is usually small, except in metals at high temperatures [11] and in mixed-valence compounds where localized charges disorder across lat-tice sites [12]. Separating Svib from Sconfig relies on par-titioning microstates into coarse-grained discrete config-urations σ, i.e., basins on the potential-energy surface within which atoms vibrate on a fast timescale τvib and between which the system transitions only by slow hops on a timescale τhop ≫ τvib (Fig. 1a). The vibrational term Svib , which measures the entropy of microstates explored within a single configurational basin, is rou-tinely evaluated from lattice-dynamical phonon calcula-tions or from the vibrational density of states (VDOS) of MD trajectories. The configurational term, Sconfig =
+
+−kB
+
+P 
+
+> σ
+
+p(σ) ln p(σ), is the Gibbs–Shannon entropy of the probability distribution p(σ) over the discrete con-figurations of one phase, where kB is the Boltzmann con-stant. While Sconfig vanishes for a defect-free ordered crystal, it often dominates the entropy difference between competing phases in substitutionally disordered solids, superionic conductors, and liquids. Yet Sconfig remains the hardest term in Eq. (1) to evaluate, because its value depends on how continuous atomic coordinates are par-titioned into discrete configurations. Existing approaches to finite-temperature thermody-namics differ in how they define and sample configura-tional states. The conventional lattice route maps the en-ergy onto discrete site occupations of a reference crystal arXiv:2611.39626v1 [cond-mat.stat-mech] 29 Nov 2026 2b xt
+
+xt +
+
+> τ
+
+EntroVAMP GNN encoder VAMPNet head VAMP-2 score maximize at lag τ
+
+argmax 
+
+ni = (3, 1, 2) conditional entropy enhanced sampling collective variable entropy estimator 
+
+a
+
+atomic coordinate potential energy 
+
+# τvib 
+
+# τhop 
+
+Stotal Selec + Svib + Sconfig 
+
+τelec 
+
+τvib 
+
+τhop 
+
+DFT MD VDOS EntroVAMP 
+
+=
+
+hi
+
+pi
+
+information entropy 
+
+pi
+
+state 1 state 2 state 3 
+
+…local envs with labels 
+
+Figure 1. Entropy decomposition by timescale and the EntroVAMP framework. a, Schematic potential-energy surface (PES) along an atomic coordinate. Each basin corresponds to a metastable local environment (insets, central atom in dark gray). Electronic excitations occur on the shortest timescale ( τelec ), intra-basin vibrations on an intermediate timescale (τvib ), and inter-basin hops on a much longer timescale ( τhop ). This timescale separation decomposes the total entropy as 
+
+S = Selec + Svib + Sconfig , with Selec obtained from density functional theory (DFT), Svib from the vibrational density of states (VDOS) of molecular dynamics (MD) trajectories, and Sconfig from EntroVAMP applied to the same trajectories. b,In EntroVAMP, an equivariant graph neural network (GNN) encodes structures xt and xt+τ , separated by a lag time τ , into local-environment embeddings hi for each atom i. Species-specific VAMPNet heads map hi to soft state probabilities pi
+
+by maximizing the VAMP-2 score at lag τ . From pi, EntroVAMP constructs both collective variables (CVs) for enhanced sampling and an estimator of Sconfig . Lower left: pi is represented as a pie chart per atom (state colors in the key); hi is the per-atom information entropy and h = ⟨hi⟩ is its species average. Lower right: each atom is assigned its most probable state 
+
+si = arg max s pi(s), the states of its first-shell same-species neighbors (dashed circle) are tallied in the count vector ni, and 
+
+Sconfig is evaluated from the conditional Shannon entropy H(si | ni) of the empirical distribution ˆ pi(s | ni). 
+
+structure via a cluster expansion and samples with Monte Carlo simulations [13–16]. Although well established for substitutional alloys, this approach presupposes a fixed reference lattice and breaks down when atoms undergo large anharmonic excursions or leave their lattice sites, as in liquids, glasses, and superionic conductors. To avoid a reference lattice, site-free methods estimate information entropy directly from MD trajectories using local struc-tural descriptors [17, 18]. For instance, Hong and Liu [17] define discrete atomic states by the nearest-neighbor coordination number, whereas Schwalbe-Koda et al. [18] evaluate the kernel-density information entropy of con-tinuous atom-centered descriptors. However, hand-chosen scalar descriptors such as co-ordination number may not resolve chemically or geo-metrically distinct environments, continuous descriptor densities depend on the kernel bandwidth and mix vi-brational fluctuations with configurational disorder, and summing per-atom entropies overestimates Sconfig when the states of neighboring atoms are correlated. Alterna-tively, thermodynamic integration bypasses the decom-position in Eq. (1) by integrating along an artificial re-versible path to a reference system of known free energy, such as an Einstein crystal [19, 20]. Here we introduce EntroVAMP, a framework that com-putes entropy from coarse-grained atomic states learned from the dynamics of MD trajectories, consistent with the statistical-mechanical definition of configurations as 3basins separated by slow hops (Fig. 1b). Graph neu-ral networks trained with the variational approach for Markov processes (VAMP) [21, 22] can identify slowly interconverting states in MD trajectories of materials and biomolecules [23–25], helping interpret the dynam-ics. By maximizing time-lagged correlations over a lag time τ , the network identifies latent states that persist across vibrations, requiring neither a predefined refer-ence lattice nor hand-crafted descriptors. EntroVAMP turns the statistics of the learned coarse-grained states into a thermodynamic entropy. The configurational en-tropy Sconfig is evaluated from the learned state assign-ments, conditioned on neighboring-atom states when lo-cal correlations persist, and combined with Svib and Selec 
+
+in Eq. (1) to obtain the total entropy from a single MD trajectory. The lifetimes of the learned states also in-dicate when the estimate can be trusted, because they reveal the temperatures at which hops become as fast as vibrations and the decomposition in Eq. (1) breaks down. We test the approach against the calorimetric en-tropy of the superionic transition in AgI and on the poly-morphic transitions of Li 3PS 4, where EntroVAMP sup-plies the low-temperature reference entropy from which free energies are integrated over temperature. Beyond equilibrium thermodynamics, the Shannon and relative entropies of the soft state probabilities provide differen-tiable collective variables (CVs) for enhanced sampling. Using well-tempered metadynamics, we drive superionic 
+
+α-AgI into β-AgI, γ-AgI, and stacking-disordered AgI, a kinetically favored polytype observed experimentally upon cooling [26] that was not included in the training set.   
+
+> II. RESULTS A. Information entropy from generalized configurations
+
+The Gibbs entropy S = −kB
+
+P 
+
+> s
+
+p(s) ln p(s) can be decomposed as 
+
+S = −kB
+
+X
+
+> σ
+
+p(σ) ln p(σ) + X
+
+> σ
+
+p(σ) kB H(· | σ), (2) by grouping the microscopic states s into configurations 
+
+σ, where H(· | σ) = − P 
+
+> s∈σ
+
+p(s | σ) ln p(s | σ) is the Shannon (or information) entropy of the microscopic states within σ, with p(s | σ) the probability p(s) renor-malized over σ. We also refer to the Shannon entropy as the information entropy. Summing the Boltzmann prob-abilities p(s) = e−βE s /Z within a configuration gives [10] 
+
+p(σ) = X
+
+> s∈σ
+
+p(s) = e−βF (σ)
+
+Z ,F (σ) = − 1
+
+β ln X
+
+> s∈σ
+
+e−βE s ,
+
+(3) with β = 1 /k B T and Z = P 
+
+> σ
+
+e−βF (σ). The weight of a configuration is therefore set by a free energy F (σ) rather than an energy, since the sum over its microscopic states includes its vibrational and electronic excitations. The thermodynamic Sconfig is defined by partitioning the sys-tem into basins it leaves by slow hops. For this partition, the two terms of Eq. (2) are the thermodynamic Sconfig 
+
+and the entropy within a basin, which Eq. (1) treats as 
+
+Svib + Selec . Since Svib can be estimated from the VDOS and Selec is usually small, the remaining task is to deter-mine Sconfig , particularly when establishing the absolute entropy of a reference state. The difficulty lies in iden-tifying the configurations σ in practice and in sampling 
+
+p(σ). The lattice route presupposes a reference lattice and takes σ to be its site occupations [13–16]. Because evaluating F (σ) for every configuration is computa-tionally prohibitive, conventional lattice models replace 
+
+F (σ) with the static energy E(σ0) of the nearest re-laxed structure in Monte Carlo simulations to sample 
+
+p(σ). While this approximation often reproduces the qualitative topology of alloy phase diagrams, neglecting intra-basin vibrational excitations and off-lattice anhar-monic excursions shifts order–disorder transition temper-atures and destabilizes entropically driven phases [27]. In contrast, an equilibrium MD trajectory spends a frac-tion of time in each configuration σ proportional to P 
+
+> s∈σ
+
+e−βE s = e−βF (σ), thereby sampling p(σ) with the full configurational free energy F (σ) built in. To evalu-ate Sconfig directly from MD, each atom i can be assigned a discrete state si that describes its local environment, such as its number of same-element neighbors [17], so that σ is described by the states of all atoms. Sconfig 
+
+can then be estimated by the mean per-atom Shannon entropy: 
+
+Satom = kB
+
+N
+
+> N
+
+X
+
+> i=1
+
+H(si), H(si) = − X
+
+> s
+
+ˆpi(s) ln ˆ pi(s),
+
+(4) where ˆ pi(s) is the fraction of frames in which atom i is in state s and N the number of atoms. However, for local states that resolve the slow hops between configu-rations, Eq. (4) generally overestimates Sconfig in corre-lated systems, since it treats the states of different atoms as independent.  
+
+> B. Entropy from dynamically coarse-grained states
+
+VAMPNets identify slow coarse-grained states from a trajectory by maximizing the VAMP-2 score [21, 22]. The VAMP-2 score is the sum of squared singular val-ues of the normalized correlation matrix between state assignments separated by a lag time τ , and maximizing it favors assignments that stay correlated over τ . Prior works have combined graph neural networks (GNNs) and VAMPNets to model and interpret the dynamics of ma-terials and biomolecules [23–25]. EntroVAMP adopts 4−4 0 4
+
+x
+
+−4 −2 0
+
+> U(x)/ kBT
+
+1 2 3
+
+a
+
+0.01 0.1 1 10 Lag time τ
+
+00.5 1
+
+> λK
+
+b
+
+λ1
+
+λ2
+
+λ3
+
+λ4
+
+λ5
+
+0 5 10 15 Training lag τtrain 
+
+234Selected  K
+
+c
+
+EntroVAMP Ground truth 0 100 200 300 Time t
+
+d
+
+3 5 7
+
+r [Å] 024
+
+> gAg–Ag
+> σ (r)
+
+e
+
+3 5 7
+
+r [Å] 
+
+3 5 7
+
+r [Å] 
+
+3 5 7
+
+r [Å] 
+
+3 5 7
+
+r [Å] 
+
+α β γ0246
+
+> Sconfig  [J/mol atom /K]
+
+f
+
+Hong–Liu EntroVAMP 
+
+β → α γ → α02468ΔS [J/mol atom /K] 
+
+g
+
+Expt. ΔSvib 
+
+all Ag σ1 σ2 σ3 σ4 σ5
+
+I Ag central Ag 
+
+Figure 2. EntroVAMP state identification in a three-well potential and entropy estimation for AgI. a , Three-well potential U (x)/k B T and its three ground-truth states (shaded regions 1–3). b, Transition-matrix eigenvalues λK versus lag time τ as the number of states K is increased from 1 to 5. Each increment in K introduces one additional eigenvalue λK ,with λ4 and λ5 (dashed) falling below zero. c, Number of states K selected by the eigenvalue criterion versus training lag 
+
+τtrain (identical across three random seeds). d, Ground-truth and EntroVAMP ( K = 3) state assignments along a segment of the trajectory, colored as in a. e, State-resolved Ag–Ag radial distribution functions gAg–Ag  
+
+> σ
+
+(r) for the five learned Ag states (σ1–σ5) of γ-AgI at 400 K, compared with the overall Ag–Ag distribution (gray). Insets show a representative configuration of each state in the zincblende cell, assigned a posteriori (central Ag in dark red, other Ag in yellow, and I in purple). f,Configurational entropy Sconfig of α-, β-, and γ-AgI at 400 K from EntroVAMP and from the neighbor-count estimator of Hong and Liu [17] (Hong–Liu). g, Total entropy change ∆ S of the β → α and γ → α transitions of AgI at 400 K from the two methods, compared with experiment (Expt.; error bars indicate experimental uncertainty) [2]. Hatched and solid portions denote the vibrational (∆ Svib ) and configurational (∆ Sconfig ) contributions, respectively. 
+
+the network architecture and training objective of these works but focuses on computing information entropy from statistics of coarse-grained states. Specifically, EntroVAMP combines a graph equivari-ant transformer (GET) encoder that embeds each atom-istic local environment [28] with species-specific VAMP-Net heads. Each head maps the local-environment em-bedding of atom i to soft probabilities pi over the K
+
+coarse-grained latent states of its species, and K may differ by species. The metastable states differ between phases and change with temperature, so we train a sep-arate EntroVAMP model for each phase and tempera-ture. When configurational hops on the potential en-ergy surface (PES) are much slower than vibrations, 
+
+τvib ≪ τhop , assignments that distinguish metastable environments stay correlated up to τhop , whereas as-signments that follow the vibrations decorrelate within 
+
+τvib . Both timescales can be estimated from the mean squared displacement, which stops growing ballistically after about τvib and resumes linear growth after about 
+
+τhop . The lag time τ is chosen well below τhop so that the states remain correlated over the lag. The learned states can then capture slow transitions between config-urations rather than vibrations within them. The eigen-values λk of the transition matrix between these states at lag τ measure how strongly each slow transition persists over τ . To select K, we scan candidate state numbers and keep the largest one for which the next eigenvalue 
+
+λK+1 is either unphysically negative or separated from 
+
+λK by a large spectral gap (see Methods, ‘EntroVAMP 5implementation’). To illustrate the choice of K and the effect of the lag time τ , we apply EntroVAMP to a particle un-dergoing Langevin dynamics in a three-well potential, 
+
+U (x) = c x 4 − P3 
+
+> k=1
+
+Dk exp[ −(x − μk)2/2s2], the sum of three Gaussian wells of depth Dk centered at μk and a confining term c x 4 (Fig. 2a). The potential has three metastable states by construction, and EntroVAMP is trained to discover them from the trajectory alone. When the number of states is increased from 3 to 4, a negative eigenvalue appears, so the eigenvalue criterion recovers the three metastable states (Fig. 2b). Applied at different training lags, the criterion gives K = 3 up to τtrain = 15 and loses one state at τtrain = 18, once the fastest hop decorrelates within the lag (Fig. 2c). For the particle in the three-well potential, the most probable state agrees with the well it occupies (Fig. 2d). Once the states are learned, EntroVAMP computes the information entropy from their statistics. At each frame, the local environment of each atom is assigned to its most probable learned state si, and counting over the frames gives ˆ pi(s) and Satom of Eq. (4) for each species. When the atoms exchange freely within the observation window, as on the Ag sublattice of superionic α-AgI, 
+
+Sconfig = Satom . When the atoms do not exchange freely on the simulated timescale, a case of broken ergodicity [29, 30], as for Li in Li 3PS 4 at low temperature, the states of neighboring atoms are correlated and Satom overesti-mates Sconfig . We condition the state of each atom on the states of its first-shell neighbors, 
+
+Sloc = kB
+
+N
+
+> N
+
+X
+
+> i=1
+
+H(si | ni) . (5) Here, ni counts the states of the m nearest same-species neighbors of atom i, with m chosen to cover the first neighbor shell, and H(si | ni) is the conditional en-tropy of si given ni. Because conditioning cannot in-crease entropy, Sloc ≤ Satom , and the two coincide for 
+
+m = 0. We report Sconfig = Sloc when the distribu-tions ˆ pi(s) differ measurably from atom to atom, the signature of atoms that do not exchange freely, and 
+
+Sconfig = Satom otherwise. For a compound, the contribu-tions of the species are weighted by their atomic fractions, 
+
+Sconfig = 38 S(Li) config + 18 S(P) config + 48 S(S) config for Li 3PS 4. 
+
+> C. AgI superionic phase transition
+
+The entropy change across a phase transition sets the cooling and heat-storage capacity of caloric materials [2], making accurate configurational-entropy estimation es-sential when large disorder drives the transition. AgI is a prototypical solid electrolyte that undergoes a first-order transition at about 420 K with 25 K hystere-sis from the relatively ordered hexagonal β and cubic 
+
+γ phases to the highly conducting superionic α phase, where Ag + ions become dynamically disordered over in-terstitial sites. This superionic transition is driven by the disordering of the Ag sublattice and is accompanied by a large entropy increase of 63 ± 4 J /kg /K, correspond-ing to 7 .4 ± 0.5 J /mol atom /K [2]. Below the transition, AgI is a mixture of the β and γ phases, so we compute the β → α and γ → α entropy changes separately with EntroVAMP. Figure 2g compares the entropy changes from En-troVAMP and from a neighbor-count estimator with ex-periment. For the latter we follow Hong and Liu [17]: the state of each atom is its number of same-element neigh-bors within the first minimum of the pair distribution function. Both methods use the same vibrational entropy from the VDOS, 2.44 and 2.94 J/mol atom /K for β → α
+
+and γ → α, which accounts for less than half of the mea-sured value. EntroVAMP adds a configurational entropy change of 4.60 and 4.46 J/mol atom /K, giving ∆ Sβ→α =7.04 and ∆ Sγ→α = 7 .40 J /mol atom /K, both within the experimental uncertainty. The neighbor-count estimator adds 0.52 and 1.64 J/mol atom /K, and its totals of 2.96 and 4.58 J/mol atom /K fall below the measured value. The two estimators differ in both directions (Fig. 2f). For superionic α, EntroVAMP gives 4.96 J/mol atom /K and the neighbor-count estimator 3.26 J/mol atom /K. For the ordered β and γ phases, EntroVAMP gives 0.36 and 0.50 J/mol atom /K, whereas the neighbor-count estimator gives 2.74 and 1.62 J/mol atom /K. The small but finite values that EntroVAMP assigns to β and γ may orig-inate from the low-lying, nearly flat Ag optical modes and large-amplitude Ag rattling [31, 32], which may fa-vor excursions of Ag into interstitial sites. To illustrate the learned states and these excursions of Ag into interstitial sites, we take γ-AgI as an example (Fig. 2e). We map each state a posteriori onto a rep-resentative configuration in the zincblende cell, with the central Ag on its most probable site type. The central Ag occupies a lattice tetrahedral site in σ1 and σ2, with an interstitial Ag next to it in σ2. In σ3 and σ4 the cen-tral Ag occupies an interstitial tetrahedral site, which is empty in the ideal lattice, next to a vacancy, with more interstitial Ag and vacancies nearby in σ4. In σ5 the central Ag occupies an interstitial octahedral site. The coarse-grained states learned by EntroVAMP thus differ in the relative positions of the neighboring atoms, both the I cage around the central Ag and the nearby inter-stitial Ag and vacancies, differences that neighbor num-bers cannot capture. For superionic α, EntroVAMP and the neighbor-count estimator both give a large configura-tional entropy. In the ordered β and γ phases, where the Ag atoms rarely leave their sites, the neighbor-count esti-mator instead gives three to eight times the EntroVAMP value. The neighbor-count estimator places its cutoff at the first minimum of the Ag–Ag pair distribution func-tion, at 3.95 ˚ A in β and 3.35 ˚ A in γ, between the short Ag–Ag contacts near 3 ˚ A and the first Ag lattice shell near 4.7 ˚ A (SI Sec. S4 and Fig. S10). The neighbor num-ber then counts these short-lived contacts rather than 6the slow occupation of the Ag sites that EntroVAMP re-solves.   
+
+> D. Entropic effects in Li 3PS 4polymorphs
+
+At room temperature, the solid electrolyte Li 3PS 4
+
+adopts the ordered γ polymorph, which is a poor Li-ion conductor [33, 34]. Upon heating, γ-Li 3PS 4 transforms into the superionic β polymorph at 523–573 K and into the α polymorph at 723–773 K (Fig. 3a) [35]. Static DFT calculations at the r 2SCAN+rVV10 level [36, 37] reproduce this ground-state energy ordering, placing β
+
+and α only 7.9 and 11.8 meV/atom above γ (SI Ta-ble S3). Li 3PS 4 provides a stringent test of when en-tropy separates into vibrational and configurational con-tributions and how reference-entropy governs predicted polymorph stability. We performed MD simulations of all three polymorphs using a MACE-MH-1 potential [38] fine-tuned to r 2SCAN+rVV10 DFT calculations (Meth-ods and SI Sec. S1 B 1). The fine-tuned potential achieves mean absolute errors of 0.20 meV/atom in energy and 10.8 meV/˚ A in force on a held-out test set of the three polymorphs at 800 K (SI Fig. S2). We simulated each polymorph in its experimental crystal structure at 1 bar with an isotropic barostat, which preserves the experi-mental cell shape to prevent framework interconversion while allowing Li ions to hop freely between sites. The γ
+
+polymorph is analyzed only up to 800 K because its PS 4
+
+tetrahedra begin to rearrange at 850 K (Methods and SI Fig. S3e). Figure 3b shows the configurational entropy of Li, 
+
+S(Li) config , directly predicted by EntroVAMP models trained separately for each polymorph and temperature. Across the simulated temperature range, S(Li) config follows the or-der γ ≤ β < α , remaining near zero in both γ and β
+
+below 350 K. It rises steeply between 350 and 425 K in α,between 450 and 650 K in β, and above 725 K in γ, con-sistent with the onset of Li diffusion in each polymorph (SI Fig. S3d). Although trained without crystallographic site labels, the learned Li states map onto distinct Wyck-off site families in each polymorph (SI Fig. S13). In γ,the two learned states correspond to the 4 b and 2 a sites, whereas in β the two low-temperature states correspond to the Li1 and Li2 (8 d) sites and a third state present at 450 K maps onto the interstitial Li3 (4 c) site. In α,three of the four states reside mainly on the 16 h, 8 e, and 4c sites (70–99% of their time), and the fourth spends about two-thirds of its time near 16 h sites and one-third near 8 e sites. Figure 3c plots the eigenvalues λk of the Li transition matrix versus lag time at 450 K. The eigenvalue crite-rion selects these state counts ( K = 2 in γ, 3 in β, and 4 in α) because training with K + 1 states produces an unphysical negative eigenvalue λK+1 in each polymorph. The eigenvalues also give the timescale on which the Li atoms change state. In γ, λ2 remains near unity across all plotted lags up to 1 ns, indicating that Li ions rarely change state within this window. In β and α, by contrast, 
+
+λ2 decays within about 1 ns and 40 ps, respectively, con-sistent with faster Li diffusion in α than in β.Figure 3d compares the distributions of Li vibrational periods and duration-weighted Li state lifetimes from 300 to 800 K. At 300 K, the two barely overlap in any poly-morph. As the temperature rises, the state lifetimes shorten and begin to overlap with the vibrational pe-riods, so that vibrations and changes of state are no longer separated in time. Evaluating S(T ) directly as 
+
+Svib (T )+ Sconfig (T ) at elevated temperatures may double-count diffusive Li motion that enters the vibrational spec-trum, overestimating the entropies of β and α. To avoid this high-temperature double counting, we evaluate the absolute reference entropy S(T0) = Svib (T0) + Sconfig (T0)with EntroVAMP only at an anchor temperature T0 low enough for vibrational and hopping timescales to remain separated. We then obtain the entropy at other temper-atures by thermodynamic integration of the MD energy. At constant pressure the entropy changes with tempera-ture as T dS = d U + P dV , and at 1 bar the P dV term is negligible (SI Sec. S4 B 3), so that 
+
+S(T ) = S(T0) + 
+
+Z TT0
+
+1
+
+T ′
+
+dU
+
+dT ′ dT ′, (6) which requires no separation of vibration and config-uration. The free energy then follows as F (T ) =
+
+U (T ) − T S (T ). Selecting T0 involves a trade-off between timescale separation and configurational sampling, par-ticularly in α-Li 3PS 4, where Li hops are already ther-modynamically active at low temperature yet rare on nanosecond MD timescales. Lowering T0 toward 300 K suppresses these rare hops and under-samples Sconfig 
+
+within 5 ns trajectories (SI Fig. S15), whereas raising 
+
+T0 to 375 K or above causes Svib + Sconfig to exceed the integral of Eq. (6) as hopping and vibrational timescales overlap (SI Fig. S16a). We therefore set T0 = 350 K at which Svib + Sconfig agrees with Eq. (6) across all three polymorphs, and integrate Eq. (6) both above and below 
+
+T0 to evaluate S(T ) and F (T ) from 300 to 1000 K. Be-cause single 5 ns trajectories do not exhaustively sample the rare Li hops, Sα 
+
+> config
+
+spans 0.10 to 0.43 J/mol atom /K across five independent MD runs with different velocity seeds. We therefore use the ensemble mean over these five runs with its sampling variance propagated. Figure 3e shows the resulting free energies of β and 
+
+α relative to γ, together with the measured transition ranges. The free-energy difference Fβ − Fγ crosses zero at 595 ± 13 K (uncertainties denote two standard errors throughout), close to the experimental γ → β transition range of 523–573 K. The inset of Fig. 3e plots Fα − Fβ
+
+up to 1000 K. This difference crosses zero at 875 K, with the lower edge of its 2 σ uncertainty band reaching zero at 680 K and spanning the experimental β → α range of 723–773 K. Omitting Sconfig (T0) shifts the β → α cross-ing above 1000 K, whereas the γ → β crossing shifts by less than 1 K, as this transition is mostly driven by the vibrational entropy difference in the temperature 7300 400 500 600 700 800 Temperature [K] 0.00 0.02 0.04 0.06 0.08                                 
+
+> S(Li) config  [meV/atom Li /K]
+> 300 400 500 600 700 800 Temperature [K] −4 −2 0246810
+> F − Fγ [meV/atom]
+> 595 ± 13 K
+> T0
+> exp. γ→β
+> exp. β→α
+> 0.01 1100 0.0 0.5 1.0 Li eigenvalue  λk
+> 450 K
+> λ2
+> λ3
+> λ4
+> λK+ 1
+> 0.01 1100 Lag time [ps] 0.01 1100 10 4
+> 0.01 1100 Li distribution  800 300 K
+> vibra-tional state lifetime
+> 0.01 1100 Time [ps]
+> 800 300 K
+> 0.01 1100 10 4
+> 800 300 K
+> 600 800 1000 −1 012
+> Fα − Fβ
+> 875 K
+
+γ β αa bcde
+
+Figure 3. Entropy and phase stability of the Li 3PS 4 polymorphs. a , Crystal structures of γ- (yellow), β- (red), and 
+
+α-Li 3PS 4 (blue), with Li atoms in the color of each polymorph and PS 4 tetrahedra in gray; the same color and marker scheme applies throughout b–e. b, Configurational entropy of Li from EntroVAMP, S(Li) config (meV/atom Li /K), versus temperature. c,Eigenvalues λk of the Li transition matrix versus lag time at 450 K for γ (K = 2, left), β (K = 3, middle), and α (K = 4, right). The dash-dot curve ( λK+1 ) is the additional eigenvalue from a model trained with K + 1 states. d, Distributions of the Li vibrational period (gray to black curves) and duration-weighted Li state lifetime (filled curves, light to dark from 300 to 800 K in steps of 100 K) for γ, β, and α (left to right), each normalized to a peak height of one. e, Free energies of β and 
+
+α relative to γ (F − Fγ ) integrated from the reference temperature T0 = 350 K, with shaded bands indicating two standard errors; pale vertical bands mark the experimental γ → β (523–573 K) and β → α (723–773 K) transition ranges. Inset: Fα − Fβ
+
+(meV/atom) up to 1000 K, crossing zero at 875 K (black triangle), with the lower edge of its uncertainty band reaching zero at 680 K. All trajectories were simulated at 1 bar using MACE-MH-1 fine-tuned to r 2SCAN+rVV10. 
+
+range. Between 700 and 1000 K, Fα and Fβ remain within 1 meV/atom of each other with a shallow rel-ative slope; sub-meV/atom uncertainties from rare-hop MD sampling at T0, numerical temperature integration, and DFT or MLIP errors can broaden the β → α transi-tion band. Nevertheless, the framework still recovers the 
+
+γ → β → α stability sequence close to experiments from 
+
+ab initio bottom-up modeling. 
+
+E. Entropy-driven enhanced sampling 
+
+Beyond estimating the configurational entropy, we next show that the information entropy from En-troVAMP can serve as a collective variable (CV) for en-hanced sampling. Many processes of interest, such as nu-cleation and solid–solid phase transitions, require cross-ing free-energy barriers on timescales inaccessible to un-biased MD simulations. Enhanced sampling accelerates such transitions by adding a bias along a few CVs that lowers the free-energy barriers [39, 40]. The efficiency of enhanced sampling depends on a CV that distinguishes the metastable states and follows the slow motion along the transition pathway, and entropy has served as a CV for phase transitions [41–45]. Prior entropy CVs are either structural entropies computed from pair correla-tions [41–44] or information entropies that compare each atomic environment with a reference set in a predefined descriptor space [45]. We instead compute the informa-tion entropy from each atom’s soft probabilities over the coarse-grained states that EntroVAMP learns for each phase. The EntroVAMP network, the softmax and the entropy are all differentiable functions, so the entropy CV is also differentiable. 8α-AgI (superionic) 
+
+β-AgI (hexagonal) 
+
+γ-AgI (cubic) EntroVAMP 
+
+α γ β
+
+qα
+
+α γ β
+
+qβ
+
+α γ β
+
+qγ
+
+pi
+
+relative entropy to phase ϕ 
+
+hi,ϕ = DKL (pi || qϕ), hϕ = ⟨hi,ϕ⟩Ag a0100 β-AgI 0100 γ-AgI 0 500 1000 
+
+t [ps] 0100 stacking-disordered AgI I atoms [%] 
+
+bc
+
+start: α-AgI 
+
+unbiased 0 2 4
+
+hi,α [nats] 048
+
+> hi,β  [nats]
+
+I sublattice 0.2 1550 
+
+bcc I (α) hcp I (β) fcc I (γ) other α basin β basin γ basin 
+
+147 ps 190 ps β-AgI 
+
+90 ps 160 ps γ-AgI 
+
+114 ps 264 ps 
+
+stacking-disordered AgI 
+
+> ABABABABABCABCABABCABABA
+
+Figure 4. Enhanced sampling of phase transitions in AgI at 380 K. a , Unbiased 380 K trajectories of superionic α-AgI, 
+
+β-AgI, and γ-AgI are encoded by a single EntroVAMP model shared by the three phases. Averaging the Ag state probabilities over each trajectory gives the reference distribution qϕ of phase ϕ. During enhanced sampling, the trained model is applied to each new configuration and returns the state probabilities pi of every Ag atom i. The relative entropy of pi with respect to ϕ is hi,ϕ = DKL (pi ∥ qϕ). Averaging over Ag atoms gives one collective variable (CV) per reference phase, hϕ = ⟨hi,ϕ ⟩Ag .
+
+b, Percentages of iodine atoms classified as body-centered cubic (bcc, purple), hexagonal close-packed (hcp, teal), and face-centered cubic (fcc, gold) by adaptive common-neighbor analysis along the three enhanced-sampling runs of c, one row per run. c, Well-tempered metadynamics biasing hα drives the system out of the α basin. The top row shows unbiased α-AgI, and the three rows below show runs whose products are β-AgI, γ-AgI, and stacking-disordered AgI, each shown during and after the transition. The snapshots display the iodine sublattice colored as in b, with letters indicating the stacking sequence of the eight close-packed layers. α-AgI is viewed down bcc [001], and each biased run is viewed along the close-packed zone axis of its product phase. Each hexbin plot shows the per-Ag distribution of ( hi,α , h i,β ) within ±2 ps of the snapshot time, colored by the mean number of Ag atoms per bin and frame; the purple square, teal triangle, and gold star mark the reference α, β, and 
+
+γ basins, and the black curve traces the mean ( hα, h β ) trajectory up to the snapshot time (open circle). 
+
+The CV must be defined consistently across phases and distinguish the source phase from its products, so we train one joint EntroVAMP model on unbiased trajec-tories from all phases involved. The joint model has one block B(ϕ) of states per phase ϕ, with as many states as the eigenvalue criterion selected when EntroVAMP was trained on that phase alone (e.g., for AgI, five for 
+
+α, five for γ and four for β give K = 14 Ag states). For every atom i, the model returns a probability vec-tor pi = ( pi(1) , . . . , p i(K)) that sums to one, so that 
+
+Pi(ϕ) = P 
+
+> s∈B (ϕ)
+
+pi(s) is the probability that the model assigns the environment of atom i to phase ϕ. A cross-entropy term, − ln Pi(ϕ) averaged over the trajectory of phase ϕ, ties each block to its phase, while the VAMP-2 score, evaluated on each phase’s trajectory separately, determines how the states of a block divide that phase’s environments (see Methods, Eq. (18)). An atom in a bulk phase then carries its probability on the block of that phase, whereas an atom in a transforming region carries probability on more than one block. The simplest CV is the mean h over atoms of the per-atom informa-tion entropy hi = − P 
+
+> s
+
+pi(s) ln pi(s), which is near zero when every atom sits firmly in one state and larger when the probabilities spread over several states. The CV h
+
+therefore distinguishes disordered from ordered phases. We apply EntroVAMP to drive the solid–solid phase transitions of AgI at 380 K, starting from the superi-onic α phase. Averaging the Ag state probabilities over the unbiased trajectory of each phase gives the reference distribution qϕ of phase ϕ ∈ { α, β, γ } (Fig. 4a). The ordered phases can have similar entropies, as β- and γ-AgI do, so h alone does not separate them. We therefore 9measure how far each Ag atom’s local environment is from phase ϕ by the relative entropy hi,ϕ = DKL (pi∥qϕ), the Kullback–Leibler divergence of its probabilities from 
+
+qϕ [46]. The three phases of AgI are well separated in the plane of hi,α and hi,β (Fig. 4c). The CV is the mean hα
+
+over Ag atoms, which drives the system out of α without selecting the product. The biased runs turn the bcc io-dine sublattice of α-AgI into the close-packed sublattices of β-AgI, γ-AgI and stacking-disordered AgI (Fig. 4b,c). Across 20 independent runs biasing hα, the first conver-sion yields stacking-disordered AgI 18 times and β- and 
+
+γ-AgI once each. The per-Ag relative entropies are first centered on the α basin, spread out during the transition, and, for β- and γ-AgI, finally gather around the product basin (Fig. 4c). Below 420 K, β-AgI is the stable phase and γ-AgI is metastable, but cooling α-AgI in experi-ments yields stacking-disordered AgI [26]. Although En-troVAMP is trained only on α-, β- and γ-AgI, the biased runs also sample stacking-disordered AgI, with different stacking sequences (Fig. 4c and Extended Data Fig. 1). In the enhanced sampling above, two networks read the same structure. The GET encoder of EntroVAMP feeds the VAMPNet head that provides the CV, while MACE-MH-1 evaluates the energy and forces for MD simulations. Both compress each local atomic environ-ment into a latent representation, so we asked whether the frozen latent of the potential can replace the trained GNN encoder. We trained only a VAMPNet head on the frozen MACE-MH-1 features. Biasing hα built from this head again drives α-AgI out of its basin and yields β-, γ-, and stacking-disordered AgI (Extended Data Fig. 2 and SI Table S7). The pretrained MACE-MH-1 latent therefore already distinguishes the Ag environments of the three phases. This agreement between two encoders trained on different signals is the behavior expected if atomistic representations converge toward a shared description of local structure [47, 48], a point we return to in the Dis-cussion. In practice, the CV can then be read from the same network evaluation that gives the energy and forces.  
+
+> III. DISCUSSION
+
+EntroVAMP evaluates the configurational entropy from a single MD trajectory, without a reference lattice or a hand-picked structural observable. The configurational entropy is computed as the Shannon entropy of the dis-tribution over coarse-grained states (Eq. (2)). Although the Shannon entropy can be evaluated for any partition of atomic environments into coarse-grained states [49], it equals the thermodynamic configurational entropy only when the system equilibrates vibrationally within each state and leaves it by slow hops. EntroVAMP learns this separation from dynamics rather than an arbitrary static site partition. An equivariant GNN encodes lo-cal atomic environments [50, 51], and the VAMP ob-jective selects from the resulting latent representations the coarse-grained states whose transitions are slow com-pared with vibrations. The configurational and vibra-tional entropies are then separated by timescale, which is the condition for the configurational entropy to be well defined [10]. EntroVAMP provides a probabilistic description of each phase, and of the intermediate structures between phases, as a distribution over the same coarse-grained states. A phase transition can then be viewed as a flow of probability from the distribution of the source phase to that of the product phase, with progress measured by the relative entropy of the per-atom state probabilities with respect to a reference phase. The learned states supply collective variables for enhanced sampling with three properties: (1) they are built from soft state assign-ments and are differentiable with respect to the atomic coordinates for direct biasing; (2) they are defined con-sistently across phases because a single model encodes all of them; and (3) they presuppose no order param-eter of the product phase. For instance, biasing only the relative entropy with respect to the source phase drives α-AgI into β-AgI, γ-AgI and stacking-disordered AgI (Fig. 4c), the last being a product absent from the training set but observed experimentally upon cooling [26]. Prior work on entropy-based CVs computes the entropy from hand-chosen structural quantities, such as pair correlations [41, 42] or static descriptor distributions [45]. The information-entropy CVs of EntroVAMP are instead built on states learned from the slow dynamics within each phase. Another approach learns the CV itself from the dynamics of the transition [52], which requires trajectories in which the transition has already been sam-pled. In contrast, EntroVAMP needs only unbiased tra-jectories of the individual phases. A natural next step is to converge free-energy surfaces along these information-entropy CVs to obtain transition barriers and nucleation rates. We note two caveats in applying EntroVAMP for en-tropy estimation. First, the method relies on separating vibrational and hopping timescales, and this separation narrows as temperature rises (Fig. 5). When atoms hop within a few vibrational periods at high temperatures, the spectral gap that determines K closes, part of the diffusive hopping motion enters the vibrational spectrum, and Svib and Sconfig can no longer be cleanly separated, which can lead to double counting. The remedy is to compute the absolute entropy at a lower temperature T0,where the timescales are well separated, directly with En-troVAMP and to use it as the reference entropy (Fig. 5). In contrast, conventional thermodynamic integration ob-tains the reference by integrating along a path from a model system of known free energy (e.g., Einstein or De-bye crystals [19, 20]). The two approaches differ only in this reference and share the subsequent thermodynamic integration over temperature from T0 to T . Second, a single unbiased MD trajectory samples the hops of mo-bile species but not the slow substitutional exchanges of a chemically disordered sublattice [53]. Hybrid Monte 10 Timescale separation Thermodynamic integration                    
+
+> Target: entropy S at temperature TMolecular dynamics Plateau?
+> EntroVAMP
+> Entropy S ( T)
+> TTno plateau T0
+> T0
+> plateau
+> τvib
+> τhop
+> tMSD Sstart at Tno: lower Tyes S ( T0)
+> Figure 5. Workflow for computing entropy at a target temperature T.The MD temperature is lowered from Tun-til the mean squared displacement (MSD) exhibits a plateau between τvib and τhop , indicating timescale separation at an anchor temperature T0. EntroVAMP yields the reference en-tropy S(T0), and thermodynamic integration of the internal energy Ufrom T0to Tgives S(T).
+
+Carlo/MD simulations [54] can sample those exchanges, though they may require substantially longer trajectories to reach ergodicity. This suggests a natural division of labor: Monte Carlo handles the combinatorics of substi-tutional site occupation, whereas EntroVAMP captures off-lattice disorder (e.g., vacancies and Frenkel defects that displace surrounding atoms) directly from the MD trajectory whenever those defects are sampled. The dynamical information that defines configura-tional states is encoded directly in the atomistic latent space. This perspective connects to recent efforts to char-acterize atomistic latent and descriptor spaces [18] and the Platonic representation hypothesis, which posits that models trained with different architectures and objectives converge toward a shared representation of physical real-ity [47]. In atomistic modeling, latent-space comparisons show that foundation potentials align onto a common geometry that preserves chemical periodicity and struc-tural invariants [48], with high-performing models con-verging on in-distribution structures [55]. EntroVAMP organizes the latent space using a complementary signal (i.e., the time-lagged dynamics on the PES), yet con-verges on coarse-grained states that reflect the underlying structural motifs. If this dynamical partition is governed by the physical timescales of the material rather than by the model architecture, the resulting Sconfig should not depend on the encoder, a prediction that can be tested by training VAMPNet heads on the frozen latents of dif-ferent potentials. By reproducing the calorimetric transi-tion entropy of AgI and the observed polymorph sequence of Li 3PS 4 (Fig. 3) without fitting to empirical entropy data, EntroVAMP complements model-to-model repre-sentational alignment [48, 55] with a direct thermody-namic test of whether an atomistic latent space resolves physically relevant states. Looking ahead, as MLIPs increasingly provide accu-rate energies and forces and make accurate MD rou-tine across chemistries, we envision EntroVAMP as their counterpart for accurate entropies and free energies from atomistic simulations. A series of MD trajectories for each phase yields the internal energy at every tempera-ture and the vibrational and configurational entropy at the reference temperature, all at one level of theory and without a reference lattice or a hand-chosen descriptor. EntroVAMP thus supplies the configurational term that 0 K convex hulls omit for disordered, superionic, and metastable phases, and could make finite-temperature predictions of phase stability and synthesizability as rou-tine as 0 K screening is today. Furthermore, the entropy-based CV can be read from a small VAMPNet head using the same latent representation that drives the MD, mak-ing enhanced sampling as simple to set up as MD itself. Being both effective and simple, enhanced sampling with EntroVAMP CVs could aid the exploration of transition pathways, the identification of metastable phases, and the computation of free-energy barriers. 
+
+> METHODS
+
+MD simulations. For AgI, we performed MD sim-ulations in LAMMPS [56] using the MatPES r 2SCAN (matpes r2scan ) head of the MACE-MH-1 foundation potential [38, 57, 58] with a time step of 1 fs. Tem-perature was controlled using a Nos´ e–Hoover chain ther-mostat [59], and pressure during N P T equilibration was controlled using a Nos´ e–Hoover barostat with the Martyna–Tobias–Klein correction [60]. The simulation supercells for the α (superionic), β, and γ phases of AgI contained 512, 432, and 512 atoms, respectively. All three phases were equilibrated for 200 ps in the N P T en-semble at 400 K and 1 bar. For each phase, we selected the snapshot whose density was closest to the N P T 
+
+mean to initialize a 2 ns N V T production run at 400 K, from which we evaluated the configurational and vibra-tional entropies. For Li 3PS 4, we performed MD simula-tions in LAMMPS [56] in double precision with a 1 fs time step, using the MACE-MH-1 potential fine-tuned to r 2SCAN+rVV10 (SI Sec. S1 B 1). Each polymorph 11 was simulated in a 512-atom supercell constructed from its experimental crystal structure: γ (P mn 21) [35], β
+
+(P nma ), and α (Cmcm ) [61]. Temperature and pressure (1 bar) were controlled using a Nos´ e–Hoover thermostat and barostat with damping times of 0.1 and 1.0 ps, re-spectively. The barostat was isotropic, allowing volume fluctuations while preserving the cell shape. After energy minimization and 200 ps of N P T equilibration, we col-lected a 5 ns N P T production trajectory at each temper-ature, saving atomic positions and velocities every 6 fs. Simulations were conducted from 300 to 400 K in steps of 12.5 K, from 400 to 800 K in steps of 25 K and from 850 to 1000 K in steps of 50 K. The γ polymorph was analyzed up to 800 K because its P–P distances begin to change at 850 K as the PS 4 framework rearranges (SI Fig. S3e). Further details are provided in SI Sec. S1 B 2 and SI Table S2. 
+
+Vibrational entropy. We evaluated the vibrational en-tropy Svib from the vibrational density of states (VDOS) of the MD trajectories [62]. For a system of N atoms, the mass-weighted velocity autocorrelation function (VACF) is defined as 
+
+C(t) = 
+
+> N
+
+X
+
+> i=1
+
+mi ⟨vi(t0) · vi(t0 + t)⟩, (7) where vi(t) is the velocity of atom i (with the center-of-mass velocity of the cell removed), mi is its mass, and 
+
+⟨· · · ⟩ denotes the ensemble average over time origins t0.Mass weighting ensures that each vibrational mode car-ries the same thermal energy kB T in a multicomponent cell. The VDOS g(ω) is obtained from the Fourier trans-form of C(t), 
+
+g(ω) = 
+
+Z ∞−∞ 
+
+C(t) e−iωt dt, (8) and is normalized such that R ∞ 
+
+> 0
+
+g(ω) d ω = 3 N , corre-sponding to the total number of vibrational modes. Each vibrational mode at angular frequency ω is treated as a classical harmonic oscillator, consistent with the classi-cal MD simulations used to evaluate U , giving the vibra-tional entropy 
+
+Svib = kB
+
+Z ∞
+
+> 0
+
+g(ω)
+
+
+
+1 − ln 
+
+ ℏωkB T
+
+ 
+
+dω, (9) where ℏ is the reduced Planck constant, kB is the Boltz-mann constant, and T is the temperature. 
+
+EntroVAMP implementation. Consider an MD tra-jectory of M frames {x1, . . . , xM }, where xt denotes the coordinates of all N atoms in frame t. For alag time τ , the trajectory provides M − τ time-lagged pairs {(xt, xt+τ )}M −τt=1 . The supercell contains species 
+
+e ∈ { 1, . . . , E } with Ne atoms of species e, for a total of 
+
+N = PEe=1 Ne atoms. We omit the time index t from per-atom quantities ( pi, si, and ni) and write it explicitly as a subscript (e.g., pi,t ) only where needed. The encoder stacks L message-passing layers of the BAMBOO graph equivariant transformer (GET) [28], constructing the neighbor graph under the minimum-image convention for periodic supercells. The network takes only the atomic numbers Zi and interatomic vec-tors rij within a cutoff radius rc as inputs, without hand-crafted descriptors. Each layer l ∈ { 0, . . . , L − 1} main-tains an SE(3)-invariant scalar feature hli and an SE(3)-equivariant vector feature ⃗ vli, updating both over the lo-cal neighborhood N (i) = { j : dij = ∥rij ∥ < r c }:
+
+ hl+1  
+
+> i
+
+,⃗ vl+1 
+
+> i
+
+ = GET l
+
+hli,⃗ vli, hlj ,⃗ vlj , rij j∈N (i)
+
+
+
+, (10) initialized from h0 
+
+> i
+
+= embed( Zi) and ⃗ v0 
+
+> i
+
+= 0. Because the vector channel propagates bond directions, the en-coder resolves angular geometry in addition to pairwise distances. The final layer outputs the invariant embed-ding hi = hLi of the local environment of atom i. A single shared encoder feeds species-specific heads VAMPNet (e),each consisting of a linear layer followed by a Ke-way soft-max, where Ke is the number of coarse-grained states for species e. For each frame xt, the head maps hi of atom 
+
+i (of species e) to a soft probability vector over its Ke
+
+states s ∈ { 1, . . . , K e}:
+
+pi = VAMPNet (e)(hi) ∈ RKe , i = 1 , . . . , N e. (11) We train these state assignments to resolve slow con-figurational dynamics using a per-species VAMP-2 ob-jective. For each species e, the Ne chemically identical atoms share one head and are treated as trajectories of a common single-site Markov chain, with expectations averaged over all atoms and time-lagged frame pairs: 
+
+⟨ · ⟩ e ≡ 1(M − τ )NeM −τX
+
+> t=1
+> Ne
+
+X
+
+> i=1
+
+( · ). (12) With mean vectors π(e)0 = ⟨pi,t ⟩e and π(e)1 = ⟨pi,t +τ ⟩e,the mean-subtracted instantaneous and time-lagged co-variance matrices are ¯C(e)00 = ⟨pi,t p⊤
+
+> i,t
+
+⟩e − π(e)0 π(e)⊤ 
+
+> 0
+
+,
+
+¯C(e)11 = ⟨pi,t +τ p⊤ 
+
+> i,t +τ
+
+⟩e − π(e)1 π(e)⊤ 
+
+> 1
+
+, (13) ¯C(e)01 = ⟨pi,t p⊤ 
+
+> i,t +τ
+
+⟩e − π(e)0 π(e)⊤ 
+
+> 1
+
+.
+
+The per-species VAMP-2 loss is defined as the negative of the VAMP-2 score (the squared Frobenius norm of the mean-free Koopman matrix plus one for the trivial stationary mode): 
+
+L(e)vamp2 = − ( ¯C(e)00 )−1/2 ¯C(e)01 ( ¯C(e)11 )−1/2 2 
+
+> F
+
+− 1. (14) Here, ( ¯C(e)00 )−1/2 ¯C(e)01 ( ¯C(e)11 )−1/2 is the mean-free Koop-man matrix of the coarse-grained dynamics, whose squared Frobenius norm equals the sum of squared sin-gular values P
+
+> k
+
+(σ(e) 
+
+> k
+
+)2, where each σ(e) 
+
+> k
+
+∈ [0 , 1] is the 12 time-lagged correlation of a collective mode of the state assignment. Because each soft assignment sums to unity, the stationary mode is identically conserved and con-tributes a trivial singular value σ0 = 1; mean subtrac-tion removes this mode from the Frobenius norm, and the constant term in Eq. (14) restores its contribution. A singular value near unity corresponds to a mode that persists over the lag time τ . Minimizing L(e)vamp2 there-fore drives the network to resolve the slowest configura-tional transitions while averaging over faster intra-basin vibrations. In general, the shared encoder and all species heads can be trained jointly by minimizing the species-weighted loss 
+
+L = X
+
+> e
+
+we L(e)vamp2 , we = Ne
+
+N . (15) To scan the number of states Ke independently for each species rather than over combinatorial tuples {Ke}, in this work we trained a separate model for each active species e, assigning Ke states to species e and a single state ( Ke′ = 1) to all other species. The lag time τ must be shorter than τhop but cannot be arbitrarily small: as τ → 0, the time-lagged correlations of all assignments approach unity and the VAMP-2 score no longer separates slow configurational transitions from vibrations. We used τ = 300 fs for AgI and 180 fs for Li 3PS 4. We determine Ke from the spectrum of the tran-sition matrix T(e)(τ ) = ( C(e)00 )−1C(e)01 , constructed from the uncentered correlation matrices C(e)00 = ⟨pi,t p⊤
+
+> i,t
+
+⟩e
+
+and C(e)01 = ⟨pi,t p⊤ 
+
+> i,t +τ
+
+⟩e with negative entries set to zero and rows renormalized. Scanning candidate state counts, we select the largest Ke for which a model trained with 
+
+Ke + 1 states yields a ( Ke + 1)-th eigenvalue λKe+1 that is either negative at some lag time or separated from 
+
+λKe by a large spectral gap (a negative eigenvalue cor-responds to an unphysical process, because it cannot be assigned a relaxation timescale). For AgI and Li 3PS 4,incrementing the state count to Ke + 1 produces a neg-ative λKe+1 or a large spectral gap, as in the three-well potential (Fig. 2b,c), whereas for alanine dipeptide an eight-state model exhibits a clear spectral gap after the fourth eigenvalue (SI Fig. S4). A species whose atoms re-main in a single local environment has Ke = 1 and zero configurational entropy. 
+
+Configurational entropy estimation. During infer-ence, the local environment of each atom i of species e
+
+in a given frame is assigned to its most probable state, 
+
+si = arg max s pi(s). Let ˆpi(s) denote the empirical state probability of atom i accumulated over the M an-alyzed frames, forming the vector ˆ pi, and let H(p) = 
+
+− P 
+
+> s
+
+p(s) ln p(s) denote the Shannon entropy of a dis-crete distribution p. For each species e, every frame carries a population vector ( Ne(1) , . . . , N e(Ke)) count-ing how many of its Ne atoms occupy each state. For a liquid or a superionic sublattice at elevated temperature, atoms exchange freely within the observation window, making all Ne!/ Q 
+
+> s
+
+Ne(s)! arrangements accessible. The atoms are then statistically indistinguishable, and their empirical marginals agree (ˆ pi ≈ ˆpj for any pair of atoms 
+
+i, j ) up to finite-sampling noise. As Ne → ∞ , the con-figurational entropy of such an ergodic species converges to the mean per-atom entropy S(e)atom (Eq. (4) evaluated over the Ne atoms of species e). For a non-ergodic species [29, 30], such as Li in Li 3PS 4 below the onset of Li diffusion in each polymorph, atoms occasionally hop but do not exchange freely within the observation window. Only a small fraction of the 
+
+Ne!/ Q 
+
+> s
+
+Ne(s)! arrangements are realized. The states of neighboring atoms remain correlated, and S(e)atom overesti-mates the configurational entropy. We therefore approxi-mate the configurational entropy with the conditional en-tropy S(e)loc (Eq. (5) evaluated over the Ne atoms of species 
+
+e), which conditions on the state counts of the first-neighbor shell. This first-shell conditioning plays a role analogous to the pair and cluster corrections in mutual-information [63] and cluster-variation [64, 65] expansions, but conditions on the entire first shell at once and re-quires no fixed reference lattice. In each frame, the count vector ni = ( ni(1) , . . . , n i(Ke)) tallies the states of the m
+
+nearest same-species neighbors of atom i, where ni(s) is the number of those neighbors in state s (P 
+
+> s
+
+ni(s) = m). The per-atom conditional entropy is evaluated as 
+
+H si | ni
+
+ = − 1
+
+M
+
+> M
+
+X
+
+> t=1
+
+X
+
+> s
+
+ˆpi(s | ni,t ) ln ˆ pi(s | ni,t ), (16) where ˆ pi(s | ni) is the fraction of frames with count vector ni in which atom i occupies state s. Averag-ing over all frames weights each count vector by its em-pirical frequency, yielding the conditional Shannon en-tropy of si given ni. Because conditioning cannot in-crease entropy, S(e)loc ≤ S(e)atom ; when m = 0, ni is empty, 
+
+H(si | ni) = H(si), and S(e)loc = S(e)atom . For a non-ergodic species, we set m to cover the crystallographic first-shell neighbors because each atom retains its neighbors over the trajectory; conditioning on this shell removes the mutual information shared with them. For an ergodic species, where neighbors exchange too rapidly to sustain lasting correlations, S(e)config = S(e)atom (m = 0). We select between S(e)atom and S(e)loc by testing whether all atoms of species e share the same empirical state distribution ˆ pi
+
+(with S(Li) loc retained across all temperatures in Li 3PS 4
+
+for continuity; SI Sec. S2 A and SI Table S5). The total configurational entropy is the composition-weighted sum over all species: 
+
+Sconfig = X
+
+> e
+
+we S(e)config . (17) 
+
+Enhanced sampling. The soft state probabilities pro-duced by EntroVAMP can be used to construct CVs that drive phase transitions in enhanced-sampling sim-ulations. Because a CV must be defined consistently across the phases and distinguish the source phase from 13 its products, we train a single joint EntroVAMP model on unbiased trajectories of all phases involved. The total number of states in the joint network is Ke = P 
+
+> ϕ
+
+Kϕ,where Kϕ is the number of states selected by the eigen-value criterion for the single-phase model of phase ϕ in the configurational entropy analysis. The Ke states are partitioned into disjoint blocks B(ϕ) of size Kϕ, one per phase ϕ. For AgI, across the superionic α phase (bcc iodine sublattice), the γ phase (fcc iodine sublattice), and the β phase (hcp iodine sublattice), the KAg = 14 Ag states comprise five α states ( B(α) = {1, . . . , 5}), five γ states ( B(γ) = {6, . . . , 10 }), and four β states (B(β) = {11 , . . . , 14 }). The total probability mass within a block, Pi(ϕ) = P 
+
+> s∈B (ϕ)
+
+pi(s), serves as a smooth indi-cator of the phase to which the local environment of atom 
+
+i belongs. We enforce this phase-to-block correspondence by adding a cross-entropy (CE) term on the block prob-ability mass to the training loss, with the VAMP-2 loss evaluated separately on the trajectory of each phase: 
+
+L = Lvamp2 + λCE LCE ,
+
+LCE = − 1
+
+M N eMX
+
+> t=1
+> Ne
+
+X
+
+> i=1
+
+ln Pi,t (ϕ), (18) where ϕ is the phase label of the trajectory from which frame t is drawn, λCE = 1, and Ne is the number of atoms of the species e whose states are partitioned into phase blocks. Because LCE is the negative log-likelihood of classifying each atom’s local environment into its par-ent phase, the CE loss separates phases across blocks, whereas the VAMP-2 loss resolves slow, coarse-grained states within each phase. Because biased simulations require a CV differentiable with respect to atomic coordinates, CVs are constructed from the soft probabilities pi in the current frame rather than from discrete arg max state assignments, and bi-ased using well-tempered metadynamics [40]. The sim-plest CV is the mean per-atom information entropy h =
+
+N −1
+
+> e
+
+PNe 
+
+> i=1
+
+hi, with hi = H(pi), which separates a disor-dered phase from an ordered one. For polymorphic tran-sitions involving multiple crystalline phases (e.g., AgI), competing ordered polymorphs ( β- and γ-AgI) need not differ in information entropy, so h alone may not distin-guish them. Following the strategy of comparing each local environment against a reference ensemble [45], we instead define a phase-anchored CV using the relative en-tropy (Kullback–Leibler divergence) between pi and the reference distribution of phase ϕ:
+
+hϕ = 1
+
+NeNeX
+
+> i=1
+
+hi,ϕ ,hi,ϕ = − X
+
+> s
+
+pi(s) ln qϵϕ(s)
+
+pi(s) = DKL 
+
+ pi qϵϕ
+
+, (19) where qϵϕ is the mean state distribution of reference phase 
+
+ϕ over its unbiased trajectory, floored at a small constant 
+
+ϵ on states outside B(ϕ) and renormalized so that DKL re-mains finite. The per-atom divergence hi,ϕ is small when 
+
+pi resembles qϵϕ and grows steeply as probability weight shifts onto states outside B(ϕ), where qϵϕ is of order ϵ.Each phase provides an anchored CV ( hα, hβ , and hγ for AgI). A single anchored CV such as hα measures depar-ture from the α basin without specifying which compet-ing polymorph is approached, so a biased trajectory can terminate in either competitor. We bias hα alone and identify the product of each run from the stacking of the iodine sublattice (SI Sec. S3). We also constructed CVs by replacing the trained GET encoder with the frozen encoder of MACE-MH-1, the potential driving the MD simulations. In this setup, the embedding hi of atom i is the concatenation of its SE(3)-invariant node features after the first and second message-passing layers of MACE-MH-1 (512 channels each, from which MACE-MH-1 also reads out the site energy). Only the VAMPNet head, here with one hidden layer of width 64 (SI Sec. S3 B), is trained on these 1024-dimensional features, using the same loss, training trajec-tories, state count ( KAg = 14), and lag time ( τ = 300 fs) as for the GET-based model. During biased MD, the CV and its bias forces are evaluated in the same MACE-MH-1 forward pass that computes the potential energy and atomic forces. All enhanced-sampling simulations of AgI and the un-biased trajectories used to train their joint EntroVAMP models were performed in LAMMPS in the N P T ensem-ble at 380 K and 1 bar with a 1 fs time step using the Mat-PES r 2SCAN ( matpes r2scan ) head of MACE-MH-1 (SI Tables S2 and S6). To generate the training data, unbi-ased trajectories of the α, γ, and β phases of AgI (512, 512, and 432 atoms, respectively) were run for 1.1 ns each, and the joint model ( KAg = 14) was trained at a lag time of τ = 300 fs. We performed well-tempered metady-namics simulations with a bias factor of 100 and Gaussian hills deposited every 25 fs, using PLUMED [66] for the CVs of the GET-based encoder and an in-house imple-mentation of the same PLUMED actions for the CVs of the frozen MACE-MH-1 encoder (SI Sec. S3 B). Using the GET-based encoder, we conducted 20 independent 1 ns trajectories biasing hα. Using the frozen MACE-MH-1 encoder, we conducted 32 additional 1 ns trajectories bi-asing hα with the same bias factor, Gaussian height, and deposition interval (Extended Data Fig. 2). The product phases of all trajectories are summarized in SI Table S7. 
+
+> DATA AVAILABILITY
+
+Supporting data and source data for the figures, in-cluding the MD input files, initial structures and trained EntroVAMP models, are available at https://github. com/AM3GroupHub/EntroVAMP .14 
+
+CODE AVAILABILITY 
+
+The code base is open-sourced at https://github. com/AM3GroupHub/EntroVAMP .
+
+ACKNOWLEDGMENTS 
+
+This work was supported in part by the AI2050 pro-gram at Schmidt Sciences (Grant G-25-69776 and Com-puting Fund), the NUS High Performance Computing facility (NUSREC-HPC-00001), and the National Super-computing Center of Singapore (NSCC). 
+
+AUTHOR CONTRIBUTIONS 
+
+P.Z. conceived and designed the research. M.C. devel-oped the EntroVAMP model and codebase. X.W. and Z.Z. contributed to computational workflows and simu-lations, and interpreted the results. M.C., X.W. and P.Z. wrote the manuscript with input from Z.Z. and Q.L. P.Z. and Q.L. offered insight throughout the project. All au-thors contributed to discussions. 
+
+COMPETING INTERESTS 
+
+The authors declare no competing interests. 
+
+[1] B. Cheng, E. A. Engel, J. Behler, C. Dellago, and M. Ce-riotti, Ab initio thermodynamics of liquid and solid wa-ter, Proceedings of the National Academy of Sciences 
+
+116 , 1110 (2019). [2] A. Aznar, P. Lloveras, M. Romanini, M. Barrio, J.-L. Tamarit, C. Cazorla, D. Errandonea, N. D. Mathur, A. Planes, X. Moya, and L. Ma˜ nosa, Giant barocaloric effects over a wide temperature range in superionic con-ductor AgI, Nature Communications 8, 1851 (2017). [3] G. C. Sosso, J. Chen, S. J. Cox, M. Fitzner, P. Pedevilla, A. Zen, and A. Michaelides, Crystal Nucleation in Liq-uids: Open Questions and Future Challenges in Molecu-lar Dynamics Simulations, Chemical Reviews 116 , 7078 (2016). [4] A. Merchant, S. Batzner, S. S. Schoenholz, M. Aykol, G. Cheon, and E. D. Cubuk, Scaling deep learning for materials discovery, Nature 624 , 80 (2023). [5] J. Riebesell, R. E. A. Goodall, P. Benner, Y. Chiang, B. Deng, G. Ceder, M. Asta, A. A. Lee, A. Jain, and K. A. Persson, A framework to evaluate machine learning crystal stability predictions, Nature Machine Intelligence 
+
+7, 836 (2025). [6] H. Park, K. O. Mastej, P. Detrattanawichai, R. Nduma, and A. Walsh, Closing the synthesis gap in computational materials design, Nature Synthesis 5, 651 (2026). [7] R. L. Kam, K. Jun, L. Barroso-Luque, J. H. Yang, F. Xie, and G. Ceder, Crystal Structures and Phase Stability of the Li 2S-P 2S5 System from First Principles, Chemistry of Materials 35 , 9111 (2023). [8] J. B. Boyce and B. A. Huberman, Superionic conductors: Transitions, structures, dynamics, Physics Reports 51 ,189 (1979). [9] C. Oses, C. Toher, and S. Curtarolo, High-entropy ce-ramics, Nature Reviews Materials 5, 295 (2020). [10] G. Ceder, A derivation of the Ising model for the compu-tation of phase diagrams, Computational Materials Sci-ence 1, 144 (1993). [11] X. Zhang, B. Grabowski, F. K¨ ormann, C. Freysoldt, and J. Neugebauer, Accurate electronic free energies of the 3d, 4d, and 5d transition metals at high temperatures, Physical Review B 95 , 165126 (2017). [12] F. Zhou, T. Maxisch, and G. Ceder, Configurational Elec-tronic Entropy and the Phase Diagram of Mixed-Valence Oxides: The Case of Li xFePO 4, Physical Review Letters 
+
+97 , 155704 (2006). [13] A. van de Walle, M. Asta, and G. Ceder, The alloy the-oretic automated toolkit: A user guide, Calphad 26 , 539 (2002). [14] M. ˚ Angqvist, W. A. Mu˜ noz, J. M. Rahm, E. Fransson, C. Durniak, P. Rozyczko, T. H. Rod, and P. Erhart, ICET – A Python Library for Constructing and Sam-pling Alloy Cluster Expansions, Advanced Theory and Simulations 2, 1900015 (2019). [15] L. Barroso-Luque, P. Zhong, J. H. Yang, F. Xie, T. Chen, B. Ouyang, and G. Ceder, Cluster expansions of multi-component ionic materials: Formalism and methodology, Physical Review B 106 , 144202 (2022). [16] B. Puchala, J. C. Thomas, and A. Van der Ven, CASM Monte Carlo: Calculations of the thermodynamic and kinetic properties of complex multicomponent crystals, Computational Materials Science 260 , 114091 (2025). [17] Q.-J. Hong and Z.-K. Liu, Generalized approach for rapid entropy calculation of liquids and solids, Physical Review Research 7, L012030 (2025). [18] D. Schwalbe-Koda, S. Hamel, B. Sadigh, F. Zhou, and V. Lordi, Model-free estimation of completeness, uncer-tainties, and outliers in atomistic machine learning using information theory, Nature Communications 16 , 4014 (2025). [19] R. Freitas, M. Asta, and M. de Koning, Nonequilibrium free-energy calculation of solids using LAMMPS, Com-putational Materials Science 112 , 333 (2016). [20] B. Cheng and M. Ceriotti, Computing the absolute Gibbs free energy in atomistic simulations: Applications to de-fects in solids, Physical Review B 97 , 054102 (2018). [21] A. Mardt, L. Pasquali, H. Wu, and F. No´ e, VAMPnets for deep learning of molecular kinetics, Nature Commu-nications 9, 5 (2018). [22] H. Wu and F. No´ e, Variational approach for learning Markov processes from time series data, Journal of Non-linear Science 30 , 23 (2020). [23] T. Xie, A. France-Lanord, Y. Wang, Y. Shao-Horn, and J. C. Grossman, Graph dynamical networks for unsu-pervised learning of atomic scale dynamics in materials, Nature Communications 10 , 2667 (2019). [24] M. Ghorbani, S. Prasad, J. B. Klauda, and B. R. Brooks, GraphVAMPNet, using graph neural networks and varia-tional approach to Markov processes for dynamical mod-15 
+
+eling of biomolecules, The Journal of Chemical Physics 
+
+156 , 184103 (2022). [25] B. Liu, M. Xue, Y. Qiu, K. A. Konovalov, M. S. O’Connor, and X. Huang, GraphVAMPnets for uncov-ering slow collective variables of self-assembly dynamics, The Journal of Chemical Physics 159 , 094901 (2023). [26] R. L. Smith, M. Vickers, M. Rosillo-Lopez, and C. G. Salzmann, Stacking disorder by design: Factors govern-ing the polytypism of silver iodide upon precipitation and formation from the superionic phase, Crystal Growth & Design 19 , 2131 (2019). [27] G. D. Garbulsky and G. Ceder, Effect of lattice vibrations on the ordering tendencies in substitutional binary alloys, Physical Review B 49 , 6327 (1994). [28] S. Gong, Y. Zhang, Z. Mu, Z. Pu, H. Wang, X. Han, Z. Yu, M. Chen, T. Zheng, Z. Wang, L. Chen, Z. Yang, X. Wu, S. Shi, W. Gao, W. Yan, and L. Xiang, A pre-dictive machine learning force-field framework for liquid electrolyte development, Nature Machine Intelligence 7,543 (2025). [29] R. Palmer, Broken ergodicity, Advances in Physics 31 ,669 (1982). [30] J. C. Mauro, P. K. Gupta, and R. J. Loucks, Continu-ously broken ergodicity, The Journal of Chemical Physics 
+
+126 , 184511 (2007). [31] W. B¨ uhrer and P. Br¨ uesch, Phonon dispersion and β → α
+
+transition in silver iodide, Solid State Communications 
+
+16 , 155 (1975). [32] Y. Wang, Q. Gan, M. Hu, J. Li, L. Xie, and J. He, An-harmonic lattice dynamics and the origin of intrinsic ul-tralow thermal conductivity in AgI materials, Phys. Rev. B 107 , 064308 (2023). [33] L. Gigli, D. Tisi, F. Grasselli, and M. Ceriotti, Mech-anism of Charge Transport in Lithium Thiophosphate, Chemistry of Materials 36 , 1482 (2024). [34] A. Miura, W. Baek, Y. Fujii, K. Tadanaga, R. Hossain, A. Yamashita, Y. Mizuguchi, C. Moriyoshi, S. Kobayashi, S. Kawaguchi, D. Jiong, S. Mori, A. Sakuda, A. Hayashi, and W. Sun, Time-temperature-transformation dia-grams to navigate the nucleation and quenchability of metastable α-Li 3PS 4, Nature Communications 17 , 10060 (2026). [35] K. Homma, M. Yonemura, T. Kobayashi, M. Nagao, M. Hirayama, and R. Kanno, Crystal structure and phase transitions of the lithium ionic conductor Li 3PS 4, Solid State Ionics 182 , 53 (2011). [36] J. W. Furness, A. D. Kaplan, J. Ning, J. P. Perdew, and J. Sun, Accurate and numerically efficient r2SCAN meta-generalized gradient approximation, The Journal of Physical Chemistry Letters 11 , 8208 (2020). [37] J. Ning, M. Kothakonda, J. W. Furness, A. D. Kaplan, S. Ehlert, J. G. Brandenburg, J. P. Perdew, and J. Sun, Workhorse minimally empirical dispersion-corrected den-sity functional with tests for weakly bound systems: r2SCAN+rVV10, Physical Review B 106 , 075422 (2022). [38] I. Batatia, C. Lin, J. Hart, E. Kasoar, A. M. Elena, S. W. Norwood, T. Wolf, and G. Cs´ anyi, Cross learning be-tween electronic structure theories for unifying molecu-lar, surface, and inorganic crystal foundation force fields (2025), arXiv:2510.25380 [physics.chem-ph]. [39] A. Laio and M. Parrinello, Escaping free-energy min-ima, Proceedings of the National Academy of Sciences 
+
+99 , 12562 (2002). [40] A. Barducci, G. Bussi, and M. Parrinello, Well-tempered metadynamics: A smoothly converging and tunable free-energy method, Physical Review Letters 100 , 020603 (2008). [41] P. M. Piaggi, O. Valsson, and M. Parrinello, Enhancing entropy and enthalpy fluctuations to drive crystallization in atomistic simulations, Physical Review Letters 119 ,015701 (2017). [42] P. M. Piaggi and M. Parrinello, Predicting polymorphism in molecular crystals using orientational entropy, Pro-ceedings of the National Academy of Sciences 115 , 10251 (2018). [43] J. Amodeo, F. Pietrucci, and J. Lam, Out-of-equilibrium polymorph selection in nanoparticle freezing, The Jour-nal of Physical Chemistry Letters 11 , 8060 (2020). [44] D. Mendels, J. McCarty, P. M. Piaggi, and M. Parrinello, Searching for entropically stabilized phases: The case of silver iodide, The Journal of Physical Chemistry C 122 ,1786 (2018). [45] X. Li and D. Schwalbe-Koda, Information content is a general-purpose collective variable for enhanced sam-pling, The Journal of Chemical Physics 165 , 164102 (2026). [46] G. Gobbo, M. A. Bellucci, G. A. Tribello, G. Ciccotti, and B. L. Trout, Nucleation of molecular crystals driven by relative information entropy, Journal of Chemical Theory and Computation 14 , 959 (2018). [47] M. Huh, B. Cheung, T. Wang, and P. Isola, Position: The Platonic Representation Hypothesis, in Proceedings of the 41st International Conference on Machine Learn-ing , Proceedings of Machine Learning Research, Vol. 235 (PMLR, 2024) pp. 20617–20642. [48] Z. Li and A. Walsh, Platonic representation of foundation machine learning interatomic potentials, Nature Machine Intelligence 8, 830 (2026). [49] E. T. Jaynes, Information Theory and Statistical Me-chanics, Physical Review 106 , 620 (1957). [50] S. Batzner, A. Musaelian, L. Sun, M. Geiger, J. P. Mailoa, M. Kornbluth, N. Molinari, T. E. Smidt, and B. Kozinsky, E(3)-equivariant graph neural networks for data-efficient and accurate interatomic potentials, Nature Communications 13 , 2453 (2022). [51] K. Sheriff, Y. Cao, and R. Freitas, Chemical-motif char-acterization of short-range order with E(3)-equivariant graph neural networks, npj Computational Materials 10 ,215 (2024). [52] L. Bonati, G. Piccini, and M. Parrinello, Deep learning the slow modes for rare events sampling, Proceedings of the National Academy of Sciences 118 , e2113533118 (2021). [53] J. Peng and P. Zhong, Atomistic modeling of chemical disorder in materials: bridging conventional methods and AI-assisted approaches, Digital Discovery 5, 4683 (2026). [54] B. Sadigh, P. Erhart, A. Stukowski, A. Caro, E. Mar-tinez, and L. Zepeda-Ruiz, Scalable parallel Monte Carlo algorithm for atomistic simulations of precipitation in al-loys, Physical Review B 85 , 184203 (2012). [55] S. Edamadaka, S. Yang, J. Li, and R. G´ omez-Bombarelli, Universally Converging Representations of Matter Across Scientific Foundation Models (2025), arXiv:2512.03750 [cs.LG]. [56] A. P. Thompson, H. M. Aktulga, R. Berger, D. S. Bolin-tineanu, W. M. Brown, P. S. Crozier, P. J. in ’t Veld, A. Kohlmeyer, S. G. Moore, T. D. Nguyen, R. Shan, 16 
+
+M. J. Stevens, J. Tranchida, C. Trott, and S. J. Plimpton, LAMMPS—a flexible simulation tool for particle-based materials modeling at the atomic, meso, and continuum scales, Computer Physics Communications 271 , 108171 (2022). [57] I. Batatia, D. P. Kov´ acs, G. N. C. Simm, C. Ortner, and G. Cs´ anyi, MACE: Higher order equivariant message passing neural networks for fast and accurate force fields, in Advances in Neural Information Processing Systems ,Vol. 35 (2022) pp. 11423–11436. [58] A. D. Kaplan, R. Liu, J. Qi, T. W. Ko, B. Deng, J. Riebe-sell, G. Ceder, K. A. Persson, and S. P. Ong, A Foun-dational Potential Energy Surface Dataset for Materials (2025), version Number: 1. [59] G. J. Martyna, M. L. Klein, and M. Tuckerman, Nos´ e– Hoover chains: The canonical ensemble via continuous dynamics, The Journal of Chemical Physics 97 , 2635 (1992). [60] G. J. Martyna, D. J. Tobias, and M. L. Klein, Constant pressure molecular dynamics algorithms, The Journal of Chemical Physics 101 , 4177 (1994). [61] K. Kaup, L. Zhou, A. Huq, and L. F. Nazar, Impact of the Li substructure on the diffusion pathways in alpha and beta Li 3PS 4: an in situ high temperature neutron diffraction study, Journal of Materials Chemistry A 8,12446 (2020). [62] S.-T. Lin, M. Blanco, and W. A. Goddard, III, The two-phase model for calculating thermodynamic properties of liquids from molecular dynamics: Validation for the phase diagram of Lennard-Jones fluids, The Journal of Chemical Physics 119 , 11792 (2003). [63] B. J. Killian, J. Yundenfreund Kravitz, and M. K. Gilson, Extraction of configurational entropy from molecular simulations via an expansion approximation, The Jour-nal of Chemical Physics 127 , 024107 (2007). [64] J. Sanchez, F. Ducastelle, and D. Gratias, Generalized cluster description of multicomponent systems, Physica A: Statistical Mechanics and its Applications 128 , 334 (1984). [65] D. de Fontaine, Cluster approach to order-disorder trans-formations in alloys, in Solid State Physics , Vol. 47, edited by H. Ehrenreich and D. Turnbull (Elsevier, 1994) pp. 33–176. [66] G. A. Tribello, M. Bonomi, D. Branduardi, C. Camilloni, and G. Bussi, PLUMED 2: New feathers for an old bird, Computer Physics Communications 185 , 604 (2014). 17 ABCBCABCABACBACAABCBCBABABCACABAABACBCABABACABACABCACABCABCBCACA
+
+hcp I (β) fcc I (γ) 
+
+Extended Data Fig. 1. Representative stacking sequences of stacking-disordered AgI from enhanced sampling at 380 K with EntroVAMP. Snapshots show the iodine sublattice (hcp layers in teal, fcc layers in gold) for additional stacking-disordered products sampled during the metadynamics runs of Fig. 4, viewed and labeled as in Fig. 4c. α-AgI (superionic) 
+
+β-AgI (hexagonal) 
+
+γ-AgI (cubic) EntroVAMP (MACE latent) 
+
+α γ β
+
+qα
+
+α γ β
+
+qβ
+
+α γ β
+
+qγ
+
+pi
+
+relative entropy to phase ϕ 
+
+hi,ϕ = DKL (pi || qϕ), hϕ = ⟨hi,ϕ⟩Ag a0100 β-AgI 0100 γ-AgI 0 500 1000 
+
+t [ps] 0100 stacking-disordered AgI I atoms [%] 
+
+bc
+
+start: α-AgI 
+
+unbiased 0 2 4
+
+hi,α [nats] 048
+
+> hi,β  [nats]
+
+I sublattice 0.2 1550 
+
+bcc I (α) hcp I (β) fcc I (γ) other α basin β basin γ basin 
+
+43 ps 670 ps β-AgI 
+
+80 ps 117 ps γ-AgI 
+
+110 ps 180 ps 
+
+stacking-disordered AgI 
+
+> ABABABABABCABCABABCBABCA
+
+Extended Data Fig. 2. Enhanced sampling of phase transitions in AgI at 380 K with a frozen MACE-MH-1 encoder. Panels follow Fig. 4, except that the trained GET encoder of EntroVAMP is replaced by the frozen encoder of MACE-MH-1, the potential driving the MD simulations. The VAMPNet head takes as input the invariant node features that MACE-MH-1 passes to its site-energy readout. All three runs bias hα, as in Fig. 4.

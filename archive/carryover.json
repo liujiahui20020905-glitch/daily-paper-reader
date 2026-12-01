@@ -1,12 +1,59 @@
 {
-  "generated_at": "2026-11-30T01:28:50.820085+00:00",
-  "updated_date": "20261130",
+  "generated_at": "2026-12-01T09:18:36.947993+00:00",
+  "updated_date": "20261201",
   "carryover_days": 9,
   "tag_states": {
     "mlip": {
-      "updated_date": "20261130",
+      "updated_date": "20261201",
       "carryover_days": 9,
-      "items": []
+      "items": [
+        {
+          "id": "2611.39971v1",
+          "source": "arxiv",
+          "title": "RECAST: Approaching experimental accuracy in theoretical calculations of crystal structures",
+          "abstract": "Many physical properties of materials are highly sensitive to their crystal structures. However, density-functional theory (DFT) yields systematic errors in cell volumes, shapes and atomic positions - a trait that is inherited by machine-learned interatomic potentials (MLIPs) trained on DFT data. Here we introduce RECAST (refinement of calculated structures), an equivariant method that learns to transform calculated structures towards their experimental counterparts. Trained on 18,056 calculated-experimental structure pairs, it predicts how each interatomic distance should change. A global structural fit incorporates these corrections as an effective energy contribution balanced against crystal stiffness, concentrating deformation in softer modes. RECAST lowers the held-out mean volume error from 4.12% to 0.85% and removes a third of the cell-shape and half of the bond-length error. Training it on universal-MLIP relaxations yields comparable gains, enabling their structures to be corrected towards experiment on the fly. Calculated structures can thus approach experimental accuracy without measurement.",
+          "authors": [
+            "Utkarsh Singh",
+            "Pamela Costa Carvalho",
+            "Erna K. Delczeg-Czirjak",
+            "Olle Eriksson",
+            "Sergei I. Simak"
+          ],
+          "primary_category": "cond-mat.mtrl-sci",
+          "categories": [
+            "cond-mat.mtrl-sci",
+            "physics.comp-ph"
+          ],
+          "published": "2026-11-29T18:50:09+00:00",
+          "link": "https://arxiv.org/pdf/2611.39971v1",
+          "tags": [
+            "keyword:mlip",
+            "query:mlip"
+          ],
+          "llm_score": 8.0,
+          "llm_evidence_en": "diagnoses and corrects systematic DFT/MLIP structural errors via an equivariant model",
+          "llm_evidence_cn": "用等变模型诊断并修正DFT与机器学习势的结构系统误差",
+          "llm_evidence": "用等变模型诊断并修正DFT与机器学习势的结构系统误差",
+          "canonical_evidence": "用等变模型诊断并修正DFT与机器学习势的结构系统误差",
+          "llm_tldr_en": "RECAST is an equivariant model that learns to correct systematic DFT and MLIP errors in crystal structures, predicting per-distance corrections balanced by a global structural fit against crystal stiffness.",
+          "llm_tldr_cn": "密度泛函理论及其训练的机器学习原子间势存在系统性的晶胞体积、形状与原子位置误差，会传导至材料性质预测。作者提出等变模型RECAST，基于18056对计算-实验结构学习每个原子间距应如何修正，并用考虑晶体刚度的全局结构拟合融合这些修正。结果表明该方法能将计算结构显著推向实验结构。这为提升机器学习势结构预测的实验级精度提供了可迁移的后处理框架。",
+          "llm_tldr": "密度泛函理论及其训练的机器学习原子间势存在系统性的晶胞体积、形状与原子位置误差，会传导至材料性质预测。作者提出等变模型RECAST，基于18056对计算-实验结构学习每个原子间距应如何修正，并用考虑晶体刚度的全局结构拟合融合这些修正。结果表明该方法能将计算结构显著推向实验结构。这为提升机器学习势结构预测的实验级精度提供了可迁移的后处理框架。",
+          "llm_title_zh": "RECAST：使晶体结构理论计算逼近实验精度",
+          "llm_motivation_cn": "DFT及其训练的机器学习势存在系统性晶胞体积与原子位置误差，限制了理论结构预测精度。",
+          "llm_method_cn": "提出等变模型RECAST，基于18056对计算-实验结构学习原子间距修正，并用考虑晶体刚度的全局拟合平衡修正量。",
+          "llm_result_cn": "该方法可将计算结构显著拉近实验结构，纠正体积、形状与原子位置偏差。",
+          "llm_conclusion_cn": "为提升机器学习势结构预测的实验级精度提供了可迁移的修正框架。",
+          "llm_tags": [
+            "query:mlip"
+          ],
+          "matched_query_tag": "query:mlip",
+          "matched_query_text": "Physical reliability and diagnostics of machine learning force fields including curvature, Hessian, phonons, stability, and out of distribution generalization",
+          "matched_requirement_id": "req-8",
+          "selection_source": "carryover_cache",
+          "paper_id": "2611.39971v1",
+          "carry_days": 1
+        }
+      ]
     }
   }
 }

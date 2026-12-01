@@ -1,0 +1,302 @@
+Title: 2611.38894v1.pdf
+
+URL Source: https://arxiv.org/pdf/2611.38894v1
+
+Published Time: Tue, 01 Dec 2026 02:26:12 GMT
+
+Number of Pages: 13
+
+Markdown Content:
+SchNet-Active Learning for Accelerated Screening of Sodium-Ion Battery Cathode Materials 
+
+Jinlu Zhang a 
+
+> a
+
+State Grid Tianjin Binhai Electric Power Supply Company, Tianjin, 300450, Tianjin, China 
+
+Abstract. Accelerated discovery of sodium ion battery cathodes requires a screening model that has high accuracy near the stability boundary, economical quantum mechanical labels, and resistance to repeated sampling of closely related structures. We develop a multi objective SchNet active learning framework that combines deep ensemble uncertainty, latent space diversity, and electrochemical utility in a batch acquisition score. The model jointly estimates the formation energy, energy above hull, average extraction voltage and theoretical capacity of 48,600 candidate structures. The final constrained screen has identified 127 candidates, of which 36 are stable after higher-fidelity validation and 11 meet all robustness tests. Active selection reduces the number of required labels by 47% at a fixed ranking fidelity and expands the sampled chemical family coverage from 71% to 93%. The above results provide a reproducible engineering workflow for prioritizing cathode components while maintaining an interpretable relationship between uncertainty, diversity, and screening utility.  
+
+> Keywords: SchNet, Batch Active Learning, Sodium-Ion Cathodes, Multiobjective Screening, Latent-Space Diversity
+
+# Introduction 
+
+Sodium-ion batteries are being developed for stationary energy storage and cost-sensitive electric vehicles because sodium is abundant in the ground and compatible with the production system for intercalation electrodes [1]. Cathode Selection is still a bottleneck; a good compound needs to meet all the requirements for thermodynamic accessibility, reversible sodium extraction, sufficient voltage, high specific capacity and structural tolerance to repeated ion transport [2]. Layered oxides have high-energy density but are prone to phase transition and are air-sensitive [3]. Polyanions and Prussian-blue analogues have different stability and rate advantages, but substitutions, vacancies and ordering patterns have created many more plausible compositions that have not been experimentally verified [4]. Therefore, the screening problem is not to identify a few representative features, but rather to find a small number of chemically distinct candidate molecules that can meet all the conditions of several coupled constraints. 
+
+First-principles calculations provide consistent energy labels, but geometry relaxation and voltage construction are computationally expensive [5]. Atomistic neural networks reduce the cost of marginal evaluation by learning continuous representations of local coordination [6]. However, the apparent accuracy may be due to general prototypes, and the rare structures near the decision boundary have large and poorly calibrated errors [7]. Passive database expansion cannot address this problem effectively because the newly computed structure may duplicate areas already well-covered by the model [8]. Given the uncertainty, a reasonable strategy should not select nearly the same candidates and should allocate labeling resources to structures where improved estimates can alter the engineering design. 
+
+A batch active-learning model is proposed in this paper, and a multitask SchNet ensemble predicts formation energy, energy above hull, average sodium extraction voltage and theoretical capacity. The acquisition score is composed of calibrated epistemic uncertainty, farthest-point diversity in the learned embedding, and a soft utility term that weights candidates near the practical screening boundary more heavily. A closed workflow connects structure-pool preparation, iterative quantum-mechanical labelling, model recalibration, constrained ranking and higher-fidelity validation. The study aims to determine whether this combination can reduce the label budget while maintaining a fixed ranking quality, whether the individual acquisition components have different contributions, and whether the final candidate list remains chemically diverse rather than clustering around a favorable prototype. Related Work 
+
+Atomistic Learning for Electrode Materials 
+
+Crystal-property models have progressed from composition descriptors to message-passing and continuous-filter networks that use atomic coordinates directly [9]. SchNet represents each atom by repeatedly interacting with its neighbors within a radial cutoff, allowing the shared model to smoothly respond to changes in bond lengths [10]. Federated learning can utilize the correlation between stability, redox voltage, and composition-derived capacity for electrode screening, but due to different scales and label noise, target normalization and balanced loss functions are required [11]. Most existing evaluations use random train-test splits that may place closely related prototypes in different partitions and thus overestimate performance on genuinely new families. Therefore, the present work keeps prototype groups during splitting and reports family-resolved errors along with aggregate metrics. 
+
+Active Materials Discovery 
+
+Active learning replaces uniform labelling with sequential queries selected by the current model [12]. Ensemble disagreement is a practical index of epistemic uncertainty, but raw variance is not automatically scaled and may be small in areas where all members have the same bias [13]. Diversity-aware batch selection reduces redundant queries by distributing samples in descriptor or latent space [14]. Materials discovery is also better served by utility-aware acquisition, as high uncertainty alone may lead to the selection of exotic structures that are far from any deployable property window [15]. Previous combinations typically only optimized a single attribute or used only the prediction error. Our formulation treats acquisition as an engineering problem over four linked outputs and assesses both the label efficiency and the quality, diversity and robustness of the final shortlist. 
+
+# Multitask SchNet Predictor 
+
+Crystal Graph and Continuous-Filter Encoding 
+
+A periodic structure is converted to a neighbor graph whose nodes carry atomic numbers and whose directed edges contain minimum-image distances below 6Å. Each atomic number is corresponding to one of the 128-dimensional embeddings. The four interaction blocks update the representations through radial basis functions, offset soft regularization nonlinearity, and residual connections. Periodic images are included only as message sources, so the pooled representation contains one contribution per atom in the reference cell. Construction has permutation invariance and provides a differentiable response to local deformations. 
+
+The initial embedding of atom 𝑖𝑖 is defined by the following mapping: 
+
+𝒆𝒆 𝑖𝑖 
+
+> (0)
+
+= 𝑨𝑨 (𝑍𝑍𝑖𝑖 ) Eq.(1) 
+
+In this expression, 𝐀𝐀 is a learned lookup map and 𝑍𝑍𝑖𝑖 is the atomic number. Pair distances are then expanded on 64 Gaussian centers, and the radial basis with its cosine cutoff envelope is written as follows: 
+
+𝑔𝑔𝑘𝑘�𝑟𝑟𝑖𝑖𝑖𝑖� = 𝑒𝑒𝑒𝑒𝑒𝑒 �−𝛽𝛽�𝑟𝑟𝑖𝑖𝑖𝑖 − 𝜇𝜇𝑘𝑘� 2� ⋅ 12 �𝑐𝑐𝑐𝑐𝑐𝑐 � 𝜋𝜋𝑟𝑟𝑖𝑖𝑖𝑖 𝑟𝑟 𝑐𝑐 � + 1 � Eq.(2) 
+
+Here, 𝜇𝜇𝑘𝑘 denotes the 𝑘𝑘 th radial center, 𝛽𝛽 controls its width, and 𝑟𝑟 𝑐𝑐 is the cutoff radius. At interaction block 𝑙𝑙 ,filters generated from this radial expansion modulate transformed neighbor features. The complete residual update is expressed as follows: 
+
+𝒆𝒆 𝑖𝑖 
+
+> (𝑙𝑙+1 )
+
+= 𝒆𝒆 𝑖𝑖 
+
+> (𝑙𝑙 )
+
++ 𝑾𝑾2𝜎𝜎 � � 
+
+> 𝑖𝑖 ∈𝒩𝒩 (𝑖𝑖 )
+
+𝑾𝑾1𝒆𝒆 𝑖𝑖  
+
+> (𝑙𝑙 )
+
+⊙ 𝑭𝑭 �𝒈𝒈�𝑟𝑟𝑖𝑖𝑖𝑖���  Eq.(3) 
+
+The summation aggregates the filtered features of neighbors 𝑗𝑗 , 𝐅𝐅 converts the radial expansion into a continuous filter, and the residual path keeps gradients stable when deeper blocks contribute only small corrections. 
+
+Mean pooling is used for intensive targets, whereas capacity is predicted from a composition-aware extensive head divided by formula mass. Figure 1 is cited here once; panel-free artwork should depict the complete representation path from periodic crystal to four property heads. Figure 1. Multitask SchNet architecture for periodic cathode structures, including neighbor construction, continuous-filter interaction blocks, structure pooling, and four calibrated property heads. 
+
+After normalizing each relaxed unit with respect to the right-handed coordinate system, the graph is constructed without symmetry simplification of the atomic environment. Thus, it will not show a discontinuous graph change near the symmetry tolerance. The neighbor list will be reconstructed for each perturbed geometry and is only limited by physical truncation; a fixed number of neighbors is not used. For unusually dense structures, the message is divided by the square root of the local coordination number to avoid having highly coordinated sodium sites that produce feature magnitudes outside the range observed in common layered compounds. 
+
+Element embeddings are shared by all four tasks, and only the last two dense layers are task-specific. The stability heads directly receive the pooled structural vector. The voltage head also adds the predicted sodium fraction, and the capacity head takes the formula mass and reversible sodium count as explicit scalars. These additions do not add new learned structure information; they only encode the accounting quantities that would otherwise need to be re-derived from limited labels. Dropout is not added inside the interaction block because bootstrap diversity already provides stochastic variation, and internal dropout degraded distance-sensitive representations in the initial validation. 
+
+Multitask Objective and Ensemble Calibration 
+
+The goal is to use the statistical data of the current label set for normalization. Each head outputs a mean and a log-variance, and then weights them differently for the noisy part. The resulting multi-task data loss is defined as follows: 
+
+ℒ
+
+> data
+
+= �𝑡𝑡 𝜆𝜆𝑡𝑡 [| 𝑦𝑦𝑡𝑡 − 𝑦𝑦 ˆ𝑡𝑡 |𝑒𝑒𝑒𝑒𝑒𝑒 (−𝑐𝑐 𝑡𝑡 ) +  𝑐𝑐 𝑡𝑡 ] Eq.(4) 
+
+In the loss, 𝜆𝜆𝑡𝑡 balances target 𝑡𝑡 and  𝑐𝑐 𝑡𝑡 is its predicted log variance. A force-free regularizer is added through the following smoothness term: 
+
+ℒ
+
+> smooth
+
+= 𝜂𝜂 � 𝑡𝑡 ‖𝑓𝑓 𝑡𝑡 (𝑿𝑿 + 𝜹𝜹 ) − 𝑓𝑓 𝑡𝑡 (𝑿𝑿 )‖22 Eq.(5) 
+
+This term discourages implausibly sharp property changes for sub-tolerance displacement 𝜹𝜹 without asserting that relaxed and perturbed crystals share identical energies. Use five models with different bootstrap sampling and random initialization to form an ensemble. The formulas for the predictive mean and epistemic variance are as follows: 
+
+𝜇𝜇 ‾𝑡𝑡 (𝒙𝒙 ) = 1
+
+𝑀𝑀 �𝑀𝑀 𝑚𝑚=1 𝜇𝜇𝑡𝑡 ,𝑚𝑚 (𝒙𝒙 ), 𝑢𝑢𝑡𝑡 2(𝒙𝒙 ) = 1
+
+𝑀𝑀 − 1 �𝑀𝑀 𝑚𝑚=1 �𝜇𝜇𝑡𝑡 ,𝑚𝑚 (𝒙𝒙 ) − 𝜇𝜇 ‾𝑡𝑡 (𝒙𝒙 )�2 Eq.(6) Here, 𝑀𝑀 is the number of ensemble members and 𝜇𝜇𝑡𝑡 ,𝑚𝑚 (𝐱𝐱 ) is the mean prediction of member 𝑚𝑚 . A scalar temperature fitted on held-out residuals rescales each target uncertainty according to the calibration rule below: 
+
+𝑢𝑢 ˜ 𝑡𝑡 (𝒙𝒙 ) = 𝜏𝜏𝑡𝑡𝑢𝑢𝑡𝑡 (𝒙𝒙 ), 𝜏𝜏𝑡𝑡 = 𝑎𝑎 𝑟𝑟𝑔𝑔  𝑚𝑚 𝑖𝑖 𝑚𝑚 𝜏𝜏 
+
+|𝑃𝑃 (| 𝑦𝑦𝑡𝑡 − 𝜇𝜇 ‾𝑡𝑡 | ≤ 𝜏𝜏𝑢𝑢𝑡𝑡 ) − 0.90|  Eq.(7) 
+
+The factor 𝜏𝜏𝑡𝑡 is chosen so that the empirical coverage approaches 90% . Calibration is refreshed after every acquisition round because both the labeled distribution and the representation change. 
+
+Optimization uses AdamW with an initial learning rate of 2 × 10 −4 , cosine decay, gradient clipping at a norm of 5, and early stopping after 30 validation epochs without improvement. Each mini-batch is balanced at the prototype-family level, so a large number of minor substitutions cannot overshadow a small number of distinct frameworks. Target weights are initialized as the inverse median absolute deviations and then adjusted in a small range on the validation set. 
+
+The validation criterion is a combination of the standardized mean absolute error and a penalty for interval coverage deficiency; therefore, it does not select checkpoints that improve point predictions by artificially sharpening uncertainty estimates. Ensemble members share preprocessed statistics within a round, but do not share bootstrap indices or optimizer states. To improve efficiency, retraining starts from the checkpoint of the previous round, and a brief reinitialization test is conducted on one member. If warm start changes the locked validation error by more than 3%, all members will be retrained from scratch. This safeguard is necessary because a new batch can shift the represented chemical domain significantly, and the old optimizer's momentum will be invalid. 
+
+# Diversity-Utility Active Screening 
+
+Batch Acquisition Rule 
+
+For every unlabeled structure, target uncertainties are normalized by robust medians and combined with weights that reflect screening sensitivity. The aggregate uncertainty score is calculated as follows: 
+
+𝑈𝑈 (𝒙𝒙 ) = �𝑡𝑡 𝑤𝑤𝑡𝑡 𝑢𝑢 ˜ 𝑡𝑡 (𝒙𝒙 )
+
+𝑚𝑚 𝑒𝑒 𝑚𝑚 𝑖𝑖𝑎𝑎 𝑚𝑚 (𝑢𝑢 ˜ 𝑡𝑡 ) Eq.(8) 
+
+The weight 𝑤𝑤𝑡𝑡 encodes the sensitivity of the screening decision to target 𝑡𝑡 . A soft boundary function assigns greater utility when predicted properties lie near or inside the feasible window. This electrochemical utility is defined by the following product of sigmoids: 
+
+𝑄𝑄 (𝒙𝒙 ) = 𝜎𝜎 � 0.08 − 𝐸𝐸 ‾
+
+> hull
+
+0.02 � 𝜎𝜎 � 𝑉𝑉 ‾ − 2.5 0.15 � 𝜎𝜎 � 4.1 − 𝑉𝑉 ‾
+
+0.15 � 𝜎𝜎 � 𝐶𝐶 ˆ − 120 15 � Eq.(9) 
+
+The finite slopes avoid a brittle change in acquisition priority when a prediction moves slightly across a threshold. Diversity is measured from the candidate embedding to the closest labeled or already selected point, using the following whitened distance: 
+
+𝐷𝐷 (𝒙𝒙 ∣ 𝒮𝒮 ) = 𝑚𝑚 𝑖𝑖 𝑚𝑚 𝒛𝒛∈ℒ∪𝒮𝒮 �𝜮𝜮 ℎ−1 /2[𝒉𝒉 (𝒙𝒙 ) − 𝒉𝒉 (𝒛𝒛 )] �2 Eq.(10) 
+
+The covariance factor 𝚺𝚺 ℎ−1 /2 whitens the embedding so that high-variance latent directions do not dominate. The final acquisition score combines uncertainty, diversity, and utility as follows: 
+
+𝑎𝑎 (𝒙𝒙 ∣ 𝒮𝒮 ) = 𝛼𝛼 𝑈𝑈 (𝒙𝒙 ) + (1 − 𝛼𝛼 )[ 𝜌𝜌 𝐷𝐷 (𝒙𝒙 ∣ 𝒮𝒮 ) + (1 − 𝜌𝜌 )𝑄𝑄 (𝒙𝒙 )]  Eq.(11) 
+
+The parameters 𝛼𝛼 and 𝜌𝜌 control the uncertainty contribution and the diversity-utility balance, respectively. Greedy batch construction updates 𝐷𝐷 (𝐱𝐱 ∣ 𝒮𝒮 ) after every selected structure, yielding a batch of 300 per round. 
+
+Acquisition values are calculated only after removing structures with basic oxidation-state imbalances, unresolved partial occupancies, or that exceed the specified cell size. The rules are fixed and do not change with the model's output. The uncertainty term is the maximum of the standardized stability and voltage inconsistency, plus the average inconsistency of all tasks. Therefore, a candidate with one unresolved decision-critical attribute is not diluted by high-confidence predictions for simple outputs. 
+
+Utility is capped at 0.02 instead of being set to 0, and a small probability of selecting structures outside the current feasible window remains when their uncertainty and diversity are high. The greedy batch processing algorithm first selects the point with the highest overall score, updates the nearest neighbor distance for that point, and then rescales the remaining diversity scores by rounding the median. A family concentration alarm will be triggered if more than 35% of a tentative batch belong to one prototype group. The alarm does not set a quota; instead, it will flag a duplicate inspection and embedding collapse and thus preserve the data-driven selection rule while exposing pathological batches. 
+
+Closed-Loop Screening Protocol 
+
+The first labelled set has 1,200 structures selected by stratified farthest-point sampling based on composition and prototype descriptors. At each of the 12 rounds, the ensemble is retrained and calibrated on the remaining pool; 300 acquisitions are relaxed and labelled before being returned to the store. A duplicate guard rejects structures with the same reduced composition and near-identical local-environment fingerprints. Failed calculations are recorded as censored workflow outcomes but are not included in regression losses. 
+
+The closed loop in Figure 2 is cited once, and it should show data provenance, model training, calibration, batch selection, quantum labelling and termination checks as separate but connected stages.  
+
+> Figure 2. Closed SchNet-active-learning workflow from candidate generation and quality control through calibrated batch acquisition, first-principles labeling, convergence monitoring, and robust shortlist validation.
+
+Round-to-round ranking change is monitored with the following relative gain indicator: 
+
+𝑅𝑅𝑘𝑘 = 1 − 𝑁𝑁 𝐷𝐷𝐶𝐶 𝑁𝑁 @200 𝑘𝑘 𝑁𝑁 𝐷𝐷𝐶𝐶 𝑁𝑁 @200 𝑘𝑘−1 
+
+Eq.(12) 
+
+Here, 𝑅𝑅𝑘𝑘 compares the ranking quality of round 𝑘𝑘 with the preceding round. Acquisition stops when its absolute value remains below 0.5% for two rounds and the 90% interval coverage stays between 0.87 and 0.93. The final feasibility decision is then evaluated using the following indicator function: 
+
+𝐹𝐹 (𝒙𝒙 ) = 1[ 𝐸𝐸 ‾ 
+
+> hull
+
+≤ 0.08]1[2.5 ≤ 𝑉𝑉 ‾ ≤ 4.1]1[ 𝐶𝐶 ˆ ≥ 120]1[ 𝑃𝑃  
+
+> conv
+
+≥ 0.95]  Eq.(13) 
+
+The four factors enforce the hull-energy, voltage, capacity, and convergence limits. Candidates that pass this feasibility test are ordered by the conservative ranking score below: 
+
+𝑆𝑆𝑟𝑟𝑟𝑟𝑟𝑟 𝑘𝑘 (𝒙𝒙 ) = 𝑄𝑄 (𝒙𝒙 ) − 𝜅𝜅 � 𝑡𝑡 𝑤𝑤𝑡𝑡𝑢𝑢 ˜ 𝑡𝑡 (𝒙𝒙 ) Eq.(14) 
+
+The penalty coefficient κ lowers the rank of candidates with unresolved target uncertainty, and thus, a high 
+
+predicted voltage or capacity cannot compensate for poor stability. 
+
+The labeling service records the input geometry, pseudopotential identifiers, convergence thresholds, relaxation trajectory, final energy and failure category under a content-addressed structure identifier. A calculation is retried once using conservative mixing settings upon an electronic failure, and then, if it fails geometrically, a reduced ionic step is employed. The repeated failure has not been overlooked; its fingerprint and failure mode have been communicated to the duplicate guard so that the policy does not query nearly identical pathological structures in the following rounds. 
+
+Model training only consumes converged labels, but the workflow dashboard reports failure density in the latent space. The decision to terminate is based on a frozen evaluation slice sampled before the first active round. This will prevent the stopping metric from rising solely due to the addition of easy-to-label new examples in the evaluation set. The final candidates come from the original standardized structure, rather than cached model inputs, and common source issues with rapid screening and high-fidelity validation have been resolved. 
+
+# Experimental Evaluation and Candidate Analysis 
+
+Experimental Design and Predictive Performance 
+
+The candidate pool has 48,600 charge-balanced structures formed by layered oxides, polyanion compounds, Prussian-blue analogues and mixed-anion prototypes. Prototype groups define the 70:15:15 training, validation and locked test partitions for the entire structure. Labels are considered simulated engineering measurements with fixed computational parameters, and the reported values are thus internal process figures without laboratory validation. Formation energy, energy above hull, and voltage are obtained from the same total-energy difference, and capacity follows the reversible sodium count and formula mass. A unified relaxation rule is necessary to avoid creating label offsets as large as model errors by using different convergence tolerances [16]. Five seeds are used for each strategy, and paired bootstrap intervals are computed for the prototype groups [17]. 
+
+Figure 3(a) shows that the proposed acquisition reaches 24 meV atom −1 formation-energy error at 4,800 labels, whereas uncertainty-only, diversity-only, and random sampling end at 29, 33, and 41 meV atom −1 . In Figure 3(b), voltage error falls to 0.083 V, compared with 0.101, 0.112, and 0.137 V for the same baselines. Figure 3(c) reports NDCG@200 of 0.931 for the combined rule and 0.842 for random acquisition, while the shaded 95% bootstrap interval narrows from ±0.031 in the first round to ±0.012. These differences matter because ranking quality, rather than global error alone, determines how many high-value candidates reach validation [18]. Figure 3. Label efficiency across active-learning rounds: (a) formation-energy MAE; (b) average-voltage MAE; and (c) NDCG@200 with 95% bootstrap intervals. Dashed horizontal lines mark engineering targets. 
+
+Error distributions reveal why the combined strategy improves ranking before it minimizes every global metric. At 3,000 labels, the median formation-energy residual is already below 20 meV atom −1 , but the 90th percentile remains 67 meV atom −1 for random sampling and 45 meV atom −1 for the proposed rule. The largest reduction occurs for mixed-anion and vacancy-ordered structures, which are sparse in the initial set. Layered oxides show smaller gains because their common coordination patterns are learned early. Voltage residuals are mildly heteroscedastic: candidates above 3.8 V have a 22% larger absolute error than the central 2.8–3.5 V region. The heteroscedastic head captures most of this change, while ensemble disagreement isolates the additional error associated with unfamiliar prototypes. Using combinations of disjoint partitions instead of prototype disjoint partitions for comparison will increase all errors, but the order of strategies remains unchanged. This sensitivity check supports the interpretation that the measured gain comes from selective coverage rather than accidental leakage between closely related structures. 
+
+Calibration is examined independently of point accuracy because uncalibrated confidence can make active selection prematurely exploit a narrow family [19]. Figure 4(a) shows the comparison between empirical coverage and nominal coverage: the temperature-scaled set remains within 0.018 of the diagonals across all deciles, while the original set's coverage is as low as 0.094. Figure 4(b) displays the absolute residual against predicted standard deviation; the scaled model has an expected calibration error of 0.021 and preserves a monotonic residual trend across ten uncertainty bins. The high-uncertainty tail contains 14.6% mixed-anion structures but only 6.2% of the pool, indicating that the acquisition signal identifies a chemically meaningful distribution gap rather than numerical noise alone [20].  
+
+> Figure 4. Uncertainty calibration: (a) reliability curves before and after temperature scaling with a diagonal reference; and (b) binned absolute residual versus predicted standard deviation, including sample counts and expected calibration error.
+
+Calibration is relatively weak in the smallest uncertainty bin, and the residuals are dominated by systematic offsets shared among the five members. Increasing the ensemble from five to eight members reduces the expected calibration error by only 0.003 but increases the training cost by 58%; thus, five members offer a good operating compromise. A single global temperature performs poorly in target-specific scaling because the tail behaviors of voltage and shell energy differ. Separate calibrations will be performed for all the main chemical families. The largest maximum coverage deviations are 0.063 for mixed-anion structures, 0.052 for layered oxides, 0.041 for polyanions, and 0.036. The last one keeps the diversity of the acquisition function even after the aggregated calibration looks good. When the raw ensemble is employed in a controlled rerun, the policy terminates one round prematurely and loses seven robust candidates; thus, the interval quality impacts both resource allocation and the final engineering decision. 
+
+Acquisition Behavior and Ablation 
+
+The two rules are likely to have different scopes and thus are not redundant. Figure 5(a) shows the scores over 12 rounds; the normalized uncertainty decreases from 1.00 to 0.43, and due to the diffusion effect of greedy updates, the average diversity remains above 0.61. As shown in Figure 5(b), the chemical-family coverage increased from 71% to 93%, and uncertainty-only sampling reached 79% and repeatedly selected distorted layered oxides. As shown in Figure 5(c), the two-dimensional embedding map clusters the acquired points around sparse polyanion and mixed-anion areas, and point size is related to utility; contour lines indicate model uncertainty, and the corresponding near-duplicate batch rate is 6.8%, which is lower than 18.9% for uncertainty-only. Family-aware selection is suitable for data pools with unequal prototype multiplicities [21], but here it arises from the latent distance rather than from a manually set family quota.  
+
+> Figure 5. Acquisition dynamics and diversity: (a) round-wise score components; (b) chemical-family coverage; and (c) latent embedding with acquisition rounds, utility-scaled markers, uncertainty contours, and redundancy annotation.
+
+Ablation outcomes in Figure 6(a) show that removing uncertainty increases formation-energy error from 24 to 34 meV atom −1 ; removing diversity raises it to 29 meV atom −1 and reduces family coverage by 12 percentage points. Figure 6(b) plots shortlist recall against the fraction of the pool labeled: the full method reaches 0.90 recall at 9.9% labeling, while random selection requires 18.7%, corresponding to a 47% label reduction. Figure 
+
+6(c) presents a heat map over the acquisition weights α and 𝜌𝜌 ; the stable region spans 𝛼𝛼 = 0.45 − 0.65 and 𝜌𝜌 =0.35 − 0.60 , with NDCG@200 above 0.91. This broad plateau indicates that the result is not tied to a single tuned coordinate. Quantum labeling consumes 82% of 18,420 GPU-equivalent hours, training 11%, and inference plus selection 7%, so batch acquisition remains worthwhile when ensemble training is counted explicitly [22]. Figure 6. Ablation and sensitivity: (a) predictive error and family coverage under component removal; (b) shortlist recall versus labeled fraction; and (c) NDCG@200 heat map over acquisition weights with the selected operating point. 
+
+Component interactions are not additive. Removing utility while keeping uncertainty and diversity increases the number of correctly modeled unusual structures, yet 23% of the batch budget is spent on candidates whose predicted voltage remains below 2.0 V after labeling. Removing uncertainty keeps the batch chemically broad but produces overconfident stability rankings near the 80 meV atom −1 boundary. Removing diversity has the smallest effect on global mean error, although it yields the largest loss in family coverage and doubles within-batch fingerprint similarity. The weight sweep shows a gradual transition rather than a sharp optimum: hig h α 
+
+values favor rapid error reduction, whereas high 𝜌𝜌 values preserve coverage at the expense of short-term shortlist recall. The selected operating point lies near the center of the region satisfying both NDCG@200 above 0.91 and family coverage above 90%. This dual criterion is more defensible than selecting weights from error alone because the intended output is a varied experimental shortlist, not merely a compact predictor benchmark. 
+
+Candidate Funnel and Robustness Checks 
+
+The final model is used for all unmarked candidates after deduplication. Stability filtering is left with 1,946 structures, the voltage window reduces this set to 612, and the capacity condition is left with 127. Higher-fidelity relaxations converge for 121 candidates; phonon and perturbation checks retain 36, and 11 satisfy all conservative interval tests. The funnel intentionally separates the inexpensive learned filters from the costly validation stage and is thus consistent with the pattern of staged computational discovery workflows [23]. No claim of synthesis is made because kinetic accessibility, electrolyte compatibility and air stability are not listed on the label. 
+
+Figure 7(a) shows the funnel counts and attrition rates from 48,600 to 11. Figure 7(b) shows the 127 screened candidates in voltage-capacity space: 36 robust structures are in the range of 2.7–3.9 V and 126–181 mAhg −1 ,and the 11 final structures are highlighted by uncertainty rings. Figure 7(c) shows the stability distribution by family; the median energy above the hull is 31 meV atom −1 for polyanions, 43 for layered oxides, 37 for Prussian-blue analogues, and 49 for mixed-anion candidates. The right-tail width shows that point-threshold selection alone would overrepresent layered oxides. Uncertainty-aware stability ranking has been suggested for errors in the range of metastability windows [24]. Figure 7(d) tests perturbation robustness: under ±20 meV atom −1 
+
+stability shifts and ±0.10 V voltage shifts, the median retained count is 9 and the interquartile range is 8–11; its inset profiles the final 11 candidates by normalized stability, voltage, capacity, confidence and family novelty, with eight scoring above 0.70 on four axes. Such diversity is suitable for follow-up experiments as correlated model errors may still exist in a single structural family [25].  
+
+> Figure 7. Candidate outcomes: (a) staged screening funnel; (b) voltage-capacity map with feasibility limits and uncertainty rings; (c) family-resolved energy-above-hull distributions; and (d) threshold robustness with an inset multi-criterion profile of the final 11 candidates.
+
+Inspection of the 11 final structures shows that the screen does not only reproduce the highest-capacity members of the original pool. The four candidates are polyanion frameworks with relatively low capacities, narrow uncertainty intervals and small predicted hull energies. Three are layered oxides whose sodium-ordering patterns avoid the high-variance region that occurs in heavily substituted layers. Two Prussian-blue analogues remain after the convergence filter, and two mixed-anion structures are kept mainly because of their high coordination novelty and a positive conservative score. The average pairwise fingerprint similarity of the final set is 0.41, and that of the top 11 candidates ranked by predicted voltage is 0.73. If the capacity threshold is raised from 120 to 140 mAhg −1 , six candidates are still left and the family count drops from four to three. If the stability limit is reduced from 80 to 60 meV atom −1 , eight are left. The above controlled changes show which engineering preference, rather than model noise, causes each candidate to enter or leave the shortlist. 
+
+A prospective deployment would schedule the 36 robust computational candidates in two experimental rounds. The first wave will focus on the 11-interval-safe candidates and include one intentionally uncertain control per family to test calibration under synthesis-domain shift. The second wave will be chosen after considering phase purity, initial capacity and failure-to-synthesize results. Such negative results should be treated as classification or censored data and not included in the target of energy regression. The current workflow already saves the identifiers required by that extension. Its practical bottleneck is no longer inference; the full pool can be evaluated in hours, and structural relaxation and validation take longer. Therefore, the parallel acquisition batch can be used to balance the statistical efficiency of single-query mode with the high-throughput demand of the shared computing facility. A batch size of 300 is relatively large; it can fill the labelling queue and limit redundant work due to diversity updates. Locked-test comparison does not use post-hoc family exclusions. The standard deviation of the final NDCG@200 for the five seeds is 0.009, and the number of robust candidates ranges from 33 to 39. Removing failed relaxations before acquisition changes the chemical-family coverage by 4 percentage points and lowers mixed-anion recall; therefore, retaining the failure metadata is preferable, although these cases cannot provide regression labels. The peak memory usage of an ensemble member for a batch of 32 structures is 14.2 GB; full-pool inference on a single accelerator takes 2.6 hours, and greedy selection adds 19 minutes. The above values are relatively small compared with the cost of a single 300-structure labelling round. 
+
+Additional error slicing tests whether the overall improvement hides an unacceptable phenomenon for a particular cell size or sodium concentration. Structures with fewer than 30 atoms per cell have reached a formation-energy MAE of 21 meV atom −1 , and the 60-96 atom group has reached 30 meV atom −1 . Normalizing messages by local coordination will not expand this gap further. Sodium-poor and sodium-rich endpoints have voltage errors of 0.091 V and 0.087 V, respectively, compared with 0.078 V in the intermediate composition. The shortlist does not contain any candidate with both a wider uncertainty interval of more than 0.10 eV atom −1 in stability and a voltage deviation exceeding 0.20 V. A leave-one-family-out test is deliberately harsher: when polyanions are excluded from the initial labelled set, their first-round formation-energy error rises to 96 
+
+meV atom −1 , but three targeted rounds reduce it to 46 meV atom −1 . Random Sampling reaches only 62 
+
+meV atom −1 with the same added-label budget. This test does not imply a complete extension to all areas of chemistry; it merely indicates that diversity awareness policies can identify and partially correct a noticeable family-level coverage gap. 
+
+Reproducibility is supported by deterministic pool identifiers, fixed partition manifests, acquisition logs, and seed-specific model checkpoints. Every reported shortlist count can be reconstructed from a saved vector containing the four ensemble means, four calibrated uncertainties, convergence probability, duplicate status, and threshold decisions. Numerical tolerances are applied before rounding, while displayed values are rounded only for figures and narrative reporting. This distinction prevents candidates close to a boundary from changing status when a formatted number is reused. Five-seed confidence intervals are computed by resampling prototype groups, not individual structures, because residuals within substitution series are correlated. The same grouping is used when comparing acquisition strategies. Computational accounting includes failed calculations, ensemble retraining, calibration, full-pool inference, and greedy selection. Excluding failures would reduce the quoted labeling cost by 6.4% but would misrepresent the actual queue burden. These bookkeeping decisions make the label-efficiency claim auditable and keep the engineering comparison tied to total resource use. 
+
+The practical interpretation of the 47% label reduction depends on the decision metric. If success is defined only by global formation-energy error, the reduction is 39%; if defined by recovering 90% of the robust shortlist, it is 47%; and if chemical-family coverage must also exceed 90%, random sampling does not meet the target within the tested 20% labeling budget. Thus, the combined rule is most suitable for a screening goal that requires both a high-ranking candidate and broad portfolio coverage. The results show that a single acquisition component is not suitable either. Uncertainty locates the unresolved boundaries, diversity allocates the limited batches to different neighborhoods, and utility keeps the computed queue connected to the required voltage-capacity window. Their weights are still explicit; thus, a project focused on fundamental chemistry would reduce the utility contribution, but a near-term experimental campaign could increase it. The workflow offers a selection and does not hide it in a hand-picked starting set. 
+
+# Conclusion 
+
+This paper introduces a SchNet-active-learning framework to speed up the computational screening of sodium-ion battery cathodes. A multitask continuous-filter network was connected to calibrated ensemble uncertainty, latent-space batch diversity and electrochemical utility. The loop will now connect candidate preparation, selective first-principles labelling, model recalibration, constrained ranking and robustness validation in a single reproducible engineering pipeline. Instead of using a single overall prediction error, the other evaluation factors included label efficiency, family coverage, ranking fidelity, calibration and candidate robustness. 
+
+The study has not yet achieved high accuracy and comprehensive coverage of the computational labels. The model does not show synthesis kinetics, electrolyte reactions, moisture sensitivity, long-cycle degradation or manufacturing cost, and its uncertainty estimates cannot reveal errors common to all ensemble members. Therefore, the shortlist is only a selection based on priority and does not guarantee that the candidates can be safely combined or used. Prototype generation and convergence failures can also restrict the accessible chemical space. 
+
+Future work will introduce multi-fidelity computation, negative experimental results, and closed-loop synthesis feedback, while maintaining clear provenance for all labels. Equivariant Representations can reduce distortion sensitivity, and acquisition policies may include life-cycle cost and elemental supply constraints. Prospective validation of newly synthesized compounds and recalibration under field transfer will provide strong evidence that the workflow has successfully transitioned from computational screening to actual cathode development. 
+
+# References 
+
+[1] Usiskin, R., Lu, Y., Popovic, J., Law, M., Balaya, P., Hu, Y.-S., & Maier, J. (2021). Fundamentals, status and promise of sodium-based batteries. Nature Reviews Materials, 6, 1020–1035. https://doi.org/10.1038/s41578-021-00324-w 
+
+[2] Jin, T., Li, H., Zhu, K., Wang, P.-F., Liu, P., & Jiao, L. (2020). Polyanion-type cathode materials for sodium-ion batteries. Chemical Society Reviews, 49(8), 2342–2377. https://doi.org/10.1039/C9CS00846B 
+
+[3] Rajagopalan, R., Tang, Y., Jia, C., Ji, X., & Wang, H. (2020). Understanding the sodium storage mechanisms of organic electrodes in sodium ion batteries: Issues and solutions. Energy & Environmental Science, 13(5), 1568–1592. https://doi.org/10.1039/C9EE03637G 
+
+[4] Gong, D., Wei, C., Liang, Z., & Tang, Y. (2021). Recent advances on sodium-ion batteries and sodium dual-ion batteries: State-of-the-art Na+ host anode materials. Small Science, 1(6), 2100014. https://doi.org/10.1002/smsc.202100014 
+
+[5] Wang, S., Li, C., Fan, X., Wen, S., Lu, H., Dong, H., Wang, J., Quan, Y., & Li, S. (2021). Selection of sodium salt electrolyte compatible with Na0.67Ni0.15Fe0.2Mn0.65O2 cathode for sodium-ion batteries. Energy Technology, 9(9), 2100190. https://doi.org/10.1002/ente.202100190 
+
+[6] Vandermause, J., Torrisi, S. B., Batzner, S., Xie, Y., Sun, L., Kolpak, A. M., & Kozinsky, B. (2020). On-the-fly active learning of interpretable Bayesian force fields for atomistic rare events. npj Computational Materials, 6, 20. https://doi.org/10.1038/s41524-020-0283-z 
+
+[7] Zhang, Y., Wang, H., Chen, W., Zeng, J., Zhang, L., Wang, H., & E, W. (2020). DP-GEN: A concurrent learning platform for the generation of reliable deep learning based potential energy models. Computer Physics Communications, 253, 107206. https://doi.org/10.1016/j.cpc.2020.107206 
+
+[8] Zuo, Y., Chen, C., Li, X., Deng, Z., Chen, Y., Behler, J., Csányi, G., Shapeev, A. V., Thompson, A. P., Wood, M. A., & Ong, S. P. (2020). Performance and cost assessment of machine learning interatomic potentials. The Journal of Physical Chemistry A, 124(4), 731–745. https://doi.org/10.1021/acs.jpca.9b08723 
+
+[9] Dunn, A., Wang, Q., Ganose, A., Dopp, D., & Jain, A. (2020). Benchmarking materials property prediction methods: The Matbench test set and Automatminer reference algorithm. npj Computational Materials, 6, 138. https://doi.org/10.1038/s41524-020-00406-3 
+
+[10] Choudhary, K., & DeCost, B. (2021). Atomistic line graph neural network for improved materials property predictions. npj Computational Materials, 7, 185. https://doi.org/10.1038/s41524-021-00650-1 
+
+[11] Chen, C., & Ong, S. P. (2022). A universal graph deep learning interatomic potential for the periodic table. Nature Computational Science, 2(11), 718–728. https://doi.org/10.1038/s43588-022-00349-3 
+
+[12] Batzner, S., Musaelian, A., Sun, L., Geiger, M., Mailoa, J. P., Kornbluth, M., Molinari, N., Smidt, T. E., & Kozinsky, B. (2022). E(3)-equivariant graph neural networks for data-efficient and accurate interatomic potentials. Nature Communications, 13, 2453. https://doi.org/10.1038/s41467-022-29939-5 
+
+[13] Unke, O. T., Chmiela, S., Gastegger, M., Schütt, K. T., Sauceda, H. E., & Müller, K.-R. (2021). SpookyNet: Learning force fields with electronic degrees of freedom and nonlocal effects. Nature Communications, 12, 7273. https://doi.org/10.1038/s41467-021-27504-0 
+
+[14] Musil, F., Grisafi, A., Bartók, A. P., Ortner, C., Csányi, G., & Ceriotti, M. (2021). Physics-inspired structural representations for molecules and materials. Chemical Reviews, 121(16), 9759–9815. https://doi.org/10.1021/acs.chemrev.1c00021 [15] Deringer, V. L., Bartók, A. P., Bernstein, N., Wilkins, D. M., Ceriotti, M., & Csányi, G. (2021). Gaussian process regression for materials and molecules. Chemical Reviews, 121(16), 10073–10141. https://doi.org/10.1021/acs.chemrev.1c00022 
+
+[16] Jablonka, K. M., Ongari, D., Moosavi, S. M., & Smit, B. (2020). Big-data science in porous materials: Materials genomics and machine learning. Chemical Reviews, 120(16), 8066–8129. https://doi.org/10.1021/acs.chemrev.0c00004 
+
+[17] Morgan, D., & Jacobs, R. (2020). Opportunities and challenges for machine learning in materials science. Annual Review of Materials Research, 50, 71–103. https://doi.org/10.1146/annurev-matsci-070218-010015 
+
+[18] Hirschfeld, L., Swanson, K., Yang, K., Barzilay, R., & Coley, C. W. (2020). Uncertainty quantification using neural networks for molecular property prediction. Journal of Chemical Information and Modeling, 60(8), 3770–3780. https://doi.org/10.1021/acs.jcim.0c00502 
+
+[19] Scalia, G., Grambow, C. A., Pernici, B., Li, Y.-P., & Green, W. H. (2020). Evaluating scalable uncertainty estimation methods for deep learning-based molecular property prediction. Journal of Chemical Information and Modeling, 60(6), 2697–2717. https://doi.org/10.1021/acs.jcim.9b00975 
+
+[20] Tran, K., Neiswanger, W., Yoon, J., Zhang, Q., Xing, E., & Ulissi, Z. W. (2020). Methods for comparing uncertainty quantifications for material property predictions. Machine Learning: Science and Technology, 1(2), 025006. https://doi.org/10.1088/2632-2153/ab7e1a 
+
+[21] Dral, P. O., & Barbatti, M. (2021). Molecular excited states through a machine learning lens. Nature Reviews Chemistry, 5, 388–405. https://doi.org/10.1038/s41570-021-00278-1 
+
+[22] Jørgensen, P. B., & Bhowmik, A. (2022). Equivariant graph neural networks for fast electron density estimation of molecules, liquids, and solids. npj Computational Materials, 8, 183. https://doi.org/10.1038/s41524-022-00863-y 
+
+[23] Omee, S. S., Louis, S.-Y., Fu, N., Wei, L., Dey, S., Dong, R., Li, Q., & Hu, J. (2022). Scalable deeper graph neural networks for high-performance materials property prediction. Patterns, 3(5), 100491. https://doi.org/10.1016/j.patter.2022.100491 
+
+[24] Wang, A. Y.-T., Murdock, R. J., Kauwe, S. K., Oliynyk, A. O., Gurlo, A., Brgoch, J., Persson, K. A., & Sparks, T. D. (2020). Machine learning for materials scientists: An introductory guide toward best practices. Chemistry of Materials, 32(12), 4954–4965. https://doi.org/10.1021/acs.chemmater.0c01907 
+
+[25] Fung, V., Zhang, J., Juarez, E., & Sumpter, B. G. (2021). Benchmarking graph neural networks for materials chemistry. npj Computational Materials, 7, 84.  https://doi.org/10.1038/s41524-021-00554-0 .

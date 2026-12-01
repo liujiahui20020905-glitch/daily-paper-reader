@@ -1,0 +1,1114 @@
+Title: High-accuracy reconstruction of machine-learning Hamiltonians in a fixed atomic-orbital representation from plane-wave projector augmented-wave calculations
+
+URL Source: https://arxiv.org/pdf/2611.35420v1
+
+Published Time: Mon, 30 Nov 2026 01:45:05 GMT
+
+Number of Pages: 19
+
+Markdown Content:
+## High-accuracy reconstruction of machine-learning Hamiltonians in a fixed atomic-orbital representation from plane-wave projector augmented-wave calculations 
+
+Qinghong Wu, 1, 2 Jun Kang, 3 Minru Wen, 1, ∗ Huafeng Dong, 1 Le Huang, 1, 2, † and Zhongming Wei 4, ‡
+
+> 1
+
+School of Physics and Optoelectronic Engineering, Guangdong University of Technology, Guangzhou 510006, China 
+
+> 2
+
+School of Materials and Energy, Guangdong University of Technology, Guangzhou 510006, China 
+
+> 3
+
+Beijing Computational Science Research Center, Beijing 100193, China 
+
+> 4
+
+State Key Laboratory of Semiconductor Physics and Chip Technologies, Institute of Semiconductors, Chinese Academy of Sciences, Beijing 100083, China 
+
+Abstract 
+
+Machine-learning Hamiltonian (MLH) methods enable large-scale first-principles electronic-structure simulations, yet their equivariant models require sparse real-space matrices in a fixed localized atomic-orbital (AO) representation, creating a substantial gap with the widely used plane-wave projector augmented-wave (PW-PAW) formalism. Existing conversion schemes in compact fixed AO spaces suffer from metric mismatch, high-energy complement aliasing, and variational bias, and lack a unified treatment spanning magnetism, strong correlation, spin-orbit coupling, and hy-brid functionals. Here we establish a unified framework for reconstructing accurate, sparse effective AO Hamiltonians directly from PW-PAW calculations. By decoupling the PAW projection metric from the purely geometric two-center AO overlap and combining spectral-filtered direct operator projection, window-protected smooth complement completion, and energy-origin-covariant Fourier interpolation, our approach preserves strict orbital-gauge consistency while faithfully recovering low-energy spectra and wavefunctions. Systematic VASP benchmarks across moir´ e superlattices, ferromagnetic metals, strongly correlated oxides, noncollinear frustrated magnets, and hybrid func-tionals generally achieve millielectronvolt-scale off-grid band accuracy while substantially reducing wavefunction action residuals. End-to-end equivariant graph neural network training on semilocal and hybrid-functional perturbed structures further confirms smooth cross-configuration learnability, converging to the direct reconstruction limit on unseen geometries from atomic coordinates alone and bridging PW-PAW calculations with cross-functional MLH modeling. 
+
+I. INTRODUCTION 
+
+In recent years, machine-learning Hamiltonian (MLH) methods, represented by DeepH and HamGNN, have become an important research direction in electronic-structure calculations [1–3]. These methods typically rely on E(3)-equivariant graph neural networks to directly learn the mapping between local atomic configurations and Hamiltonian matrix elements Hμν (R) in a localized numerical atomic orbital (NAO) or pseudo-atomic orbital (PAO) representation. Owing to the real-space locality of atomic-orbital bases [4–6], the corresponding Hamilto-nian Hμν (R) and overlap Sμν (R) matrices exhibit a com-pactly supported sparse structure, enabling MLH models to predict and construct the electronic structure of large-scale systems with nearly O(Na) scaling. This prop-erty provides a new computational route for electronic-structure studies of complex systems such as moir´ e super-lattices, supercell defect systems, and amorphous mate-rials, as well as excited-state nonadiabatic couplings and dynamics simulations [3, 7–9]. At present, MLH data generation predominantly re-   
+
+> ∗mrwen@gdut.edu.cn
+> †huangle@gdut.edu.cn
+> ‡zmwei@semi.ac.cn
+
+lies on first-principles codes that natively support lo-calized atomic-orbital bases, such as OpenMX [5, 6], ABACUS [10], and SIESTA [11]. However, the plane-wave projector augmented-wave (PAW) method, rep-resented by VASP [12], offers systematically control-lable plane-wave kinetic-energy cutoffs, broad support for exchange-correlation functionals, and mature density-functional perturbation theory (DFPT) algorithms [13– 16], and has accumulated a large body of high-quality electronic-structure data for materials. Accurately con-verting plane-wave PAW calculation results into atomic-orbital Hamiltonians with a fixed orbital gauge and com-pact real-space support is therefore a key challenge for ex-panding the training-data sources and application scope of MLH methods. Existing methods for converting plane-wave represen-tations into localized atomic-orbital representations still struggle to simultaneously meet the MLH requirements of orbital-gauge consistency, low-energy spectral accu-racy, and operator completeness. Variational disentan-glement approaches based on maximally localized Wan-nier functions (MLWFs) achieve high-accuracy band in-terpolation [17], but their orbital shapes, local orien-tations, and gauges generally depend on the specific atomic configuration, making it difficult to construct an atomic-orbital representation with a fixed spherical-harmonic tensor structure for unified training and cross-arXiv:2611.35420v1 [physics.comp-ph] 26 Nov 2026 2configuration transfer of E(3)-equivariant neural net-works. Finite-band projection methods onto fixed trial atomic orbitals [18, 19], such as LOBSTER [20–22] and PAOFLOW [23–25], preserve consistent orbital orienta-tions and angular-momentum channels, yet face three challenges: (1) Dual-metric mismatch : the PAW projec-tion metric SP (k) differs from the target atomic-orbital overlap metric SA(R); (2) High-energy complement alias-ing : nonunitary projection and constant-level approxi-mations for the orthogonal complement may introduce unphysical level repulsion and off-grid dispersion ringing; and (3) Incomplete operator information : fitting eigen-values alone cannot determine Hamiltonian couplings within and outside the target subspace, leaving the re-constructed operator insufficiently constrained. The recently proposed real-space integration method HPRO [26] enables direct reconstruction of localized atomic-orbital Hamiltonians from plane-wave calcula-tions without explicitly summing over large numbers of high-energy unoccupied bands, and discusses its exten-sion to the PAW formalism. However, when applied to the compact fixed atomic-orbital bases required by MLH models, the finite orbital space can still introduce varia-tional basis errors, causing systematic shifts in the low-energy Ritz eigenvalues relative to the plane-wave refer-ence. Furthermore, a systematic framework for the uni-fied extension of such methods to PAW collinear mag-netism, DFT+ U [27–29], noncollinear magnetism [30], spin-orbit coupling (SOC), and screened hybrid function-als [31–33] remains lacking. To address these issues, we propose a unified effective-Hamiltonian reconstruction framework mapping plane-wave PAW calculations onto a fixed atomic-orbital rep-resentation for MLH construction, aimed at obtaining sparse effective Hamiltonians HA(R) that combine physi-cal accuracy, orbital-gauge consistency, and real-space lo-cality. First, by distinguishing the PAW projection met-ric SP (k) from the target atomic-orbital overlap metric 
+
+SA(R), we establish a dual-metric description and com-bine direct PAW operator assembly with spectral-filtered Ritz regularization incorporating tanh high-energy spec-tral clipping to improve low-energy spectral accuracy in compact orbital spaces. Second, for noncollinear spinor and hybrid-functional systems, we propose a window-protected smooth complement-completion strategy and a semilocal-anchored dual-mesh interpolation scheme, re-spectively, to enhance the applicability of the recon-struction framework across different magnetic states and exchange-correlation functionals. In addition, we formu-late an energy-origin-covariant Fourier transform and de-rive a three-term off-grid error attribution identity to provide a quantitative basis for analyzing interpolation accuracy and individual error sources. We carry out systematic numerical benchmarks on PW-PAW VASP calculations across diverse material classes and exchange-correlation functionals, encompass-ing same-source comparisons with external codes, off-grid spectral and operator-action diagnostics, and end-to-end cross-configuration machine-learning and transfer tests to evaluate the accuracy, stability, and generalization capa-bility of the proposed framework. The remainder of this paper is organized as follows. Section II introduces the theoretical framework and numerical methodology. Sec-tion III presents the systematic numerical validation re-sults and cross-configuration transfer tests. Section IV summarizes and discusses the main findings.   
+
+> II. THEORY AND METHODOLOGY A. Atomic-orbital basis and dual metrics
+
+Let a denote the lattice-vector matrix with unit-cell volume Ω = | det a|, R ∈ Z3 a lattice translation vector, 
+
+τa the Cartesian position of atom a within the unit cell, and k a fractional reciprocal-space wave vector. Using the composite orbital index μ = ( a, ζ, l, m ), a localized atomic orbital centered at τa + Ra is defined as 
+
+ϕμR(r) = uζl (|r − τa − Ra |) Y rlm ( \r − τa − Ra ), (1) where ζ labels radial multiplicities within angular-momentum channel l, Y rlm are real spherical harmon-ics ordered by m = −l, . . . , +l, and the radial func-tions are normalized within cutoff radius rc accord-ing to R rc 
+
+> 0
+
+r2|uζl (r)|2 dr = 1. The total number of spatial orbitals per unit cell is NAO . We adopt the cell-periodic Fourier-transform convention Mμν (k) =P 
+
+> R∈Z3
+
+e2πi k·RMμν (R). Below the plane-wave kinetic-energy cutoff Ecut , with momentum transfer q = kcart +
+
+G, the plane-wave expansion matrix Φ Gμ(k) of the trial atomic orbitals is evaluated analytically via the spherical Bessel transform, ΦGμ(k) = 4π(−i)l
+
+√Ω e−iq·τa Y rlm (ˆ q)
+
+Z rc
+
+> 0
+
+r2uζl (r)jl(|q|r) d r. 
+
+(2) In Bl¨ ochl’s PAW formalism, the linear transformation 
+
+T maps smooth pseudo-wavefunctions onto all-electron states, yielding the generalized Kohn–Sham equation 
+
+eH(k)C(k) = O(k)C(k)E(k) with eH(k) = T †HAE T and overlap operator O(k) = T †T = I + P (k)∆ P †(k) ≻
+
+0, where C(k) satisfies C†(k)O(k)C(k) ≃ I, E(k) = diag( E1k, . . . , E Nbk), P (k) collects the nonlocal projec-tors, and ∆ is the one-center augmentation overlap ten-sor. Projecting onto the NAO trial orbitals Φ( k) defines the positive-definite PAW projection metric SP (k) and band-projection matrix A(k), 
+
+SP (k) = Φ †(k)O(k)Φ( k), A(k) = Φ †(k)O(k)C(k).
+
+(3) Because SP (k) depends on the plane-wave cutoff and PAW augmentation, it is used exclusively during wave-function and operator projection. To decouple the target representation from the plane-wave basis, we introduce 3the purely geometric real-space two-center overlap met-ric SA(R) on the same NAO orbitals, 
+
+SA,μν (R) = 
+
+Z
+
+> R3
+
+ϕ∗
+
+> μ0
+
+(r) ϕνR(r) d 3r, (4) evaluated via bond-axis two-dimensional quadrature and real spherical-harmonic rotation. Transforming between the PAW metric SP (k) and geometric metric SA(k) pro-ceeds through a common L¨ owdin-orthonormalized ef-fective operator h(k) [34] via the isospectral, O(3)-equivariant congruence M (k) = SA(k)1/2SP (k)−1/2
+
+(M S P M † = SA; see Sec. S1 of the Supplemental Ma-terial [35] for full derivations and proofs). During MLH inference on unseen structures, SA(R) follows directly from atomic coordinates, so the network only predicts 
+
+HA(R). To eliminate dependence on external basis libraries while overcoming scattering tails and short cutoff radii in native VASP PAW pseudo partial waves, we construct compactly supported numerical atomic orbitals directly from the native PAW reference partial waves via smooth tapering, Slater polarization augmentation, and intra-channel Gram–Schmidt orthonormalization, with diffuse Gaussian mixing for vacuum-extended two-dimensional conduction states (see Sec. S2 of the Supplemental Ma-terial).  
+
+> B. Direct operator projection and spectral filtering
+
+In conventional finite-band spectral summation, 
+
+Hspec (k) = A(k)[ E(k) − ηI ]A†(k) + ηS P (k), low-projectability high-energy conduction states induce per-turbative level repulsion, while replacing the orthogonal complement by a constant shift η produces dispersion ringing at off-grid k points. To capture the true opera-tor coupling of the infinite orthogonal complement with-out explicitly diagonalizing large numbers of unoccupied bands [36], we project the plane-wave PAW Hamiltonian directly onto the trial AO subspace. For nonmagnetic semilocal, collinear spin-polarized, and DFT+ U calcula-tions with local correlation corrections, the self-consistent one-center Hubbard potential corrections are already ab-sorbed into the spin-resolved PAW strength matrix Dσ .Letting σ ∈ {↑ , ↓} with s↑ = +1 and s↓ = −1, the action of the generalized PAW Hamiltonian eHσ (k) on Φ( k) decomposes into kinetic, soft-grid local-potential fast Fourier transform, and separable nonlocal terms, 
+
+eHσ (k)Φ = T (k)Φ + P (k)Dσ P †(k)Φ + Π GF
+
+h V0(r) + sσ Bz (r)F−1 Π†
+
+> G
+
+Φi
+
+, (5) 
+
+HP,σ (k) = 12
+
+h
+
+Φ† eHσ (k)Φ +  Φ† eHσ (k)Φ †i
+
+, (6) where Π G embeds the wavefunction sphere into the real-space soft FFT grid, and V0(r) and Bz (r) denote the scalar local potential and collinear exchange field, respec-tively. Because a compact fixed AO basis Ξ( k) =Φ( k)SP (k)−1/2 does not span the full plane-wave space, low-energy Ritz eigenvalues of the directly orthonormal-ized operator K0,σ (k) = SP (k)−1/2HP,σ (k)SP (k)−1/2
+
+exhibit variational overestimation due to high-energy ad-mixture. To remove this bias, motivated by smooth-window projection strategies [37], we introduce aspectral-filtered trial subspace F (ˆhσ )Ξ with a strictly positive regularization floor 0 < β ≤ 1 and smooth en-ergy weight 
+
+xn = clip 
+
+ Et − Enkσ
+
+∆d
+
+, 0, 1
+
+
+
+, F (Enkσ )2 = β + wnσ ,wnσ = (1 − β)x2
+
+> n
+
+(3 − 2xn)1 + exp[( Enkσ − Ec)/∆b] ,
+
+(7) where Et = min k ENbkσ is the lower bound of the highest computed band, Ec is the filter center above the target energy window, and ∆ b, ∆d are smooth transition widths. With Vσ (k) = SP (k)−1/2Aσ (k), completeness rigorously folds the entire uncomputed infinite orthogonal comple-ment into the β floor of K0,σ , yielding the filtered over-lap moment Gσ (k), Hamiltonian moment Kσ (k), and L¨ owdin-orthonormalized effective operator hσ (k): 
+
+Gσ (k) = βI + Vσ (k) diag( wnσ ) V † 
+
+> σ
+
+(k), (8) 
+
+Kσ (k) = βK 0,σ (k) + Vσ (k) diag( wnσ Enkσ ) V † 
+
+> σ
+
+(k), (9) 
+
+hσ (k) = Gσ (k)−1/2 Kσ (k) Gσ (k)−1/2. (10) Because βI ⪯ Gσ (k) ⪯ I, the filtered subspace retains full rank NAO with well-conditioned orthonormalization and unitary invariance within degenerate subspaces. In itinerant metals and strongly correlated DFT+ U ox-ides, unresolved high-energy Ritz eigenvalues λi ≫ EF
+
+of hσ (k) = Xσ (k)Λ σ (k)X† 
+
+> σ
+
+(k) can reach tens of elec-tronvolts and amplify small angular interpolation errors during Fourier interpolation. In the spirit of spectral transformations prior to band interpolation [38], we sup-press this amplification via a C2-continuous monotonic spectral clipping map above threshold Eclip with width ∆clip ,
+
+fclip (x) = 
+
+
+
+x, x ≤ Eclip ,Eclip + ∆ clip tanh 
+
+ x − Eclip 
+
+∆clip 
+
+
+
+, x > E clip ,
+
+(11) which leaves the full orthonormal eigenbasis Xσ (k) and every eigenpair below Eclip strictly unchanged while bounding the high-energy spectrum. Pulling back through SA(k)1/2 gives the target AO Hamiltonian, 
+
+HA,σ (k) = SA(k)1/2 Xσ (k) fclip 
+
+ Λσ (k) X† 
+
+> σ
+
+(k) SA(k)1/2.
+
+(12) All threshold-selection criteria, proofs of full-rank target-subspace preservation, and the complete reconstruction procedure are detailed in Sec. S3 A of the Supplemental Material. 4 
+
+> C. Smooth complement completion and dual-mesh interpolation
+
+For screened hybrid functionals containing nonlocal exact exchange as well as two-component noncollinear spinor and SOC calculations, the self-consistent eigen-pairs  E(k), C (k) already incorporate nonlocal exact-exchange and relativistic spin-coupling effects. At each source wave vector, we retain mk bands spanning the frozen target window [39] plus a small high-energy buffer (completing boundary degenerate multiplets), partition the normalized projection columns into target-window columns VT and buffer columns VU , and construct an orthonormal frame Q(k) ∈ CNAO ×mk via window-first two-step polar orthonormalization ,
+
+QT = polar( VT ), QU = polar (I − QT Q† 
+
+> T
+
+)VU
+
+, (13) reassembled in band order. This hierarchical orthogonal-ization strictly protects the target-window subspace QT
+
+from rotations induced by high-energy buffer states. Let-ting Z(k) denote an orthonormal basis for the orthogonal complement of Q(k), the Hermitian orthonormal-frame effective Hamiltonian h(k) [40] is constrained to the con-vex feasible set 
+
+h(k) = h†(k), h(k)Q(k) = Q(k)E1: mk (k),Z†(k)h(k)Z(k) ⪰  Emkk + ∆ c
+
+I, 
+
+(14) with complement gap margin ∆ c > 0 preventing comple-ment states from intruding into the target window as spu-rious bands. Exploiting the duality between real-space locality and reciprocal-space smoothness, we minimize a strictly convex Voronoi-area-weighted reciprocal-space smoothness functional over Eq. (14) via projected gradi-ent descent: 
+
+Jloc [{h(k)}] = 1 − γ
+
+4
+
+X
+
+> k,b
+
+wb h(k) − Θ†
+
+> b
+
+h(k + b)Θ b
+
+> 2
+> F
+
++ γ
+
+2
+
+X
+
+> k
+
+∥h(k) − η0I∥2 
+
+> F
+
+,
+
+(15) where (Θ b)μμ = exp(2 πi b · tμ) enforces gauge covari-ance with respect to fractional orbital centers tμ, wb are normalized Voronoi facet weights, and γ > 0, η0 provide mild regularization toward a high-energy reference. The unique global minimizer is independent of the choice of complement basis Z(k) (full convexity, uniqueness, and basis-invariance proofs, parameter choices, and the nu-merical optimization procedure are given in Sec. S3 B of the Supplemental Material). For noncollinear spinor and SOC calculations, the trial space expands to 2 NAO spinor orbitals with geometric overlap Ss(R) = I2 ⊗ SA(R); after aligning the spin quantization axis to the global Cartesian frame via an SU (2) spinor rotation (Sec. S3 E of the Supplemental Material), Eq. (15) is solved globally in spinor space, preserving off-diagonal spin-flip blocks 
+
+H↑↓  
+
+> A
+
+(R). For screened hybrid functionals computed on coarse source k meshes, a constant prior η0I alone cannot re-solve high-frequency reciprocal-space components orig-inating from longer-range semilocal hoppings. Analo-gous to interpolating nonlocal self-energy corrections rel-ative to a semilocal baseline in a localized basis [41], we introduce a fine-grid semilocal-anchored dual-mesh reconstruction . First, an anchor operator Hanc  
+
+> A
+
+(R) = 
+
+HPBE  
+
+> A
+
+(R) + ( EHSE  
+
+> F
+
+− EPBE  
+
+> F
+
+)SA(R) and its Fourier sum 
+
+Hanc  
+
+> A
+
+(k) are built from a fine-grid semilocal PBE cal-culation using identical geometry and AO basis. At each coarse HSE06 grid point k ∈ KHSE , we form 
+
+hanc (k) = SA(k)−1/2Hanc  
+
+> A
+
+(k)SA(k)−1/2 and minimize the reciprocal-space smoothness functional with respect to the nonlocal exchange-correlation difference ∆ h(k) = 
+
+h(k) − hanc (k) subject to the exact HSE06 eigenpair con-straints (14). The smooth correction is then transformed back to real space and superposed onto the fine-grid an-chor: 
+
+HA(R) = Hanc  
+
+> A
+
+(R)+ FKHSE →R
+
+h
+
+SA(k)1/2∆h(k)SA(k)1/2i
+
+(R).
+
+(16)  
+
+> D. Fourier interpolation and off-grid error attribution
+
+Under a rigid shift of the energy origin, Enk 7 → Enk +c,the reciprocal-space Hamiltonian transforms as HA(k) 7 →
+
+HA(k) + cS A(k). If HA(k) is directly inverse Fourier transformed on a finite source mesh and subsequently di-agonalized alongside the exact geometric overlap SA(k′)at an off-grid point k′ /∈ Ksrc , any energy-origin shift introduces an aliasing error proportional to c[ eSA(k′) −
+
+SA(k′)], where eSA(k′) denotes the undersampled Fourier-interpolated overlap. To guarantee exact energy-origin shift covariance , we introduce a reference energy η = EF
+
+tied to the source calculation and Fourier transform only the offset operator D(k) = HA(k) − ηS A(k), distribut-ing each modulo-grid translation class t evenly across its 
+
+gab (t) shortest Wigner-Seitz images measured by bond length |τb + Ra − τa| [42]: 
+
+Bμν (t) = 1
+
+Nk
+
+X
+
+> k∈Ksrc
+
+e−2πi k·t HA,μν (k) − ηS A,μν (k),
+
+(17) 
+
+HA,μν (R) = ηS A,μν (R) + e−2πi k0·(R−t)
+
+gab (t) Bμν (t), (18) where k0 is the fractional grid shift and the first term uses the exact two-center overlap across the full support of SA(R). Under any rigid shift c, D(k) is strictly in-variant and all generalized eigenvalues shift by exactly c
+
+everywhere in the Brillouin zone. To dissect error sources quantitatively at indepen-dent off-grid wave vectors k /∈ Ksrc with plane-wave reference eigenvalues Enk and wavefunctions 50 1 2 3 
+
+> r(Å) -0.5 0.0 0.5 1.0 1.5
+> ru ζl (r) (Å −1/2 )
+
+a Mo 4 d radial orbital    
+
+> This work Polarization Native PAW OpenMX
+> 335373
+> Source k-mesh 10 0
+> 10 1
+> 10 2
+> 10 3
+> Off-grid band RMS (meV)
+
+b Mesh convergence  
+
+> β-Ga 2O3
+> GaAs HfO 2
+> Basis limit
+> PAOFLOW LOBSTER Native PAW This work
+> 10 1
+> 10 2
+> Off-grid band error (meV)
+
+c Perturbed Si 
+
+> Band RMS Max error
+
+FIG. 1. (a) Radial profiles of the Mo 4 d valence orbital and polarization shell from this work compared with the native VASP PAW partial wave and OpenMX orbital. (b) Off-grid band RMS error (solid) versus source k-mesh density relative to the finite-basis limit (dashed). (c) Off-grid band errors on perturbed Si across reconstruction schemes. 
+
+C(k), we construct the same-k effective operator 
+
+h⋆(k) directly from C(k) using identical filter pa-rameters, and denote the orthonormal-frame matrices of the untruncated dense and final sparse models by 
+
+hd(k) = SA(k)−1/2HA, dense (k)SA(k)−1/2 and hs(k) = 
+
+SA(k)−1/2HA, sparse (k)SA(k)−1/2, respectively. For each ordered band n, the total off-grid error obeys an exact three-term scalar attribution identity: 
+
+en
+
+ hs(k) − Enk =
+
+h
+
+en
+
+ h⋆(k) − Enk
+
+i
+
++
+
+h
+
+en
+
+ hd(k) − en
+
+ h⋆(k)i
+
++
+
+h
+
+en
+
+ hs(k) − en
+
+ hd(k)i
+
+,
+
+(19) whose right-hand terms isolate, respectively, the same-k
+
+finite-basis reconstruction error , the reciprocal-space in-terpolation error , and the real-space sparsity truncation error . Complementarily, defining the isometric polar fac-tor Q(k) = polar  Ve(k) of the target-window PAW pro-jection Ve(k) = SP (k)−1/2Ae(k), we evaluate the wave-function operator-action residual and its analogous de-composition: 
+
+L(k) ≡ hs(k)Q(k) − Q(k)Ee(k)= h⋆Q − QE e
+
+ +  hd − h⋆
+
+Q +  hs − hd
+
+Q, 
+
+(20) simultaneously quantifying fidelity in both the eigenvalue spectrum and the eigenstate subspace orientation. 
+
+III. RESULTS AND DISCUSSION 
+
+To systematically assess the accuracy of our framework across diverse bonding environments, spin degrees of free-dom, and exchange-correlation functionals, all bench-marks in this work are carried out on PW-PAW VASP 
+
+TABLE I. Off-grid band-edge mean absolute error and maxi-mum error MAE /∆max (in meV) for three localized AO basis sets on same-source VASP PW-PAW calculations. System Native VASP PAW OpenMX basis This work Monolayer MoS 2 4.27 / 17 .28 6.83 / 20 .57 2.20 / 9.77 Tetragonal HfO 2 9.41 / 57 .37 12 .41 / 50 .08 3.47 / 27 .58 Monoclinic HfO 2 91 .56 / 334 .15 19 .03 / 64 .54 3.57 / 19 .61 Orthorhombic CsPbI 3 9.64 / 41 .25 45 .75 / 194 .21 4 .42 / 16 .27 Twisted bilayer MoS 2 8.54 / 35 .47 20 .50 / 66 .77 7.56 / 30 .22 
+
+calculations, ensuring strict consistency across reference wavefunctions, local potentials, and PAW one-center augmentation operators. All off-grid errors are mea-sured directly against VASP reference bands on indepen-dent off-grid k points strictly excluding the source mesh and its symmetry equivalents, using the native VASP electrostatic-potential energy zero. 
+
+A. Basis validation and method comparisons 
+
+Figure 1(a) and Table I compare native VASP PAW pseudo partial waves, external OpenMX radial orbitals, and our compact numerical atomic orbitals on identical VASP pseudo-wavefunctions. Although the OpenMX ba-sis shares the exact same orbital dimension as our basis, its radial functions are optimized for norm-conserving pseudopotentials, creating mismatches in near-core nodal positions and asymptotic-tail behavior with VASP PAW pseudo-wavefunctions that inflate off-grid band errors by a factor of 3–10. Conversely, using raw native VASP PAW partial waves without polarization shells de-grades accuracy in low-symmetry wide-gap oxides such as monoclinic HfO 2, where the off-grid MAE climbs to 91 .56 meV, whereas our basis holds it at 3 .57 meV. In AB-stacked bilayer graphene, whose low-lying conduc-tion states extend into the vacuum, orthogonal mix-6Γ M K Γ-1 012
+
+> Energy (eV)
+
+a 2H bilayer MoS 2   
+
+> VASP This work OpenMX
+> ΓMKΓ-2 024
+> Energy (eV)
+
+b Twisted bilayer graphene    
+
+> VASP This work OpenMX
+> ΓMKΓ-0.5 0.0 0.5 1.0 1.5
+> Energy (eV)
+
+c Twisted bilayer MoS 2
+
+> VASP This work OpenMX
+> Band RMS Max err. Wf. resid.
+> 10 0
+> 10 1
+> 10 2
+> 10 3
+> Off-grid error (meV)
+
+d Spectral filtering 
+
+> HPRO This work
+
+FIG. 2. Band structures of (a) 2H bilayer MoS 2, (b) 28-atom twisted bilayer graphene, and (c) 42-atom twisted bi-layer MoS 2 from VASP, this work, and OpenMX. (d) Off-grid band errors and wavefunction residuals on 2H bilayer MoS 2
+
+for unfiltered HPRO and this work. TABLE II. Three-term off-grid band RMS error attribution (in meV) based on Eq. (19). System Source mesh Basis Interp. Trunc. Total 
+
+β-Ga 2O3 3 × 3 × 3 3.11 2140 .52 < 0.01 2138 .22 
+
+β-Ga 2O3 5 × 5 × 5 3.06 3.92 0.01 4.92 
+
+β-Ga 2O3 7 × 7 × 7 3.10 1.36 0.10 4.00 GaAs 7 × 7 × 7 10 .00 12 .59 < 0.01 15 .72 HfO 2 7 × 7 × 7 1.65 6.24 0.05 6.21 Monolayer MoS 2 9 × 9 × 1 2.31 1.93 < 0.01 3.27 CsPbI 3 5 × 5 × 5 1.32 1.48 < 0.01 1.57 
+
+ing of a diffuse Gaussian component at fixed 13-orbital-per-atom dimension raises the minimum subspace pro-jectability pmin from 0 .394 to 0 .960 and lowers the off-grid MAE to 5 .18 meV; transferring this carbon basis directly to 28-atom twisted bilayer graphene yields a band MAE of 4 .23 meV, as shown in Fig. 2(b). Using the exact three-term decomposition in Eq. (19), Fig. 1(b) and Table II cleanly separate the physical er-ror contributions. The same-k finite-basis term e⋆ − E
+
+is independent of the source mesh density, directly es-tablishing the intrinsic variational limit of the fixed AO space for the PAW operator. In contrast, the reciprocal-space interpolation term ed − e⋆ decays rapidly upon mesh refinement—for example, dropping in β-Ga 2O3
+
+from 2140 .52 meV on a 3 3 mesh to 3 .92 meV (5 3) and 1.36 meV (7 3)—while real-space sparsity truncation re-mains below 0 .1 meV across all cases. Figures 1(c) and 2 highlight the advantage of our ap-proach over finite-band projection tools (LOBSTER and PAOFLOW) and unfiltered direct operator reconstruc-tion (HPRO) on identical VASP inputs. When conduc-tion bands enter the target window, conventional finite-band projection is prone to strong level repulsion and band-gap collapse induced by low-projectability high-energy states; on perturbed Si and AB bilayer graphene, LOBSTER and PAOFLOW incur off-grid band errors of 24 .6–135 .6 meV, whereas our direct PAW operator assembly with spectral-filtered Ritz regularization re-duces the error to 6 .2–7 .2 meV. Furthermore, the same-source comparison on 2H bilayer MoS 2 in Fig. 2(d) re-veals the variational basis bias of unfiltered direct pro-jection: unfiltered HPRO exhibits an off-grid band RMS of 89 .61 meV and a wavefunction residual of 1094 meV. Applying our spectral filter directly to the HPRO op-erator lowers the band RMS to 3 .54 meV and slashes the wavefunction residual ninefold to 121 meV, while our full PAW spectral-filtered reconstruction achieves a more than 30-fold reduction in band RMS to 2 .76 meV with a wavefunction residual of 221 meV (see Table S1 of the Supplemental Material). 
+
+B. Magnetic, correlated, spin-orbit, and hybrid-functional systems 
+
+Figure 3 summarizes our benchmarks on magnetic, strongly correlated, relativistic, and hybrid-functional VASP calculations. For DFT+ U oxides, Fig. 3(a) demonstrates the critical role of tanh high-energy spec-tral clipping [Eq. (11)] in preserving wavefunction fi-delity: without clipping, unresolved high-energy Ritz eigenvalues pushed upward by Hubbard U amplify an-gular interpolation jitter, inflating wavefunction residu-als in ZnO and NiO to 198 .1 and 190 .6 meV, respec-tively. Smooth spectral clipping halves the band RMS errors to 1 .90 and 1 .11 meV while cutting the wavefunc-tion residuals by more than a factor of 12 to 16 .8 and 14 .7 meV. Across 3 d ferromagnetic metals (Fe, Co, Ni), 3d DFT+ U oxides (ZnO, antiferromagnetic NiO, ferro-magnetic MnO), 4 f CeO 2, and noncollinear frustrated Cr 3 with SOC [Fig. 3(b)], off-grid band RMS errors con-sistently remain within 0 .96–4 .79 meV (complete numer-ical results and wavefunction residuals are tabulated in Table S2 of the Supplemental Material). For VASP HSE06 screened hybrid-functional calcula-tions on coarse 4 3 and 5 3 meshes, Fig. 3(c) shows that LOBSTER and PAOFLOW suffer severe off-grid band RMS errors ranging from 22 .9 to 2619 .5 meV, whereas single-mesh reconstruction either incurs larger errors (5 .4–49 .7 meV) or becomes rank-deficient in wide-gap MgO (Table S3 of the Supplemental Material). Combin-ing fine-grid semilocal anchoring [Eq. (16)] with window-first polar orthonormalization [Eq. (13)] supplies long-7ZnO Band NiO Band ZnO Resid. NiO Resid. 
+
+10 0
+
+10 1
+
+10 2
+
+> Off-grid error (meV)
+
+a Spectral clipping (DFT+ U)       
+
+> Unclipped tanh-clipped
+> Fe Co Ni ZnO NiO MnO CeO 2Cr 3
+
+0510 15 Band error (meV) 
+
+b Magnetic, DFT+ U & SOC    
+
+> Band RMS Max error
+> GaAs 43GaAs 53
+> Si 43Si 53
+> MgO 43MgO 53
+
+10 0
+
+10 1
+
+10 2
+
+10 3
+
+> HSE06 RMS (meV)
+
+c HSE06 hybrid functional 
+
+> LOBSTER PAOFLOW This work
+
+FIG. 3. (a) Effect of tanh spectral clipping [Eq. (11)] on off-grid band errors and wavefunction residuals in DFT+ U
+
+ZnO and NiO. (b) Off-grid band RMS and maximum errors across ferromagnetic metals, 3 d/ 4f DFT+ U oxides, and non-collinear SOC Cr 3. (c) HSE06 off-grid band RMS errors from LOBSTER, PAOFLOW, and our dual-mesh method. 
+
+range semilocal hoppings from the fine PBE mesh while interpolating only the smooth nonlocal exchange correc-tion on the coarse HSE06 mesh. This reduces off-grid band RMS errors across GaAs, Si, and wide-gap MgO to 1.71–8 .03 meV on 5 3 meshes and 2 .74–9 .97 meV even on coarse 4 3 meshes—an improvement of one to three orders of magnitude. 18 40 80 
+
+> Ntrain
+> 2.5 34610 16
+> Unseen RMS (meV)
+
+a PBE learning curves       
+
+> Direct AO MoS 2(in) MoS 2(ext.) CsPbI 3(in) CsPbI 3(ext.)
+> 20 40 80
+> Ntrain
+> 10 1
+> 10 2
+> 10 3
+> HSE06 RMS (meV)
+
+b HSE06 learning curves     
+
+> Conventional No locality Ours, in-dom. Ours, extrap. Direct AO
+> ΓXWLΓ-5 0510
+> Energy (eV)
+
+c Unseen Si HSE06 bands   
+
+> VASP HSE06 Conv. + GNN Ours + GNN
+> Cfg. 1 Cfg. 2 Cfg. 3
+> Coupled-strain Si
+> 10 1
+> 10 2
+> Band RMS (meV)
+
+d Energy reference choice  
+
+> Unperturbed Floating EF
+> Fixed ref.
+
+FIG. 4. (a) PBE GNN learning curves (95% bootstrap in-tervals) for perturbed MoS 2 and CsPbI 3 relative to direct AO limits (dotted). (b) HSE06 Si learning curves compar-ing conventional, unregularized window-first, and locality-regularized labels. (c) Predicted versus VASP HSE06 band structure for an unseen extrapolated Si configuration (Ntrain = 80). (d) Coupled-strain Si band prediction er-rors under unperturbed, floating-EF , and fixed electrostatic-potential references. 
+
+C. Graph neural-network learning and energy reference 
+
+To test whether the reconstructed sparse Hamiltonians 
+
+HA(R) support smooth learning and stable extrapola-tion in realistic MLH pipelines, we constructed three 128-structure VASP datasets featuring six-degree-of-freedom lattice strains and internal atomic displacements: mono-layer MoS 2 (PBE), cubic CsPbI 3 (PBE), and diamond Si (HSE06), totaling 384 independent self-consistent and off-grid reference calculations. Each dataset is parti-tioned into 80 training, 16 validation, and 24–32 held-out test structures. All models learn the Hamiltonian response ∆ HA(R) relative to the equilibrium structure; during inference on unseen configurations, only atomic coordinates are provided, and generalized eigenproblems are solved with purely geometric two-center overlaps 
+
+SA(R) on 16–32 independent off-grid k points per test structure against raw VASP eigenvalues. As shown in Fig. 4(a) (complete metrics in Table S6 of the Supplemental Material), equivariant HamGNN encoders paired with a response readout trained from 8scratch exhibit monotonic error reduction with training set size Ntrain , converging directly to the underlying AO reconstruction limit. For MoS 2, increasing Ntrain from 18 to 40 and 80 lowers the in-domain off-grid band RMS from 4 .86 to 3 .80 and 3 .29 meV—matching the 3 .31 meV direct reconstruction limit—while outer-shell amplitude extrapolation errors drop from 7 .95 to 3 .72 meV. For CsPbI 3, in-domain and extrapolation RMS errors reach 2.93 and 3 .43 meV, with full real-space matrix-element MAEs of only 0 .12–0 .35 meV across both systems. On the more demanding 128-structure VASP HSE06 dataset, relevant to hybrid-functional Hamiltonian learn-ing [43], Figs. 4(b) and 4(c) demonstrate why both window-first polar orthonormalization and reciprocal-space locality regularization (Sec. II C) are indispens-able for downstream machine learning. Evaluated across 24 prospective held-out structures, window-first labels lacking locality regularization stall GNN prediction er-rors at 174 .8–199 .5 meV. Conventional labels improve from 985 .8 to 225 .6 meV as Ntrain grows, yet suffer se-vere band collapse near the W point in 11 of 24 test structures due to complement intrusion—illustrated by the 4 .7 eV spurious band drop along the brown dashed curve at W in Fig. 4(c). By contrast, our locality-regularized hybrid-functional labels hold GNN prediction errors within 12 .5–13 .2 meV across Ntrain = 20 , 40 , 80, achieving 12 .76 meV (in-domain) and 13 .17 meV (ex-trapolation) at Ntrain = 80 against a 12 .75 meV direct AO limit, with a matrix-element MAE of 0 .16 meV. All 24 test structures remain completely free of W -point complement intrusion, and the +0 .63–0 .71 eV HSE06-over-PBE band-gap opening is reproduced with a sam-pled gap RMS of 15 .6 meV (full model comparisons are listed in Table S6 of the Supplemental Material). Finally, Fig. 4(d) underscores the physical impor-tance of a consistent cross-configuration energy refer-ence, closely related to overlap-matrix energy-zero align-ment in universal Hamiltonian models [44]. On coupled volume-strain and internal-displacement Si test struc-tures, subtracting each configuration’s own finite-mesh nominal Fermi level to learn HA(R) − EF SA(R) in-troduces discontinuous shifts under volume deforma-tion that degrade band predictions to 27 .1–111 .3 meV. Preserving the common fixed VASP PAW electrostatic-potential reference and learning HA(R) directly reduces prediction errors to 9 .1–20 .8 meV (Table S5 of the Sup-plemental Material), underpinning the smooth cross-configuration learnability observed across all 384 struc-tures.  
+
+> IV. CONCLUSION
+
+We have established a unified theoretical framework for reconstructing sparse effective Hamiltonians HA(R)in a fixed numerical atomic-orbital representation di-rectly from PW-PAW calculations, and validated it sys-tematically on VASP benchmarks. By decoupling the PAW projection metric SP (k) from the purely geomet-ric two-center overlap SA(R), the framework retains exact PAW inner-product completeness during Hamil-tonian extraction while enabling unseen-structure in-ference using only atomic coordinates and fixed com-pactly supported radial orbitals. To suppress varia-tional basis bias and high-energy complement aliasing, we combined direct PAW operator assembly, spectral-filtered Ritz projection, and C2 tanh high-energy spectral clip-ping for semilocal, collinear magnetic, and DFT+ U sys-tems with window-first two-step polar orthonormaliza-tion, reciprocal-space Voronoi smooth complement com-pletion, and fine-grid semilocal-anchored dual-mesh in-terpolation for noncollinear spinor, SOC, and HSE06 hybrid-functional calculations. Across diverse mate-rial benchmarks, the reconstructed Hamiltonians gen-erally achieve millielectronvolt-scale off-grid band accu-racy while substantially reducing wavefunction action residuals—by over an order of magnitude in strongly cor-related oxides. End-to-end equivariant graph neural net-work benchmarks across 384 PBE and HSE06 perturbed structures confirm that the resulting sparse Hamiltoni-ans exhibit smooth cross-configuration learnability un-der a consistent fixed VASP electrostatic-potential ref-erence, converging monotonically to the direct recon-struction limit and providing a theoretical and method-ological foundation for constructing high-accuracy, cross-functional MLH electronic-structure datasets. 
+
+> DATA AND CODE AVAILABILITY
+
+The data and code that support the find-ings of this work are openly available at doi:10.5281/zenodo.24465787. 
+
+> ACKNOWLEDGMENTS
+
+This work was supported by the National Natural Sci-ence Foundation of China (Grants No. 12374069 and No. 12674093) and the Science and Technology Program of Guangzhou (Grant No. 2025A04J5242). We thank the Center of Campus Network & Modern Educational Tech-nology, Guangdong University of Technology, Guang-dong, China, for providing computational resources and technical support for this work. 9
+
+[1] H. Li, Z. Wang, N. Zou, M. Ye, R. Xu, X. Gong, W. Duan, and Y. Xu, Deep-learning density functional theory Hamiltonian for efficient ab initio electronic-structure calculation, Nat. Comput. Sci. 2, 367 (2022). [2] X. Gong, H. Li, N. Zou, R. Xu, W. Duan, and Y. Xu, General framework for E(3)-equivariant neural network representation of density functional theory Hamiltonian, Nat. Commun. 14 , 2848 (2023). [3] Y. Zhong, H. Yu, M. Su, X. Gong, and H. Xiang, Trans-ferable equivariant graph neural networks for the Hamil-tonians of molecules and solids, npj Comput. Mater. 9,182 (2023). [4] J. Junquera, ´O. Paz, D. S´ anchez-Portal, and E. Artacho, Numerical atomic orbitals for linear-scaling calculations, Phys. Rev. B 64 , 235111 (2001). [5] T. Ozaki, Variationally optimized atomic orbitals for large-scale electronic structures, Phys. Rev. B 67 , 155108 (2003). [6] T. Ozaki and H. Kino, Numerical atomic basis orbitals from H to Kr, Phys. Rev. B 69 , 195113 (2004). [7] Q. Xu et al. , Engineering 2D square lattice Hubbard models in 90 ◦ twisted GeX/SnX (X = S, Se) moir´ e su-perlattices, Phys. Rev. X 15 , 041049 (2025). [8] Z. Dai et al. , Machine learning Hamiltonian enables scal-able and accurate defect calculations: the case of oxy-gen vacancies in amorphous SiO 2, npj Comput. Mater. (2026). [9] C. Zhang et al. , Nonadiabatic molecular dynamics on real-time excited-state surfaces via machine learning Hamiltonians, Phys. Rev. Lett. 137 , 076905 (2026). [10] P. Li, X. Liu, M. Chen, P. Lin, X. Ren, L. Lin, C. Yang, and L. He, Large-scale ab initio simulations based on systematically improvable atomic basis, Comput. Mater. Sci. 112 , 503 (2016). [11] J. M. Soler, E. Artacho, J. D. Gale, A. Garc´ ıa, J. Jun-quera, P. Ordej´ on, and D. S´ anchez-Portal, The SIESTA method for ab initio order-N materials simulation, J. Phys.: Condens. Matter 14 , 2745 (2002). [12] G. Kresse and J. Furthm¨ uller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set, Phys. Rev. B 54 , 11169 (1996). [13] P. E. Bl¨ ochl, Projector augmented-wave method, Phys. Rev. B 50 , 17953 (1994). [14] G. Kresse and D. Joubert, From ultrasoft pseudopoten-tials to the projector augmented-wave method, Phys. Rev. B 59 , 1758 (1999). [15] S. Baroni, S. de Gironcoli, A. Dal Corso, and P. Gi-annozzi, Phonons and related crystal properties from density-functional perturbation theory, Rev. Mod. Phys. 
+
+73 , 515 (2001). [16] M. Gajdoˇ s, K. Hummer, G. Kresse, J. Furthm¨ uller, and F. Bechstedt, Linear optical properties in the projector-augmented wave methodology, Phys. Rev. B 73 , 045112 (2006). [17] N. Marzari, A. A. Mostofi, J. R. Yates, I. Souza, and D. Vanderbilt, Maximally localized Wannier functions: Theory and applications, Rev. Mod. Phys. 84 , 1419 (2012). [18] D. S´ anchez-Portal, E. Artacho, and J. M. Soler, Projec-tion of plane-wave calculations into atomic orbitals, Solid State Commun. 95 , 685 (1995). [19] D. S´ anchez-Portal, E. Artacho, and J. M. Soler, Analysis of atomic orbital basis sets from the projection of plane-wave results, J. Phys.: Condens. Matter 8, 3859 (1996). [20] S. Maintz, V. L. Deringer, A. L. Tchougr´ eeff, and R. Dronskowski, Analytic projection from plane-wave and PAW wavefunctions and application to chemical-bonding analysis in solids, J. Comput. Chem. 34 , 2557 (2013). [21] S. Maintz, V. L. Deringer, A. L. Tchougr´ eeff, and R. Dronskowski, LOBSTER: A tool to extract chemical bonding from plane-wave based DFT, J. Comput. Chem. 
+
+37 , 1030 (2016). [22] R. Nelson, C. Ertural, J. George, V. L. Deringer, G. Hau-tier, and R. Dronskowski, LOBSTER: Local orbital pro-jections, atomic charges, and chemical-bonding analysis from projector-augmented-wave-based density-functional theory, J. Comput. Chem. 41 , 1931 (2020). [23] L. A. Agapito, A. Ferretti, A. Calzolari, S. Curtarolo, and M. Buongiorno Nardelli, Effective and accurate represen-tation of extended Bloch states on finite Hilbert spaces, Phys. Rev. B 88 , 165127 (2013). [24] L. A. Agapito, S. Ismail-Beigi, S. Curtarolo, M. Fornari, and M. Buongiorno Nardelli, Accurate tight-binding Hamiltonian matrices from ab initio calculations: Mini-mal basis sets, Phys. Rev. B 93 , 035104 (2016). [25] M. Buongiorno Nardelli, F. T. Cerasoli, M. Costa, S. Cur-tarolo, R. De Gennaro, M. Fornari, L. Liyanage, A. R. Supka, and H. Wang, PAOFLOW: A utility to construct and operate on ab initio Hamiltonians from the projec-tions of electronic wavefunctions on atomic orbital bases, including characterization of topological materials, Com-put. Mater. Sci. 143 , 462 (2018). [26] X. Gong, S. G. Louie, W. Duan, and Y. Xu, Generaliz-ing deep learning electronic structure calculation to the plane-wave basis, Nat. Comput. Sci. 4, 752 (2024). [27] S. L. Dudarev, G. A. Botton, S. Y. Savrasov, C. J. Humphreys, and A. P. Sutton, Electron-energy-loss spec-tra and the structural stability of nickel oxide: An LSDA+U study, Phys. Rev. B 57 , 1505 (1998). [28] A. I. Liechtenstein, V. I. Anisimov, and J. Zaanen, Density-functional theory and strong interactions: Or-bital ordering in Mott-Hubbard insulators, Phys. Rev. B 
+
+52 , R5467 (1995). [29] O. Bengone, M. Alouani, P. Bl¨ ochl, and J. Hugel, Im-plementation of the projector augmented-wave LDA+U method: Application to the electronic structure of NiO, Phys. Rev. B 62 , 16392 (2000). [30] D. Hobbs, G. Kresse, and J. Hafner, Fully unconstrained noncollinear magnetism within the projector augmented-wave method, Phys. Rev. B 62 , 11556 (2000). [31] J. Heyd, G. E. Scuseria, and M. Ernzerhof, Hybrid func-tionals based on a screened Coulomb potential, J. Chem. Phys. 118 , 8207 (2003). [32] A. V. Krukau, O. A. Vydrov, A. F. Izmaylov, and G. E. Scuseria, Influence of the exchange screening parame-ter on the performance of screened hybrid functionals, J. Chem. Phys. 125 , 224106 (2006). [33] J. Paier, M. Marsman, K. Hummer, G. Kresse, I. C. Ger-ber, and J. G. ´Angy´ an, Screened hybrid density function-als applied to solids, J. Chem. Phys. 124 , 154709 (2006). 10 
+
+[34] P.-O. L¨ owdin, On the non-orthogonality problem con-nected with the use of atomic wave functions in the the-ory of molecules and crystals, J. Chem. Phys. 18 , 365 (1950). [35] See Supplemental Material, which includes Refs. [13, 21, 22, 24–26], for additional details. [36] X. Qian, J. Li, L. Qi, C.-Z. Wang, T.-L. Chan, Y.-X. Yao, K.-M. Ho, and S. Yip, Quasiatomic orbitals for ab initio tight-binding analysis, Phys. Rev. B 78 , 245112 (2008). [37] T. Ozaki, Closest Wannier functions to a given set of localized orbitals, Phys. Rev. B 110 , 125115 (2024). [38] K. Wu, Y. Li, W. Wu, L. Lin, W. Hu, and J. Yang, Hamiltonian transformation for accurate and efficient band structure interpolation, npj Comput. Mater. 11 ,217 (2025). [39] I. Souza, N. Marzari, and D. Vanderbilt, Maximally lo-calized Wannier functions for entangled energy bands, Phys. Rev. B 65 , 035109 (2001). [40] S. Kvaal, Geometry of effective Hamiltonians, Phys. Rev. C 78 , 044330 (2008). [41] T. Kotani, M. van Schilfgaarde, and S. V. Faleev, Quasi-particle self-consistent GW method: A basis for the independent-particle approximation, Phys. Rev. B 76 ,165106 (2007). [42] G. Pizzi et al. , Wannier90 as a community code: new features and applications, J. Phys.: Condens. Matter 32 ,165902 (2020). [43] Z. Tang, H. Li, P. Lin, X. Gong, G. Jin, L. He, H. Jiang, X. Ren, W. Duan, and Y. Xu, A deep equivariant neural network approach for efficient hybrid density functional calculations, Nat. Commun. 15 , 8815 (2024). [44] Y. Wang, Y. Li, Z. Tang, H. Li, Z. Yuan, H. Tao, N. Zou, T. Bao, X. Liang, Z. Chen, S. Xu, C. Bian, Z. Xu, C. Wang, C. Si, W. Duan, and Y. Xu, Universal ma-terials model of deep-learning density functional theory Hamiltonian, Sci. Bull. 69 , 2514 (2024). 11 
+
+## Supplemental Material: High-accuracy reconstruction of machine-learning Hamiltonians in a fixed atomic-orbital representation from plane-wave projector augmented-wave calculations 
+
+Qinghong Wu, 1,2 Jun Kang, 3 Minru Wen, 1,∗ Huafeng Dong, 1 Le Huang, 1,2,† and Zhongming Wei 4,‡
+
+> 1
+
+School of Physics and Optoelectronic Engineering, Guangdong University of Technology, Guangzhou 510006, China 
+
+> 2
+
+School of Materials and Energy, Guangdong University of Technology, Guangzhou 510006, China 
+
+> 3
+
+Beijing Computational Science Research Center, Beijing 100193, China 
+
+> 4
+
+State Key Laboratory of Semiconductor Physics and Chip Technologies, Institute of Semiconductors, Chinese Academy of Sciences, Beijing 100083, China   
+
+> ∗mrwen@gdut.edu.cn †huangle@gdut.edu.cn ‡zmwei@semi.ac.cn
+
+CONTENTS 
+
+S1. Plane-wave projection, two-center overlap, and dual-metric congruence 12 A. Radial spherical Bessel transform 12 B. Two-center overlap quadrature 12 C. PAW eigenproblem and dual-metric congruence 12 S2. Compact numerical atomic-orbital construction 13 S3. Spectral filtering, complement completion, and operator diagnostics 14 A. Spectral-filtered Ritz projection and high-energy clipping 14 B. Window-protected polar orthonormalization and complement completion 15 C. Operator consistency and split-mesh reconstruction 16 D. Alternative eigenvalue calibration and symmetry reduction 16 E. Spinor alignment under arbitrary quantization axes 16 S4. Supplemental benchmarks and ablation studies 17 A. Plane-wave completeness and external-code comparisons 17 B. Magnetic, correlated, spin-orbit, and hybrid-functional benchmarks 17 C. Basis conditioning and amorphous supercell projectability 17 D. Energy-reference gauge and machine-learning benchmarks 18 12 
+
+S1. PLANE-WAVE PROJECTION, TWO-CENTER OVERLAP, AND DUAL-METRIC CONGRUENCE A. Radial spherical Bessel transform 
+
+In Eq. (2) of the main text, expanding trial atomic orbitals μ = ( a, ζ, l, m ) onto the plane-wave basis {q = kcart +G}
+
+satisfying ℏ2|kcart +G|2 
+
+> 2me
+
+≤ Ecut requires evaluating the radial spherical Bessel transform as a function of momentum transfer magnitude |q|:
+
+Iζl (|q|) = 
+
+Z rc
+
+> 0
+
+r2uζl (r) jl(|q|r) d r. (S1) In our numerical quadrature, jl(x) is evaluated via power-series expansion at small arguments to avoid catastrophic cancellation and via explicit trigonometric recurrence at general arguments. Cubic spline interpolation over unique |q|
+
+values agrees with direct pointwise quadrature to within a maximum matrix-element difference below 1 .1 × 10 −11 eV for both HA(R) and SA(R). 
+
+B. Two-center overlap quadrature 
+
+The real-space two-center atomic-orbital overlap matrix SA(R) defined in Eq. (4) of the main text is evaluated separately for on-site and off-site blocks. For on-site blocks ( R = 0 and a = b), angular orthonormality of real spherical harmonics reduces the integral to SA, (a,ζ,l,m ),(a,ζ ′,l ′,m ′)(0) = δll ′ δmm ′
+
+R rc 
+
+> 0
+
+r2uζl (r)uζ′l(r) d r. To avoid quadrature inconsistencies between diagonal normalization and off-diagonal radial overlaps, on-site blocks sharing a common radial grid reuse the exact Simpson quadrature rule employed to normalize uζl (r), ensuring strict positive definiteness of SA(k). For off-site blocks separated by the bond vector d = τb + Ra − τa with d = |d| > 0, aligning the unit vector ˆd
+
+along the local z axis and transforming to two-center cylindrical coordinates, d 3r = ( rs/d ) d r ds dφ, reduces the axial overlap block to a two-dimensional integral diagonal in |m|:
+
+Szlm,l ′m′ (d) = δmm ′ π(1 + δm0)
+
+Z Z 
+
+> D(d)
+
+rs d ua(r)ub(s) Fl|m|(za)Fl′|m|(zb) d s dr, (S2) where za = ( r2 +d2 −s2)/(2 rd ), zb = ( r2 −d2 −s2)/(2 sd ), Fl|m|(z) denote normalized associated Legendre polynomials, and the integration domain is bounded by the orbital cutoffs as D(d) = {(r, s ) | 0 ≤ r ≤ rc,a , |r − d| ≤ s ≤
+
+min( r + d, r c,b )}. Rotating back from the local bond axis to the global Cartesian frame via real spherical-harmonic rotation matrices Rl(ˆd) yields SA,μν (R) = [ RTl (ˆd)Sz (d)Rl′ (ˆd)] mm ′ . Doubling the piecewise Gauss–Legendre order from 96 to 192 on AB-stacked bilayer graphene alters off-site SA(R) elements by at most 1 .33 × 10 −4 and shifts four-band eigenvalues across 96 off-grid k points by only 0 .024 meV RMS. 
+
+C. PAW eigenproblem and dual-metric congruence 
+
+In Bl¨ ochl’s PAW formalism [13], the all-electron Kohn–Sham state |Ψnk⟩ is related to the smooth pseudo-wavefunction | eΨnk⟩ by the invertible linear transformation 
+
+T = 1 + X
+
+> a,i
+
+ |ϕAE  
+
+> ai
+
+⟩ − | ˜ϕPS  
+
+> ai
+
+⟩⟨˜pai |, (S3) where |ϕAE  
+
+> ai
+
+⟩, | ˜ϕPS  
+
+> ai
+
+⟩, and |˜pai ⟩ denote the all-electron partial waves, pseudo partial waves, and dual projector functions localized within the augmentation sphere of atom a. Substituting |Ψnk⟩ = T | eΨnk⟩ into the all-electron Kohn–Sham equation HAE |Ψnk⟩ = Enk|Ψnk⟩ and left-multiplying by T † yields the PAW generalized eigenproblem in the plane-wave representation of the smooth pseudo-wavefunctions: 
+
+eH(k) C(k) = O(k) C(k) E(k), C†(k) O(k) C(k) = INb , (S4) where eH(k) = T †HAE T is the pseudo-Hamiltonian and O(k) = T †T = I + P (k)∆ P †(k) is the PAW overlap operator with one-center augmentation overlap tensor ∆ ai,aj = ⟨ϕAE  
+
+> ai
+
+|ϕAE  
+
+> aj
+
+⟩ − ⟨ ˜ϕPS  
+
+> ai
+
+| ˜ϕPS  
+
+> aj
+
+⟩. Because T is an invertible map from 13 smooth pseudo-wavefunctions to all-electron wavefunctions under local partial-wave completeness, O(k) = T †T ≻ 0is strictly Hermitian positive definite (HPD). Projecting onto the fixed NAO -dimensional trial atomic-orbital basis {ϕμR}NAO  
+
+> μ=1
+
+introduces two distinct NAO × NAO 
+
+Hermitian metrics on the identical orbital index set. The first is the PAW projection metric SP (k) = Φ †(k)O(k)Φ( k) ∈
+
+CNAO ×NAO ; because O(k) ≻ 0 and the plane-wave expansion matrix Φ( k) ∈ CNPW (k)×NAO has full column rank 
+
+NAO ≪ NPW (k), every nonzero vector v ∈ CNAO satisfies v†SP (k)v = ( T Φv)†(T Φv) > 0, rendering SP (k) ≻ 0strictly HPD. The second is the continuum geometric AO metric SA(k) = P 
+
+> R
+
+e2πi k·RSA(R) ∈ CNAO ×NAO , which represents the exact continuum Gram matrix ⟨ϕμk|ϕνk⟩L2(R3) of the Bloch-summed compact atomic orbitals without plane-wave cutoff truncation or PAW augmentation. Because the radial basis is Gram–Schmidt orthonormalized within each ( Z, l ) channel with linear-independence threshold > 10 −8 (Sec. S2) and the compact cutoff rc maintains a bounded condition number κmax (SA) throughout the Brillouin zone, SA(k) ≻ 0 is likewise strictly HPD for all 
+
+k. In general SP (k)̸ = SA(k), since SP (k) = Φ †Φ + Φ †P ∆P †Φ incorporates both finite-Ecut plane-wave truncation (Φ †Φ̸ = SA(k)) and the one-center PAW augmentation overlap Φ †P ∆P †Φ. To convert rigorously from the PAW metric SP (k) to the purely geometric AO metric SA(k) without spectral distortion, we exploit the unique HPD principal square roots SP (k)1/2 ≻ 0 and SA(k)1/2 ≻ 0 to define the invertible L¨ owdin metric-transfer operator 
+
+M (k) ≡ SA(k)1/2 SP (k)−1/2 ∈ CNAO ×NAO , M (k) SP (k) M †(k) = SA(k). (S5) Denoting by h(k) = h†(k) ∈ CNAO ×NAO the effective Hamiltonian constructed in the common L¨ owdin-orthonormalized frame [via either Eqs. (10)–(11) or Eq. (15) of the main text], the corresponding PAW-metric and AO-metric Hamil-tonians are related by the congruence transformation 
+
+Heff  
+
+> P
+
+(k) = SP (k)1/2 h(k) SP (k)1/2, HA(k) = SA(k)1/2 h(k) SA(k)1/2 = M (k) Heff  
+
+> P
+
+(k) M †(k). (S6) Consequently, the generalized eigenproblems Heff  
+
+> P
+
+(k)cP = SP (k)cP Λ and HA(k)cA = SA(k)cAΛ share the exact dimension NAO × NAO and an identical eigenvalue spectrum Λ( k), while their generalized eigenvectors are linked bijectively through cA(k) = M −† (k) cP (k) = SA(k)−1/2SP (k)1/2cP (k), preserving generalized orthonormality: 
+
+c†
+
+> A
+
+(k)SA(k)cA(k) = c† 
+
+> P
+
+(k)SP (k)cP (k) = X†(k)X(k) = INAO , (S7) where X(k) = SP (k)1/2cP (k) = SA(k)1/2cA(k) is the common orthonormal eigenbasis of h(k). Moreover, unlike asymmetric Cholesky factorizations that depend on orbital ordering and break rotational equivariance, the HPD principal square roots SP (k)1/2 and SA(k)1/2 commute with every orthogonal real-spherical-harmonic representation 
+
+D(R) ( R ∈ O(3)), so D(R)SA(k)1/2D†(R) = SA(Rk)1/2 and identically for SP (k)1/2. The congruence map (S6) therefore strictly preserves E(3) equivariance of HA(R) for downstream equivariant neural networks while completely eliminating the first-order metric-mismatch error δΛ ∼ X†(S−1/2 
+
+> A
+
+SP S−1/2 
+
+> A
+
+− I)XΛ that would arise if Heff  
+
+> P
+
+(k) were paired directly with SA(k). 
+
+S2. COMPACT NUMERICAL ATOMIC-ORBITAL CONSTRUCTION 
+
+For species Z with cutoff radius rc and angular-momentum multiplicities nZl , the single-atom spatial orbital di-mension is dZ = P
+
+> l
+
+(2 l + 1) nZl . On a 513-point uniform radial grid over [0 , r c], we define the C2-continuous quintic smooth taper 
+
+f (r) = 1 − 10 t3 + 15 t4 − 6t5, t = clip 
+
+ r/r c − 0.70.3 , 0, 1
+
+
+
+. (S8) Candidate radial functions f (r)uPAW  
+
+> il
+
+(r)/r are first extracted from the native VASP PAW atomic reference datasets. Whenever nZl exceeds the number of bound partial waves or additional polarization shells are required, compactly supported Slater-type radial functions with geometrically decaying exponents are appended sequentially: 
+
+blj (r) = f (r)
+
+ rrc
+
+l
+
+exp 
+
+
+
+−(l + 2) 1 .6j rrc
+
+
+
+, j = 0 , 1, . . . (S9) Within each l channel, two-pass modified Gram–Schmidt orthonormalization is performed using the Simpson inner product ⟨ui|uj ⟩ = R rc 
+
+> 0
+
+r2ui(r)uj (r) d r, discarding nearly linearly dependent directions whose squared residual falls 14 below 10 −8 of its initial norm and fixing the sign of each accepted radial orbital to be positive at the peak of |ru (r)|.For two-dimensional slabs with vacuum-extended conduction states, outer shells are further mixed orthogonally with a diffuse Gaussian trial function gl(r; αg ) ∝ rle−r2/(2 α2 
+
+> g)
+
+f (r) chosen to maximize the minimum subspace projectability 
+
+pmin = min k λmin [V † 
+
+> e
+
+(k)Ve(k)] of the orthonormalized target-window projection Ve(k) = SP (k)−1/2Ae(k). 
+
+S3. SPECTRAL FILTERING, COMPLEMENT COMPLETION, AND OPERATOR DIAGNOSTICS A. Spectral-filtered Ritz projection and high-energy clipping 
+
+Let ˆhσ (k) = O(k)−1/2 eHσ (k)O(k)−1/2 be the self-adjoint PAW Hamiltonian on the full plane-wave space HPW (k)of dimension NPW (k), with complete orthonormal eigenbasis {| ˜un⟩ = O1/2Cnσ }NPW  
+
+> n=1
+
+and ordered eigenvalues 
+
+E1kσ ≤ · · · ≤ ENPW kσ , of which only the lowest Nb ≪ NPW bands are explicitly computed. Define the PAW-orthonormalized trial AO basis Ξ( k) = O(k)1/2Φ( k)SP (k)−1/2 ∈ CNPW ×NAO , which satisfies Ξ †Ξ = INAO and Ξ†ˆhσ Ξ = S−1/2 
+
+> P
+
+HP,σ S−1/2 
+
+> P
+
+≡ K0,σ (k). The orthonormalized band-projection matrix is Vσ (k) = SP (k)−1/2Aσ (k) = Ξ†U1: Nb , where U1: Nb = O1/2Cσ satisfies U † 
+
+> 1: Nb
+
+U1: Nb = INb .The smooth filter weights F (E)2 = β + w(E) in Eq. (7) of the main text are governed by physical energy scales referenced to the Fermi level EF and the target-window upper bound Emax win (typically EF +2 to EF +4 eV). Specifically, we set the filter center to Ec = max( EF + 6 eV , E max win + 2 eV) with Fermi–Dirac transition width ∆ b = 1 .0 eV, ensuring {1 + exp[( E − Ec)/∆b]}−1 > 0.88 throughout the target window E ≤ Emax win and < 0.05 for E > E c + 3∆ b.Above the target window, the upper band-cutoff floor Et = min k ENbkσ is paired with a C1 smoothstep taper width ∆d = 2 .0 eV, enforcing w(E) = 0 and w′(E) = 0 identically for all E ≥ Et so that band crossings across the highest computed band Nb introduce no reciprocal-space discontinuities. Setting the regularization floor to β = 0 .005 balances a 200-fold suppression of high-energy variational admixture against a globally bounded overlap condition number κ2(Gσ ) ≤ β−1 = 200, while the subsequent spectral clipping map uses onset Eclip = Emax win + 2 eV and width ∆clip = 2 .0 eV. Because w(En) = 0 identically for every uncomputed plane-wave eigenstate n > N b (Enkσ ≥ ENbkσ ≥ Et), inserting the complete plane-wave resolution of the identity PNPW  
+
+> n=1
+
+|˜un⟩⟨ ˜un| = IHPW folds the entire infinite orthogonal complement into the β floor without truncation: 
+
+Gσ (k) ≡ Ξ†F (ˆhσ )2Ξ = βΞ†Ξ + 
+
+> Nb
+
+X
+
+> n=1
+
+wnσ (Ξ †|˜un⟩)( ⟨˜un|Ξ) = βI NAO + Vσ diag( wnσ )V † 
+
+> σ
+
+, (S10) 
+
+Kσ (k) ≡ Ξ†F (ˆhσ )ˆhσ F (ˆhσ )Ξ = βΞ†ˆhσ Ξ + 
+
+> Nb
+
+X
+
+> n=1
+
+wnσ Enkσ (Ξ †|˜un⟩)( ⟨˜un|Ξ) = βK 0,σ + Vσ diag( wnσ Enkσ )V † 
+
+> σ
+
+. (S11) Since 0 ≤ wnσ ≤ 1 − β and 0 ⪯ Vσ V † 
+
+> σ
+
+= Ξ †U1: Nb U † 
+
+> 1: Nb
+
+Ξ ⪯ Ξ†Ξ = INAO , the filtered overlap moment obeys the uniform spectral bounds 
+
+βI NAO ⪯ Gσ (k) ⪯ INAO , κ2
+
+ Gσ (k) ≤ β−1 = 200 . (S12) Consequently, the filtered trial subspace eΞ = F (ˆhσ )Ξ retains full column rank NAO with no discarded orbital di-mensions, and symmetric L¨ owdin orthonormalization bΞ = eΞ Gσ (k)−1/2 remains globally well-conditioned, satisfies 
+
+bΞ† bΞ = INAO , and defines the Rayleigh–Ritz operator hσ (k) = bΞ†ˆhσ bΞ = G−1/2 
+
+> σ
+
+Kσ G−1/2 
+
+> σ
+
+.This construction strictly preserves target-space spanning while suppressing variational bias. For any target eigen-state |˜um⟩ contained in the trial span ( |˜um⟩ = Ξ vm with ∥vm∥2 = 1), F (ˆhσ )|˜um⟩ = F (Em)|˜um⟩ ∈ span( eΞ), so |˜um⟩
+
+remains an exact eigenstate of hσ (k) with eigenvalue Em for every β > 0; when |˜um⟩ carries a small high-energy or-thogonal leakage component above Ec, F (ˆhσ ) attenuates that component in Ξ by √β relative to F (Em) ≈ 1, reducing the squared high-energy variational admixture by a factor of β = 0 .005. Likewise, the subsequent C2 clipping map 
+
+fclip (hσ ) = Xσ fclip (Λ σ )X† 
+
+> σ
+
+[Eq. (11) of the main text] acts purely spectrally on the unchanged complete orthonormal eigenbasis Xσ (k) ( X† 
+
+> σ
+
+Xσ = INAO ). Because fclip (x) = x for all x ≤ Eclip with f ′
+
+> clip
+
+(E+clip ) = 1, f ′′ 
+
+> clip
+
+(E+clip ) = 0, and 15 
+
+f ′
+
+> clip
+
+(x) = sech 2[( x − Eclip )/∆clip ] > 0 for x > E clip , every eigenvector, every eigenvalue below Eclip , and the global eigenvalue ordering are strictly preserved, whereas unresolved high-energy modes during Fourier interpolation are bounded above by Eclip + ∆ clip .In numerical implementation for semilocal, collinear magnetic, and DFT+ U calculations, each spin channel σ and source wave vector k ∈ Ksrc is processed sequentially by evaluating Φ( k) via Eq. (2) of the main text, assembling 
+
+SP (k) = Φ †OΦ, Aσ (k) = Φ †OC σ , and HP,σ (k) via Eqs. (5)–(6), and transforming to the PAW-orthonormalized representations Vσ (k) = S−1/2 
+
+> P
+
+Aσ and K0,σ (k) = S−1/2 
+
+> P
+
+HP,σ S−1/2 
+
+> P
+
+. After evaluating the smooth energy weights wnσ 
+
+from Eq. (7), the moments Gσ (k) and Kσ (k) are formed via Eqs. (S10)–(S11) to obtain hσ (k) = G−1/2 
+
+> σ
+
+Kσ G−1/2 
+
+> σ
+
+and its eigendecomposition hσ (k) = Xσ Λσ X† 
+
+> σ
+
+. Applying fclip (Λ σ ) and pulling back through SA(k)1/2 via Eq. (12) yields 
+
+HA,σ (k) = SA(k)1/2Xσ fclip (Λ σ )X† 
+
+> σ
+
+SA(k)1/2, from which the sparse real-space Hamiltonian HA,σ (R) is obtained through the energy-origin-covariant Fourier transform of Eqs. (17)–(18) with η = EF .
+
+B. Window-protected polar orthonormalization and complement completion 
+
+For noncollinear spinor, SOC, and HSE06 hybrid-functional calculations, where an explicit local-potential op-erator action eHΦ is unavailable or involves nonlocal exact exchange, the orthogonal complement is reconstructed by solving a strictly convex constrained optimization problem. At each k ∈ Ksrc , let VT ∈ CNAO ×t denote the PAW-orthonormalized target-window projection columns ( σmin (VT ) = √pmin > 0) and VU ∈ CNAO ×(mk−t) the high-energy buffer columns ( mk = t + 2, extended locally to complete any degenerate multiplet within 10 −4 eV). Forming QT = polar( VT ) = VT (V † 
+
+> T
+
+VT )−1/2 yields the unique isometric minimizer of min Q†Q=It ∥Q − VT ∥F with col( QT ) = col( VT ) identically; deflating the buffer columns onto col( QT )⊥ via eVU = ( I −QT Q† 
+
+> T
+
+)VU (σmin ( eVU ) > 10 −6)and setting QU = polar( eVU ) then ensures Q† 
+
+> T
+
+QU = 0 and Q† 
+
+> U
+
+QU = Imk−t, so the band-ordered frame Q(k) = [ QT , Q U ]satisfies Q†(k)Q(k) = Imk while strictly protecting col( QT ) from buffer-induced rotations. Introducing any orthonor-mal basis Z(k) ∈ CNAO ×(NAO −mk) of col( Q(k)) ⊥ (Z†Z = I, Q†Z = 0, QQ † + ZZ † = INAO ), every Hermitian matrix 
+
+h(k) satisfying Eq. (14) of the main text admits the unique block-diagonal representation 
+
+h(k) = Q(k) E1: mk (k) Q†(k) + Z(k) h⊥(k) Z†(k), h⊥(k) = h†⊥(k) ⪰  Emkk + ∆ c
+
+I. (S13) Every target-window state in QT (k) is therefore an exact eigenvector of h(k) with exact plane-wave eigenvalue E1: t(k), completely decoupled from the complement block h⊥(k), whose spectrum is bounded below by Emkk + ∆ c > E tk
+
+(∆ c = 0 .1 eV). The product feasible set C = Q 
+
+> k∈Ksrc
+
+Ck defined by Eq. (S13) forms a closed convex subset of Hermitian matrix fields isomorphic to a Cartesian product of shifted positive-semidefinite cones. For any regularization weight γ > 0, the Hessian of the Voronoi smoothness functional Jloc [Eq. (15) of the main text] satisfies ∇2Jloc = (1 −γ)LVor +γI ⪰
+
+γI ≻ 0, where LVor ⪰ 0 denotes the gauge-covariant reciprocal-space graph Laplacian. Thus Jloc is γ-strongly convex with Lipschitz gradient constant Lgrad = γ + (1 − γ) P 
+
+> b
+
+wb ≤ 2 − γ < 2, guaranteeing a unique global minimizer 
+
+{h⋆(k)} ∈ C independent of initialization. Moreover, for any Hermitian iterate ˜h(k), its unique Frobenius-norm Euclidean projection onto Ck is given in closed form by eigendecomposing W = Z†˜hZ = UW diag( ωi)U † 
+
+> W
+
+, flooring ˜ωi = max( ωi, E mkk + ∆ c), and assembling ΠCk (˜h) = Q E 1: mk Q† + Z U W diag(˜ ωi) U † 
+
+> W
+
+Z†. (S14) Because Eq. (S14) depends solely on the orthogonal complement projector P⊥(k) = ZZ † = I − QQ † and is invariant under arbitrary unitary rotations Z 7 → ZU Z , both the optimization trajectory and the unique global minimizer h⋆(k)are strictly independent of the choice of complement basis Z(k) and converge linearly at rate O (1 − γ/L grad )r  for step size α ≤ 1/L grad .In numerical execution, after forming V (k) = SP (k)−1/2A(k) at each k ∈ Ksrc [preceded for spinor/SOC systems by the SU (2) spin-axis alignment of Eq. (S18) in 2 NAO space] and assembling Q(k) via Eq. (13) of the main text, we specify the reference baseline href (k) = η0I (η0 = EF + 20 eV) for single-mesh noncollinear/SOC reconstructions, or href (k) = hanc (k) = SA(k)−1/2Hanc  
+
+> A
+
+(k)SA(k)−1/2 obtained from a fine-mesh PBE spectral-filtered reconstruction (Sec. S3 A) for dual-mesh HSE06 calculations. Starting from h(0) (k) = Π Ck
+
+ href (k), projected gradient descent is 16 iterated on the difference field ∆ h(r)(k) = h(r)(k) − href (k) according to 
+
+g(r)(k) = 1 − γ
+
+2
+
+X
+
+> b
+
+wb
+
+∆h(r)(k) − Θ†
+
+> b
+
+∆h(r)(k + b)Θ b
+
+ + γ ∆h(r)(k), (S15) 
+
+h(r+1) (k) = Π Ck
+
+ h(r)(k) − α g (r)(k), (S16) with γ = 0 .01 and α = 1 /L grad until max k h(r+1) (k) − h(r)(k) F < 10 −8 eV. At convergence, single-mesh calcula-tions pull back HA(k) = SA(k)1/2h⋆(k)SA(k)1/2 and apply Eqs. (17)–(18) of the main text, whereas dual-mesh HSE06 calculations transform only the smooth coarse-grid correction SA(k)1/2∆h⋆(k)SA(k)1/2 on KHSE and superpose it onto Hanc  
+
+> A
+
+(R) via Eq. (16) of the main text.  
+
+> C. Operator consistency and split-mesh reconstruction
+
+Prior to projecting the direct PAW operator [Eqs. (5)–(6) of the main text], operator assembly accuracy is verified directly on the self-consistent VASP pseudo-wavefunctions Cσ (k) by evaluating the generalized eigenproblem residual max n ( eHσ − Enkσ O)Cnσ 2
+
+and Rayleigh-quotient deviation max n |C† 
+
+> nσ
+
+( eHσ − Enkσ O)Cnσ | over occupied and low-lying conduction bands. In collinear ferromagnetic Fe, Ni, and Co, maximum eigenproblem residuals are only 0 .164, 0.089, and 0 .334 meV, respectively, confirming accurate assembly of the local potential and spin-resolved PAW one-center strength matrix Dσ .For large unit cells sampled on coarse k meshes, we also tested a split-mesh scheme on 3 3-mesh monoclinic β-Ga 2O3
+
+that separates the fine-mesh direct operator HA, direct from the smooth, low-rank coarse-mesh spectral-filtering cor-rection ∆ HA = HA, eff − HA, direct . Because only ∆ HA is Fourier interpolated on the coarse 3 3 grid while exact short-range kinetic, local, and nonlocal components are preserved, the off-grid four-band RMS drops dramatically from 2138 .22 meV (whole-matrix interpolation of HA, eff ) to 9 .43 meV.  
+
+> D. Alternative eigenvalue calibration and symmetry reduction
+
+As an alternative benchmark to the spectral-filtered Ritz projection [Eqs. (8)–(10) of the main text], eigenvalues of the direct-operator generalized eigenproblem HP X = SP XΛ ( X†SP X = I) can be calibrated directly on the source mesh. Setting U = S1/2 
+
+> P
+
+X and M0 = X†A, we apply Gaussian energy filtering to the leading block N = min( NAO , N b)followed by polar decomposition to prevent band-index swapping across crossings: 
+
+Mij = M0,ij exp 
+
+
+
+− (λi − ¯λj )2
+
+2w2
+
+
+
+= LΣV †, W = LV †, (S17) where ¯λj is the mean Ritz energy within the corresponding degenerate multiplet and w = 1 eV. Defining the fully calibrated plateau size p = min( N, ⌈Ne/2⌉ + 8), linear ramp tj = min {1, (N − j)/ max(1 , N − p)}, and calibrated levels ˜λj = λj + tj (Ejk − λj ), pulling back gives HA(k) = SA(k)1/2 eU diag( ˜λ) eU †SA(k)1/2 with eU = U diag( W, I ). On 21 × 21 × 1 AB bilayer graphene across 32 off-grid k points, this calibration route achieves a four-band MAE of 14 .96 meV, whereas our spectral-filtered Ritz method further lowers it to 4 .79 meV. When only a finite-band spectral sum Hspec = A[E −ηI ]A† +ηS P is available, factoring SP = LL † and defining Q = polar( L−1A:m), T⊥ = I −QQ †, and 
+
+hspec = L−1Hspec L−† yields the controlled orthogonal-complement operator Hctl (k) = L[QE 1: mQ† + T⊥hspec T⊥]L†.For spinless time-reversal-invariant systems in a real spherical-harmonic basis, M (k) = M (−k)∗, so taking Re HA(R)cleanly eliminates residual imaginary numerical noise.  
+
+> E. Spinor alignment under arbitrary quantization axes
+
+In the window-first two-step polar orthonormalization [Eq. (13) of the main text], each source grid point k retains 
+
+mk = t + 2 bands with local degeneracy completion within a 10 −4 eV tolerance and enforces a minimum normalized singular value σmin > 10 −6. This pointwise construction avoids transitive degeneracy inflation across k points while preserving machine-precision covariance under arbitrary unitary rotations within the target and buffer subspaces. 17 For two-component noncollinear spinor and SOC calculations performed along a nontrivial VASP spin quantiza-tion axis ˆ s = ( x, y, z ), with azimuth α = atan2( y, x ) and polar angle β = atan2( px2 + y2, z ), left-multiplying the projection matrix by the SU (2) spinor rotation aligns all spinors uniformly to the global Cartesian axis (0 , 0, 1): 
+
+Uspin = U (α, β ) ⊗ INAO , U (α, β ) = e−iασ z /2 e−iβσ y /2. (S18) Rotating the quantization axis on diamond Si and noncollinear frustrated triangular Cr 3 and pulling back via Eq. (S18) yields maximum matrix-element differences in HA(k) below 1 .14 × 10 −7 and 9 .64 × 10 −8 eV, respectively, with strictly zero difference in Ss(k). 
+
+S4. SUPPLEMENTAL BENCHMARKS AND ABLATION STUDIES 
+
+All supplemental benchmarks in this section are performed on PW-PAW VASP calculations. 
+
+A. Plane-wave completeness and external-code comparisons 
+
+To verify numerically the completeness closure limit SP = AA † for A(k) = Φ †OC and SP (k) = Φ †OΦ [Eq. (3) of the main text], we diagonalized the entire finite plane-wave space ( Nb = 459 bands at a 300 eV cutoff) at the Γ point of VASP diamond Si. As the retained band count increases through 32, 96, 256, and 459, the closure residual 
+
+SP − AA † 
+
+> F
+
+/ ∥SP ∥F decays monotonically through 0 .00859, 0 .00482, 0 .000234, and 3 .80 × 10 −7, while the norm error of the η = 0 spectral-sum Hamiltonian relative to the full-spectrum limit drops from 9 .04% (32 bands) and 6 .79% (96 bands) to 0 .65% (256 bands) and vanishes identically at 459 bands. This controlled experiment confirms that finite-band spectral-sum error stems solely from missing high-energy plane-wave states, motivating the direct-operator complement floor K0 in Eq. (9) of the main text. Table S1 details the full same-source VASP comparisons against LOBSTER [21, 22], PAOFLOW [24, 25], and HPRO [26] on perturbed Si (Si5), AB-stacked bilayer graphene, and 2H bilayer MoS 2.
+
+TABLE S1. Detailed off-grid error comparisons (in meV) between this work and LOBSTER, PAOFLOW, and HPRO on identical VASP calculations and off-grid test meshes. System (source mesh) Reconstruction method Off-grid band error (RMS or MAE) Max error ∆ max Wf. residual RMS Perturbed Si Si5 (8 3) LOBSTER 24 .61 (RMS) 50 .78 —Perturbed Si Si5 (8 3) PAOFLOW 40 .84 (RMS) 165 .26 —Perturbed Si Si5 (8 3) This work 7.24 (RMS) 11 .62 258 .5AB bilayer graphene (21 2 × 1) LOBSTER 129 .66 (MAE) 2950 .63 —AB bilayer graphene (21 2 × 1) PAOFLOW 135 .61 (MAE) 1855 .46 —AB bilayer graphene (21 2 × 1) This work 6.16 (MAE) 82 .57 148 .72H bilayer MoS 2 (9 2 × 1) HPRO (unfiltered direct operator) 89 .61 (RMS) 138 .58 1094 .02H bilayer MoS 2 (9 2 × 1) HPRO + our spectral filter 3.54 (RMS) 14 .98 121 .02H bilayer MoS 2 (9 2 × 1) This work (PAW spectral-filtered) 2.76 (RMS) 8.69 221 .0
+
+B. Magnetic, correlated, spin-orbit, and hybrid-functional benchmarks 
+
+Tables S2 and S3 report the complete numerical metrics corresponding to Figs. 3(b) and 3(c) of the main text, including wavefunction action residuals for magnetic and correlated systems as well as single-mesh and maximum single-state errors for HSE06 hybrid-functional calculations. 
+
+C. Basis conditioning and amorphous supercell projectability 
+
+Figure S1(b) and Table S4 present ablation tests for wide-gap MgO under VASP HSE06. Appending an extra 4 f
+
+shell on both Mg and O expands the unit-cell dimension from 26 to 40 orbitals, degrading the maximum off-grid overlap 18 
+
+TABLE S2. Off-grid reconstruction errors (in meV) for representative ferromagnetic metals, strongly correlated DFT+ U oxides, and a noncollinear SOC magnet from VASP PW-PAW calculations, corresponding to Fig. 3(b) of the main text. System Physical regime Band RMS Max error ∆ max Wf. residual RMS bcc Fe Collinear FM metal 4.12 12 .64 54 .7fcc Co Collinear FM metal 4.49 13 .82 52 .3fcc Ni Collinear FM metal 4.67 15 .11 53 .9ZnO 3d DFT+ U 1.90 4.12 16 .8NiO AFM 3 d DFT+ U 0.96 1.93 15 .0MnO FM 3 d DFT+ U 1.30 3.01 17 .9CeO 2 4f DFT+ U 3.00 8.35 90 .5Triangular Cr 3 Noncollinear + U +SOC 4.79 11 .06 157 .8TABLE S3. Off-grid band RMS and maximum errors ∆ RMS /∆max (in meV) for VASP HSE06 hybrid-functional calculations across reconstruction methods, corresponding to Fig. 3(c) of the main text. System (mesh) LOBSTER PAOFLOW Single-mesh Dual-mesh (ours) GaAs (4 3) 107 .0/365 .4 73 .6/205 .8 13 .7/52 .9 2.74 /11 .87 GaAs (5 3) 48 .5/197 .8 22 .9/75 .7 5.4/30 .4 1.71 /6.68 Si (4 3) 142 .8/422 .5 78 .9/222 .7 49 .7/235 .1 9.97 /38 .23 Si (5 3) 325 .6/2090 .6 54 .0/351 .8 23 .8/119 .3 8.03 /28 .62 MgO (4 3) 2619 .5/12249 61 .9/172 .3 Rank-def. 3.05 /12 .14 MgO (5 3) 1141 .1/6538 .2 147 .4/985 .1 Rank-def. 2.06 /8.22 
+
+condition number κmax (SA) from 374 .9 to 1999 .0; amplification of interpolation noise through S−1/2 
+
+> A
+
+inflates the off-grid band RMS to 490 .37 meV. Maintaining the well-conditioned 26-orbital compact basis with window-first two-step polar orthonormalization [Eq. (13) of the main text] simultaneously achieves an off-grid band RMS of 2 .06 meV and a wavefunction residual of 23 .77 meV. Across the four 160-atom collinear spin-polarized amorphous Ga 2O3 host and defect supercells ( ∼ 2400 orbitals per spin) shown in Fig. S1(a), our double-ζ polarized basis maintains minimum band-edge four-state projectabilities of 99 .44%–99 .56% in both spin channels. 
+
+D. Energy-reference gauge and machine-learning benchmarks 
+
+Table S5 lists the coupled-strain Si energy-reference gauge data plotted in Fig. 4(d) of the main text, and Ta-ble S6 provides the full 384-structure end-to-end MLH learning-curve and HSE06 complement-intrusion diagnostics corresponding to Figs. 4(a)–4(c) of the main text. 19 Host VGa Se i Se Ga Off-Γ 
+
+98.75 99.00 99.25 99.50 99.75 Minimum projectability  pmin  (%) 
+
+a Amorphous Ga 2O3  
+
+> Single-ζDouble-ζpolarized
+> Joint 1 buf. Joint 2 buf. Window-first +4 f
+> shell
+
+10 0
+
+10 1
+
+10 2
+
+> Off-grid error (meV)
+
+b MgO HSE06 ablation 
+
+> Band RMS Wavefunction residual
+
+FIG. S1. (a) Minimum band-edge projectability pmin across 160-atom spin-polarized amorphous Ga 2O3 host and defect su-percells for single-ζ and double-ζ polarized bases. (b) HSE06 off-grid band errors and wavefunction residuals in MgO across polar-orthonormalization schemes and +4 f basis augmentation. TABLE S4. Off-grid band errors, wavefunction residuals (in meV), and maximum geometric-overlap condition numbers 
+
+κmax (SA) for wide-gap MgO (10 3 PBE anchoring 5 3 HSE06) across polar-orthonormalization schemes and basis sizes. Orthonormalization and basis setup Band RMS Max error ∆ max Wf. residual RMS κmax (SA)Joint polar (1 buffer band, 26 AO) 10 .65 102 .87 24 .41 374 .9Joint polar (2 buffer bands, 26 AO) 1.84 7.60 79 .30 374 .9Window-first polar (this work, 26 AO) 2.06 8.22 23 .77 374 .9Overcomplete +4 f shell (joint polar, 40 AO) 490 .37 3268 .55 — 1999 .0TABLE S5. Direct reconstruction errors, cross-configuration real-space matrix-element prediction errors, and off-grid band prediction RMS errors (in meV) on unseen coupled-strain Si configurations under different energy-reference gauges. Test config. Direct AO RMS / Max Matrix RMS(∆ HA) Unperturbed ref. RMS Floating HA − EF SA RMS Fixed VASP HA RMS Config. 1 (Si5) 7.24 /11 .62 1.39 (0 .63%) 178 .09 108 .72 10 .17 Config. 2 (Si6) 8.91 /27 .42 0.75 (0 .34%) 119 .41 27 .07 18 .36 Config. 3 (Si7) 9.11 /24 .23 1.33 (0 .60%) 158 .55 111 .34 20 .76 Config. 4 (Si8) 9.01 /20 .16 0.95 (0 .43%) — — 9.13 Config. 5 (Si9) 8.66 /25 .96 0.71 (0 .32%) — — 11 .39 TABLE S6. End-to-end MLH off-grid band RMS errors (in meV), matrix-element MAEs, and W -point complement-intrusion diagnostics across the three 128-structure perturbed VASP datasets. Dataset and label Model / training size In-domain RMS Extrap. RMS Matrix MAE W band-5 RMS W intrusions MoS 2 (PBE) Direct AO label 3.31 3.25 — — —MoS 2 (PBE) Equilibrium HA, 0 92 .12 148 .83 3.39 — —MoS 2 (PBE) 6D linear response 5.72 9.52 0.58 — —MoS 2 (PBE) HamGNN ( Ntrain = 18 /40 /80) 4.86 /3.80 /3.29 7.95 /5.70 /3.72 0.35 — —CsPbI 3 (PBE) Direct AO label 2.93 3.15 — — —CsPbI 3 (PBE) Equilibrium HA, 0 110 .68 153 .13 0.98 — —CsPbI 3 (PBE) 6D linear response 3.79 5.29 0.22 — —CsPbI 3 (PBE) HamGNN ( Ntrain = 18 /40 /80) 3.07 /2.90 /2.93 3.75 /3.58 /3.43 0.12 — —Si (HSE06, conventional) HamGNN ( Ntrain = 20 /40 /80) 76 .9/60 .6/33 .1 1392 .0/410 .6/317 .3 0.75 1416 .9 11 /24 Si (HSE06, no locality) HamGNN ( Ntrain = 20 /40 /80) 183 .3/158 .2/157 .7 214 .5/190 .0/202 .8 0.26 695 .5 2/24 Si (HSE06, this work) Direct AO label 13 .47 11 .98 — 10 .8 0/24 Si (HSE06, this work) HamGNN ( Ntrain = 20 /40 /80) 12 .88 /12 .71 /12 .76 12 .58 /12 .51 /13 .17 0.16 12 .3 0/24

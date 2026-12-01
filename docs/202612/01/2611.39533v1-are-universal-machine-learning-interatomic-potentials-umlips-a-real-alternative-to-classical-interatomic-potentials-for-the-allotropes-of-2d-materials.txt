@@ -1,0 +1,853 @@
+Title: Are universal machine learning interatomic potentials (uMLIPs) a real alternative to classical interatomic potentials for the allotropes of 2D materials?
+
+URL Source: https://arxiv.org/pdf/2611.39533v1
+
+Published Time: Tue, 01 Dec 2026 03:29:18 GMT
+
+Number of Pages: 44
+
+Markdown Content:
+# Are universal machine learning interatomic potentials (uMLIPs) a real alternative to classical interatomic potentials for the allotropes of 2D materials? 
+
+## Marcin Ma´ zdziarz *
+
+*Institute of Fundamental Technological Research Polish Academy of Sciences, Pawi´ nskiego 5B, Warsaw, 02-106, Poland. Corresponding author(s). E-mail(s): mmazdz@ippt.pan.pl; 
+
+Abstract 
+
+Specialized machine-learning interatomic potentials (sMLIPs) have not per-formed well in describing two-dimensional (2D) material allotropes, indicating limited transferability in this domain. Comparisons of interatomic potentials typically focus on calculating the mean absolute error (MAE) against datasets derived from density functional theory (DFT) calculations, rather than assessing the physical correctness of the predictions or whether they satisfy Neumann?s principle. Would universal machine-learning interatomic potentials (uMLIPs) perform better in this context? Furthermore, how does their computational cost on a CPU compare with that of classical interatomic potentials? 
+
+Keywords: Interatomic potentials, Machine learning interatomic potentials, 2D materials, Mechanical properties, Neumann’s Principle 
+
+# 1 Introduction 
+
+In recent years, there has been significant progress in the development of machine learning interatomic potentials (MLIPs) [1–4]. While the most potentials in the earlier stages were specialized for specific compounds or elements, universal machine learning interatomic potentials (uMLIPs) are gaining popularity because they can be applied to any compound or element. A serious drawback of specialized MLIPs (sMLIPs) was 1arXiv:2611.39533v1 [cond-mat.mtrl-sci] 29 Nov 2026 their poor universality/transferability to describe phases of a given compound or ele-ment that were not included in the training process, as well as problems with correctly mapping the required symmetry of the tensor physical properties, meaning the failure to satisfy Neumann’s principle. For example, it has been found that for some sMLIPs (TurboGAP, GAP20, PANNA) parameterized for carbon [5], the binding energy vs nearest-neighbor distance for certain structures exhibit non-physical oscillatory behav-ior. For 2D MoS 2, the sMLIP (SNAP) did not distinguish between the T and the T’ phases [6]. For silicene (2D Si) and for stanene (2D Sn), some sMLIPs (qSNAP, SO(3), DP-PBE, DP-SCAN, RANN, MTP) did not reproduce the correct symmetry of certain structures [7, 8]. Furthermore, some sMLIPs (ACE, SNAP, POLY, RANN, DP-SCAN, MTP) failed to reproduce the required isotropy of the stiffness tensor for germanene (2D Ge) and stanene (2D Sn), thereby violating Neumann’s principle [8, 9]. Universal machine learning interatomic potentials (uMLIPs) are broad-coverage foundation models trained on millions of diverse chemical structures, mostly 3D, to span much of the periodic table. In contrast, specialized MLIPs (sMLIPs) are tightly focused, custom-built models trained exclusively on specific chemistries or targeted applications (like a single alloy or specific surface reaction). Various uMLIPs differ in their approach to representing atomic environments [1–4]. Regardless of architectural details they are pre-trained on millions of DFT configurations from datasets like the Materials Project [10], Alexandria [11], or OMat24 [12]. It’s relatively easy to find publications comparing the performance of different MLIPs. To name a few. The absolute errors in energy and force for five different MLIPs were compared using their own DFT dataset for LiAlO 2 in [13]. For a set of 800 molecules and dimers derived from DFT calculations, the mean absolute error (MAE) of energy differences was calculated for 15 uMLIPs, and their speed and memory requirements on a GPU were estimated in [14]. Four uMLIPs were benchmarked [15] against theoretical data (isotropised bulk modulus, shear modulus, Young’s modulus, and Poisson’s ratio) for nearly 11,000 elastically stable materials from the Materials Project [10] database using mean absolute percentage error (MAPE). In a subsequent paper [16], based on a dataset comprising 201 organic molecules adsorbed on zinc slabs, four successive uMLIPs were compared in terms of adsorption energy accuracy and fidelity in reproducing the adsorption configuration using the mean absolute error (MAE) and root mean squared error (RMSE) metrics. The authors of the study [17] presented a systematic benchmark of nine state-of-the-art uMLIPs and three legacy models through evolutionary crystal structure prediction using RMSE metrics. Addi-tionally, there are even special platforms dedicated to this. CHIPS-FF (Computational High-Performance Infrastructure for Predictive Simulation-based Force Fields) [18] allows for the comparison of the mean absolute error for various uMLIPs, calculated with respect to JARVIS-DFT 3D data [19], for scalar properties such as the lattice constants (a, b and c), volume, bulk modulus, and the C 11 and C 44 components of the elasticity tensor, phonon spectra, defect formation energies, surface energies. Related: Matbench Discovery [20], MOFSimBench [21], MLIPAudit [22]. There are relatively few comprehensive comparisons of the performance of classical potentials with uMLIPs. If such comparisons can be found at all, they are highly selec-tive due to the classical potentials chosen for comparison with uMLIPs [21]. It is not 2always true that uMLIPs achieve better accuracy than classical potentials. To give a few examples. The PBE-MACE-FT uMLIP model [23] does not offer a more accurate description of the mechanical response of pure graphene than the classical AIREBO potential. Both the GRACE-2L and MACE-MP0 foundational models [24] perform worse than the classical Stillinger?Weber and Kolmogorov?Crespi models in terms of absolute residual energy per atom for the MoS 2/WSe 2 bilayer. The surface energy pre-dictions relative to DFT for 2H- and 3R-MoS 2 are worse for MACE-MP-0 and CHGNet uMLIPs [25] than for ReaxFF and Stillinger?Weber potentials. Six uMLIPs and one classical Universal Force Field (UFF) were compared in terms of adsorption energy errors and interaction energy errors for the modeling of deformation of metal-organic frameworks [26]. It was concluded that CHGNet and MACE-MPA-0 outperformed the classical UFF model. The other uMLIP models, namely M3GNet, MACE-MPA-0, and eSEN, performed similarly to or worse than UFF. For boron clusters and icosa-hedral boron crystals [27], the machine-learning force fields MACE-MP-0, PFP v7.0.0 and SevenNet-MF-OMPA generally outperformed the ReaxFF potentials in terms of both structure and energy for this test set. However, in a few cases, these force fields produced structures with unrealistically short B?B bond lengths and absurdly neg-ative energies. Therefore, although these potentials show great promise, they should be used with more caution than ReaxFF and would probably benefit from refinement using pathological structure. Traditional potentials generally produce well-shaped, smooth energy landscapes with physically meaningful curvature. This ensures stable force calculations and prevents erratic energy fluctuations that can lead to simulation instabilities. Empirical interatomic potentials encode fundamental physical principles that purely data-driven MLIPs often struggle to learn consistently from finite training data sets [28]. When comparing the performance of potentials for the properties of materials, the fact that these are often tensor quantities is often overlooked. To illustrate, the elastic constants are not independent entities, but rather components of the stiffness tensor. This imposes mutual constraints on them related to the required symmetry and compliance with the Neumann’s Principle. Scalar quantities such as energy and lattice constants are often compared, while for tensor quantities, scalar averages such as the bulk modulus or shear modulus are used. The UniFFBench framework [29] evaluates six state-of-the-art uMLIP models for lattice constants and only five elastic constants, bulk, shear and Young’s modulus for the experimental 3D mineral dataset (MinX) using the mean absolute percentage error (MAPE) metric. A similar analysis, but limited only to three elastic constants, was conducted in [30] for nine uMLIPs against consistent AIMD reference data for five binary and two high-entropy (HE) 3D carbides. The elastic constants and the lattice parameters for β-Sn obtained from the five first-principles-based settings (DFT/PBE and four PFP uMLIPs modes) and the three MEAM potentials were compared with the experimental reference values [31]. Only one uMLIP has a lower MAPE for elastic constants than the best MEAM potential. Most interatomic potentials and comparisons are related to three-dimensional (3D) materials, and far fewer involve two-dimensional (2D) materials, especially since 3uMLIPs exhibit degraded performance when applied to systems of reduced dimension-ality compared to 3D bulk compounds [32]. These exceptions include Uni2D [33] within the MatterSim framework, which uses the C2DB database [34]. Unfortunately, here as well, scalar quantities?the effective longitudinal modulus and shear modulus?are used for property prediction. Classical interatomic potentials rarely yielded non-physical results, such as those that violate the Neumann’s principle and generally demonstrated a lower mean abso-lute percentage error (MAPE) and significantly better overall performance than specialized machine learning interatomic potentials (sMLIPs). The objective of this study is to examine if the universal machine learning interatomic potentials (uMLIPs) exhibit the same limitations as sMLIPs. 
+
+# 2 Methodology 
+
+All structural and mechanical reference data (Value DFT ) for 2D MoS 2, Si, Ge, and Sn, i.e., lattice constants, average bond length, average structure height, average cohesive energy, 2D elastic constants, and 2D Kelvin moduli [35] are derived from DFT [36–39] calculations in previous studies [6–9]. The same properties determined for the best-performing classical interatomic potentials using molecular statistics (MS) and the Large-scale Atomic/Molecular Massively Parallel Simulator (LAMMPS) [40] are taken from the same studies. Using a computational methodology analogous to that for clas-sical potentials, for the universal machine learning interatomic potentials (uMLIPs) analyzed and listed in Section 2.2, a GUI (uMLIP-Interactive) [41] for running sim-ulations with uMLIPs ? MACE, CHGNet, Nequix, SevenNet, Orb-v3, MatterSim, UPET, GRACE and the Python atomic simulation environment (ASE) [42] - was used to determine the aforementioned properties and denoted here as (Value potential ). The representatives of seven uMLIP families were analyzed. Some families of the UMLIPs include different versions of them. For instance, there are four versions of MACE and two versions of SevenNet. All 11 uMLIPs for MoS 2 were analyzed, and a pres-election process was conducted to choose the best uMLIP from each family. In the main manuscript, and also for the purpose of providing a overall summary, only one representative uMLIP from each of the seven families was selected. All calculations performed here are in binary64 (double-precision floating-point/FP64) precision. This is because, for standard molecular dynamics trajectories, single precision is sufficient; however, it should be clearly noted that for molecular statics, compilation using dou-ble precision is necessary; see [43, 44]. In analyzing the structural properties obtained, the Open Visualization Tool (OVITO) [45] was also used. A two-step procedure was applied to estimate the computational cost of using the interatomic potentials under study. First, a serial version of LAMMPS (Stable Release from 22 Jul 2025) was compiled with the Intel compiler version 2025.0.0 on a cluster equipped with an Intel Xeon Platinium 8268 processor, 192 GB of RAM and AlmaL-inux. In addition to the classical potentials examined, the CPU version of the universal machine learning interatomic potential MACE was also installed in LAMMPS. The other uMLIPs analyzed either do not have a CPU version for LAMMPS or do not operate properly. First, a series of classical molecular dynamics (MD) simulations were 4performed (several hundred atoms and 1000 time steps, NVE-microcanonical ensem-ble). Using LAMMPS’ built-in function timesteps/s , the relative computational cost, normalized to the lowest value, was estimated for a given potential. In the second step, for smaller but analogous tasks to those in the first step, the computational cost of the remaining examined uMLIPs was estimated relative to the MACE potential using the uMLIP-Interactive tool and a laptop. Because MD calculations scale linearly with task size, the relative performance measured per atom and time step is transferable. 
+
+## 2.1 Performance metrics 
+
+When comparing the performance of different interatomic potentials, it is worth saying a few words about the metrics used for this purpose, particularly those recently applied to MLIPs. The most common metrics are probably mean absolute error (MAE) and root mean square error (RMSE) [22, 46–48]: MAE = 1n
+
+> n
+
+∑
+
+> t=1
+
+∣∣Value DFT − Value potential ∣∣, (1) RMSE = 
+
+√√√√ 1n
+
+> n
+
+∑
+
+> t=1
+
+(Value DFT − Value potential )2, (2) which are calculated for energies, atomic forces, and sometimes also for stresses. The typical units of measurement for MAE E,F,S and RMSE E,F,S are meV/atom or eV/atom for energy, meV/˚ Aor eV/˚ A for forces, and GPa or meV/˚ A3 for stresses, respectively. When we say that a given error is small, we need to relate it to some value, preferably a physical property. Forces and stresses are not physical properties; they are responses to displacement and strain, respectively. In fact, only the energy error measure can be linked to the physical property, i.e., the cohesive energy. How-ever, a problem arises here regarding the reference level because the cohesive energy ranges from ∼0.1 eV/atom for van der Waals (vdW) crystals to ∼10 eV/atom for tung-sten (W), a difference of two orders of magnitude. The elastic constants of different materials can differ by two orders of magnitude, for instance, between lithium and diamond [49]. This implies that stresses and forces for identical strains can differ by a similar amount. It has been observed [50] that MLIP frameworks perform well within the scope of known chemistry and physics, but struggle when the training data is not representative of the real-world situation. This is largely because they provide an approximate representation of the underlying bonding physics in molecular systems by interpolating within the range of the training data. For rare configurations in typical datasets, standard mean-error objectives such as MAE or RMSE may not accurately reflect practical performance. These losses average over dominant near-equilibrium configurations and can mask catastrophic failures in regions of configuration space that are rare but physically important. Therefore, models with low average errors may still fail to accurately reproduce key atomistic phenomena. In some cases [22, 46], benchmark test results are included in model publications and are used to evaluate physical and chemical properties, usually scalar ones [51–54], based on DFT results or experimental data, typically tailored to specific applications. 5Researchers have also tried to create standard benchmarks to compare models so that they can be used for practical tasks, such as Matbench Discovery [20], MOFSim-Bench [21], MLIPAudit [22]. Probably the most popular one here, Matbench Discovery, contains 13 separate ML tasks spread across 10 datasets [55]. Unfortunately, these benchmarks are also based on the MAE and RMSE metrics and take into account only scalar physical properties. To the best of my knowledge, no benchmarks take Neumann’s Principle into account, do not verify whether the calculated properties are consistent with the crystal symmetry, and generally do not evaluate the tensor properties of the calculated quantities. The data thus determined were then taken as reference results and marked as Value DFT . The same data were then computed by classical molecular statics (MS), as outlined in the Section 2, and the ten interatomic potentials enumerated in Subsec-tion 2.2. These results were then marked as Value potential . Having reference data and those from the MS calculations, the total mean absolute percentage error (MAPE) is specified: MAPE = 100% n
+
+> n
+
+∑
+
+> t=1
+
+∣∣∣∣
+
+Value DFT − Value potential 
+
+Value DFT 
+
+∣∣∣∣ , (3) which allows us to quantify the analyzed interatomic potentials. The use of MAPE as a measure of error requires some comment. The measure is quotient in nature, which excludes reference values close to or equal to zero. For this reason, the average height had to be excluded for the flat structures, since all other reference quantities are significantly different from zero. It is well known that different quantities calculated by DFT have different errors with respect to experimental data, and so, for example, lattice constants are in better agreement with measured ones than elastic moduli or elastic constants. In order to take into account the fact of different accuracy of the calculated quantities, some authors [56] propose the introduction of weights in the error measures for these DFT-calculated quantities, the smaller the error the larger the weight. Unfortunately, the choice of these weights is arbitrary and biased. However, it seems reasonable to divide the total mean absolute percentage error (MAPE) into the structural mean absolute percentage error (MAPE S), where only structural properties, i.e. lattice parameters, average bond length and average height are considered, and the mechanical mean absolute percentage error (MAPE M), where only elastic properties and cohesive energy are considered. To provide an overall estimate of the performance of the potentials under analysis, we also introduce the aggregated total (MAPE A) as a weighted average for all 19 allotropes (3 MoS 2, 5 Si, 4 Ge and 7 Sn) and its 12 properties (4 structural + 8 mechanical) and similarly to before (MAPE SA) and (MAPE MA). 
+
+## 2.2 Interatomic Potentials 
+
+The parametrizations of the classical potentials enumerated hereafter were obtained from the NIST Interatomic Potentials Repository [57] and/or from LAMMPS code sources and/or through the assistance of the authors of the aforementioned publica-tions. Access to all uMLIPs was made possible by the uMLIP-Interactive tool [41]. In 6LAMMPS on a CPU, the MACE uMLIP uses the interatomic potential style (pair style mace) to run MACE machine learning models. 1. MACE-MP-0b2 (large) [58]: MACE is Higher Order Equivariant Message Pass-ing Neural Networks for Fast and Accurate Force Fields, using MPTrj Training Set, large variant 
+
+• MACE-MP-0b2 (small) [58]: MACE, using MPTrj Training Set, small variant 
+
+• MACE-MPA-0 (medium) [58]: MACE, using MPTrj + sAlex (Subsampled version of the Alexandria dataset) Training Set, medium variant 
+
+• MACE-MATPES-r2SCAN-0 (medium) [58]: MACE, using MATPES-r2SCAN Training Set, medium variant 2. MatterSim-v1.0.0-5M [59]: MatterSim is models based on the M3GNet archi-tecture, using MatterSim Training Set, large variant 3. CHGNet-0.3.0 [60]: CHGNet is pretrained universal neural network potential for charge-informed atomistic modeling, using MPTrj Training Set, default variant 4. Nequix-MP-1 [61]: Nequix is a compact E(3)-equivariant potential, using MPTrj Training Set, default variant 5. SevenNet-L3I5 [62]: SevenNet is a graph neural network (GNN)-based inter-atomic potential based on Nequix, using MPTrj Training Set, improved variant 
+
+• SevenNet-0 [62]: SevenNet, using MPTrj Training Set, default variant 6. ORB-v3 Conservative OMAT [63]: ORB is a Graph Network Simula-tor (GNS) augmented with a smoothed graph attention mechanism, using MPtrj+Alex+OMat24 Training Set [10–12], improved variant 7. PET-MAD [64]: PET-MAD is model based on the Point Edge Transformer (PET) architecture, using OMat24 Training Set, default variant . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8. SW2016-MoS 2 [65]: SW is the Stillinger-Weber potential fitted to lattice param-eters, distance between two chalcogen atoms and elastic constants for SL 1H-MoS 2
+
+obtained from DFT calculations 9. REBO-MoS 2 [66, 67]: REBO is the reactive many-body potential fitted to struc-ture and energetics of Mo molecules, 3D Mo crystals, 2D Mo structures, small S molecules, and binary Mo-S crystal structures 10. MEAM2011-Si [68]: MEAM is spline-based modified embedded-atom method potential for Si fitted for silicon interstitials 11. SW1985-Si [69]: SW is the Stillinger-Weber potential fitted to solid and liquid forms of Si 12. SW1986-Ge [70]: SW is the Stillinger-Weber potential fitted to cohesive energy and elastic constants of 3D germanium 13. MEAM2018b-Sn [71]: MEAM is the modified embedded atom method poten-tial whose parameters were optimized based on the force-matching method using the density functional theory (DFT) database of energies and forces of atomic configurations of tin under different conditions 73 Results 
+
+All the results for the analyzed potentials, uMLIPs, and classical ones for the 19 struc-tures (3 MoS 2, 5 Si, 4 Ge and 7 Sn) and its 12 properties (4 structural + 8 mechanical) are all gathered in the Supporting Information. For MoS 2 in Tables 7-9, for silicene in Tables 10-14, for germanene in Tables 15-18 and for stanene in Tables 19-25. The summary results can be found in Table 26, and the relative performance measure-ments for the analyzed potentials in molecular dynamics calculations are presented Table 27. For the MACE uMLIP family, the MACE MP-0b2 (large) model had the best performance. For the SevenNet family, it was the SevenNet L3I5 model, see Table 9 for more information. From now on, only these two models will be featured in the main text. The first step is to analyze the aggregate results for each of the substances under consideration. The total mean absolute percentage error ∑MAPE 3MoS 2 for the three primary polymorphs of two-dimensional molybdenum disulfide (2D MoS 2) was obtained by the classical REBO (104.840) potential, slightly ahead of MACE uMLIP (106.435). The ORB uMLIP (1.746) best replicated pure structural properties, while the MACE (183.3) best replicated pure mechanical properties, see Table 1. The total mean absolute percentage error ∑MAPE 5Si for the five polymorphs of silicene (2D Si) was obtained by the classical MEAM (82.553) potential, slightly ahead of MACE 
+
+uMLIP (84.601). The ORB uMLIP (13.58) best replicated pure structural properties, while the MACE (157.409) best replicated pure mechanical properties, see Table 2. The total mean absolute percentage error ∑MAPE 4Ge for the four polymorphs of germanene (2D Ge) was obtained by the SevenNet uMLIP (46.607) potential. The 
+
+ORB uMLIP (11.469) best replicated pure structural properties, while the SevenNet 
+
+(96.332) best replicated pure mechanical properties, see Table 3. The total mean abso-lute percentage error ∑MAPE 7Sn for the seven polymorphs of stanene (2D Sn) was obtained by the MatterSim uMLIP (200.270) potential. The ORB uMLIP (12.919) best replicated pure structural properties, while the Nequix (235.242) best replicated pure mechanical properties, see Table 4. The aggregated total mean absolute percent-age error ∑MAPE A as a weighted average for all 19 allotropes (3 MoS 2, 5 Si, 4 Ge and 7 Sn) was obtained by the Nequix uMLIP (117.269) potential. The ORB uMLIP (11.024) best replicated pure structural properties, while the MACE (203.545) best replicated pure mechanical properties, see Table 5. As you can see, modeling mechan-ical properties is much more difficult than modeling structural properties. Since the stiffness tensor is the second derivative of energy with respect to strain, using the Hes-sian when optimizing the potential [72] might improve its performance with regard to mechanical properties. The error measures provided are only a rough estimate of the quality of the ana-lyzed potentials; they do not reflect the physical correctness of the results obtained. Averages obscure the details. For 2D MoS 2, the ORB , PET-MAD and Nequix 
+
+uMLIPs generally could not reproduce the required isotropy of the elasticity ten-sor correctly, see Tables 7-8. For silicene, the CHGNet , ORB , PET-MAD and 
+
+Nequix had the same problems with satisfying Neumann’s principle, see Tables 10-14 and Nequix uMLIP reproduced a flat structure, not a proper low-buckled one, 8see Table 11. For germanene, the CHGNet and PET-MAD had the same prob-lems with the required isotropy of the elasticity tensor, see Tables 15-18. For stanene, the CHGNet , SevenNet , ORB and PET-MAD had the same problems with the required isotropy of the elasticity tensor, see Tables 19-25. Additionally CHGNet 
+
+and ORB uMLIP did not reproduce the correct symmetry of the low-buckled (LB) polymorph (a 6 =b), see Table 20. The CHGNet uMLIP incorrectly indicates a lack of mechanical stability of high-buckled (HB) phase, see Table 21. Only two uMLIPs, namely MACE and MatterSim , never showed non-physical results for all 19 struc-tures, and they are more recommendable than Nequix , even though Nequix had a lower aggregated total mean absolute percentage error. If we look at the average performance of the best-selected classical potentials versus uMLIPs (Table 5), we do not see any particular advantage of the latter under the methodology used. Most uMLIPs perform worse than classical potentials and often have trouble satisfying Neu-mann’s principle, meaning they are unable to produce physically correct results. For the specific materials discussed here, namely MoS 2 and 2D Si, the classical potentials, specifically REBO and MEAM , proved to be the best. Classical potentials have not been optimized for a large number of structures or features; most often, they are lim-ited to a single phase. However, unlike uMLIPs, they have physics encoded within them, and this is the reason for their resistance to non-physical predictions. Since the performance of potential analysis takes into account 12 properties (4 structural and 8 mechanical), we can also estimate the expected average relative error per property. We can expect an error ranging from 3 to 14 % for the analyzed interatomic potentials for structural properties and from 25 to 75 % for mechanical properties. Now, let’s consider the cost of using classical potentials and uMLIPs in molecular calculations, see Table 6. A comparison of the intrinsic computational complexity of the potentials themselves on a single CPU core, without hardware interference, seems to be the most reliable because it measures pure sequential complexity. First, let’s consider a structure consisting of a single type of atom, namely Si. The same is true for Ge and Sn. We can see that the computational cost for uMLIPs here is 10 3?10 5
+
+higher than for classical potentials. The lowest overhead is for MatterSim (990), and the highest is for the large model of Mace (65,000). A 6.5-fold difference in overhead is seen between the large and small MACE models. For the two-element structure MoS 2, the overhead approximately doubles, and REBO is 13 times slower than the classical Stillinger?Weber ( SW ) potential. A difference in the same order of magni-tude, ranging from 10 4 to 10 5, was observed between the classical EAM potential and the MACE-MP-0 uMLIP for cubic tungsten on a single CPU [73]. For 3D MoS 2,
+
+MACE-MP-0 and CHGNet uMLIPs were found to be more than 10 4 times slower than classical potentials when running on a 32-core processor [25]. It is worth noting that the situation is similar for GPUs, and on a single NVIDIA A100 GPU, the classic 
+
+EAM is approximately 23,000 times faster (more than 4 orders of magnitude) than the standard MACE in LAMMPS [74]. We should also keep in mind the memory requirements of uMLIPs. The author of CHGNet uMLIP [60] reported that memory bottlenecks occur when the number of atoms ranges from 6,250 to 14,700, depending on the hardware. Furthermore, based on his calculations, a single NVIDIA H100 GPU is estimated to be equivalent to approximately 500 CPU cores of an AMD EPYC 9Table 1: Structural and mechanical properties of SL 1T’-MoS 2 from molecular cal-culations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), aver-age bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT REBO MACE MatterSim CHGNet Nequix SevenNet ORB PET-MAD 
+
+a 5.751 5.563 5.939 5.870 5.763 5.918 5.686 5.755 5.799 b 3.177 3.245 3.222 3.149 3.215 3.178 3.212 3.172 3.143 
+
+−Ec 5.562 6.934 4.887 4.779 5.119 4.807 4.977 3.798 6.585 
+
+d 2.415 2.468 2.456 2.435 2.429 2.448 2.459 2.438 2.423 
+
+h 3.364 3.781 3.330 3.378 3.436 3.269 3.436 3.457 3.375 C11 68.1 56.8 105.0 130.2 125.6 117.9 134.2 147.2 153.5 C22 78.9 113.0 92.0 122.2 126.2 105.3 118.1 121.1 170.0 C12 18.2 23.1 49.6 45.8 55.6 45.1 55.8 53.5 52.5 C33 43.2 70.5 32.8 45.5 35.8 33.3 42.6 56.7 32.7 
+
+KI 90.9 121.3 147.7 171.8 181.6 156.3 181.3 186.0 213.6 
+
+KII 56.1 48.5 49.3 80.5 70.3 66.9 71.0 82.2 109.8 
+
+KIII 86.4 141.0 65.5 91.1 71.5 66.6 85.1 113.4 65.3 MAPE T’ 25.395 32.169 38.280 43.470 34.342 41.573 51.069 60.837 MAPE ST’ 5.000 1.840 1.040 1.033 1.783 1.557 0.984 0.646 MAPE MT’ 54.073 56.414 67.439 70.639 60.785 69.451 99.883 104.756 ∑MAPE 3MoS 2 104.840 106.435 144.024 183.360 120.122 153.305 145.986 181.081 ∑MAPE S3MoS 2 7.736 3.549 2.490 2.598 2.996 2.959 1.746 3.246 
+
+∑MAPE M3MoS 2 213.100 183.300 244.662 290.530 207.725 251.154 288.422 312.532 
+
+9554 processor for MD computations. For GRACE-2L-L , uMLIP on an NVIDIA A100-80GB GPU could only accommodate 20,000 atoms. Optimized GRACE models in LAMMPS run 2?5 times faster than those run in the ASE environment [75]. 10 Table 2 : Structural and mechanical properties of large honeycomb dumbbell (LHD) silicene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechani-cal mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET-MAD 
+
+a 7.334 7.363 7.474 7.408 7.556 † 7.541 † 7.542 7.461 7.547 b 7.334 7.363 7.474 7.408 7.555 † 7.540 † 7.542 7.461 7.547 
+
+−Ec 4.769 3.911 4.180 3.429 3.737 3.784 3.634 3.241 4.531 
+
+d 2.357 2.407 2.415 2.542 2.399 2.537 2.411 2.499 2.379 
+
+h 2.683 2.857 2.678 2.825 2.578 2.800 2.652 2.656 2.457 C11 104.5 88.0 72.1 72.6 65.9 ‡ 72.3 83.2 84.2 80.2 ‡
+
+C22 104.5 88.0 72.1 72.6 66.1 ‡ 72.3 83.2 84.2 80.9 ‡
+
+C12 52.7 29.9 17.7 22.7 18.0 19.8 21.7 24.1 25.1 C33 25.9 29.0 27.2 25.0 24.2 26.2 30.8 30.1 27.6 
+
+KI 157.2 117.9 89.7 95.3 84.0 92.0 104.9 108.4 105.6 
+
+KII 51.8 58.1 54.4 49.9 48.0 ‡ 52.5 61.5 ‡ 60.1 55.5 ‡
+
+KIII 51.8 58.1 54.4 49.9 48.5 ‡ 52.5 61.6 ‡ 60.1 55.2 ‡
+
+MAPE LHD 13.636 17.113 17.615 19.969 17.329 18.519 17.907 14.286 MAPE SLHD 2.351 1.624 3.787 2.945 4.411 2.282 2.631 3.791 MAPE MLHD 32.762 34.109 45.599 44.715 39.269 44.483 49.571 23.275 ∑MAPE 5Si 82.553 84.601 89.123 215.614 130.171 113.883 118.370 142.379 ∑MAPE S5Si 22.811 35.319 17.878 144.683 38.480 21.035 13.580 36.816 ∑MAPE M5Si 174.224 157.409 229.224 330.122 249.477 250.696 292.434 214.853  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 =C22 &/∧ KII 6 =KIII ). 
+
+11 Table 3 : Structural and mechanical properties of large honeycomb dumbbell (LHD) germanene from molecular calculations: lattice parameters a, b (˚ A), average cohe-sive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechani-cal mean absolute percentage error (MAPE M) (%). 
+
+Model DFT SW MACE MatterSim CHGNet Nequix SevenNet ORB PET-MAD 
+
+a 7.667 7.791 7.800 7.874 7.828 7.914 7.915 7.885 7.849 b 7.667 7.791 7.800 7.874 7.828 7.914 7.915 7.885 7.849 
+
+−Ec 3.863 2.844 3.448 2.859 3.214 3.246 3.345 2.501 4.329 
+
+d 2.485 2.642 2.589 2.569 2.542 2.537 2.572 2.542 2.498 
+
+h 2.875 3.449 3.209 3.025 2.950 2.800 2.981 2.880 2.715 C11 57.7 76.3 39.4 47.0 42.2 ‡ 53.9 43.0 42.7 58.3 ‡
+
+C22 57.7 76.3 39.4 47.0 42.3 ‡ 53.9 43.0 42.7 58.6 ‡
+
+C12 20.7 35.4 12.5 12.2 11.0 17.8 16.4 11.2 14.7 C33 18.5 20.4 13.4 17.4 15.7 18.1 13.3 15.8 21.9 
+
+KI 78.4 111.7 51.9 59.2 53.3 71.7 59.5 53.9 73.2 
+
+KII 37.0 40.9 26.9 34.8 31.2 ‡ 36.2 26.6 31.5 ‡ 43.8 ‡
+
+KIII 37.0 40.9 26.9 34.8 31.4 ‡ 36.2 26.6 31.7 ‡ 43.7 ‡
+
+MAPE LHD 22.085 20.727 13.416 17.027 5.845 17.282 18.031 9.634 MAPE SLHD 7.378 4.811 3.502 2.273 2.803 3.412 2.044 2.714 MAPE MLHD 49.210 36.731 37.869 37.008 19.342 34.273 52.467 22.145 ∑MAPE 4Ge 84.125 63.451 61.761 193.991 43.854 46.607 73.206 93.547 ∑MAPE S4Ge 28.475 14.510 18.551 44.555 37.806 21.595 11.469 17.346 ∑MAPE M4Ge 182.030 117.354 159.380 307.893 94.205 96.332 210.261 163.289  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 =C22 &/∧ KII 6 =KIII ). 
+
+12 Table 4 : Structural and mechanical properties of large honeycomb dumbbell (LHD) stanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechani-cal mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET-MAD 
+
+a 8.890 8.907 9.244 9.286 9.206 9.264 9.210 9.107 8.962 b 8.890 8.907 9.244 9.286 9.206 9.264 9.210 9.107 8.962 
+
+−Ec 3.062 2.830 2.903 2.250 2.331 2.787 2.803 1.989 3.063 
+
+d 2.897 2.894 2.959 2.965 2.942 2.960 2.943 2.937 2.907 
+
+h 3.404 3.617 3.277 3.274 3.270 3.261 3.241 3.348 3.273 C11 33.0 16.7 29.3 30.9 29.1 30.0 28.5 40.5 80.4 ‡
+
+C22 33.0 16.7 29.3 30.9 29.1 30.0 28.5 40.5 81.0 ‡
+
+C12 15.8 7.3 9.5 11.7 13.1 12.0 7.7 11.3 25.1 C33 8.6 4.7 9.9 9.6 8.0 9.0 10.4 14.6 27.6 
+
+KI 48.8 23.9 38.8 42.6 42.2 42.0 36.2 51.8 105.8 
+
+KII 17.3 9.4 19.8 19.2 16.0 18.0 20.8 29.1 55.6 ‡
+
+KIII 17.3 9.4 19.8 19.2 16.0 18.0 20.8 29.1 55.3 ‡
+
+MAPE LHD 29.589 12.170 10.574 9.473 7.639 15.570 27.321 94.353 MAPE SLHD 1.678 3.459 3.774 3.157 3.700 3.399 1.982 1.463 MAPE MLHD 49.210 20.411 33.854 30.520 16.344 27.986 66.258 140.844 ∑MAPE 7Sn 264.400 206.170 200.270 251.441 148.782 271.699 276.281 857.523 ∑MAPE S7Sn 19.533 41.948 48.049 92.876 35.957 86.296 12.919 19.157 ∑MAPE M7Sn 413.036 295.325 397.200 436.740 235.242 388.655 582.493 1271.379  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 =C22 &/∧ KII 6 =KIII ). 
+
+Table 5: Aggregated total mean absolute percentage error (MAPE A) (%), aggregated structural mean absolute percentage error MAPE SA (%), aggregated mechanical mean absolute percentage error MAPE MA (%), standard deviation σ.
+
+Model Best MACE MatterSim CHGNet Nequix SevenNet ORB PET version Classical MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD Potential (large) OMAT ∑MAPE A 153.398 128.163 132.980 210.580 117.269 169.717 171.400 401.684 
+
+σ 34.153 25.543 23.766 24.084 17.212 33.412 34.480 124.583 ∑MAPE SA 20.415 28.364 26.706 56.316 31.806 25.687 11.024 20.911 
+
+σ 2.294 5.782 6.569 12.426 4.709 5.072 1.655 3.463 ∑MAPE MA 269.989 203.545 278.844 358.471 204.951 275.318 381.365 608.667 
+
+σ 49.080 33.975 45.368 43.640 26.407 46.471 70.089 182.754 
+
+13 Table 6 : Relative performance measured as normalized seconds/timestep in molecular dynamics (MD) simulation. 
+
+MoS 2
+
+Model SW REBO MACE MACE MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2016 MP-0b2 MPA-0 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (small) (medium) (large) OMAT 
+
+s/timestep 1 13 19526 52596 120777 2495 4924 3090 8838 29917 5603 Si 
+
+Model SW MEAM MACE MACE MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1985 2011 MP-0b2 MPA-0 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (small) (medium) (large) OMAT 
+
+s/timestep 1 2 10000 28000 65000 990 1463 1578 3367 11447 2562 
+
+14 4 Conclusions 
+
+This article compares the ability of various universal machine learning interatomic potentials (uMLIPs) and the best classical potentials to reproduce the structural and mechanical properties of four two-dimensional materials (MoS 2, Si, Ge, and Sn) across their multiple phases. Predictions from DFT and molecular calculations were com-pared for the interatomic potentials listed in Section 2.2. The mean absolute percentage error (MAPE) metric was used here. A comparison of the computational costs of the potentials under study was also conducted. 
+
+• Of the uMLIPs, only two, MACE and MatterSim , never returned non-physical results for all 19 structures; 
+
+• The Nequix uMLIP had a lower aggregated total mean absolute percentage error, but it could return non-physical results; 
+
+• Most uMLIPs underperform compared to classical potentials and often struggle to satisfy Neumann?s principle; 
+
+• The uMLIPs analyzed are three to five orders of magnitude more computationally expensive than classical potentials, as shown in Table 6; 
+
+• The very high memory requirements of uMLIPs severely limit their use in large-scale molecular dynamics (MD) simulations; 
+
+• When it comes to performance, accuracy, and cost, classical potentials are still the best option for molecular calculations. The universal machine learning interatomic potentials (uMLIPs) have been sig-nificantly improved in terms of accuracy and performance (MAPE) compared to the previously developed specialized machine learning interatomic potentials (sMLIPs) [6– 9]. The uMLIPs, like the earlier sMLIPs, still often yield non-physical predictions that manifest as violations of the principle of symmetry (Neumann’s principle). However, they do not demonstrate any particular superiority compared to the best classical mod-els in the cases analyzed here, and their computational cost and memory requirements severely limit their use. 15 Supporting Information 
+
+## 4.1 Interatomic Potentials 
+
+The parametrizations of the classical potentials enumerated hereafter were obtained from the NIST Interatomic Potentials Repository [57] and/or from LAMMPS code sources and/or through the assistance of the authors of the aforementioned publica-tions. Access to all uMLIPs was made possible by the uMLIP-Interactive tool [41]. In LAMMPS on a CPU, the MACE uMLIP uses the interatomic potential style (pair style mace) to run MACE machine learning models. 1. MACE-MP-0b2 (large) [58]: MACE is Higher Order Equivariant Message Pass-ing Neural Networks for Fast and Accurate Force Fields, using MPTrj Training Set, large variant 
+
+• MACE-MP-0b2 (small) [58]: MACE, using MPTrj Training Set, small variant 
+
+• MACE-MPA-0 (medium) [58]: MACE, using MPTrj + sAlex (Subsampled version of the Alexandria dataset) Training Set, medium variant 
+
+• MACE-MATPES-r2SCAN-0 (medium) [58]: MACE, using MATPES-r2SCAN Training Set, medium variant 2. MatterSim-v1.0.0-5M [59]: MatterSim is models based on the M3GNet archi-tecture, using MatterSim Training Set, large variant 3. CHGNet-0.3.0 [60]: CHGNet is pretrained universal neural network potential for charge-informed atomistic modeling, using MPTrj Training Set, default variant 4. Nequix-MP-1 [61]: Nequix is a compact E(3)-equivariant potential, using MPTrj Training Set, default variant 5. SevenNet-L3I5 [62]: SevenNet is a graph neural network (GNN)-based inter-atomic potential based on Nequix, using MPTrj Training Set, improved variant 
+
+• SevenNet-0 [62]: SevenNet, using MPTrj Training Set, default variant 6. ORB-v3 Conservative OMAT [63]: ORB is a Graph Network Simula-tor (GNS) augmented with a smoothed graph attention mechanism, using MPtrj+Alex+OMat24 Training Set [10–12], improved variant 7. PET-MAD [64]: PET-MAD is model based on the Point Edge Transformer (PET) architecture, using OMat24 Training Set, default variant . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8. SW2016-MoS 2 [65]: SW is the Stillinger-Weber potential fitted to lattice param-eters, distance between two chalcogen atoms and elastic constants for SL 1H-MoS 2
+
+obtained from DFT calculations 9. REBO-MoS 2 [66, 67]: REBO is the reactive many-body potential fitted to structure and energetics of Mo molecules, three-dimensional Mo crystals, two-dimensional Mo structures, small S molecules, and binary Mo-S crystal structures 10. MEAM2011-Si [68]: MEAM is spline-based modified embedded-atom method potential for Si fitted for silicon interstitials 11. SW1985-Si [69]: SW is the Stillinger–Weber potential fitted to solid and liquid forms of Si 16 12. SW1986-Ge [70]: SW is the Stillinger-Weber potential fitted to cohesive energy and elastic constants of 3D germanium 13. MEAM2018b-Sn [71]: MEAM is the modified embedded atom method poten-tial whose parameters were optimized based on the force-matching method using the density functional theory (DFT) database of energies and forces of atomic configurations of tin under different conditions 17 4.2 Results 
+
+Table 7 : Structural and mechanical properties of SL 1H-MoS 2 from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length 
+
+d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT REBO MACE MACE MACE MACE MatterSim CHGNet Nequix SevenNet SevenNet ORB PET version MP-0b2 MPA-0 MP-0b2 MATPES v1.0.0-5M 0.3.0 MP-1 L3I5 0 v3-C. MAD (small) (medium) (large) r2SCAN-0 OMAT 
+
+a 3.165 3.168 3.194 3.215 3.194 3.197 3.190 3.193 3.187 3.190 3.192 3.182 3.167 b 3.165 3.168 3.194 3.215 3.194 3.197 3.190 3.193 3.187 3.190 3.192 3.182 3.167 
+
+−Ec 5.641 7.162 5.103 5.099 5.104 4.754 5.004 5.281 5.010 5.166 5.138 3.994 6.782 
+
+d 2.403 2.445 2.419 2.424 2.433 2.412 2.419 2.419 2.419 2.419 2.419 2.412 2.396 
+
+h 3.120 3.242 3.125 3.114 3.128 3.094 3.132 3.125 3.133 3.133 3.130 3.123 3.093 C11 126.5 154.4 151.2 179.7 151.7 167.8 164.6 140.4 128.9 140.7 137.7 144.5 ‡ 175.6 ‡
+
+C22 126.5 154.4 151.2 179.7 151.7 167.8 164.6 140.4 128.9 140.7 137.7 144.6 ‡ 176.1 ‡
+
+C12 28.5 45.8 44.8 56.5 53.9 48.9 42.5 81.5 61.2 63.4 67.6 51.9 76.3 C33 49.0 54.3 53.2 61.6 48.9 59.4 61.0 29.6 33.9 38.6 35.1 46.3 50.2 
+
+KI 155.0 200.2 196.0 236.3 205.6 216.7 207.1 221.9 190.1 204.2 205.2 196.4 252.2 
+
+KII 98.0 108.6 106.4 123.2 97.9 118.9 122.0 59.0 67.8 77.3 70.1 92.7 ‡ 99.5 ‡
+
+KIII 98.0 108.6 106.4 123.2 97.9 118.9 122.0 59.1 67.8 77.3 70.1 92.5 ‡ 100.4 ‡
+
+MAPE H 16.602 13.384 27.149 14.560 21.628 19.203 31.596 20.611 20.941 23.670 15.381 28.037 MAPE SH 1.949 0.878 1.397 1.102 1.079 0.863 0.865 0.819 0.867 0.896 0.499 0.420 MAPE MH 44.401 26.896 47.404 28.561 43.833 36.954 51.857 38.993 37.397 41.861 44.788 57.064 
+
+‡ Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+Table 8 : Structural and mechanical properties of SL 1T-MoS 2 from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length 
+
+d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT REBO MACE MACE MACE MACE MatterSim CHGNet Nequix SevenNet SevenNet ORB PET version MP-0b2 MPA-0 MP-0b2 MATPES v1.0.0-5M 0.3.0 MP-1 L3I5 0 v3-C. MAD (small) (medium) (large) r2SCAN-0 OMAT 
+
+a 3.194 3.194 3.197 3.208 3.211 3.187 3.188 3.187 3.193 3.197 3.190 3.190 3.100 b 3.194 3.194 3.197 3.208 3.211 3.187 3.188 3.187 3.193 3.197 3.190 3.190 3.100 
+
+−Ec 5.521 7.047 4.819 4.822 4.851 4.463 4.728 5.082 4.754 4.904 5.078 3.710 6.512 
+
+d 2.422 2.445 2.433 2.438 2.433 2.419 2.433 2.440 2.433 2.440 2.419 2.426 2.405 
+
+h 3.142 3.211 3.163 3.171 3.172 3.137 3.190 3.193 3.175 3.182 3.144 3.162 3.208 C11 84.1 118.2 94.0 133.2 97.0 139.4 130.8 130.7 93.8 121.8 129.0 120.9 159.2 ‡
+
+C22 84.1 118.2 94.0 133.2 97.0 139.4 130.8 130.7 93.8 121.8 129.0 120.9 161.0 ‡
+
+C12 5.0 32.4 40.9 55.4 33.3 27.9 44.3 57.3 35.9 48.6 56.5 42.3 35.3 C33 39.6 42.9 26.6 38.9 31.9 55.7 43.3 36.7 29.0 36.6 36.2 39.2 62.7 
+
+KI 89.1 150.6 134.9 188.6 130.4 167.4 175.2 187.9 129.7 170.4 185.5 163.3 195.4 
+
+KII 79.2 85.8 53.2 77.8 63.7 111.5 86.5 73.4 57.9 ‡ 73.2 72.5 78.6 ‡ 124.8 ‡
+
+KIII 79.2 85.8 53.2 77.8 63.7 111.5 86.5 73.4 58.0 ‡ 73.2 72.5 78.3 ‡ 125.3 ‡
+
+MAPE H 62.843 75.427 104.754 59.706 68.367 86.545 108.297 65.172 90.792 106.636 79.538 92.205 MAPE SH 0.786 0.323 0.616 0.606 0.186 0.586 0.699 0.395 0.534 0.125 0.264 2.180 MAPE MH 114.575 122.518 166.318 98.353 116.823 140.297 168.063 107.975 144.306 165.914 143.773 150.675 
+
+‡ Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+18 Table 9 : Structural and mechanical properties of SL 1T’-MoS 2 from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length 
+
+d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%).                                                                                                                                                                                                                                                      
+
+> Model DFT REBO MACE MACE MACE MACE MatterSim CHGNet Nequix SevenNet SevenNet ORB PET version MP-0b2 MPA-0 MP-0b2 MATPES v1.0.0-5M 0.3.0 MP-1 L3I5 0v3-C. MAD (small) (medium) (large) r2SCAN-0 OMAT
+> a5.751 5.563 5.817 5.854 5.939 5.762 5.870 5.763 5.918 5.686 5.525 5.755 5.799 b3.177 3.245 3.179 3.194 3.222 3.145 3.149 3.215 3.178 3.212 3.189 3.172 3.143
+> −Ec 5.562 6.934 4.887 4.947 4.887 4.557 4.779 5.119 4.807 4.977 5.078 3.798 6.585
+> d2.415 2.468 2.440 2.427 2.456 2.430 2.435 2.429 2.448 2.459 2.419 2.438 2.423
+> h3.364 3.781 3.406 3.407 3.330 3.382 3.378 3.436 3.269 3.436 3.145 3.457 3.375 C11 68.1 56.8 117.6 141.0 105.0 154.5 130.2 125.6 117.9 134.2 128.4 147.2 153.5 C22 78.9 113.0 90.7 132.1 92.0 153.8 122.2 126.2 105.3 118.1 129.1 121.1 170.0 C12 18.2 23.1 46.2 66.3 49.6 45.7 45.8 55.6 45.1 55.8 56.9 53.5 52.5 C33 43.2 70.5 29.4 49.2 32.8 60.2 45.5 35.8 33.3 42.6 36.6 56.7 32.7
+> KI90.9 121.3 148.3 202.7 147.7 199.8 171.8 181.6 156.3 181.3 185.6 186.0 213.6
+> KII 56.1 48.5 60.0 70.4 49.3 108.5 80.5 70.3 66.9 71.0 71.9 82.2 109.8
+> KIII 86.4 141.0 58.7 98.4 65.5 120.3 91.1 71.5 66.6 85.1 73.1 113.4 65.3 MAPE T’ 25.395 32.600 52.512 32.169 57.055 38.280 43.470 34.342 41.573 45.615 51.069 60.837 MAPE ST’ 5.000 0.872 1.027 1.840 0.587 1.040 1.033 1.783 1.557 2.740 0.984 0.646 MAPE MT’ 54.073 57.547 86.527 56.414 98.825 67.439 70.639 60.785 69.451 73.558 99.883 104.756
+> ∑MAPE 3MoS 2104.840 121.411 184.415 106.435 147.050 144.024 183.360 120.122 153.305 175.921 145.986 181.081
+> ∑MAPE S3MoS 27.736 2.074 3.040 3.549 1.852 2.490 2.598 2.996 2.959 3.760 1.746 3.246
+> ∑MAPE M3MoS 2213.100 206.960 300.248 183.328 259.481 244.662 290.530 207.725 251.154 281.332 288.422 312.532
+
+Table 10 : Structural and mechanical properties of flat (F) silicene from molecu-lar calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2011 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 3.855 3.960 3.881 3.934 3.969 3.904 3.916 3.914 3.828 b 3.855 3.960 3.881 3.934 3.969 3.904 3.916 3.914 3.828 
+
+−Ec 4.562 3.793 3.871 3.289 3.505 3.651 3.795 3.027 4.207 
+
+d 2.225 2.288 2.244 2.272 2.293 2.258 2.265 2.275 2.209 
+
+h 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 C11 84.8 84.0 74.0 71.7 119.6 ‡ 104.4 108.0 103.7 124.2 ‡
+
+C22 84.8 84.0 74.0 71.7 119.2 ‡ 104.4 108.0 103.7 122.7 ‡
+
+C12 40.6 40.8 29.4 22.6 57.2 30.4 28.1 28.5 46.8 C33 22.1 21.6 22.3 24.5 31.6 37.0 40.0 37.5 38.7 
+
+KI 125.4 124.8 103.5 94.4 176.6 134.8 136.1 132.2 170.3 
+
+KII 44.3 43.3 44.6 49.1 62.2 ‡ 74.0 ‡ 80.0 75.2 ‡ 76.6 ‡
+
+KIII 44.3 43.3 44.6 49.1 63.2 ‡ 74.1 ‡ 80.0 75.0 ‡ 77.5 ‡
+
+MAPE F 3.147 8.187 15.151 29.255 27.702 32.554 29.803 34.145 MAPE SF 2.759 0.733 2.076 2.982 1.344 1.657 1.782 0.711 MAPE MF 15.932 22.339 40.973 56.486 52.563 56.739 65.542 52.521 
+
+‡ Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+19 Table 11 : Structural and mechanical properties of low-buckled (LB) silicene from molec-ular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2011 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 3.828 3.837 3.720 3.841 3.800 3.904 3.907 3.854 3.830 b 3.828 3.837 3.720 3.841 3.800 3.904 3.907 3.854 3.830 
+
+−Ec 4.577 3.851 4.004 3.327 3.607 3.651 3.795 3.050 4.207 
+
+d 2.249 2.297 2.314 2.279 2.391 2.251 2.265 2.275 2.223 
+
+h 0.421 0.608 0.854 0.535 0.956 0.000 ⋆ 0.191 0.509 0.000 ⋆
+
+C11 69.2 47.1 72.9 75.9 114.0 ‡ 104.5 108.4 89.4 122.9 ‡
+
+C22 69.2 47.1 72.9 75.9 111.8 ‡ 104.5 108.4 89.4 118.7 ‡
+
+C12 22.1 10.6 19.0 21.7 -43.6 30.4 28.2 19.7 46.6 C33 23.6 18.3 27.0 27.1 76.6 37.0 40.1 34.8 38.4 
+
+KI 91.3 57.7 91.9 97.6 156.4 134.8 136.6 109.1 167.4 
+
+KII 47.1 36.5 53.9 54.2 69.3 ‡ 74.1 80.1 69.8 74.2 ‡
+
+KIII 47.1 36.5 53.9 54.2 153.2 ‡ 74.1 80.1 69.6 76.7 ‡
+
+MAPE LB 23.569 16.012 10.807 95.684 40.257 39.771 24.081 53.033 MAPE SLB 11.741 27.792 7.277 33.711 26.018 14.870 5.859 25.317 MAPE MLB 41.384 19.513 33.051 142.571 62.552 65.041 58.216 72.958  
+
+> ⋆
+
+Potential reproduces a flat structure, not a low-buckled one,  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+20 Table 12 : Structural and mechanical properties of trigonal dumbbell (TD) sil-icene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2011 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 6.434 6.511 6.518 6.556 6.648 6.623 6.588 6.537 6.613 b 6.434 6.511 6.518 6.556 6.648 6.623 6.588 6.537 6.613 
+
+−Ec 4.679 3.865 4.077 3.346 3.662 3.699 3.919 3.114 4.437 
+
+d 2.331 2.376 2.468 2.485 2.365 2.364 2.454 2.466 2.351 
+
+h 2.734 2.856 2.825 2.773 2.526 2.565 2.561 2.723 2.460 C11 100.5 80.5 72.1 69.8 80.2 ‡ 81.3 ‡ 90.8 84.5 87.7 ‡
+
+C22 100.5 80.5 72.1 69.8 80.1 ‡ 81.4 ‡ 90.8 84.5 86.4 ‡
+
+C12 52.3 31.0 20.9 23.5 31.8 20.6 24.7 25.6 26.4 C33 24.1 24.8 25.6 23.1 24.0 30.4 33.0 29.6 30.4 
+
+KI 152.8 111.5 93.0 93.3 112.0 101.9 115.5 110.1 113.5 
+
+KII 48.3 49.5 51.1 46.3 48.3 ‡ 60.7 ‡ 66.1 58.9 ‡ 60.6 ‡
+
+KIII 48.3 49.5 51.1 46.3 48.0 ‡ 60.8 ‡ 66.1 59.2 ‡ 60.8 ‡
+
+MAPE TD 11.809 16.522 17.307 12.071 20.367 20.000 18.423 16.760 MAPE STD 2.188 2.945 2.953 3.935 3.371 4.109 2.351 4.122 MAPE MTD 29.679 32.967 45.858 32.453 44.572 40.136 51.547 26.965  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+21 Table 13 : Structural and mechanical properties of honeycomb dumbbell (HD) sil-icene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2011 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 6.297 6.364 † 6.468 6.428 6.478 6.516 6.538 6.405 6.476 b 6.297 6.279 † 6.468 6.428 6.478 6.516 6.538 6.405 6.476 
+
+−Ec 4.679 4.008 4.090 3.290 3.650 3.718 3.840 3.069 4.409 
+
+d 2.399 2.405 2.402 2.431 2.403 2.422 2.397 2.408 2.418 
+
+h 2.635 2.990 2.546 2.591 2.452 2.491 2.378 2.633 2.502 C11 141.6 78.2 ‡ 75.8 61.3 112.8 ‡ 65.9 77.6 84.5 71.5 ‡
+
+C22 141.6 82.4 ‡ 75.8 61.3 113.1 ‡ 65.9 77.6 84.5 71.3 ‡
+
+C12 96.4 7.1 21.5 23.4 46.0 19.3 27.0 25.6 21.2 C33 22.6 26.2 27.1 19.0 34.3 23.3 25.3 29.6 25.3 
+
+KI 238.0 87.8 97.3 84.7 158.9 85.1 104.5 110.0 92.6 
+
+KII 45.2 72.9 ‡ 54.3 37.9 67.0 ‡ 46.6 50.6 58.9 ‡ 50.2 ‡
+
+KIII 45.2 52.3 ‡ 54.3 37.9 68.6 ‡ 46.6 50.6 59.2 ‡ 50.5 ‡
+
+MAPE HD 30.392 25.928 28.244 25.998 24.516 24.126 28.156 24.155 MAPE SHD 3.772 2.225 1.784 3.199 3.337 4.373 0.957 2.876 MAPE MHD 54.466 47.221 63.743 53.897 50.521 47.451 67.559 39.134  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+22 Table 14 : Structural and mechanical properties of large honeycomb dumbbell (LHD) sil-icene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy 
+
+Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute per-centage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2011 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 7.334 7.363 7.474 7.408 7.556 † 7.541 † 7.447 7.461 7.547 b 7.334 7.363 7.474 7.408 7.555 † 7.540 † 7.447 7.461 7.547 
+
+−Ec 4.769 3.911 4.180 3.429 3.737 3.784 4.029 3.241 4.531 
+
+d 2.357 2.407 2.415 2.542 2.399 2.537 2.506 2.499 2.379 
+
+h 2.683 2.857 2.678 2.825 2.578 2.800 2.638 2.656 2.457 C11 104.5 88.0 72.1 72.6 65.9 ‡ 72.3 97.9 84.2 80.2 ‡
+
+C22 104.5 88.0 72.1 72.6 66.1 ‡ 72.3 97.9 84.2 80.9 ‡
+
+C12 52.7 29.9 17.7 22.7 18.0 19.8 30.4 24.1 25.1 C33 25.9 29.0 27.2 25.0 24.2 26.2 33.7 30.1 27.6 
+
+KI 157.2 117.9 89.7 95.3 84.0 92.0 128.3 108.4 105.6 
+
+KII 51.8 58.1 54.4 49.9 48.0 ‡ 52.5 67.4 60.1 55.5 ‡
+
+KIII 51.8 58.1 54.4 49.9 48.5 ‡ 52.5 67.4 60.1 55.2 ‡
+
+MAPE LHD 13.636 17.113 17.615 19.969 17.329 15.882 17.907 14.286 MAPE SLHD 2.351 1.624 3.787 2.945 4.411 2.781 2.631 3.791 MAPE MLHD 32.762 34.109 45.599 44.715 39.269 34.066 49.571 23.275 ∑MAPE 5Si 82.553 83.762 89.123 182.977 130.171 132.332 118.370 142.379 ∑MAPE S5Si 22.811 35.319 17.878 46.773 38.480 27.790 13.580 36.816 
+
+∑MAPE M5Si 174.224 156.150 229.224 330.122 249.477 243.434 292.434 214.853  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+23 Table 15 : Structural and mechanical properties of flat (F) germanene from molecu-lar calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT SW MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1986 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 4.066 4.287 4.123 4.174 4.166 4.177 4.104 4.138 4.003 b 4.066 4.287 4.123 4.174 4.166 4.177 4.104 4.138 4.003 
+
+−Ec 3.566 2.755 3.266 2.624 2.972 3.059 3.024 2.257 4.004 
+
+d 2.349 2.475 2.384 2.412 2.405 2.412 2.370 2.391 2.328 
+
+h 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 C11 70.3 50.6 55.4 40.8 145.4 ‡ 64.4 52.8 59.0 76.3 ‡
+
+C22 70.3 50.6 55.4 40.8 144.9 ‡ 64.4 52.8 59.0 76.9 ‡
+
+C12 29.6 25.2 18.1 12.9 18.1 23.5 10.4 7.1 18.7 C33 20.4 12.7 18.6 14.0 64.8 20.5 21.2 25.9 28.8 
+
+KI 100.0 75.8 73.5 53.7 163.3 88.0 63.2 66.1 95.2 
+
+KII 40.7 25.3 37.2 27.9 127.1 ‡ 40.9 42.4 52.0 ‡ 57.9 ‡
+
+KIII 40.7 25.3 37.2 27.9 129.6 ‡ 40.9 42.4 51.9 ‡ 57.6 ‡
+
+MAPE F 22.493 13.271 28.646 89.809 6.661 16.530 24.252 18.269 MAPE SF 5.400 1.417 2.637 2.407 2.695 0.909 1.756 1.342 MAPE MF 45.949 24.027 58.209 135.067 18.815 33.783 60.224 33.840  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+24 Table 16 : Structural and mechanical properties of low-buckled (LB) germanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy 
+
+Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic con-stants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechan-ical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT SW MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1986 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 3.955 3.998 4.045 3.948 3.615 4.177 4.075 4.044 3.989 b 3.955 3.998 4.045 3.948 3.615 4.177 4.075 4.044 3.989 
+
+−Ec 3.687 2.895 3.251 2.713 3.115 3.059 3.035 2.336 4.016 
+
+d 2.370 2.447 2.426 2.433 2.524 2.412 2.391 2.440 2.328 
+
+h 0.636 0.816 0.653 0.854 1.424 0.040 0.436 0.716 0.405 C11 49.9 38.9 63.8 49.7 20.2 ‡ 64.2 53.0 56.9 69.6 ‡
+
+C22 49.9 38.9 63.8 49.7 20.4 ‡ 64.2 53.0 56.9 69.9 ‡
+
+C12 15.6 4.5 23.3 15.1 7.1 23.3 13.7 9.8 16.3 C33 17.2 17.2 20.2 17.2 6.4 20.5 19.7 23.5 26.6 
+
+KI 65.4 43.4 87.1 64.8 27.4 87.5 66.7 66.7 86.1 
+
+KII 34.3 34.4 40.5 34.6 ‡ 13.1 ‡ 40.9 39.4 ‡ 47.1 53.4 ‡
+
+KIII 34.3 34.4 40.5 34.5 ‡ 12.8 ‡ 40.9 39.3 ‡ 47.1 53.3 ‡
+
+MAPE LB 17.067 17.842 5.831 48.419 26.904 10.583 19.646 27.607 MAPE SLB 8.410 2.390 9.297 36.854 26.684 9.621 5.008 9.955 MAPE MLB 37.505 34.427 23.903 65.842 39.796 24.321 54.441 43.135  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+25 Table 17 : Structural and mechanical properties of trigonal dumbbell (TD) ger-manene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechan-ical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT SW MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1986 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 6.698 6.933 6.878 6.982 6.949 7.040 7.006 6.905 6.861 b 6.698 6.933 6.878 6.982 6.949 7.040 7.006 6.905 6.861 
+
+−Ec 3.793 2.817 3.404 2.774 3.116 3.166 3.189 2.400 4.237 
+
+d 2.449 2.596 2.655 2.533 2.516 2.510 2.502 2.520 2.458 
+
+h 2.977 3.457 3.269 2.961 2.922 2.686 2.708 3.024 2.736 C11 53.6 70.5 45.5 43.8 88.7 ‡ 54.7 47.6 52.9 86.7 ‡
+
+C22 53.6 70.5 45.5 43.8 88.8 ‡ 54.7 47.6 52.9 86.2 ‡
+
+C12 17.2 29.0 14.3 13.2 47.8 18.0 13.2 11.5 26.1 C33 18.2 20.7 15.6 15.3 20.0 18.3 17.2 20.8 30.2 
+
+KI 70.8 99.5 59.7 57.0 136.6 72.7 60.8 64.4 112.5 
+
+KII 36.4 41.5 31.2 30.6 40.9 ‡ 36.7 34.4 41.4 ‡ 60.4 
+
+KIII 36.4 41.5 31.2 30.6 39.9 ‡ 36.7 34.4 41.7 ‡ 60.4 MAPE TD 22.480 11.612 13.867 38.736 4.445 9.296 11.277 38.038 MAPE STD 7.287 5.892 3.115 3.020 5.625 5.096 2.662 3.334 MAPE MTD 49.366 22.169 39.400 69.977 16.252 23.335 43.129 64.169  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+26 Table 18 : Structural and mechanical properties of large honeycomb dumbbell (LHD) germanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute per-centage error (MAPE M) (%). 
+
+Model DFT SW MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1986 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 7.667 7.791 7.800 7.874 7.828 7.914 7.915 7.885 7.849 b 7.667 7.791 7.800 7.874 7.828 7.914 7.915 7.885 7.849 
+
+−Ec 3.863 2.844 3.448 2.859 3.214 3.246 3.297 2.501 4.329 
+
+d 2.485 2.642 2.589 2.569 2.542 2.537 2.542 2.542 2.498 
+
+h 2.875 3.449 3.209 3.025 2.950 2.800 2.868 2.880 2.715 C11 57.7 76.3 39.4 47.0 42.2 ‡ 53.9 37.8 42.7 58.3 ‡
+
+C22 57.7 76.3 39.4 47.0 42.3 ‡ 53.9 37.8 42.7 58.6 ‡
+
+C12 20.7 35.4 12.5 12.2 11.0 17.8 7.2 11.2 14.7 C33 18.5 20.4 13.4 17.4 15.7 18.1 15.3 15.8 21.9 
+
+KI 78.4 111.7 51.9 59.2 53.3 71.7 45.1 53.9 73.2 
+
+KII 37.0 40.9 26.9 34.8 31.2 ‡ 36.2 30.6 31.5 ‡ 43.8 ‡
+
+KIII 37.0 40.9 26.9 34.8 31.4 ‡ 36.2 30.6 31.7 ‡ 43.7 ‡
+
+MAPE LHD 22.085 20.727 13.416 17.027 5.845 21.011 18.031 9.634 MAPE SLHD 7.378 4.811 3.502 2.273 2.803 2.260 2.044 2.714 MAPE MLHD 49.210 36.731 37.869 37.008 19.342 41.361 52.467 22.145 ∑MAPE 4Ge 84.125 63.451 61.761 193.991 43.854 57.419 73.206 93.547 
+
+∑MAPE S4Ge 28.475 14.510 18.551 44.555 37.806 17.885 11.469 17.346 
+
+∑MAPE M4Ge 182.030 117.354 159.380 307.893 94.205 122.800 210.261 163.289  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+27 Table 19 : Structural and mechanical properties of flat (F) stanene from molecu-lar calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 4.753 4.939 4.753 4.936 4.884 4.955 4.904 4.814 4.833 b 4.753 4.939 4.753 4.936 4.884 4.955 4.904 4.814 4.833 
+
+−Ec 2.719 2.656 2.524 2.009 2.091 2.570 2.482 1.726 2.572 
+
+d 2.746 2.851 2.748 2.853 2.818 2.860 2.832 2.783 2.783 
+
+h 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 C11 31.3 27.1 19.2 22.5 13.7 ‡ 28.3 17.4 45.5 ‡ 23.8 ‡
+
+C22 31.3 27.1 19.2 22.5 13.8 ‡ 28.3 17.4 45.4 ‡ 24.0 ‡
+
+C12 17.7 19.8 8.2 6.7 2.9 11.2 1.6 14.6 3.7 C33 6.8 3.7 5.5 7.9 5.4 8.6 7.9 15.4 10.1 
+
+KI 49.0 46.8 27.4 29.2 16.7 39.5 19.0 60.1 27.6 
+
+KII 13.6 7.3 11.0 15.8 10.8 17.2 15.8 ‡ 30.8 20.2 ‡
+
+KIII 13.6 7.3 11.0 15.8 10.8 17.2 15.7 ‡ 30.8 20.3 ‡
+
+MAPE F 17.831 21.803 22.322 32.268 15.652 27.801 49.837 29.617 MAPE SF 2.910 0.022 3.856 2.707 4.212 3.147 1.299 1.565 MAPE MF 24.804 35.360 48.842 60.686 24.064 43.571 95.434 44.177  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+28 Table 20 : Structural and mechanical properties of low-buckled (LB) stanene from molec-ular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 4.594 4.500 4.045 4.243 3.306 † 4.456 4.536 4.621 † 4.462 b 4.594 4.500 4.045 4.243 3.311 † 4.456 4.536 4.620 † 4.462 
+
+−Ec 2.844 2.743 2.856 2.134 2.482 2.710 2.734 1.800 2.697 
+
+d 2.791 2.823 2.895 2.923 3.304 2.867 2.916 2.832 2.799 
+
+h 0.875 1.104 1.484 1.595 2.685 1.268 1.285 0.952 1.093 C11 23.4 11.7 29.2 29.0 39.0 ‡ 33.1 35.2 41.2 ‡ 171.0 ‡
+
+C22 23.4 11.7 29.2 29.0 34.4 ‡ 33.1 35.2 41.0 ‡ 167.3 ‡
+
+C12 8.1 3.1 11.6 15.9 30.5 13.8 12.2 9.5 53.8 C33 7.7 4.3 8.8 6.6 2.0 9.7 11.5 15.8 55.7 
+
+KI 31.5 14.8 40.8 44.9 67.1 47.0 47.4 50.6 223.0 
+
+KII 15.3 8.6 17.6 13.2 ‡ 6.3 ‡ 19.3 23.0 31.6 ‡ 115.4 ‡
+
+KIII 15.3 8.6 17.6 13.1 ‡ 4.0 ‡ 19.3 23.0 31.7 ‡ 111.4 ‡
+
+MAPE LB 31.725 21.971 29.771 83.701 28.270 34.171 49.660 363.151 MAPE SLB 7.854 24.316 25.583 70.303 13.416 13.474 2.844 7.735 MAPE MLB 46.311 21.133 50.574 99.946 39.229 47.408 100.593 544.727  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+29 Table 21 : Structural and mechanical properties of high-buckled (HB) stanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy 
+
+Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic con-stants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 3.329 3.232 3.501 3.319 3.319 3.309 3.330 3.327 † 3.254 b 3.329 3.232 3.501 3.319 3.319 3.309 3.330 3.330 † 3.254 
+
+−Ec 3.179 2.885 2.965 2.382 2.482 2.857 2.887 2.036 3.165 
+
+d 3.266 3.217 3.133 3.302 3.310 3.274 3.324 3.252 3.244 
+
+h 2.497 2.585 2.394 2.647 2.670 2.581 2.699 2.628 2.626 C11 44.0 89.4 30.5 49.7 25.5 38.5 33.9 62.9 ‡ 47.5 ‡
+
+C22 44.0 89.4 30.5 49.7 25.5 38.5 33.9 65.1 ‡ 46.7 ‡
+
+C12 28.6 28.8 20.5 33.1 26.9 27.1 30.4 45.3 22.4 C33 7.7 30.3 5.0 8.3 -0.8 5.7 1.8 8.2 12.2 
+
+KI 72.7 118.3 50.9 82.7 52.4 65.6 64.3 109.2 69.5 
+
+KII 15.4 60.6 10.0 16.6 -1.4 ‡∗ 11.4 3.6 ‡ 18.7 ‡ 24.7 ‡
+
+KIII 15.4 60.6 10.0 16.6 -1.6 ‡∗ 11.4 3.5 ‡ 16.5 ‡ 24.5 ‡
+
+MAPE HB 97.449 20.902 9.199 39.889 11.145 26.124 22.963 19.051 MAPE SHB 2.718 4.631 1.938 2.228 1.189 2.488 1.444 2.592 MAPE MHB 151.752 34.089 31.636 75.173 23.731 44.840 60.700 27.624  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ∗
+
+Negative Kelvin moduli Ki indicating a lack of mechanical stability,  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+30 Table 22 : Structural and mechanical properties of full dumbbell (FD) stanene from molec-ular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 4.309 4.359 4.469 4.462 4.516 4.498 4.566 4.378 † 4.268 b 4.309 4.359 4.469 4.462 4.516 4.498 4.566 4.377 † 4.268 
+
+−Ec 3.043 2.782 2.973 2.257 2.361 2.811 2.924 1.996 2.977 
+
+d 3.012 2.998 2.999 3.028 3.034 3.019 3.028 3.038 2.961 
+
+h 3.267 3.170 3.045 3.118 3.078 3.056 2.994 3.260 3.177 C11 15.3 24.4 33.1 35.9 22.6 30.3 40.7 27.7 41.8 ‡
+
+C22 15.3 24.4 33.1 35.9 22.6 30.3 40.7 28.0 42.1 ‡
+
+C12 8.7 12.9 8.7 15.2 13.4 17.8 17.3 15.6 21.5 C33 3.3 5.8 12.2 10.3 4.6 6.2 11.7 6.0 10.1 
+
+KI 24.0 37.3 41.8 51.1 36.0 48.1 58.0 43.5 63.4 
+
+KII 6.5 11.5 24.4 20.6 9.1 12.5 23.5 12.3 ‡ 20.5 ‡
+
+KIII 6.5 11.5 24.4 20.6 9.1 12.5 23.5 11.9 ‡ 20.3 ‡
+
+MAPE FD 42.292 104.132 103.919 32.522 63.341 125.077 56.180 118.488 MAPE SFD 1.436 3.663 3.050 4.028 3.866 5.205 1.065 1.585 MAPE MFD 63.858 143.068 160.720 59.513 90.868 172.309 102.511 163.743  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+31 Table 23 : Structural and mechanical properties of trigonal dumbbell (TD) stanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants C ij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 7.821 7.951 8.004 8.226 8.241 8.208 8.187 8.016 † 7.961 b 7.821 7.951 8.004 8.226 8.241 8.208 8.187 8.014 † 7.961 
+
+−Ec 2.933 2.773 2.800 2.165 2.236 2.720 2.763 1.889 2.929 
+
+d 2.830 2.885 2.901 2.943 2.931 2.936 2.939 2.907 2.836 
+
+h 3.514 3.638 3.620 3.228 3.133 3.220 3.289 3.408 3.242 C11 27.7 17.1 29.1 30.7 41.5 30.6 26.1 40.2 ‡ 87.5 ‡
+
+C22 27.7 17.1 29.1 30.7 41.5 30.6 26.1 41.0 ‡ 86.2 ‡
+
+C12 11.0 8.4 10.1 11.4 25.7 12.1 5.9 11.9 26.4 C33 8.3 4.4 9.5 9.7 7.9 9.3 10.1 14.5 30.3 
+
+KI 38.7 25.4 39.2 42.1 67.2 42.6 32.0 52.5 113.2 
+
+KII 16.6 8.7 19.0 19.3 15.8 18.5 20.2 28.7 ‡ 60.5 ‡
+
+KIII 16.6 8.7 19.0 19.3 15.8 18.5 20.2 29.1 ‡ 60.6 ‡
+
+MAPE TD 24.294 6.496 11.014 30.836 8.711 13.730 33.868 130.487 MAPE STD 2.195 2.551 5.618 6.281 5.492 4.896 2.666 2.878 MAPE MTD 39.422 11.853 33.341 60.919 15.771 22.488 76.162 194.396  
+
+> †
+
+Potential does not reproduce the correct symmetry of the structure (a 6=b),  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+32 Table 24 : Structural and mechanical properties of honeycomb dumbbell (HD) stanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percentage error (MAPE M) (%). 
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 7.646 7.730 7.905 8.010 8.013 7.990 8.055 7.778 7.608 b 7.646 7.730 7.905 8.010 8.013 7.990 8.055 7.778 7.608 
+
+−Ec 3.040 2.788 2.917 2.223 2.313 2.787 2.878 1.947 2.919 
+
+d 2.945 2.966 2.965 2.988 2.995 2.981 2.988 2.992 2.907 
+
+h 3.290 3.288 3.101 3.096 3.114 3.090 3.044 3.337 3.189 C11 27.9 17.8 31.9 31.7 38.2 33.4 35.9 42.0 ‡ 71.6 ‡
+
+C22 27.9 17.8 31.9 31.7 38.2 33.4 35.9 41.8 ‡ 71.3 ‡
+
+C12 13.1 7.3 9.6 12.9 24.4 14.9 12.4 15.0 21.2 C33 7.4 5.2 11.2 9.4 6.9 9.2 11.8 13.4 25.3 
+
+KI 41.0 25.1 41.5 44.6 62.6 48.3 48.3 56.9 92.6 
+
+KII 14.8 10.5 22.3 18.8 13.9 18.4 23.5 26.9 ‡ 50.3 ‡
+
+KIII 14.8 10.5 22.3 18.8 13.9 18.4 23.5 26.7 ‡ 50.5 ‡
+
+MAPE HD 21.219 18.696 13.471 22.753 14.024 23.361 36.450 102.376 MAPE SHD 0.742 3.305 4.232 4.171 4.082 4.918 1.618 1.339 MAPE MHD 37.679 29.411 38.234 49.982 25.235 36.578 80.835 155.869  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+33 Table 25 : Structural and mechanical properties of large honeycomb dumbbell (LHD) stanene from molecular calculations: lattice parameters a, b (˚ A), average cohesive energy 
+
+Ec (eV/atom), average bond length d (˚ A), average height h (˚ A), 2D elastic constants Cij (N/m), 2D Kelvin moduli Ki (N/m), total mean absolute percentage error (MAPE) (%), structural mean absolute percentage error (MAPE S) (%), mechanical mean absolute percent-age error (MAPE M) (%), standard deviation σ.
+
+Model DFT MEAM MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2018b MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (large) OMAT 
+
+a 8.890 8.907 9.244 9.286 9.206 9.264 9.210 9.107 8.962 b 8.890 8.907 9.244 9.286 9.206 9.264 9.210 9.107 8.962 
+
+−Ec 3.062 2.830 2.903 2.250 2.331 2.787 2.803 1.989 3.063 
+
+d 2.897 2.894 2.959 2.965 2.942 2.960 2.943 2.937 2.907 
+
+h 3.404 3.617 3.277 3.274 3.270 3.261 3.241 3.348 3.273 C11 33.0 16.7 29.3 30.9 29.1 30.0 28.5 40.5 80.4 ‡
+
+C22 33.0 16.7 29.3 30.9 29.1 30.0 28.5 40.5 81.0 ‡
+
+C12 15.8 7.3 9.5 11.7 13.1 12.0 7.7 11.3 25.1 C33 8.6 4.7 9.9 9.6 8.0 9.0 10.4 14.6 27.6 
+
+KI 48.8 23.9 38.8 42.6 42.2 42.0 36.2 51.8 105.8 
+
+KII 17.3 9.4 19.8 19.2 16.0 18.0 20.8 29.1 55.6 ‡
+
+KIII 17.3 9.4 19.8 19.2 16.0 18.0 20.8 29.1 55.3 ‡
+
+MAPE LHD 29.589 12.170 10.574 9.473 7.639 15.570 27.321 94.353 MAPE SLHD 1.678 3.459 3.774 3.157 3.700 3.399 1.982 1.463 MAPE MLHD 49.210 20.411 33.854 30.520 16.344 27.986 66.258 140.844 ∑MAPE 7Sn 264.400 206.170 200.270 251.441 148.782 271.699 276.281 857.523 
+
+∑MAPE S7Sn 19.533 41.948 48.049 92.876 35.957 86.296 12.919 19.157 ∑MAPE M7Sn 413.036 295.325 397.200 436.740 235.242 388.655 582.493 1271.379  
+
+> ‡
+
+Potential does not reproduce the required isotropy of the elasticity tensor (C 11 6 = C 22 &/∧ KII 6 =KIII ). 
+
+Table 26 : Aggregated total mean absolute percentage error (MAPE A) (%), aggregated structural mean absolute percentage error MAPE SA (%), aggregated mechanical mean absolute percentage error MAPE MA (%), standard deviation σ.                                                         
+
+> Model Best MACE MatterSim CHGNet Nequix SevenNet ORB PET version Classical MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD Potential (large) OMAT ∑MAPE A153.398 128.163 132.980 210.580 117.269 169.717 171.400 401.684
+> σ34.153 25.543 23.766 24.084 17.212 33.412 34.480 124.583 ∑MAPE SA20.415 28.364 26.706 56.316 31.806 25.687 11.024 20.911
+> σ2.294 5.782 6.569 12.426 4.709 5.072 1.655 3.463 ∑MAPE MA269.989 203.545 278.844 358.471 204.951 275.318 381.365 608.667
+> σ49.080 33.975 45.368 43.640 26.407 46.471 70.089 182.754
+
+34 Table 27 : Relative performance measured as normalized seconds/timestep in molecular dynamics (MD) simulation. 
+
+MoS 2
+
+Model SW REBO MACE MACE MACE MatterSim CHGNet Nequix SevenNet ORB PET version 2016 MP-0b2 MPA-0 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (small) (medium) (large) OMAT 
+
+s/timestep 1 13 19526 52596 120777 2495 4924 3090 8838 29917 5603 Si 
+
+Model SW MEAM MACE MACE MACE MatterSim CHGNet Nequix SevenNet ORB PET version 1985 2011 MP-0b2 MPA-0 MP-0b2 v1.0.0-5M 0.3.0 MP-1 L3I5 v3-C. MAD (small) (medium) (large) OMAT 
+
+s/timestep 1 2 10000 28000 65000 990 1463 1578 3367 11447 2562 
+
+35 References 
+
+[1] Jacobs, R., Morgan, D., Attarian, S., Meng, J., Shen, C., Wu, Z., Xie, C.Y., Yang, J.H., Artrith, N., Blaiszik, B., Ceder, G., Choudhary, K., Csanyi, G., Cubuk, E.D., Deng, B., Drautz, R., Fu, X., Godwin, J., Honavar, V., Isayev, O., Johansson, A., Kozinsky, B., Martiniani, S., Ong, S.P., Poltavsky, I., Schmidt, K., Takamoto, S., Thompson, A.P., Westermayr, J., Wood, B.M.: A practical guide to machine learning interatomic potentials – Status and future. Current Opinion in Solid State and Materials Science 35 , 101214 (2025) https://doi.org/10.1016/j.cossms. 2025.101214 [2] Alosious, S., Jiang, M., Luo, T.: Computation and machine learning for materials: Past, present, and future perspectives. MRS Bulletin 50 (10), 1212–1224 (2025) https://doi.org/10.1557/s43577-025-00959-y [3] Thiemann, F.L., O’Neill, N., Kapil, V., Michaelides, A., Schran, C.: Introduc-tion to machine learning potentials for atomistic simulations. Journal of Physics: Condensed Matter 37 (7), 073002 (2024) https://doi.org/10.1088/1361-648X/ ad9657 [4] Yi, J., Zhan, Y., Hu, Y., Zhao, S., Li, H.: Machine learning force fields for inorganic crystalline materials: principles, advances, and emerging applications. Physical Chemistry Chemical Physics (2026) https://doi.org/10.1039/d6cp01826b [5] Qamar, M., Mrovec, M., Lysogorskiy, Y., Bochkarev, A., Drautz, R.: Atomic Cluster Expansion for Quantum-Accurate Large-Scale Simulations of Carbon. Journal of Chemical Theory and Computation 19 (15), 5151–5167 (2023) https:// doi.org/10.1021/acs.jctc.2c01149 [6] Ma´ zdziarz, M.: Transferability of Molecular Potentials for 2D Molybdenum Disulphide. Materials 14 (3) (2021) https://doi.org/10.3390/ma14030519 [7] Ma´ zdziarz, M.: Transferability of interatomic potentials for silicene. Beilstein Journal of Nanotechnology 14 , 574–585 (2023) https://doi.org/10.3762/bjnano. 14.48 [8] Ma´ zdziarz, M.: Suitability of Available Interatomic Potentials for Sn to Model Its 2D Allotropes. Journal of Computational Chemistry 46 (2), 70032 (2025) https:// doi.org/10.1002/jcc.70032 [9] Ma´ zdziarz, M.: Transferability of interatomic potentials for germanene (2D ger-manium). Journal of Applied Physics 134 (18), 184303 (2023) https://doi.org/10. 1063/5.0173745 [10] Jain, A., Ong, S.P., Hautier, G., Chen, W., Richards, W.D., Dacek, S., Cholia, S., Gunter, D., Skinner, D., Ceder, G., Persson, K.A.: Commentary: The Materials Project: A materials genome approach to accelerating materials innovation. APL 36 Materials 1(1), 011002 (2013) https://doi.org/10.1063/1.4812323 [11] Cavignac, T., Schmidt, J., De Breuck, P.-P., Loew, A., Cerqueira, T.F.T., Wang, H.-C., Bochkarev, A., Lysogorskiy, Y., Romero, A.H., Drautz, R., Botti, S., Mar-ques, M.A.L.: AI-Driven expansion and application of the Alexandria database. Journal of Physics: Materials 9(2), 025014 (2026) https://doi.org/10.1088/2515-7639/ae6620 [12] Barroso-Luque, L., Shuaibi, M., Fu, X., Wood, B.M., Dzamba, M., Gao, M., Rizvi, A., Zitnick, C.L., Ulissi, Z.W.: Open Materials 2024 (OMat24) Inorganic Materials Dataset and Models (2024). https://arxiv.org/abs/2410.12771 [13] Roy, A., Devanathan, R., Allec, S., Nandipati, G., Casella, A.M., Senor, D.J., Johnson, D.D., Balasubramanian, G., Soulami, A.: Comparison of DeePMD, MTP, GAP, ACE and MACE Machine-Learned Potentials for Radiation-Damage Simulations: A User Perspective. Advanced Intelligent Discovery n/a (n/a), 202500196 (2026) https://doi.org/10.1002/aidi.202500196 [14] Eastman, P., Pretti, E., Markland, T.E.: Accuracy and Efficiency Benchmarks of Pretrained Machine Learning Potentials for Molecular Simulations. Journal of Chemical Theory and Computation 22 (12), 6108–6117 (2026) https://doi.org/ 10.1021/acs.jctc.6c00130 [15] Gao, P., Wang, H.: Benchmarking Universal Machine Learning Interatomic Potentials for Elastic Property Prediction (2026). https://arxiv.org/abs/2510. 22999 [16] , S., Zhao, M., Zhang, Q., Morandi, S., Yu, Z.: Benchmarking Universal Machine-Learning Interatomic Potentials for Accelerated Adsorption Energy Evaluation with DFT Single-Point Calculations. The Journal of Physical Chemistry Letters 
+
+17 (33), 9686–9693 (2026) https://doi.org/10.1021/acs.jpclett.6c01830 [17] Marcial, E.T., Chaudhary, L., Gorbunova, O., Kolmogorov, A.N.: Performance of universal machine learning potentials in global optimization of inorganic crys-tal structures. Machine Learning: Science and Technology 7(5), 050501 (2026) https://doi.org/10.1088/2632-2153/ae94e1 [18] Wines, D., Choudhary, K.: CHIPS-FF: Evaluating Universal Machine Learn-ing Force Fields for Material Properties. ACS Materials Letters 7(6), 2105–2114 (2025) https://doi.org/10.1021/acsmaterialslett.5c00093 [19] Choudhary, K., Garrity, K.F., Reid, A.C.E., DeCost, B., Biacchi, A.J., Hight Walker, A.R., Trautt, Z., Hattrick-Simpers, J., Kusne, A.G., Centrone, A., Davydov, A., Jiang, J., Pachter, R., Cheon, G., Reed, E., Agrawal, A., Qian, X., Sharma, V., Zhuang, H., Kalinin, S.V., Sumpter, B.G., Pilania, G., Acar, P., Man-dal, S., Haule, K., Vanderbilt, D., Rabe, K., Tavazza, F.: The joint automated repository for various integrated simulations (JARVIS) for data-driven materials 37 design. npj Computational Materials 6(1), 173 (2020) https://doi.org/10.1038/ s41524-020-00440-1 [20] Riebesell, J., Goodall, R.E.A., Benner, P., Chiang, Y., Deng, B., Ceder, G., Asta, M., Lee, A.A., Jain, A., Persson, K.A.: A framework to evaluate machine learning crystal stability predictions. Nature Machine Intelligence 7(6), 836–847 (2025) https://doi.org/10.1038/s42256-025-01055-1 [21] Kraß, H., Huang, J., Moosavi, S.M.: MOFSimBench: evaluating universal machine learning interatomic potentials in metal-organic framework molecular modeling. npj Computational Materials 12 (1), 4 (2025) https://doi.org/10.1038/s41524-025-01872-3 [22] Wehrhan, L., Walewski, L., Bluntzer, M., Chomet, H., Tilly, J., Brunken, C., Acosta-Guti´ errez, S.: MLIPAudit: A benchmarking tool for Machine Learned Interatomic Potentials (2025). https://arxiv.org/abs/2511.20487 [23] Fashtali, S.S., Piaggi, P.M., Zollo, G.: Oxidation-dependent mechanical response of graphene oxide: Improving the reliability of atomistic modeling by ab initio 
+
+machine learning simulations. Phys. Rev. Mater. 10 , 113601 (2026) https://doi. org/10.1103/vwr6-mt41 [24] Georgaras, J.D., Ramdas, A., Shan, C.H., Halsted, E., Berwyn, B., Li, T., Jor-nada, F.H.: Accurate, transferable, and verifiable machine-learned interatomic potentials for layered materials. Nature Communications 17 (1), 9291 (2026) https://doi.org/10.1038/s41467-026-74482-2 [25] Bilgili, E., Taormina, N., Hennig, R., Phillpot, S.R., Chen, Y.: Machine-learned interatomic potential for predictive simulation of MoS 2 epitaxy. Phys. Rev. Mater. 
+
+10 , 054002 (2026) https://doi.org/10.1103/71xp-pjb6 [26] Brabson, L.M., Medford, A.J., Sholl, D.S.: Comparing Classical and Machine Learning Force Fields for Modeling Deformation of Metal-Organic Frameworks Relevant for Direct Air Capture. The Journal of Physical Chemistry C 129 (37), 16811–16825 (2025) https://doi.org/10.1021/acs.jpcc.5c04020 [27] Ahmadisharaf, A., Duin, A.C.T., Liu, B., Evans, D., Sabouri, S., Comer, J.: ReaxFF Parameter Set for Boron Clusters and Icosahedral Boron Crystals: Com-parison with Density Functional Theory and Machine-Learning Potentials. The Journal of Physical Chemistry C 129 (51), 22319–22333 (2025) https://doi.org/ 10.1021/acs.jpcc.5c04822 [28] Zheng, Q., Fung, V.: Improving Reliability of Machine Learning Interatomic Potentials with Physics-Informed Pretraining. Journal of Chemical Informa-tion and Modeling 66 (17), 10503–10516 (2026) https://doi.org/10.1021/acs.jcim. 6c00826 38 [29] Mannan, S., Bihani, V., Gonzales, C., Kelvin Lee, K.L., Gosvami, N.N., Ranu, S., Miret, S., Krishnan, N.M.A.: UniFFBench: evaluating universal machine learning force fields against experimental measurements. Nature Computational Science 
+
+6(8), 894–906 (2026) https://doi.org/10.1038/s43588-026-01019-4 [30] Lebeda, M., Drahokoupil, J., Svoboda, Vlˇ c´ ak, P.: Benchmarking Universal Machine-Learning Interatomic Potentials for Temperature-Dependent Elasticity of Binary and High-Entropy Refractory Carbides (2026). https://arxiv.org/abs/ 2610.11878 [31] Tatsumi, H., Ito, A.M., Takayama, A., Nishikawa, H.: Comparison of elastic con-stants and surface energies of β-Sn from density functional theory, universal machine learning potential, and empirical potentials. Modelling and Simulation in Materials Science and Engineering 34 (6), 065007 (2026) https://doi.org/10. 1088/1361-651X/ae9568 [32] Benedini, G., Loew, A., Hellstr¨ om, M., Botti, S., Marques, M.A.L.: Univer-sal machine learning potentials for systems with reduced dimensionality. AI for Science 1(2), 025005 (2025) https://doi.org/10.1088/3050-287X/ae1208 [33] Wang, H., Yao, Y., Song, H., Wang, H., Liu, X., Chen, Z., Chen, W., Zhu, W., Li, Z., Yang, J.: Uni2D: A Universal Machine Learning Interatomic Potential for Two-Dimensional Materials (2026). https://arxiv.org/abs/2506.07043 [34] Haastrup, S., Strange, M., Pandey, M., Deilmann, T., Schmidt, P.S., Hinsche, N.F., Gjerding, M.N., Torelli, D., Larsen, P.M., Riis-Jensen, A.C., Gath, J., Jacobsen, K.W., Jørgen Mortensen, J., Olsen, T., Thygesen, K.S.: The Com-putational 2D Materials Database: high-throughput modeling and discovery of atomically thin crystals. 2D Materials 5(4), 042002 (2018) https://doi.org/10. 1088/2053-1583/aacfc1 [35] Ma´ zdziarz, M.: Mechanical stability conditions for 3D and 2D crystals under arbitrary load. Archives of Mechanics 77 (4), 379–399 (2025) https://doi.org/10. 24423/aom.4679 [36] Hohenberg, P., Kohn, W.: Inhomogeneous electron gas. Phys. Rev. 136 , 864–871 (1964) https://doi.org/10.1103/PhysRev.136.B864 [37] Kohn, W., Sham, L.J.: Self-consistent equations including exchange and correla-tion effects. Phys. Rev. 140 , 1133–1138 (1965) https://doi.org/10.1103/PhysRev. 140.A1133 [38] Hamann, D.R., Wu, X., Rabe, K.M., Vanderbilt, D.: Metric tensor formulation of strain in density-functional perturbation theory. Phys. Rev. B 71 , 035117 (2005) https://doi.org/10.1103/PhysRevB.71.035117 [39] Verstraete, M.J., Abreu, J., Allemand, G.E., Amadon, B., Antonius, G., Azizi, 39 M., Baguet, L., Barat, C., Bastogne, L., Bejaud, R., Beuken, J.-M., Bieder, J., Blanchet, A., Bottin, F., Bouchet, J., Bouquiaux, J., Bousquet, E., Boust, J., Brieuc, F., Brousseau-Couture, V., Brouwer, N., Bruneval, F., Castellano, A., Castiel, E., Charraud, J.-B., Clerouin, J., Cote, M., Duval, C., Gallo, A., Gen-dron, F., Geneste, G., Ghosez, P., Giantomassi, M., Gingras, O., Gomez-Ortiz, F., Gonze, X., Goudreault, F.A., Gruneis, A., Gupta, R., Guster, B., Hamann, D.R., He, X., Hellman, O., Holzwarth, N., Jollet, F., Kestener, P., Lygatsika, I.-M., Nadeau, O., MacEnulty, L., Marazzi, E., Mignolet, M., O’Regan, D.D., Outerovitch, R., Paillard, C., Petretto, G., Ponce, S., Ricci, F., Rignanese, G.-M., Rodriguez-Mayorga, M., Romero, A.H., Rostami, S., Royo, M., Sarraute, M., Sasani, A., Soubiran, F., Stengel, M., Tantardini, C., Torrent, M., Trinquet, V., Vasilchenko, V., Waroquiers, D., Zabalo, A., Zadoks, A., Zhang, H., Zwanziger, J.: Abinit 2025: New capabilities for the predictive modeling of solids and nano-materials. The Journal of Chemical Physics 163 (16), 164126 (2025) https://doi. org/10.1063/5.0288278 [40] Thompson, A.P., Aktulga, H.M., Berger, R., Bolintineanu, D.S., Brown, W.M., Crozier, P.S., Veld, P.J., Kohlmeyer, A., Moore, S.G., Nguyen, T.D., Shan, R., Stevens, M.J., Tranchida, J., Trott, C., Plimpton, S.J.: LAMMPS - a flexible simulation tool for particle-based materials modeling at the atomic, meso, and continuum scales. Comp. Phys. Comm. 271 , 108171 (2022) https://doi.org/10. 1016/j.cpc.2021.108171 . https://www.lammps.org/ [41] Lebeda, M., Drahokoupil, J., Maz´ aˇ cov´ a, V., Vlˇ c´ ak, P.: Revealing interstitial energetics in Ti-23Nb-0.7Ta-2Zr gum metal base alloy via universal machine learn-ing interatomic potentials. Journal of Materials Research and Technology 41 ,6766–6774 (2026) https://doi.org/10.1016/j.jmrt.2026.02.204 [42] Hjorth Larsen, A., Jorgen Mortensen, J., Blomqvist, J., Castelli, I.E., Christensen, R., Dulak, M., Friis, J., Groves, M.N., Hammer, B., Hargus, C., Hermes, E.D., Jennings, P.C., Bjerre Jensen, P., Kermode, J., Kitchin, J.R., Leonhard Kolsbjerg, E., Kubal, J., Kaasbjerg, K., Lysgaard, S., Bergmann Maronsson, J., Maxson, T., Olsen, T., Pastewka, L., Peterson, A., Rostgaard, C., Schiotz, J., Schutt, O., Strange, M., Thygesen, K.S., Vegge, T., Vilhelmsen, L., Walter, M., Zeng, Z., Jacobsen, K.W.: The atomic simulation environment-a Python library for working with atoms. Journal of Physics: Condensed Matter 29 (27), 273002 (2017) https:// doi.org/10.1088/1361-648X/aa680e [43] Eastman, P., Pande, V.S.: OpenMM: A Hardware-Independent Framework for Molecular Simulations. Computing in Science & Engineering 12 (4), 34–39 (2010) https://doi.org/10.1109/MCSE.2010.27 [44] Hess, B., Kutzner, C., Spoel, D., Lindahl, E.: GROMACS 4: Algorithms for Highly Efficient, Load-Balanced, and Scalable Molecular Simulation. Journal of Chemical Theory and Computation 4(3), 435–447 (2008) https://doi.org/10. 1021/ct700301q 40 [45] Stukowski, A.: Visualization and analysis of atomistic simulation data with OVITO - the Open Visualization Tool (http://ovito.org/). Modelling Simul. Mater. Sci. Eng. 18 , 015012 (2010) https://doi.org/10.1088/0965-0393/18/1/ 015012 [46] Morrow, J.D., Gardner, J.L.A., Deringer, V.L.: How to validate machine-learned interatomic potentials. The Journal of Chemical Physics 158 (12), 121501 (2023) https://doi.org/10.1063/5.0139611 [47] Edwards, C.W., Evans, J.D.: Benchmarking Universal Machine-Learned Inter-atomic Potentials for High-Temperature Metal-Organic Framework Chemistry (2026). https://arxiv.org/abs/2604.25262 [48] Fu, X., Wood, B.M., Barroso-Luque, L., Levine, D.S., Gao, M., Dzamba, M., Zit-nick, C.L.: Learning Smooth and Expressive Interatomic Potentials for Physical Property Prediction (2025). https://arxiv.org/abs/2502.12147 [49] Ma´ zdziarz, M.: Uncertainty of DFT Calculated Mechanical and Structural Properties of Solids due to Incompatibility of Pseudopotentials and Exchange-Correlation Functionals. Journal of Chemical Theory and Computation 20 (21), 9734–9740 (2024) https://doi.org/10.1021/acs.jctc.4c01036 [50] Creed, I., Rein, T., Vitenburgs, I., Stark, W.G., Ellingsson, V., Ismail, A.Y., Liu, G., Lou, Y., Martin, B.A.A., Bone, C., Walker, M.A.H., Taj, M., Wang, S., Wong, K., Wu, R., Kayastha, P., Cheng, B., Krishnapriyan, A., Ceriotti, M., Langer, M.F., Frost, J.M., Ganose, A.M., Kapil, V., Butler, K.T.: Six Open Questions in Machine-Learned Interatomic Potential Foundation Models (2026). https:// arxiv.org/abs/2606.07327 [51] Yu, H., Giantomassi, M., Materzanini, G., Wang, J., Rignanese, G.-M.: Sys-tematic assessment of various universal machine-learning interatomic potentials. Materials Genome Engineering Advances 2(3), 58 (2024) https://doi.org/10. 1002/mgea.58 [52] Focassio, B., M. Freitas, L.P., Schleder, G.R.: Performance Assessment of Uni-versal Machine Learning Interatomic Potentials: Challenges and Directions for Materials’ Surfaces. ACS Applied Materials & Interfaces 17 (9), 13111–13121 (2025) https://doi.org/10.1021/acsami.4c03815 [53] Batatia, I., Benner, P., Chiang, Y., Elena, A.M., Kov´ acs, D.P., Riebesell, J., Advincula, X.R., Asta, M., Avaylon, M., Baldwin, W.J., Berger, F., Bernstein, N., Bhowmik, A., Bigi, F., Blau, S.M., C˘ arare, V., Ceriotti, M., Chong, S., Darby, J.P., De, S., Della Pia, F., Deringer, V.L., Elijoˇ sius, R., El-Machachi, Z., Fako, E., Falcioni, F., Ferrari, A.C., Gardner, J.L.A., Gawkowski, M.J., Genreith-Schriever, A., George, J., Goodall, R.E.A., Grandel, J., Grey, C.P., Grigorev, P., Han, S., Handley, W., Heenen, H.H., Hermansson, K., Ho, C.H., Hofmann, S., Holm, C., 41 Jaafar, J., Jakob, K.S., Jung, H., Kapil, V., Kaplan, A.D., Karimitari, N., Ker-mode, J.R., Kourtis, P., Kroupa, N., Kullgren, J., Kuner, M.C., Kuryla, D., Liepuoniute, G., Lin, C., Margraf, J.T., Magd˘ au, I.-B., Michaelides, A., Moore, J.H., Naik, A.A., Niblett, S.P., Norwood, S.W., O’Neill, N., Ortner, C., Pers-son, K.A., Reuter, K., Rosen, A.S., Rosset, L.A.M., Schaaf, L.L., Schran, C., Shi, B.X., Sivonxay, E., Stenczel, T.K., Sutton, C., Svahn, V., Swinburne, T.D., Tilly, J., Oord, C., Vargas, S., Varga-Umbrich, E., Vegge, T., Vondr´ ak, M., Wang, Y., Witt, W.C., Wolf, T., Zills, F., Cs´ anyi, G.: A foundation model for atomistic materials chemistry. The Journal of Chemical Physics 163 (18), 184110 (2025) https://doi.org/10.1063/5.0297006 [54] Deng, B., Choi, Y., Zhong, P., Riebesell, J., Anand, S., Li, Z., Jun, K., Persson, K.A., Ceder, G.: Systematic softening in universal machine learning interatomic potentials. npj Computational Materials 11 (1), 9 (2025) https://doi.org/10.1038/ s41524-024-01500-6 [55] Dunn, A., Wang, Q., Ganose, A., Dopp, D., Jain, A.: Benchmarking materials property prediction methods: the Matbench test set and Automatminer refer-ence algorithm. npj Computational Materials 6(1), 138 (2020) https://doi.org/ 10.1038/s41524-020-00406-3 [56] Jalkanen, J., M¨ user, M.H.: Systematic analysis and modification of embedded-atom potentials: case study of copper. Modelling and Simulation in Materials Science and Engineering 23 (7), 074001 (2015) https://doi.org/10.1088/0965-0393/23/7/074001 [57] NIST: NIST Interatomic Potentials Repository: http://www.ctcms.nist.gov/potentials (2026). https://www.ctcms.nist.gov/ potentials/ Accessed June 1, 2026 [58] Batatia, I., Kov´ acs, D.P., Simm, G., Ortner, C., Cs´ anyi, G.: MACE: Higher Order Equivariant Message Passing Neural Networks for Fast and Accurate Force Fields. In: Advances in Neural Information Processing Systems, vol. 35, pp. 11423–11436 (2022). https://arxiv.org/abs/2206.07697 [59] Yang, H., Hu, C., Zhou, Y., Liu, X., Shi, Y., Li, J., Li, G., Chen, Z., Chen, S., Zeni, C., Horton, M., Pinsler, R., Fowler, A., Zugner, D., Xie, T., Smith, J., Sun, L., Wang, Q., Kong, L., Liu, C., Hao, H., Lu, Z.: MatterSim: A Deep Learning Atomistic Model Across Elements, Temperatures and Pressures (2024). https:// arxiv.org/abs/2405.04967 [60] Deng, B., Zhong, P., Jun, K., Riebesell, J., Han, K., Bartel, C.J., Ceder, G.: CHGNet as a pretrained universal neural network potential for charge-informed atomistic modelling. Nature Machine Intelligence, 1–11 (2023) https://doi. org/10.1038/s42256-023-00716-3 . https://case.advancesoft.jp/NanoLabo/H100-CHGNet-English/index.html 42 [61] Koker, T., Kotak, M., Smidt, T.: Training a Foundation Model for Materials on a Budget (2025). https://arxiv.org/abs/2508.16067 [62] Park, Y., Kim, J., Hwang, S., Han, S.: Scalable Parallel Algorithm for Graph Neural Network Interatomic Potentials in Molecular Dynamics Simulations. J. Chem. Theory Comput. 20 (11), 4857–4868 (2024) https://doi.org/10.1021/acs. jctc.4c00190 [63] Rhodes, B., Vandenhaute, S., ˇSimkus, V., Gin, J., Godwin, J., Duignan, T., Neu-mann, M.: Orb-v3: atomistic simulation at scale (2025). https://arxiv.org/abs/ 2504.06231 [64] Mazitov, A., Bigi, F., Kellner, M., Pegolo, P., Tisi, D., Fraux, G., Pozdnyakov, S., Loche, P., Ceriotti, M.: PET-MAD, a universal interatomic potential for advanced materials modeling (2025). https://arxiv.org/abs/2503.14118 [65] Kandemir, A., Yapicioglu, H., Kinaci, A., C ¸ a˘ gın, T., Sevik, C.: Thermal transport properties of MoS 2 and MoSe 2 monolayers. Nanotechnology 27 (5), 055703 (2016) https://doi.org/10.1088/0957-4484/27/5/055703 [66] Liang, T., Phillpot, S.R., Sinnott, S.B.: Parametrization of a reactive many-body potential for Mo–S systems. Phys. Rev. B 79 , 245110 (2009) https://doi.org/10. 1103/PhysRevB.79.245110 [67] Liang, T., Phillpot, S.R., Sinnott, S.B.: Erratum: Parametrization of a reactive many-body potential for Mo–S systems [Phys. Rev. B 79, 245110 (2009)]. Phys. Rev. B 85 , 199903 (2012) https://doi.org/10.1103/PhysRevB.85.199903 [68] Du, Y.A., Lenosky, T.J., Hennig, R.G., Goedecker, S., Wilkins, J.W.: Energy landscape of silicon tetra-interstitials using an optimized classical potential. physica status solidi (b) 248 (9), 2050–2055 (2011) https://doi.org/10.1002/pssb. 201147137 [69] Stillinger, F.H., Weber, T.A.: Computer simulation of local order in condensed phases of silicon. Phys. Rev. B 31 , 5262–5271 (1985) https://doi.org/10.1103/ PhysRevB.31.5262 [70] Ding, K., Andersen, H.C.: Molecular-dynamics simulation of amorphous germa-nium. Phys. Rev. B 34 , 6987–6991 (1986) https://doi.org/10.1103/PhysRevB.34. 6987 [71] Ko, W.-S., Kim, D.-H., Kwon, Y.-J., Lee, M.H.: Atomistic Simulations of Pure Tin Based on a New Modified Embedded-Atom Method Interatomic Potential. Metals 8(11) (2018) https://doi.org/10.3390/met8110900 [72] Rodriguez, A., Smith, J.S., Mendoza-Cortes, J.L.: Does Hessian Data Improve the Performance of Machine Learning Potentials? Journal of Chemical Theory and 43 Computation 21 (14), 6698–6710 (2025) https://doi.org/10.1021/acs.jctc.5c00402 [73] Shuang, F., Wei, Z., Liu, K., Gao, W., Dey, P.: Universal machine learning inter-atomic potentials poised to supplant DFT in modeling general defects in metals and random alloys. Machine Learning: Science and Technology 6(3), 030501 (2025) https://doi.org/10.1088/2632-2153/adea2d [74] Phuthi, M.K., Wei, G., Li, B., Majumdar, S., Chaitanya Kolluru, V.S., Kumar, N., Blau, S., Canepa, P., Chan, M.K.Y., Gomez-Bombarelli, R., Persson, K., Ceder, G., Ong, S.P.: Machine Learning Interatomic Potentials for Modeling Solid-State Batteries. Chemistry of Materials 38 (19), 9623–9640 (2026) https://doi.org/10. 1021/acs.chemmater.6c01051 [75] Lysogorskiy, Y., Bochkarev, A., Drautz, R.: Graph atomic cluster expansion for foundational machine learning interatomic potentials. npj Computational Materials 12 (1), 114 (2026) https://doi.org/10.1038/s41524-026-01979-1 44

@@ -1,0 +1,413 @@
+Title: Knowledge Transfer from a Universal Interatomic Potential to a Universal Electron Density Model
+
+URL Source: https://arxiv.org/pdf/2611.41300v1
+
+Published Time: Tue, 01 Dec 2026 06:18:42 GMT
+
+Number of Pages: 11
+
+Markdown Content:
+# Knowledge Transfer from a Universal Interatomic Potential to a Universal Electron Density Model 
+
+Xin Chen, 1, ∗ Xinyan Zhang, 2 and Duo Wang 3, † 
+
+> 1
+
+Thermal Science Research Center, Shandong Institute of Advanced Technology, Jinan 250100, Shandong Province, People’s Republic of China 
+
+> 2
+
+College of Computer Science and Technology, Harbin Engineering University, Harbin 150001, China 
+
+> 3
+
+Faculty of Applied Sciences, Macao Polytechnic University, Macao SAR, 999078, People’s Republic of China 
+
+(Dated: December 1, 2026) Energies and forces are available for far more atomic configurations than are reference electron densities. Can representations learned by a universal interatomic potential from this broader range of environments help a density model predict where charge moves under strain? We connect a frozen EqV3 OMat-G encoder to the EdenGNN-Uni electron-density decoder through a rotationally equivariant bridge, the Potential–Density Bridge (PxD-Bridge). EdenGNN-Uni supplies all teacher hidden states and density targets on 50,000 bulk structures, so transfer requires no new density-functional-theory density labels. The teacher gives the lower mean total-density error on 965 held-out bulk crystals and for the unstrained and strained structures in the 100-crystal test. On all four held-out MoS 2 nanotubes, the student is more accurate. The nontrivial test is the density response: all eleven transferred student variants predict the strain-induced charge redistribution more accurately on average. For the student in which both the bridge and decoder are continued during distillation, the mean redistribution error, normalized by the total valence-electron count, decreases from 0.739% for EdenGNN-Uni to 0.691%, with the PxD-Bridge model more accurate on 63 of the 100 crystals. In a matched three-seed control, pretrained EqV3 gives a lower redistribution error than random EqV3 on 91 of the 100 crystals. Thus, energy-and-force pretraining can change how a distilled density model extrapolates under perturbation, allowing a student trained only to imitate its teacher to exceed that teacher on a response observable. 
+
+I. INTRODUCTION 
+
+A central challenge in scientific machine learning is to reuse information learned from abundant, inexpensive supervision to predict physical observables that are expensive to label. In first-principles materials data, total energies and atomic forces are compact labels that are routinely retained from high-throughput density-functional theory (DFT) workflows, whereas electron densities are high-dimensional fields whose storage, curation, and supervision are substantially more de-manding. This imbalance has produced a much broader data foundation for universal interatomic potentials [1–17] than for universal electron-density models [18–20]: OMat24 contains more than one hundred million DFT calculations suitable for learning energies and forces [21], while EdenGNN-Uni was trained on charge densities for approximately fifty thousand bulk structures [20]. This disparity raises a broader transfer-learning question: can a model trained on abundant scalar and vector supervision acquire representations that are useful for predicting a scarce field observable? For electron densities, the relevant test is not only whether the total density can be approximated, but whether the model can predict how charge moves when the atomic geometry is perturbed. A direct way to use an interatomic potential would be to pass its predicted energy and forces to a density model. This is unlikely to be sufficient. The same vanishing force con-dition can occur in many equilibrium structures with very different bond directions, orbital hybridizations, and charge anisotropies. Electron densities therefore depend on geomet-ric information that is only indirectly constrained by scalar   
+
+> ∗xin.chen@iat.cn
+> †duo.wang@mpu.edu.mo
+
+energies and vector forces. The more useful object is the po-tential’s internal representation: a set of local atomic features that encode chemical environment and directional response before these features are compressed into energy and force outputs [22]. If these features can be placed in the representa-tion space expected by a density decoder, they may provide a route for transferring information from abundant energy-and-force supervision to scarce density-field supervision. This transfer problem is also a model-interface problem. Recent work on frozen neural networks has shown that learned interfaces can connect independently trained mod-els [23] by querying or transforming hidden states, as in XBridge [24] and LatBridge [25]. Atomistic models add a constraint that is absent from most language-model interfaces: their features carry rotational structure [26]. For two models evaluated on the same crystal, the atomic sites are already reg-istered, but scalar, vector, and higher-order components must still transform consistently under rotations. The bridge be-tween a potential and a density model should therefore be not only learned, but equivariant. A further complication is that density labels need not be used to train the bridge. If the density model supplies both hidden-state and density targets, the student is trained to re-produce its teacher rather than DFT. On the training distri-bution, exact reproduction would simply inherit the teacher’s errors. The relevant test is therefore out of distribution: when the geometry or material class changes, can a student driven by the potential’s representation move closer to the DFT den-sity than the teacher that supplied its targets? This teacher-supervised setting makes any improvement over the teacher especially informative, because it cannot be attributed to ad-ditional DFT density supervision. In this work, we introduce the Potential–Density Bridge (PxD-Bridge) framework by connecting the frozen EqV3 arXiv:2611.41300v1 [physics.comp-ph] 30 Nov 2026 2OMat-G universal interatomic potential [13] to the decoder of EdenGNN-Uni through a rotationally equivariant bridge. We name each implementation by its potential encoder and density decoder, in that order. We refer to PxD-Bridge (EqV3 OMat-G–EdenGNN-Uni) as the PxD-Bridge model. At each atom, the bridge maps EqV3 features and local bond geometry into the hidden state expected by the EdenGNN-Uni density decoder. EdenGNN-Uni supplies all hidden-state and density targets on 50,000 bulk structures, so the transfer procedure uses no new DFT density labels. We evaluate whether the transferred representation improves not only total-density pre-diction, but also the charge redistribution induced by strain. To isolate the role of potential pretraining, we compare pre-trained and randomly initialized frozen EqV3 encoders under matched bridge, decoder, data, schedule, and seed conditions. The results separate density imitation from transferable physical response. On 965 held-out bulk crystals, the teacher has the lower mean total-density error, although the 16-channel PxD-Bridge model is more accurate on 142 of them. In the 100-crystal strain test, the teacher also has lower mean total-density errors before and after deformation. In contrast, for the charge redistributed by strain, all eleven PxD-Bridge model variants improve over the teacher on average. For the PxD-Bridge model in which both the bridge and decoder are continued during distillation, the mean redistribution er-ror, normalized by the total valence-electron count, decreases from 0.739% for the teacher to 0.691%, with the PxD-Bridge model more accurate on 63 of the 100 crystals. In the matched three-seed encoder control, pretrained EqV3 gives lower re-distribution error than random EqV3 on 91 of the 100 crystals. These results indicate that energy-and-force pretraining can change how a distilled density model extrapolates under per-turbation, allowing it to improve a response observable even when trained only against a density-model teacher.  
+
+> II. MODEL AND METHODS
+
+The interatomic potential and the density model are evalu-ated on the same periodic structure: atomic species Zi, Carte-sian positions Ri, and lattice vectors. The atom ordering is therefore shared, so atom i in EqV3 OMat-G corresponds to atom i in EdenGNN-Uni. This common indexing removes the need for a learned atom-matching step, and the bridge only has to align the representations attached to corresponding atomic sites.  
+
+> A. Model interfaces and atom correspondence
+
+Figure 1 defines the interface used throughout this work. On the potential side [Fig. 1(a)], EqV3 OMat-G processes a 6 Å neighbor graph with seven Transformer blocks, each con-taining eight attention heads [13]. We freeze this encoder and extract the normalized atomic representation after the seventh block, before the energy readout. For atom i, this representa-tion is denoted Xi and has shape 128 × 25, corresponding to 128 channels over angular degrees ℓ = 0, . . . , 4. (a) EqV3 OMat-G 
+
+~100M OMat24 configurations 
+
+(b) EdenGNN-Uni 
+
+50,000 bulk DFT densities 
+
+E F, σ
+
+Input Embed. Transformer blocks 1–7 Norm. 
+
+Xi 128 × 25 
+
+Bridge 
+
+hi 842 PxD-Bridge model Original 
+
+r
+
+Input Encode Conv. 1 Conv. 2 Conv. 3 d(r)             
+
+> FIG. 1. Where the interatomic potential connects to the density model. Purple dots track the same atomic site iacross layers in both networks. (a) After its seventh Transformer block and final normal-ization, frozen EqV3 OMat-G supplies the bridge with the 128 ×25 representation Xi. The native energy readout yields E, whose deriva-tives give forces and stress [13]. (b) The gold arrow carries the output of convolution 2 to convolution 3 in the original EdenGNN-Uni [20]. In the PxD-Bridge model, the purple arrow carries the 842-component state hito convolution 3. The decoder evaluates the deformation density d(r)at the probe marked by the diamond.
+
+On the density side [Fig. 1(b)], EdenGNN-Uni predicts the deformation density using a sequence of atomic convo-lutions followed by a probe-position density decoder [20]. We place the bridge at the interface between the second and third atomic convolutions. The bridge produces, for each atom, an EdenGNN-Uni-compatible hidden state hi with the same channel ordering and rotational structure as the teacher state normally passed to the third convolution. The subse-quent EdenGNN-Uni decoder is then copied into the PxD-Bridge model and evaluates the deformation density at arbi-trary probe positions. Adding the superposed isolated-atom densities gives the total valence density.  
+
+> B. Equivariant bridge and density readout
+
+The solid path in Fig. 2(a) follows one prediction from atomic features to density. When a structure S is rotated by Q
+
+and translated by t, its density obeys ρQS +t(Qr + t) = ρS (r)
+
+at the corresponding probe. The bridge preserves this rela-tion by coupling angular features with known rotation laws. A sitewise tensor map first combines the EqV3 representa-tion Xi with moments of the bonds around atom i to form bi.A residual update from neighboring sites gives hi = bi + ∆bi,the input to the student decoder. Figure 2(b) follows these 3operations in sequence, and panels (c)–(e) resolve the tensor product, gate, and neighbor update. 
+
+a. Matching angular channels. Figure 2(b) follows one atom through the width-16 bridge. EqV3 supplies 128 chan-nels with degrees ℓ = 0, . . . , 4. Within each degree, rotations mix the 2 ℓ + 1 magnetic components. We evaluate the frozen encoder on the structure and its inversion and take their half-sum with relative sign (−1)ℓ to retain natural parity. The re-sulting Xi has shape 128 × 25. EdenGNN-Uni’s interface ex-tends to ℓ = 6 and includes both inversion parities. A linear map that commutes with rotations can mix channels of a given degree but cannot convert a vector into a quadrupole or create a missing degree. We therefore supply angular information through local bond moments and tensor products. The mo-ments are 
+
+Gi,as ℓm = ∑
+
+> j∈Ni
+
+Ba(ri j ) s js Yℓm(ˆri j ). (1) Here ri j points to a periodic neighbor, Ba is one of four Gaus-sian radial functions multiplied by a cosine cutoff, and s js 
+
+is entry s of a six-component scalar vector for neighbor j
+
+(unity, scaled atomic number, or one of four fixed projec-tions of EqV3 scalar channels). Their products give 24 chan-nels across 49 spherical-harmonic components. The 4 Å cut-off in this bridge limits the explicit neighbor sum. Each Xi
+
+already contains information aggregated through successive EqV3 blocks. For ℓ ≤ 4 we concatenate Xi and Gi within each degree. For 
+
+ℓ = 5, 6 the input comes from Gi alone. Two learned projec-tions produce left and right factors of width w, using the same weights for all magnetic components m. The bridge widths 16 and 61 refer to the number of channels in each factor. For each output degree ℓ and inversion parity p, a fixed Clebsch– Gordan coupling combines a selected pair of factors channel by channel. For example, the quadrupole in Fig. 2(c) has com-ponents of the form 
+
+T 2,+ 
+
+> i,c,m
+
+∝ ∑
+
+> m1,m2
+
+C2m 
+
+> 1m1,1m2
+
+Li,c,1m1 Ri,c,1m2 .
+
+Here c indexes the w channels and C fixes how two odd vec-tors combine into an even quadrupole. The learned projec-tions determine which features enter those vectors. A scalar network takes L0 and the element embedding e(Zi) and pro-duces a gate gℓpi for each group [Fig. 2(d)]. Each gate scales a channel equally across m, so its amplitude can depend on the environment while its rotation law is preserved. A learned projection then mixes the gated channels into the multiplic-ities required by the decoder. Groups with p = ( −1)ℓ also receive a gated linear projection of Lℓ, and the even scalars receive a learned shift. The resulting vector bi has EdenGNN-Uni’s channel ordering. For each inversion parity the multi-plicities at ℓ = 0, . . . , 6 are (64 , 20 , 16 , 8, 6, 5, 4). Counting all magnetic components gives 842 entries per atom. 
+
+b. One residual neighbor update. Figure 2(e) shows how atom i receives a correction from its neighbors. For each degree and parity, the bridge projects a neighbor’s features to eight channels. In natural-parity groups it also adds the bond harmonic multiplied by a learned scalar amplitude. The re-sulting value vℓpi j contributes to the message 
+
+Mℓpi = ∑
+
+> j∈Ni
+
+wi j R(ri j /rc) ⊙ vℓpi j , (2) where R is an eight-channel radial filter, rc = 4 Å, and ⊙ acts channelwise. Writing fi j = [ 1 + cos (πri j /rc)] /2 inside the cutoff, the fixed weight is wi j = fi j /(1 + ∑k fik ) over neigh-bors of i. Thus the learned distance filter and the gate at the receiving atom control the correction without a second atten-tion mechanism. The final projection in each group is ini-tialized to zero, so the residual layer starts from the sitewise prediction. As training proceeds, that projection converts the gated message to a correction in the decoder’s channels and restores its scale, yielding hi = bi + ∆bi. This is the tensor that enters EdenGNN-Uni’s third convolution. 
+
+c. From hidden states to density. The student decoder produces three sets of 49 coefficients cik ℓm per atom. At a probe position r, it evaluates the deformation density 
+
+d(r) = ∑
+
+> ik ℓm
+
+cik ℓm Fkℓ(Zi, ri)Yℓm( ˆui), (3) where ui = r − Ri, ri = |ui|, Fkℓ is a learned species-dependent radial weight, and the sum includes contributing periodic im-ages. Contracting the angular components gives a scalar at the probe. Adding the superposed isolated-atom densities gives the total valence density compared with DFT.  
+
+> C. Teacher supervision and pretraining controls
+
+The dashed paths in Fig. 2(a) specify the two targets. We reused the 50,000 bulk geometries in the density teacher’s training set and ran the frozen teacher on each. Its second-convolution state hT 
+
+> i
+
+fixes the channel convention at the de-coder input, and its deformation density dT(r) supervises the spatial field. No DFT density entered the transfer loss or checkpoint selection. For each structure we divide the mean squared field dif-ference at 96 sampled probes by the teacher’s mean squared field (floored at 10 −6 in the training units). To the average of these ratios we add 0.05 times the squared hidden-state er-ror, standardized by channel scale and averaged equally over the 14 degree–parity groups. Starting from the earlier 20,000-structure fit, we update the adapter, the residual layer, and the student decoder while holding EqV3 and the teacher fixed. For the main models we select checkpoints by agreement with the teacher at 512 fixed probes on each of 1,000 separate official validation crystals, using Rval defined below. At a fixed 4 Å cutoff, increasing the width from 16 to 61 chan-nels increased the trainable bridge parameters from 66,096 to 199,251. After eight epochs on the same structures, the cor-responding validation errors against the teacher were 8 .07% and 7 .69%. Two controls test the contribution of potential pretrain-ing. In a two-epoch comparison, a freshly initialized inter-face received either the teacher’s native hidden states (self-4(a) Transfer on 50,000 bulk structures Inference Supervision Crystal 
+
+EdenGNN-Uni (frozen) 
+
+PxD-Bridge (EqV3 OMat-G–EdenGNN-Uni) 
+
+EqV3 OMat-G 
+
+frozen 
+
+Bridge (b) 
+
+trainable 
+
+Density decoder 
+
+trainable 
+
+i Xi hi d(r)
+
+i hT 
+
+> i
+
+dT(r)
+
+(b) Equivariant bridge 
+
+Xi
+
+128 × 25 
+
+Gi bond moments 24 × 49 
+
+Degree-wise projections 
+
+Lℓ, Rℓ · 16 channels each 
+
+Tensor product (c) 
+
+Tℓp i · 14 degree –parity groups 
+
+Gate and project (d) 
+
+bi · 842 components 
+
+Neighbor correction (e) 
+
+hi = bi + Δ bi
+
+Density decoder 
+
+Conv. 3 → 3×49 coefficients → d(r)
+
+(c) Fixed Clebsch–Gordan coupling 
+
+⊗
+
+L1 (1 o) R1 (1 o) T2e 
+
+> i
+
+(d) Learned scalar gate 
+
+[L0, e(Zi)] gℓp i
+
+Tℓp i ⊙32 → 64 → 288 shared across m
+
+(e) Residual neighbor update 
+
+4 Å 
+
+Mℓp i
+
+8 channels Gate and project Δbi
+
++
+
+bi
+
+hi                     
+
+> FIG. 2. Teacher supervision and the equivariant bridge. (a) On each of 50,000 bulk structures, solid arrows trace inference from frozen EqV3 OMat-G through the trainable bridge and student decoder. Frozen EdenGNN-Uni supplies both targets. The dashed purple arrows match the PxD-Bridge model’s hito hT
+> iat the same atom (purple marker) and d(r)to dT(r)at the same probe. (b) The enlarged 16-channel bridge combines Xiand the bond moments Gi[Eq. (1)] to form bi. The green neighbor update gives hi=bi+∆bi, which enters the gold density decoder [Eq. (3)]. Lines with dots at both ends connect bridge layers to their details. (c) A fixed Clebsch–Gordan coupling combines two odd vectors into an even quadrupole. The lobe colors denote opposite signs. (d) A learned scalar gate scales all magnetic components mof a channel equally. (e) Within 4 Å, neighbor messages [Eq. (2)] are gated and projected to give the correction ∆bi.
+
+distillation), features from randomly initialized EqV3, or fea-tures from pretrained EqV3. Each representation was frozen. We paired the structure order, probe samples, teacher targets, and training budget across arms for each of three seeds. This preliminary comparison used 128 validation crystals. In the full-schedule comparison, each of three seeds paired frozen random and pretrained EqV3 encoders with identical initial bridge and decoder weights, normalization buffers, and training samples. Both arms completed 15,625 hidden-state updates and 1,563 coefficient updates on the same 20,000-crystal subset, then two epochs of residual-layer training with the decoder frozen. On all 50,000 geometries, we trained the 61-channel, 4 Å bridge for four epochs with the decoder frozen and four with both trainable. We selected each check-point using the same 1,000-crystal teacher validation set as for the main models.  
+
+> D. Sample selection and DFT reference calculations
+
+a. Nanotubes and bulk crystals. We held out four near-relaxed MoS 2 nanotubes ( n = 17 , 28 , 36 , 39) throughout trans-fer training and checkpoint selection. We scored both mod-els on the same 61,440 stratified sites per tube from archived VASP [27] charge grids. The nanotube calculations used the PBE functional [28], standard Mo and S projector augmented-wave (PAW) datasets [29], a 400 eV plane-wave cutoff, and a 1 × 1 × 9 mesh along the tube axis, with spin polarization and spin–orbit coupling disabled. Both predictions used the same isolated-atom density reference for these PAW datasets. The separate single-structure calibration used the same archived 
+
+CHGCAR for both models. For the bulk benchmark we drew 1,000 materials at random from the 3,219 test materials with archived static DFT densities. The comparison includes all 965 tungsten-free crystals in that draw. The other 35 required a W_pv PAW reference that we could not match. We scored the native DFT grids without target-set calibration. 5
+
+b. One deformation per crystal. We selected 100 dis-tinct parent crystals from the Materials Project [30] with a static GGA charge grid, an identifiable source calculation, and locally available PAW datasets matching the source titles and header hashes. We checked the reference geometry, electron count, and fine-grid dimensions against the source task. The parents span eight elements and 42 chemical systems. Their identifiers are disjoint from the bridge training set, validation set, and ten-crystal scan below. Two also occur in the 965-crystal bulk test. We assigned 25 parents to each combination of tension or compression and uniaxial or biaxial strain. For each parent we randomly selected a lattice-vector direction, applied strain along it or in its perpendicular plane, and drew the magnitude uniformly from 2–10% (realized range 2.08– 9.97%). Fractional coordinates were held fixed. For each of these 100 pairs we reused the archived zero-strain density and computed the density of the strained struc-ture with VASP 6.3.2. We retained the source PAW datasets, 
+
+k-point mesh and shift, and fine FFT grid dimensions. All deformed cells used a 520 eV plane-wave cutoff, spin po-larization, and tetrahedron integration with Blöchl correc-tions [31]. Electronic convergence followed the source task and was 10 −5 eV for 54 cells, 5 ×10 −5 eV for 34, and 10 −4 eV for 12. We checked the deformed lattice, atom identities, frac-tional coordinates, and charge-grid dimensions for each pair and required the integrated density to agree with the reference valence count within 0 .002 electrons. 
+
+c. Matched strain scans. To vary the sign and ampli-tude within a crystal, we selected ten parents from small cells (at most ten atoms) in the tungsten-free bulk benchmark af-ter screening their archived spin densities. Each parent con-tributed uniaxial and biaxial strains at ±1, ±2, ±3, ±4, and 
+
+±5%, giving 200 deformed structures. Here we computed a separate zero-strain reference for each parent with the same settings used along its scan. The static PAW–PBE calculations used fixed fractional coordinates, no spin polarization, a fixed 
+
+Γ-centered k-point mesh for each parent, Gaussian smear-ing of 0.05 eV, and electronic convergence of 10 −7 eV. The plane-wave cutoff was 520 eV for nine parents and 650 eV for LiTaO 3. 
+
+> E. Total-density and charge-redistribution errors
+
+Let g index fractional grid sites in a cell of volume V , with quadrature weights wg normalized to unity. We use equal weights on a full FFT grid and stratum weights on sampled nanotube grids. For a model m, let ρmg and ρDFT  
+
+> g
+
+be the pre-dicted and reference total valence densities in electrons per unit volume. The total-density error of one structure is 
+
+Eρ (m) = 100 V ∑g wg|ρmg − ρDFT  
+
+> g
+
+|
+
+Ne
+
+, (4) where Ne is the reference valence electron count. We use the archived electron count for nanotubes and the integral of the DFT grid for bulk cells. For a strained cell labeled u, set 
+
+qmu (s) = Vuρmu (s), where s is a fractional coordinate. We com-pare ∆qmu = qmu − Iuqm 
+
+> 0
+
+with the analogous DFT difference. For either compression or tension, 0 denotes the same crystal at zero strain, and Iu periodically resamples its field onto the strained grid by Fourier interpolation. We express the inte-grated absolute error in the strain-induced redistribution as a percentage of the total valence electron count Ne of the parent crystal, 
+
+E∆,Ne (m, u) = 100 ∑g wg|∆qmu,g − ∆qDFT  
+
+> u,g
+
+|
+
+Ne
+
+. (5) Both Eρ and E∆,Ne use the same valence-electron scale. We normalize each structure before averaging, giving each struc-ture equal weight. At zero strain each density field is com-pared with itself, so E∆,Ne = 0 by construction. For checkpoint selection we use a separate measure of teacher agreement, 
+
+Rval = 100 
+
+vuut ∑i,g(dmig − dT
+
+> ig
+
+)2
+
+∑i,g(dT
+
+> ig
+
+)2 , (6) where T denotes the teacher, i labels validation crystals, g la-bels sampled probes, and d denotes the deformation density relative to the superposition of isolated atomic densities. We pool probes before taking the square root. This deformation density is defined for a single geometry, whereas ∆q measures the change from the unstrained to the strained structure.    
+
+> III. RESULTS AND DISCUSSION A. Electron density in held-out MoS 2nanotubes
+
+a. Zero-shot transfer. The 16-channel, two-epoch PxD-Bridge model had seen only bulk structures during transfer. On all four held-out MoS 2 nanotubes it predicted the total density more accurately than its teacher, EdenGNN-Uni, with-out calibration [Fig. 3(e)]. The mean error across diameters was 1 .0001% for the PxD-Bridge model and 1 .0408% for the teacher. At the smallest diameter, the transverse maps show where each model overestimates or underestimates the DFT density near the tube wall [Fig. 3(a)–(c)]. Neighboring re-gions favor different models [Fig. 3(d)], even though integra-tion over the cell favors the PxD-Bridge model. The paired gain was largest at n = 17 (0.0935 percentage points) and smallest at n = 39 (0.0141 points). 
+
+b. Single-structure calibration. Fitting 42 output-channel gains per model to the same fifth tube ( n = 27) reduced the four-tube mean error to 0 .5689% for the two-epoch PxD-Bridge model and 0 .6383% for EdenGNN-Uni [Fig. 3(e)]. The PxD-Bridge model improved on the cali-brated teacher by 0.1620 percentage points at n = 17 and 0.0275 points at n = 39. Repeating the fit with each of 17 archived structures in turn gave the PxD-Bridge model a lower error at every held-out diameter for every calibration choice. 
+
+c. Dependence on checkpoint. The other three check-points, each trained for eight epochs, improved on the teacher at n = 17 , 28 before calibration and at all four diameters after calibration on n = 27 (Table I). 65 Å (a) MoS 2, n = 17 (b) EdenGNN-Uni 
+
+PxD-Bridge model (c) (d) Local gain 
+
+−100 0 100 Signed error −30 0 30 Local gain 17 28 36 39 Nanotube index n
+
+0.0 0.4 0.8 1.2 Density error  Eρ (%) (e) PxD-Bridge model EdenGNN-Uni Zero-shot One calibration tube                       
+
+> FIG. 3. Density errors on held-out MoS 2nanotubes. (a) Axial view of the n=17 tube. Blue-gray and gold denote Mo and S. Darker atoms lie in the midplane. The box marks the 8 ×8 Å 2window used in (b)–(d). (b,c) Signed errors em=ρm−ρDFT for EdenGNN-Uni and the zero-shot PxD-Bridge model on the same grid. Red de-notes excess density and blue a deficit. (d) Local reduction in abso-lute error, |eteacher | − | estudent |. Green favors the PxD-Bridge model and purple the teacher. Maps use symmetric inverse-hyperbolic-sine scales in 10 −3electrons per Å 3with a shared scale for (b,c). (e) Total-density errors for the PxD-Bridge model (teal) and EdenGNN-Uni (orange) share a common zero baseline. For each nanotube in-dex, the solid pair shows zero-shot predictions and the hatched pair shows predictions after both models were calibrated on the same
+> n=27 tube.
+> B. Bulk electron density and its response to strain
+
+a. Total density on the bulk test set. To test whether the gain on four nanotubes extends to bulk crystals, we drew 1,000 materials at random from the 3,219 members of the original EdenGNN-Uni test set with archived static DFT den-sities. We evaluated the same 16-channel, two-epoch PxD-Bridge model and its teacher without calibration on the 965 tungsten-free crystals in this draw. On the 965 crystals, the teacher gave a lower mean total-density error (1 .2463%) than the PxD-Bridge model (1 .3651%). The PxD-Bridge model was more accurate on 142 crystals. Each crystal received equal weight, including 11 for which the integrated reference count differed from the nominal model valence count by one to four electrons. At a 4 Å cutoff, the eight-epoch PxD-Bridge models of width 16 and 61 gave mean errors of 1 .3303% and 1.3058% and improved on the teacher for 184 and 220 crys-tals, respectively. Extending the width-61 bridge to 6 Å raised its mean error to 1 .3457% and reduced its wins to 160. 
+
+b. One deformation per parent crystal. The bulk bench-mark scores the density at one geometry per crystal. To mea-sure how accurately the models predict where charge moves as the lattice deforms, we selected a separate set of 100 parent crystals and paired each with one strained geometry. EdenGNN-Uni again gave the lowest mean total-density er-ror at both the reference and strained geometries [Fig. 4(a)]. The ranking reversed for the change in density from each un-strained crystal to its strained structure. The integrated abso-lute DFT redistribution averaged 5 .312% of the valence elec-tron count. On that same scale, the mean redistribution error 
+
+E∆,Ne was 0 .739% for the teacher and 0 .682–0 .716% for the eleven PxD-Bridge model checkpoints. The PxD-Bridge model obtained by continuing to train the bridge and decoder jointly had mean density errors of 1 .237% at zero strain and 1 .469% under strain, compared with 1 .143% and 1 .402% for EdenGNN-Uni. On the same scale, joint con-tinuation reduced the mean redistribution error to 0 .691%, a gain of 0.048 percentage points over the teacher (95% paired interval, 0.007 to 0.088). We estimated percentile intervals from 20,000 paired resamples of parent crystals. Excluding the two crystals shared with the bulk benchmark gave a gain of 0.049 points and 61 wins among 98 crystals. The jointly trained PxD-Bridge model predicted redistribu-tion more accurately than EdenGNN-Uni on 63 of the 100 crystals [Fig. 4(b)]. It improved on 35 of 50 parents under tension, with a mean gain of 0.067 percentage points (95% interval, 0.015 to 0.120), and on 28 of 50 under compression, with a mean gain of 0.029 points (interval, −0.032 to 0.088). Each interval resamples parents within its sign group. The compression interval includes zero, and the two groups con-tain different crystals.                 
+
+> TABLE I. Mean MoS 2nanotube density error (%) against DFT. Columns give the number of calibration structures. The four test diameters are identical for every row. Model Zero One ( n=27) EdenGNN-Uni 1.0408 0.6383 16 ch., 4 Å, 2 ep. 1.0001 0.5689 16 ch., 4 Å, 8 ep. 1.0330 0.5661 61 ch., 4 Å, 8 ep. 1.0155 0.5596 61 ch., 6 Å, 8 ep. 1.0237 0.5537
+
+7Reference density Strained density Charge change −20 −10 010 Relative error reduction (%) 
+
+(a) 
+
+Decoder only Joint Other checkpoints 0 0.5 1 1.5 2 2.5 EdenGNN-Uni error (% of Ne)00.5 11.5 22.5 Joint PxD-Bridge error (% of  Ne)
+
+63/100 
+
+(b) 
+
+Tension Compression 
+
+FIG. 4. Density and redistribution errors on 100 crystals with one deformation each. (a) Relative error reduction, 100 (1 −
+
+¯Estudent / ¯Eteacher ), for each of eleven checkpoints. The columns show 
+
+Eρ at zero strain, Eρ under strain, and E∆,Ne for the charge change. Each error is normalized by the total valence electron count before averaging over crystals. Positive values favor the PxD-Bridge model. Gray circles show the other nine checkpoints. The brown square and teal diamond denote decoder-only and joint continuation from the same checkpoint. (b) Each point compares the teacher and jointly continued PxD-Bridge model on one crystal. Both axes give E∆,Ne as a percentage of the valence electron count. Circles mark tension and triangles compression. In 63 of 100 crystals the PxD-Bridge model lies below the equality line. 
+
+A density error shared by the unstrained and strained struc-tures cancels when their densities are subtracted. Writing the density error as eu = qmu − qDFT  
+
+> u
+
+, the redistribution error field is eu − Iue0.From the same starting checkpoint, updating the decoder alone gave a mean redistribution error of 0 .704%. Continuing to update both the bridge and decoder reduced it by a further 0.013 percentage points (paired 95% interval, 0.009 to 0.018), with lower errors on 79 of the 100 parents. −5 −3 −1 0 1 3 5Applied strain (%) 0.0 0.1 0.2 0.3 0.4 
+
+> EΔ,  Ne (%)
+
+(a) 
+
+Compression Tension Al 3Sc CaBr 2
+
+GaSb LiTaO 3
+
+Na 2ORb RbNO 3
+
+SnAs TaN TiSi 2
+
+(b) 
+
+−0.15 0.00 0.15 EdenGNN-Uni − PxD-Bridge (%) PxD-Bridge EdenGNN-Uni 0.655 16/4 (2 ep.) 0.718 61/4 0.647 16/4 0.678 61/6 0.668 
+
+FIG. 5. Charge redistribution along matched strain paths in ten crys-tals. (a) At each nonzero signed strain, the points give mean E∆,Ne
+
+over ten crystals and two strain modes. Each compressed or stretched structure is compared with the zero-strain structure of the same crys-tal. At zero strain both density fields are compared with themselves, giving zero redistribution error by construction. The legend gives each model’s mean total-density error Eρ on the ten unstrained crys-tals. PxD-Bridge model labels give width/cutoff (Å). The first model trained for two epochs and the others for eight. (b) For each mate-rial and strain sign, color gives the mean reduction in E∆,Ne relative to EdenGNN-Uni over five amplitudes and both modes. The left and right halves show compression and tension, respectively. Blue favors the PxD-Bridge model and red the teacher, with the teacher-minus-student difference expressed as a percentage of the total va-lence electron count. The four columns within each sign follow the PxD-Bridge legend in (a), read row by row. 
+
+c. Compression and tension at matched amplitudes. 
+
+The ten-crystal scan lets us compare opposite deformations of the same material at equal strain magnitude. We evaluated the four bulk-selected checkpoints on all 100 compression– tension pairs without calibration. Along each path, the energy slope at zero strain gives the 8                         
+
+> TABLE II. Errors on the full 200-strain grid. Each entry averages 100 errors at one strain sign. Both the total-density error for the strained structure and the redistribution error relative to zero strain are ex-pressed as a percentage of the total valence electron count. Each ma-terial contributes five amplitudes in each of two deformation modes.
+> EρE∆,Ne
+> Model Compr. Tens. Compr. Tens. EdenGNN-Uni 0.697 0.704 0.2182 0.2132 16 ch., 4 Å, 2 ep. 0.743 0.732 0.1976 0.1825 16 ch., 4 Å, 8 ep. 0.697 0.698 0.1939 0.1783 61 ch., 4 Å, 8 ep. 0.670 0.665 0.1896 0.1751 61 ch., 6 Å, 8 ep. 0.698 0.680 0.1871 0.1748
+
+corresponding projection of the reference stress times the cell volume. The same changes in bond lengths and orientations can alter orbital overlap and redistribute valence charge. All four PxD-Bridge models reduced the mean redistribu-tion error at every nonzero signed amplitude [Fig. 5(a)]. At width 61 and 4 Å, the mean fell from 0 .2182% to 0 .1896% un-der compression and from 0 .2132% to 0 .1751% under tension (Table II). This PxD-Bridge model improved on EdenGNN-Uni for both signs in 57 of the 100 matched pairs. Total-density rankings also varied. The 61-channel PxD-Bridge model at 4 Å gave the lowest mean for both signs, whereas the 16-channel, two-epoch PxD-Bridge model had a higher mean than EdenGNN-Uni for both. Figure 5(b) resolves these gains by material. All four PxD-Bridge models improved the mean response in both directions for GaSb, TaN, TiSi 2, and RbNO 3, while EdenGNN-Uni had the lower error in both directions for Al 3Sc, CaBr 2, LiTaO 3,and Na 2O. Across bridges, four or five of the ten crystals im-proved under compression and five or six under tension. Omit-ting TaN and RbNO 3 reduced the mean gains to −0.0081 through +0.0022 percentage points under compression and 
+
++0.0040 through +0.0129 under tension. In a descriptive per-centile bootstrap that resampled the ten crystals with all their strain points together (20,000 draws), all four 95% intervals for the compression gain included zero. Under tension both width-61 intervals excluded zero, spanning 0.0024 to 0.0796 percentage points at 4 Å and 0.0034 to 0.0815 points at 6 Å. 
+
+d. Variation across materials. The initial 50-configuration subset contributed five strains per crystal. TaN and RbNO 3 accounted for 71–78% of the summed positive reductions in material-mean redistribution error for each bridge. Across these 50 configurations, the Spearman correlation between the norm of the DFT cell stress and the reduction in response error ranged from 0.16 to 0.28. Cell stress alone was a weak predictor of the redistribution gain. Three reference cells (Rb, GaSb, and SnAs) had residual stress norms below 0.1 GPa. EdenGNN-Uni gave the lowest mean total-density error on these three references, whereas all four PxD-Bridge models gave slightly lower means on the 15 deformations of the same crystals. How much of the gain in redistribution accuracy comes from pretraining the potential? The bridge architecture and the density teacher are also common to the PxD-Bridge mod-                                                                                 
+
+> TABLE III. Representation controls on identical test structures. Tube (0) and Tube (1) give mean Eρ(%) on four tubes before and after calibration on n=27. Strain gives the mean redistribution error E∆,Ne
+> on 50 deformations of ten crystals. All test errors are percentages of the total valence electron count. Seeds 1–3 (922806–922808) are listed separately for the two-epoch controls and averaged for the full schedule. Representation Seed Tube (0) Tube (1) E∆,Ne
+> EdenGNN-Uni –1.0408 0.6383 0.2545 Self-distillation 11.0540 0.6234 0.2585 21.0649 0.6432 0.2527 31.0604 0.6462 0.2576 Random EqV3 12.4276 0.9756 0.3343 22.0693 1.0069 0.3395 32.2825 0.9054 0.3361 Pretrained EqV3 12.0928 0.7710 0.2697 21.7796 0.7892 0.2870 31.7613 0.6947 0.2918
+> Full schedule (61 channels, 4 Å)
+> Random EqV3 Mean 1.1150 0.6264 0.3022 Pretrained EqV3 Mean 1.0395 0.5791 0.2180 TABLE IV. Zero-calibration errors on 100 crystals, each evaluated at zero strain and after one deformation, in percent of the total va-lence electron count. Random and pretrained EqV3 encoders follow the same training schedule. Entries give the mean over crystals and, for each PxD-Bridge model, the mean ±sample standard deviation across three seeds. Error EdenGNN-Uni Random Pretrained
+> Eρ(0)1.143 1.803 ±0.073 1.248 ±0.019
+> Eρ(u)1.402 2.049 ±0.049 1.488 ±0.030
+> E∆,Ne0.739 0.902 ±0.015 0.713 ±0.032
+
+els tested so far.  
+
+> C. Contribution of interatomic-potential pretraining
+
+a. Self-distillation and encoder controls. We first trained a new interface for each of the three frozen repre-sentations for two epochs. Table III reports the four-tube mean density error and the redistribution error on the 50-configuration strain subset for each seed. Pretraining reduced the mean strain-response error from 0.3366% to 0 .2828% across seeds. It improved on random EqV3 in 46, 39, and 40 of the 50 paired strains, spanning nine, eight, and eight crystals by material-mean error. For every seed, the pretrained encoder also gave a lower mean nanotube error than the random encoder before and after cal-ibration. EdenGNN-Uni self-distillation gave a mean strain error of 0 .2563%, close to EdenGNN-Uni (0 .2545%). All three freshly initialized pretrained-EqV3 runs retained higher response errors than EdenGNN-Uni. 
+
+b. Matched training history. Under the full schedule, the random and pretrained PxD-Bridge models started from identical bridge and decoder weights within each seed pair. 90.70 0.75 0.80 0.85 0.90 Mean error (% of valence electrons) Seed 1 Seed 2 Seed 3 
+
+−0.136% −0.209% −0.221% PxD-Bridge encoder (EqV3) Pretrained Random 1 25 50 75 100 Crystal rank −0.5 0.0 0.5 Error difference (%) 
+
+91/100 improved 
+
+(a) (b)   
+
+> FIG. 6. Effect of EqV3 pretraining on zero-calibration charge redis-tribution. (a) Each row connects the mean E∆,Nefor the pretrained and random EqV3 encoders in the PxD-Bridge model at one seed on the same 100 crystals. Filled circles mark pretrained encoders and open squares mark random encoders. Line labels give the signed er-ror difference (pretrained minus random) as a percentage of the total valence electron count. (b) Each point gives the error reduction from pretraining (random minus pretrained, with the same normalization) for one crystal, averaged over the three seeds and ranked from small-est to largest. Pretraining lowers the error for 91 crystals (teal circles) and raises it for nine (orange triangles).
+
+On the same 50 deformations, all three pretrained PxD-Bridge models gave lower mean E∆,Ne than the teacher (0 .2156– 0.2227% versus 0 .2545%). The 16-channel PxD-Bridge model in Fig. 5(a), trained for two epochs after bridge align-ment, gave 0 .2192% on this subset. We then evaluated the same six full-schedule checkpoints on the 100-parent panel (Fig. 6). All six runs selected the fourth joint-training epoch. Mean redistribution error fell from 0 .902% with random EqV3 to 0.713% with pretrained EqV3 [Fig. 6(a)]. Averaging the three seeds’ errors within each parent crystal, the pretrained EqV3 PxD-Bridge model predicted redistribution more accurately than its matched random-EqV3 counterpart on 91 of the 100 crystals [Fig. 6(b)]. The paired mean reduction was 0.189 per-centage points (95% interval, 0.151 to 0.226). Pretraining also reduced the mean total-density error for both the unstrained and strained structures. EdenGNN-Uni retained the lowest mean error for each (Table IV). The three-seed mean gain over EdenGNN-Uni was 0.026 percentage points (95% paired interval, −0.016 to 0.068). Two of the three pretrained PxD-Bridge models had a lower mean redistribution error than the teacher. The three PxD-Bridge models won on 48, 56, and 58 crystals, respectively, and on 52 crystals after averaging errors over seeds. Un-der tension the mean errors were 0 .726% for the teacher and 0.683% for the pretrained PxD-Bridge models. Under com-pression they were 0 .752% and 0 .744%. Both intervals use 20,000 paired resamples of parent crystals with the three seeds held fixed.  
+
+> IV. CONCLUSION
+
+We have tested whether a universal interatomic potential can serve as a representation donor for a universal electron-density model. The transfer was deliberately constrained: EdenGNN-Uni supplied all hidden-state and density supervi-sion, checkpoint selection used agreement with the teacher, and no additional DFT density labels entered the bridge train-ing. EdenGNN-Uni had lower mean total-density errors on the 965 bulk crystals and on the 100 crystals before and after deformation. In the separate ten-crystal scan, the 61-channel PxD-Bridge model at 4 Å had the lowest mean total-density error under both compression and tension. The response observable told a different story. For strain-induced charge redistribution, all eleven PxD-Bridge model variants improved over the teacher on average. Joint continu-ation of the bridge and decoder reduced the mean redistribu-tion error from 0 .739% for EdenGNN-Uni to 0 .691% of the total valence-electron count across 100 held-out crystal pairs, with the PxD-Bridge model more accurate on 63 of the 100 crystals. In the matched encoder control, where the architec-ture, training schedule, initialization of trainable components, and data order were paired, pretrained EqV3 gave a lower re-distribution error than random EqV3 on 91 of the 100 crystals after averaging over three seeds. These paired tests separate density imitation from transfer-able physical response. They show that an energy-and-force pretrained representation can change how a distilled density model extrapolates under lattice deformation, even when the student is trained only against a density-model teacher. The result suggests a practical route for field observables with scarce labels: use large energy-and-force foundation models not only as predictors of energies and forces, but as represen-tation sources for downstream models of electronic response. 
+
+> CODE AND MODEL AVAILABILITY
+
+The inference code and trained weights for PxD-Bridge (EqV3 OMat-G–EdenGNN-Uni) are publicly available at 
+
+github.com/klsk007/PxD-Bridge (release v1.0.0 ). This version retains the 61-channel bridge and 4 Å cutoff of the jointly continued model in Fig. 4(b) and combines the out-puts of EqV3 blocks 2 and 4 with the normalized output of block 7. We selected this variant for release after comparing the trained models on the 100 strain pairs. It gave the low-est mean redistribution error, E∆,Ne = 0.670%, compared with 0.739% for EdenGNN-Uni, and the smaller error on 70 of the 100 crystals. 10 
+
+ACKNOWLEDGMENTS 
+
+We would like to thank Shandong Institute of Advanced Technology and National Supercomputing Center (Shuguang) for providing computational resources. This work is sup-ported by the National Natural Science Foundation of Shan-dong Province (Grant No. ZR2024QA040) and the National Natural Science Foundation of China (Grant No. 12604277). Xin Chen thanks the China Scholarship Council for finan-cial support (No. 201606220031). Duo Wang acknowledges financial support from the Science and Technology Devel-opment Fund of Macao SAR (Nos. 0062/2023/ITP2 and 0016/2025/RIA1) and Macao Polytechnic University (Grant No. RP/FCA-03/2023). ChatGPT 6 aster was used for lan-guage polishing and part of the scripting. All AI-assisted text and scripts were reviewed and tested by the authors, who take full responsibility for the final manuscript. 
+
+[1] C. Chen and S. P. Ong, A universal graph deep learning inter-atomic potential for the periodic table, Nat Comput Sci 2, 718 (2022). [2] B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J. Bartel, and G. Ceder, CHGNet as a pretrained universal neural network potential for charge-informed atomistic modelling, Nat Mach Intell 5, 1031 (2023). [3] Y. Park, J. Kim, S. Hwang, and S. Han, Scalable Parallel Al-gorithm for Graph Neural Network Interatomic Potentials in Molecular Dynamics Simulations, J. Chem. Theory Comput. 
+
+20 , 4857 (2024). [4] D. Zhang, X. Liu, X. Zhang, C. Zhang, C. Cai, H. Bi, Y. Du, X. Qin, A. Peng, J. Huang, B. Li, Y. Shan, J. Zeng, Y. Zhang, S. Liu, Y. Li, J. Chang, X. Wang, S. Zhou, J. Liu, X. Luo, Z. Wang, W. Jiang, J. Wu, Y. Yang, J. Yang, M. Yang, F.-Q. Gong, L. Zhang, M. Shi, F.-Z. Dai, D. M. York, S. Liu, T. Zhu, Z. Zhong, J. Lv, J. Cheng, W. Jia, M. Chen, G. Ke, W. E, L. Zhang, and H. Wang, DPA-2: a large atomic model as a multi-task learner, npj Comput Mater 10 , 293 (2024). [5] H. Yang, C. Hu, Y. Zhou, X. Liu, Y. Shi, J. Li, G. Li, Z. Chen, S. Chen, C. Zeni, M. Horton, R. Pinsler, A. Fowler, D. Zügner, T. Xie, J. Smith, L. Sun, Q. Wang, L. Kong, C. Liu, H. Hao, and Z. Lu, MatterSim: A Deep Learning Atomistic Model Across Elements, Temperatures and Pressures (2024), arXiv:2405.04967. [6] I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kovács, J. Riebesell, X. R. Advincula, M. Asta, M. Avaylon, W. J. Bald-win, F. Berger, N. Bernstein, A. Bhowmik, F. Bigi, S. M. Blau, V. C˘ arare, M. Ceriotti, S. Chong, J. P. Darby, S. De, F. Della Pia, V. L. Deringer, R. Elijošius, Z. El-Machachi, E. Fako, F. Fal-cioni, A. C. Ferrari, J. L. A. Gardner, M. J. Gawkowski, A. Genreith-Schriever, J. George, R. E. A. Goodall, J. Grandel, C. P. Grey, P. Grigorev, S. Han, W. Handley, H. H. Heenen, K. Hermansson, C. H. Ho, S. Hofmann, C. Holm, J. Jaafar, K. S. Jakob, H. Jung, V. Kapil, A. D. Kaplan, N. Karimi-tari, J. R. Kermode, P. Kourtis, N. Kroupa, J. Kullgren, M. C. Kuner, D. Kuryla, G. Liepuoniute, C. Lin, J. T. Margraf, I.-B. Magd˘ au, A. Michaelides, J. H. Moore, A. A. Naik, S. P. Niblett, S. W. Norwood, N. O’Neill, C. Ortner, K. A. Pers-son, K. Reuter, A. S. Rosen, L. A. M. Rosset, L. L. Schaaf, C. Schran, B. X. Shi, E. Sivonxay, T. K. Stenczel, C. Sutton, V. Svahn, T. D. Swinburne, J. Tilly, C. van der Oord, S. Vargas, E. Varga-Umbrich, T. Vegge, M. Vondrák, Y. Wang, W. C. Witt, T. Wolf, F. Zills, and G. Csányi, A foundation model for atom-istic materials chemistry, The Journal of Chemical Physics 163 ,184110 (2025). [7] ACEsuit, MACE-OMAT-0, Model release (2025). [8] ACEsuit, MACE-MATPES-0, Model release (2025). [9] I. Batatia, C. Lin, J. Hart, E. Kasoar, A. M. Elena, S. W. Norwood, T. Wolf, and G. Csányi, Cross Learning between Electronic Structure Theories for Unifying Molecular, Sur-face, and Inorganic Crystal Foundation Force Fields (2025), arXiv:2510.25380. [10] C. H. Ho, C. van der Oord, J. P. Darby, T. Keane, R. L. Ben-son, C. R. Espinoza, R. Kulkarni, E. Spinu, M. Papanikolaou, R. Tomsett, R. M. Forrest, J. J. Bean, G. Csányi, and C. Ort-ner, Equivariant Many-body Message Passing Interatomic Po-tentials for Magnetic Materials (2026), arXiv:2604.08143. [11] B. A. A. Martin, A. M. Ganose, V. Kapil, T. Li, and K. T. Butler, General Learning of the Electric Response of Inorganic Mate-rials, PRX Intelligence 1, 013006 (2026). [12] I. Batatia, W. J. Baldwin, D. Kuryla, J. Hart, E. Kasoar, A. M. Elena, H. Moore, M. J. Gawkowski, B. X. Shi, V. Kapil, P. Kourtis, I.-B. Magd˘ au, and G. Csányi, MACE-POLAR-1: A Polarisable Electrostatic Foundation Model for Molecular Chemistry (2026), arXiv:2602.19411. [13] Y.-L. Liao, A. J. Hoffman, S. C. Shen, A. Duval, S. W. Nor-wood, and T. Smidt, EquiformerV3: Scaling Efficient, Expres-sive, and General SE(3)-Equivariant Graph Attention Trans-formers (2026), appendix E, arXiv:2604.09130. [14] Mirror Physics, EquiformerV3 model checkpoints, Official model repository (2026). [15] A. Mazitov, F. Bigi, M. Kellner, P. Pegolo, D. Tisi, G. Fraux, S. Pozdnyakov, P. Loche, and M. Ceriotti, PET-MAD as a lightweight universal interatomic potential for advanced mate-rials modeling, Nat Commun 16 , 10653 (2025). [16] Y. Lysogorskiy, A. Bochkarev, and R. Drautz, Graph atomic cluster expansion for foundational machine learning inter-atomic potentials, npj Comput Mater 12 , 114 (2026). [17] T. Liang, K. Xu, E. Lindgren, Z. Chen, R. Zhao, J. Liu, E. Berger, B. Tang, B. Zhang, Y. Wang, K. Song, P. Ying, N. Xu, H. Dong, S. Chen, P. Erhart, Z. Fan, T. Ala-Nissila, and J. Xu, NEP89: universal neuroevolution potential for inorganic and organic materials across 89 elements, Nat Comput Sci 6, 789 (2026). [18] T. Koker, K. Quigley, E. Taw, K. Tibbetts, and L. Li, Higher-order equivariant neural networks for charge density prediction in materials, npj Comput Mater 10 , 161 (2024). [19] X. Qin, T. Lv, and Z. Zhong, EAC-Net: Predicting Real-Space Charge Density via Equivariant Atomic Contributions, J. Chem. Theory Comput. 22 , 4813 (2026). [20] X. Li, Z. Xin, H. Yu, Y. Zhong, L. Hong, X. Gong, and H. Xi-ang, Efficient equivariant framework for universal charge den-sity prediction, Nat Mach Intell 8, 1745 (2026). [21] L. Barros-Luque, M. Shuaibi, X. Fu, B. M. Wood, M. Dzamba, M. Gao, A. Rizvi, M. Uyttendaele, C. L. Zitnick, and Z. W. Ulissi, The Open Materials 2024 (OMat24) inorganic materials 11 
+
+dataset and models, Nat Comput Sci 6, 642 (2026). [22] I. Batatia, D. P. Kovacs, G. Simm, C. Ortner, and G. Csanyi, Mace: Higher order equivariant message passing neural net-works for fast and accurate force fields, in Advances in Neural Information Processing Systems , Vol. 35, edited by S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh (Curran Associates, Inc., 2022) pp. 11423–11436. [23] Y. Bansal, P. Nakkiran, and B. Barak, Revisiting model stitch-ing to compare neural representations, in Advances in Neural Information Processing Systems , Vol. 34, edited by M. Ranzato, A. Beygelzimer, Y. Dauphin, P. Liang, and J. W. Vaughan (Cur-ran Associates, Inc., 2021) pp. 225–236. [24] W. Yang, W.-C. Huang, W. Zhang, Y. Wang, P. S. Yu, and J. Lee, XBridge: Entity-Grounded Latent Bridge for Heterogeneous LLM Communication (2026), arXiv:2608.11676. [25] J. Zhu, H. Li, Z. Chen, H. Qu, and W. Zhang, LatBridge: Effi-cient and Stable Model Replacement in Latent-Communication Multi-Agent Systems (2026), arXiv:2610.27813. [26] A. M. Lewis, A. Grisafi, M. Ceriotti, and M. Rossi, Learning Electron Densities in the Condensed Phase, J. Chem. Theory Comput. 17 , 7203 (2021). [27] G. Kresse and J. Furthmüller, Efficient iterative schemes for ab initio total-energy calculations using a plane-wave basis set, Phys. Rev. B 54 , 11169 (1996). [28] J. P. Perdew, K. Burke, and M. Ernzerhof, Generalized Gradient Approximation Made Simple, Phys. Rev. Lett. 77 , 3865 (1996). [29] P. E. Blöchl, Projector augmented-wave method, Phys. Rev. B 
+
+50 , 17953 (1994). [30] A. Jain, S. P. Ong, G. Hautier, W. Chen, W. D. Richards, S. Dacek, S. Cholia, D. Gunter, D. Skinner, G. Ceder, and K. A. Persson, Commentary: The Materials Project: A materi-als genome approach to accelerating materials innovation, APL Materials 1, 011002 (2013). [31] P. E. Blöchl, O. Jepsen, and O. K. Andersen, Improved tetrahe-dron method for Brillouin-zone integrations, Phys. Rev. B 49 ,16223 (1994).

@@ -1,0 +1,5799 @@
+Manuscript draft
+RESEARCH ARTICLE
+Accelerated Discovery of Ultralow-Thermal-Conductivity
+Crystals via Structure-to-Property Prediction and
+Machine-Learning Interatomic Potentials
+Xiao-Qi Han*1,2 | Ze-Feng Gao*1,2 | Ke-Xin Pang3 | Peng-Jie Guo1,2 | Zhong-Yi Lu1,2
+1School of Physics, Renmin University of China, Beijing, 100872, P.R. China | 2AI-Driven Quantum Materials Research Center, School of Physics, Renmin Univer-
+sity of China, Beijing, 100872, P.R. China | 3State Key Laboratory of Metastable Materials Science and Technology and Hebei Key Laboratory of Microstructural
+Material Physics, School of Science, Yanshan University, Qinhuangdao 066004, China
+Correspondence: Ze-Feng Gao and Zhong-Yi Lu. Email: zfgao@ruc.edu.cn; zlu@ruc.edu.cn.
+Received: Revised: Accepted:
+Keywords: lattice thermal conductivity; high-throughput screening; machine-learning interatomic potentials; crystal-property prediction; first-principles valida-
+tion
+Identifying crystals with ultralow lattice thermal conductivity is important for thermoelectric energy conversion and thermal
+management. However, the high computational cost of first-principles phonon-transport calculations limits large-scale screening
+across extensive materials spaces. Here, we develop a multilevel high-throughput screening framework that integrates structure-
+to-property prediction, machine-learning interatomic potentials, and first-principles calculations to accelerate the discovery of
+crystals with ultralow lattice thermal conductivity. We apply this framework to 1,953,259 crystal structures from the Materials
+Project and Crystoria databases. Using our proposed DANA-𝜅(Distribution-Aware Neighborhood Attention) model, we identify
+656,693 candidates with predicted lattice thermal conductivities below 2 W m−1 K−1. Subsequent structural, electronic, and ther-
+modynamic filtering, followed by GRACE-based phonon-transport calculations, yields 73 candidates for DFT validation for which
+no lattice thermal conductivity calculations have been reported in the existing literature. Among the 59 dynamically stable materi-
+als for which DFT thermal-conductivity calculations are completed, 58 exhibit lattice thermal conductivities below 2 W m−1 K−1,
+including 29 below 0.5 W m−1 K−1. The lowest value is found in CsKAu2, at 0.1826 W m−1 K−1. DANA-𝜅is built on a coupled
+atom-graph and bond-angle line-graph architecture, incorporating two-pass neighborhood slot attention and distribution-aware
+aggregation to enhance the representation of local atomic environments. For the 58 DFT-validated materials, the model achieves
+a logarithmic mean absolute error (MAE) of 0.527, with 72.9% of its predictions falling within a factor of two of the DFT values.
+Across random, space-group-disjoint, and low-thermal-conductivity out-of-distribution test sets, it achieves an average MAE of
+0.677, outperforming the ALiEGNN baseline. DANA-𝜅requires an average inference time of only 3.62 ms per structure, compared
+with approximately 15.9 min for GRACE-based phonon-transport calculations and 24.4 h for DFT calculations per structure. This
+multilevel high-throughput framework bridges large-scale crystal-structure screening and first-principles validation, providing an
+efficient and scalable strategy for discovering crystals with ultralow lattice thermal conductivity.
+* Xiao-Qi Han and Ze-Feng Gao contributed equally to this work.
+1
+Introduction
+Materials with low lattice thermal conductivity are important for
+thermoelectric energy conversion, thermal insulation, and heat-
+flow control, because suppressing phonon-mediated conduction
+reduces parasitic heat leakage and expands the design space for
+thermal functionality [1, 2]. Representative systems such as SnSe
+and full-Heusler semiconductors demonstrate that ultralow con-
+ductivity can occur in crystals with different chemistries and
+levels of structural complexity [3, 4]. Identifying such materi-
+als across large crystal spaces remains constrained by the cost
+Draft manuscript.
+Manuscript draft, 2026;v:1–19
+https://doi.org/
+1 of 19
+arXiv:2611.38832v1  [cond-mat.mtrl-sci]  28 Nov 2026
+
+
+of reliable transport calculations. First-principles predictions re-
+quire relaxed structures, harmonic and anharmonic interatomic
+force constants, and Brillouin-zone integration of the transport
+equations. The numerous supercell force evaluations and con-
+vergence checks make this workflow demanding at million-
+structure scale [6, 44]. Moreover, particle-like and coherence-
+mediated heat transport can coexist, making a consistent trans-
+port definition and independent physical validation essential for
+comparing low-conductivity candidates [7, 8].
+Universal machine-learning interatomic potentials (uMLIPs)
+learn atomic interactions from first-principles data, replacing re-
+peated electronic-structure calculations with efficient energy and
+force evaluations and substantially reducing DFT cost. Represen-
+tative models include M3GNet [9], CHGNet [10], MACE [11], and
+more recent eSEN [12], Orb-v3 [13], GRACE [14], and DPA4 [15].
+For lattice thermal conductivity, Póta et al. evaluated several foun-
+dation potentials combined with the Wigner transport equation
+across 103 solids [16]. MACE-MP-0 [11] predicted thermal con-
+ductivities within a factor of two of DFT for approximately 69% of
+the materials; for BeO, its zero-shot error was about 7% at more
+than three orders of magnitude lower cost, and fine-tuning re-
+duced the LiBr error to approximately 2%. These results support
+uMLIPs for high-throughput transport screening at substantially
+reduced cost.
+In parallel, direct structure-to-property prediction offers an al-
+ternative route for high-throughput screening: surrogate mod-
+els map structural representations to thermal conductivity, by-
+passing explicit force evaluation and phonon-transport solu-
+tion. Graph networks such as CGCNN [19], MEGNet [20],
+ALIGNN [21] and ALiEGNN [6] provide general frameworks
+for learning composition, local geometry, and bond-angle infor-
+mation, while expanding anharmonic databases have enabled
+conductivity-specific models [6]. Wang and co-workers compared
+15 methods on 6,966 Phonix-derived entries using random, space-
+group, and low-conductivity out-of-distribution (OOD) splits,
+highlighting the importance of evaluating both average predic-
+tion accuracy and generalization to unseen structural distribu-
+tions [33]. Despite these advances, identifying ultralow-thermal-
+conductivity materials across large crystal databases remains
+challenging.
+Here, we develop a multilevel high-throughput screening frame-
+work that integrates structure-to-property prediction, machine-
+learning interatomic potentials, and first-principles calculations
+to accelerate the discovery of crystals with ultralow lattice ther-
+mal conductivity. We apply this framework to crystal structures
+from the Materials Project and Crystoria databases, identifying
+58 previously unreported low-thermal-conductivity candidates
+with DFT-calculated 𝜅𝐿< 2 W m−1 K−1, among which CsKAu2
+exhibits the lowest lattice thermal conductivity. We further inves-
+tigate the phonon transport mechanisms of representative com-
+pounds to elucidate the microscopic origins of their low thermal
+conductivity. The framework incorporates our proposed DANA-𝜅
+(Distribution-Aware Neighborhood Attention), a direct structure-
+to-property model for predicting lattice thermal conductivity.
+DANA-𝜅outperforms the ALiEGNN baseline in predictive accu-
+racy across random, space-group-disjoint, and low-conductivity
+out-of-distribution test sets, while requiring only 3.62 ms per
+structure for inference, compared with approximately 15.9 min
+for GRACE-based phonon-transport calculations [14]. In addi-
+tion, our extended benchmark of interatomic potentials demon-
+strates that GRACE achieves the highest accuracy in lattice ther-
+mal conductivity calculations among the evaluated potentials.
+Finally, we examine the coexistence of low lattice thermal con-
+ductivity and nontrivial crystalline topology in BaPd. This work
+establishes an integrated computational strategy for accelerating
+the discovery and physical characterization of ultralow-thermal-
+conductivity crystals.
+2
+Results and discussion
+2.1
+High-throughput screening and identification
+of ultralow-thermal-conductivity materials
+Our multilevel screening workflow, combining DANA-𝜅, the
+universal machine learning interatomic potentials GRACE [14],
+and DFT, identified a large number of semiconductor candi-
+dates with ultralow thermal conductivity. Among the 59 struc-
+tures for which DFT thermal conductivity calculations were
+completed, 58 exhibited lattice thermal conductivities below
+2 W m−1 K−1, including 29 below 0.5 W m−1 K−1. The lowest
+value was 0.1826 W m−1 K−1 (Fig. 1a). As shown in Fig. 5a,b, the
+initial dataset comprised 154,377 and 1,798,882 crystal structures
+from Materials Project [34] and Crystoria [35], respectively, to-
+taling 1,953,259 structures. We first applied DANA-𝜅to predict
+the thermal conductivity of all structures and retained 656,693
+candidates with predicted values of̂ 𝜅L < 2 W m−1 K−1. These can-
+didates were then filtered according to structural, electronic, and
+thermodynamic criteria. Specifically, we restricted the primitive-
+cell size to no more than 20 atoms to limit the computational
+cost, required a band gap greater than 0.1 eV to exclude metal-
+lic and near-zero-gap systems, excluded magnetic structures, and
+imposed a hull-energy threshold of 100 meV/atom to remove
+high-energy metastable structures. This step yielded 47,588 candi-
+dates. An empirical computational-cost filter was used to define a
+shortlist of 4,520 structures; its cost proxies and selection thresh-
+olds are given in ppendix C and Table S7. GRACE combined
+with Phono3py was used to evaluate their dynamical stability and
+thermal conductivity, yielding 3,410 structures that met the re-
+quirements for thermal-conductivity calculations. Among these,
+1,712 had calculated thermal conductivities below 2 W m−1 K−1.
+We subsequently performed DFT validation for 73 candidate
+materials not previously reported in the literature, of which
+59 completed thermal-conductivity calculations. Ultimately, 58
+structures exhibited DFT lattice thermal conductivities below
+2 W m−1 K−1, ranging from 0.1826 to 1.9037 W m−1 K−1. Of these,
+29 were below 0.5, 17 fell between 0.5 and 1.0, and 12 between 1.0
+and 2.0 W m−1 K−1. Phonon dispersions, temperature-dependent
+conductivities, group velocities, and three-phonon lifetimes for
+all 58 low-conductivity phases are provided in Appendix E and
+Figs. S4–S18.
+To evaluate the predictive capability of DANA-𝜅(Distribution-
+Aware Neighborhood Attention model for lattice thermal conduc-
+tivity prediction) for screening materials with low thermal con-
+ductivity, we compared its predictions against the DFT-calculated
+lattice thermal conductivities of 58 structures. As shown in Fig. 1a
+and Table 1, DANA-𝜅captures the variation in thermal conduc-
+tivity across a broad range of materials, achieving a logarithmic
+mean absolute error (MAEln) of 0.527. The prediction errors
+2 of 19
+Manuscript draft, 2026
+
+
+10−1
+100
+101
+DFT κ (W m−1 K−1)
+10−1
+100
+101
+DANA-κ κ (W m−1 K−1)
+MAEln = 0.527
+RbAu
+BaPd
+TlBiPb
+CsKAu2
+YTeI
+SrLaPbAu
+SrLaSnAu
+CsKAuBr
+1 2 4
+AI/DFT
+0
+8
+SG 216
+SG 225
+Other SG
+Parity
+0.0
+0.4
+0.8
+Mean MAE in ln κ
+DANA-κ
+ALiEGNN
+Orb + CNN
+HackNIP
+ViKING
+CGCNN
+KAN + phys.
+MLP + phys.
+0.677
+0.712
+0.784
+0.799
+0.818
+0.823
+0.831
+0.837
+DFT
+GRACE DANA-κ
+(batch)
+10−3
+10−1
+101
+103
+105
+Time per structure (s)
+24.4 h
+15.9 min
+3.62 ms
+a
+b
+c
+F I G U R E 1 | Prediction accuracy and computational cost in ultralow-thermal-conductivity screening. a, DFT total lattice thermal con-
+ductivities at 300 K versus predictions from the trained DANA-𝜅model for 58 structures with completed DFT thermal-conductivity calculations. The
+solid line indicates parity. Triangles, circles, and squares denote space groups 216, 225, and all other space groups, respectively. Selected compounds
+are annotated. The inset shows data points with prediction-to-DFT ratios between 0.25 and 4. b, The eight best-performing models ranked by the mean
+MAE in natural-logarithmic thermal conductivity, averaged equally across the Random, space-group, and low-conductivity OOD splits. DANA-𝜅repre-
+sents the model developed in this work. Other values are taken from the literature [33]. c, Observed computational wall time per structure. The DFT and
+GRACE bars show the mean wall time across the 58-structure cohort, with individual points representing the corresponding materials. The DANA-𝜅
+bar shows the average inference time over the full dataset, amounting to 3.62 ms per source record.
+are within a factor of two for 43 structures (72.9%). Further-
+more, among the 59 candidates obtained from the final screen-
+ing, 58 exhibit DFT-calculated lattice thermal conductivities be-
+low 2 W m−1 K−1. These results demonstrate that the multilevel
+screening workflow effectively enriches candidates with ultralow
+lattice thermal conductivity.
+Fig. 1b and Table 2 further compare the predictive performance of
+DANA-𝜅with that of existing models across different data splits.
+We use the equally weighted average of MAEln across three test
+sets—Random, space-group, and low-conductivity OOD—as the
+overall evaluation metric. DANA-𝜅achieves an average error of
+0.677, outperforming the baseline ALiEGNN model (0.711), and
+demonstrates competitive predictive performance across differ-
+ent evaluation settings.
+Finally, Fig. 1c compares the computational costs of DANA-𝜅,
+GRACE, and DFT in the actual screening workflow. For the 58
+structures subjected to subsequent calculations, the average com-
+putational times per structure are approximately 24.4 h for DFT
+and 15.9 min for GRACE. In contrast, DANA-𝜅processes all
+1,953,259 source records in a total of 7,079.21 s, corresponding
+to an average of approximately 3.62 ms per record. This mea-
+surement includes model initialization, CIF parsing, CPU-based
+graph construction, data transfer, GPU inference, and database
+writing, thereby reflecting the actual computational cost of the
+complete batch-screening workflow. Although the hardware en-
+vironments and execution procedures differ among these com-
+putational tasks, the results highlight the capability of DANA-𝜅
+to process millions of crystal structures at low computational
+cost. This efficiency enables rapid identification of promising
+candidates from large-scale structural databases and provides an
+efficient entry point for subsequent GRACE calculations and DFT
+verification. Material-specific DFT computation times and their
+accounting definitions are given in Appendix B and Table S6.
+2.2
+Phonon transport mechanisms in representa-
+tive ultralow-thermal-conductivity compounds
+To examine the phonon characteristics and microscopic origins
+of ultralow thermal conductivity, we first analyze the phonon
+dispersions of CsKAu2, SrLaSnAu, and SrLaPbAu. As shown in
+Fig. 2a, e, and i, none of the three compounds exhibits apprecia-
+ble imaginary phonon modes in the DFT phonon spectra, indi-
+cating dynamical stability within the harmonic approximation.
+GRACE reproduces the main features of the DFT phonon dis-
+persions, while yielding lattice thermal conductivities of 0.1752,
+0.4636, and 0.3983 W m−1 K−1, compared with the corresponding
+DFT values of 0.1826, 0.3530, and 0.2254 W m−1 K−1 (Table 1).
+These comparisons support the use of GRACE for evaluating the
+phonon transport properties of these compounds. CsKAu2 crys-
+tallizes in the 𝐹𝑚3𝑚space group (No. 225), whereas SrLaSnAu
+and SrLaPbAu both belong to 𝐹43𝑚(No. 216).
+Among the 58 DFT-validated compounds, CsKAu2 exhibits the
+lowest lattice thermal conductivity, with a calculated value of
+0.1826 W m−1 K−1 at 300 K. Its particle-transport-weighted me-
+dian root-mean-square phonon group velocity is 0.425 km s−1
+(Fig. 2b–d). Frequency-resolved analysis shows that modes below
+1 THz contribute approximately 70.0% of the particle thermal con-
+ductivity. Further mode-resolved analysis reveals pronounced Au
+vibrational character in these low-frequency modes (Fig. 3a,c,f),
+along with largely collective atomic displacements within the
+primitive cell (Fig. 3e). Although low-frequency modes exhibit
+relatively low typical group velocities, their three-phonon life-
+times are longer than those of mid- and high-frequency modes,
+indicating that their transport characteristics cannot be attributed
+simply to enhanced three-phonon scattering. Detailed frequency-
+resolved mode statistics and comparisons of the two weighting
+schemes are provided in Appendix A, Figs. S1 and S2, and
+Tables S1 and S2. In addition, coherence transport accounts
+3 of 19
+
+
+T A B L E 1 | DANA-𝜅, GRACE and DFT lattice conductivities of all 58 crystal phases with 𝜅DFT < 2 W m−1 K−1 at 300 K. Each five-column block is
+ordered by DFT conductivity; conductivity values are in W m−1 K−1.
+𝜅DFT < 0.5
+0.5 ≤𝜅DFT < 2
+Formula
+SG
+DANA
+GRACE
+DFT
+Formula
+SG
+DANA
+GRACE
+DFT
+CsKAu2
+225
+0.2949
+0.1752
+0.1826
+CaInGaHg
+216
+0.8996
+0.4647
+0.5075
+SrLaPbAu
+216
+0.9532
+0.3983
+0.2254
+KBaHgBi
+216
+0.4409
+0.4851
+0.5209
+CsBaHgSb
+216
+0.4670
+0.3831
+0.2626
+RbAu
+187
+0.7862
+0.4919
+0.5295
+CsKAuBr
+216
+0.2492
+0.1824
+0.2657
+KBaCdBi
+216
+0.3511
+0.5011
+0.5553
+CsKRbSb
+216
+0.3638
+0.3996
+0.2675
+BaCaHgGe
+216
+1.4819
+0.5202
+0.5789
+CsRbAu2
+225
+0.2488
+0.2307
+0.2736
+CaTlCdIn
+216
+0.8602
+0.3543
+0.6117
+KNaHgTe
+216
+0.7703
+0.3562
+0.2849
+CsRbCl2
+225
+0.5874
+0.7282
+0.6143
+CsKNaSb
+216
+0.3686
+0.4339
+0.2925
+LuMgSnAu
+216
+2.4684
+0.5133
+0.6145
+Rb2HgS
+225
+0.7270
+0.2167
+0.3078
+KCaHgSb
+216
+0.9615
+0.5824
+0.6195
+NaTlHgTe
+216
+0.6223
+0.3430
+0.3212
+KBaNaSn
+216
+0.3952
+0.5505
+0.6860
+K2HgSe
+225
+0.7505
+0.3288
+0.3309
+CsKS
+216
+2.3229
+1.2557
+0.7313
+Cs2AuI
+225
+0.3376
+0.1561
+0.3350
+KNa2As
+225
+0.9372
+0.7390
+0.7428
+CaLaPbAu
+216
+1.0178
+0.5359
+0.3456
+NaLaBiAu
+216
+0.9871
+0.6001
+0.8086
+SrLaSnAu
+216
+1.3628
+0.4636
+0.3530
+Rb2Pd
+225
+1.0611
+1.1227
+0.8137
+CsRbAuCl
+216
+0.2674
+0.1794
+0.3675
+BaBrCl
+216
+2.1440
+1.0957
+0.8395
+Cs2AuCl
+225
+0.2445
+0.3452
+0.3920
+RbTlS
+156
+0.6623
+0.7061
+0.8947
+RbSrHgBi
+216
+0.4119
+0.3438
+0.3953
+BaPd
+221
+6.9368
+1.5594
+0.9805
+RbBaHgSb
+216
+0.4562
+0.6323
+0.3986
+TlBiPb
+216
+1.3556
+0.2352
+1.0370
+KRbI2
+225
+0.3971
+0.4888
+0.4064
+CsAg
+225
+1.1128
+1.7481
+1.1321
+RbSrHgSb
+216
+0.6051
+0.5076
+0.4102
+KNa2Bi
+225
+0.9891
+1.3101
+1.1494
+Rb2AuBr
+225
+0.4176
+0.1869
+0.4188
+NaRbS
+187
+2.4876
+1.0222
+1.1616
+BaNaHgSb
+216
+0.9529
+0.5063
+0.4368
+RbBaBi
+216
+1.9531
+0.8547
+1.2662
+NaHgAsPb
+216
+0.7163
+0.2298
+0.4437
+CsAgS
+187
+2.4202
+0.8967
+1.2691
+Cs2AuBr
+225
+0.2705
+0.2137
+0.4451
+CsAgSe
+187
+3.7507
+1.2736
+1.2892
+Cs2AgBr
+225
+0.3753
+0.1803
+0.4573
+RbAgS
+187
+1.8099
+1.1709
+1.3198
+KNaTlBi
+216
+0.6315
+0.3800
+0.4677
+SrIBr
+156
+1.6212
+1.4585
+1.3594
+MgTlBi
+216
+0.8394
+0.4663
+0.4739
+RbBaAs
+216
+2.9884
+1.1680
+1.4524
+NaSnHgSb
+216
+0.9297
+0.2345
+0.4851
+Sr2ZnSi
+225
+1.7409
+1.9358
+1.5517
+PbCl2
+225
+1.5372
+0.4992
+0.4967
+BaTlP
+156
+3.2687
+1.6639
+1.9037
+for approximately 28.5% of the total lattice thermal conductiv-
+ity (Fig. 3c), highlighting the importance of both particle and
+coherence contributions to heat transport in this material.
+The isostructural compounds SrLaSnAu and SrLaPbAu provide
+a useful comparison for examining the influence of elemental
+substitution. They share the same stoichiometry and 𝐹43𝑚space
+group, differing only by Sn/Pb substitution at the main-group
+element site. Their phonon group velocities and three-phonon
+lifetimes exhibit similar overall frequency-dependent distribu-
+tions (Fig. 2e–l). Both compounds show low group velocities
+and finite phonon lifetimes, which jointly constrain phonon
+heat transport. Upon replacing Sn with Pb, the lattice thermal
+conductivity decreases from 0.3530 to 0.2254 W m−1 K−1, a re-
+duction of 36.2%. This decrease is accompanied by a reduction
+in the particle-transport-weighted median group velocity from
+0.643 to 0.515 km s−1 and in the median three-phonon lifetime
+from 1.210 to 0.893 ps. Correspondingly, the particle contribu-
+tion decreases from 0.2428 to 0.1370 W m−1 K−1, accounting for
+approximately 82.9% of the reduction in total thermal conduc-
+tivity. The coherence contribution also decreases, from 0.1102
+to 0.0884 W m−1 K−1, although its relative share increases from
+31.2% to 39.2% because the particle contribution decreases more
+substantially. These results show that Pb substitution is accom-
+panied by slower phonon propagation and shorter three-phonon
+lifetimes, with the reduction in particle transport accounting for
+most of the decrease in total thermal conductivity.
+Despite their different group-velocity and lifetime characteristics,
+all three compounds exhibit both particle and coherence contri-
+butions to heat transport. At 300 K, particle transport remains
+dominant, while coherence transport accounts for 28.5%–39.2%
+of the total thermal conductivity. Between 100 and 400 K, the total
+lattice thermal conductivity decreases with increasing tempera-
+ture in all three compounds, as the reduction in particle transport
+outweighs the increase in coherence transport. Overall, these re-
+sults highlight low phonon group velocities as a common feature
+of the three ultralow-thermal-conductivity compounds, while
+the relative roles of phonon lifetimes and coherence transport
+depend on the specific material.
+2.3
+Low lattice conductivity and crystalline-
+topological electronic states in cubic BaPd
+The cubic compound BaPd crystallizes in the 𝑃𝑚̄3𝑚space group
+(No. 221) with two atoms in the primitive cell and a relaxed lattice
+parameter of approximately 3.9189 Å (Fig. 4a). This minimal cell
+and high cubic symmetry make BaPd a structurally simple plat-
+form for phonon transport and electronic topology. The harmonic
+phonon dispersion shows no imaginary frequencies, confirm-
+ing dynamical stability (Fig. 4b). The low-lying optical branches
+overlap with the acoustic branches below approximately 2 THz,
+consistent with the relatively small mass contrast between Ba and
+Pd. This overlap may open additional three-phonon scattering
+4 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+Frequency (THz)
+CsKAu2
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.43 km/s
+c
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.48 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+Frequency (THz)
+SrLaSnAu
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.64 km/s
+g
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.21 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+Frequency (THz)
+SrLaPbAu
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.52 km/s
+k
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 0.89 ps
+l
+F I G U R E 2 | Phonon and lattice-thermal-transport properties of representative ultralow-conductivity crystals. Rows show CsKAu2 (a–
+d), SrLaSnAu (e–h), and SrLaPbAu (i–l). a,e,i, DFT phonon dispersions (blue lines) and GRACE predictions (orange open symbols). b,f,j, Temperature-
+dependent total (green), population (blue), and coherence (orange) thermal conductivities. c,g,k, DFT phonon group velocities as a function of frequency.
+d,h,l, Three-phonon lifetimes at 300 K as a function of frequency.
+channels and shorten phonon lifetimes, contributing to the low
+thermal conductivity. At 300 K, the total lattice thermal conduc-
+tivity is 𝜅L = 0.9805 W m−1 K−1, with 𝜅P = 0.8994 W m−1 K−1
+(91.7%) and 𝜅C = 0.0811 W m−1 K−1 (8.3%) (Fig. 4c). From 100
+to 400 K, 𝜅L decreases monotonically from approximately 2.74
+to 0.75 W m−1 K−1, following the ∼1∕𝑇trend characteristic of
+anharmonic scattering. This reduction is driven almost entirely
+by the population channel, while the coherence contribution
+remains nearly temperature-independent. In contrast to the four-
+atom compounds in Section 2.2, whose coherence fractions range
+from 28.5% to 39.2%, BaPd is population-dominated.
+Beyond its thermal transport properties, BaPd exhibits nontrivial
+crystalline topology when spin–orbit coupling (SOC) is included.
+The PBE+SOC band structure (Fig. 4d) reveals a narrow indirect
+gap of approximately 62.7 meV between bands 20 and 21, opened
+by the strong SOC of the heavy Ba and Pd atoms. Topological
+analysis yields mirror Chern numbers 𝐶𝑚= 2 on all three mirror-
+symmetric planes, classifying BaPd as a topological crystalline
+insulator (TCI). This nontrivial topology is directly manifested
+at the surface. The spectral function of the Pd-terminated (001)
+surface (Fig. 4e) shows topologically protected surface states that
+bridge the projected bulk gap, connecting the valence and conduc-
+tion continua—a hallmark of bulk–boundary correspondence.
+An enlarged view near the surfacē 𝑋point (Fig. 4f) resolves a
+clear Dirac-type crossing at approximately 165.9 meV above the
+Fermi energy. The position of this Dirac point within the pro-
+jected gap suggests tunability via charge doping or gating. Taken
+together, these results establish BaPd as a rare example of a
+simple cubic compound that simultaneously hosts ultralow lat-
+tice thermal conductivity and topologically protected electronic
+5 of 19
+
+
+0
+1
+2
+3
+Frequency (THz)
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+DOS (states THz−1)
+a
+Total
+Cs
+K
+Au
+1
+3
+6
+9
+12
+Frequency-sorted band index
+0
+5
+10
+15
+20
+25
+30
+Share of κP (%)
+Bands 1–3: 67.4%
+b
+0
+1
+2
+3
+Frequency (THz)
+0.0
+0.1
+0.2
+Cumulative κ (W m−1 K−1)
+c
+κP
+κC
+κtotal
+0.01
+0.1
+1
+10
+100
+Mean free path Λ (nm)
+0.00
+0.05
+0.10
+0.15
+Cumulative κP (W m−1 K−1)
+Λ50 = 1.42 nm
+Λ90 = 50.0 nm
+d
+0
+1
+2
+3
+Frequency (THz)
+0.25
+0.50
+0.75
+1.00
+Participation ratio
+e
+Bands 1–3
+Bands 4–12
+0
+50
+100
+κP-weighted polarization (%)
+All modes
+f < 1 THz
+25.2
+19.5
+13.2
+61.6
+76.6
+f
+Cs
+K
+Au
+F I G U R E 3 | Phonon characteristics and heat-transport mechanisms in CsKAu2. a, Element-projected phonon density of states. b, Branch-
+resolved particle thermal conductivity. c, Cumulative particle (blue) and coherence (orange) thermal conductivities as a function of frequency. d,
+Cumulative particle thermal conductivity as a function of phonon mean free path. e, Displacement participation ratios of all phonon modes and modes
+below 1 THz. f, Particle-thermal-conductivity-weighted atomic eigenvector projections for Cs, K, and Au.
+surface states. The coexistence of strong phonon scattering and
+symmetry-protected Dirac surface states in a single two-atom
+crystal makes BaPd a compelling candidate for thermoelectric ap-
+plications where topological surface channels may complement
+the suppressed lattice heat transport.
+2.4
+Thermal-conductivity prediction models and
+benchmark evaluation
+We use DANA-𝜅for large-scale screening and GRACE-2L-OAM
+for subsequent phonon-transport calculations. DANA-𝜅directly
+predicts lattice thermal conductivity from crystal structures, with-
+out explicitly calculating force constants or solving the phonon
+Boltzmann transport equation, making it suitable for screening
+large candidate pools. In contrast, GRACE-2L-OAM provides
+an interatomic potential for accelerating atomistic calculations
+and is used in combination with phonon-transport methods to
+evaluate thermal conductivity.
+DANA-𝜅is built on an atom-graph and bond-angle line-graph
+architecture, with two-pass neighborhood slot attention and
+distribution-aware aggregation. The former captures interactions
+among neighboring atomic environments, while the latter sum-
+marizes the distribution of messages using multiple statistical
+descriptors. The model is trained on 6,966 inorganic crystals
+from the Phonix database, using their first-principles lattice ther-
+mal conductivities at 300 K as targets. We evaluate its perfor-
+mance on random, space-group-disjoint, and low-conductivity
+out-of-distribution (OOD) test sets, which probe interpolation,
+structural generalization, and extrapolation to low-conductivity
+materials, respectively.
+As shown in Table 2, DANA-𝜅achieves mean absolute errors
+(MAEs) in ln 𝜅L of 0.369, 0.479, and 1.181 on the three test sets,
+respectively, with an average MAE of 0.677. This is lower than
+that of the ALiEGNN baseline (0.711), supporting its use for large-
+scale screening. The higher error on the low-conductivity OOD
+set also indicates the difficulty of extrapolating to this regime.
+We further assess the interatomic potentials used in phonon-
+transport calculations on the 103-crystal benchmark reported by
+Póta et al. [16]. We add GRACE-2L-OAM and MatterSim-V1-5M
+to the original benchmark. As reported in Table 3, GRACE-2L-
+OAM produces valid results for all 103 crystals and achieves the
+lowest mean SRME (0.294) and SRE (0.144) among the evalu-
+ated models. MatterSim-V1-5M gives valid results for 100 crystals,
+with mean SRME and SRE values of 0.575 and 0.413, respectively.
+These results motivate our selection of GRACE-2L-OAM for the
+subsequent phonon-transport calculations. The two benchmarks
+6 of 19
+Manuscript draft, 2026
+
+
+Pm3m (No. 221)
+a = 3.9189 Å
+Ba
+Pd
+Γ
+X
+M
+Γ
+R
+X|R
+M
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+100
+200
+300
+400
+Temperature (K)
+0
+1
+2
+3
+κ (W m−1 K−1)
+300 K
+0.9805 W/(m K)
+κtotal
+κP
+κC
+Γ
+X
+M
+Γ
+R
+X
+Wave vector
+−0.5
+0.0
+0.5
+E −EF (eV)
+Band 20
+Band 21̄
+Γ̄
+X̄
+Γ
+0
+Surface wave vector
+−0.2
+0.0
+0.2
+0.4
+0.6
+E −EF (eV)
+Pd (001)
+−0.04
+0.00
+0.04
+kx −k̄X (Å−1)
+100
+150
+200
+250
+E −EF (meV)
+ED −EF
+165.9 meV
+a
+b
+c
+d
+e
+f
+F I G U R E 4 | Low lattice thermal conductivity and SOC electronic surface states of cubic BaPd. a, Crystal structure of BaPd in the 𝑃𝑚3𝑚
+space group. b, Harmonic phonon dispersion. c, Temperature-dependent total lattice thermal conductivity and its population and coherence contribu-
+tions. d, Bulk electronic band structure calculated with PBE+SOC. e, Surface spectral function of the Pd-terminated (001) surface. f, Enlarged view of
+the surface spectrum near X, showing a Dirac-type crossing.
+T A B L E 2 | Benchmark of thermal-conductivity surrogate models. Errors are reported as the mean absolute error (MAE) of the natural logarithm of
+thermal conductivity and are dimensionless. DANA-𝜅results are from this work; the remaining benchmark results are reproduced from Wang et al. [33]
+Model
+Random
+Space group
+OOD
+Avg
+DANA-𝜅
+0.370
+0.480
+1.182
+0.677
+ALiEGNN
+0.379
+0.512
+1.245
+0.712
+Orb + CNN
+0.440
+0.510
+1.404
+0.784
+HackNIP
+0.380
+0.501
+1.516
+0.799
+ViKING
+0.487
+0.597
+1.370
+0.818
+CGCNN
+0.523
+0.652
+1.294
+0.823
+KAN + Physical-informed feat.
+0.473
+0.596
+1.424
+0.831
+MLP + Physical-informed feat.
+0.431
+0.627
+1.454
+0.837
+MACE(OMAT)+MLP
+0.448
+0.601
+1.466
+0.838
+MACE(MPA)+MLP
+0.445
+0.602
+1.484
+0.843
+WyFormer
+0.503
+0.625
+1.419
+0.849
+XGBoost + Physical-informed feat.
+0.444
+0.540
+1.610
+0.865
+Crabnet
+0.523
+0.674
+1.422
+0.873
+Orb + TabPFN
+0.378
+0.494
+1.764
+0.879
+WyCryst+
+0.491
+0.700
+1.516
+0.902
+assess different aspects of the workflow: the first evaluates di-
+rect structure-to-thermal-conductivity prediction, whereas the
+second evaluates the performance of interatomic potentials in
+phonon-transport calculations. Their error metrics are therefore
+not directly comparable.
+Although DANA-𝜅substantially improves large-scale screening
+efficiency, it systematically overestimates the thermal conduc-
+tivity of ultralow-𝜅materials. Consequently, applying a strict
+threshold of̂ 𝜅𝐿
+<
+2 W m−1 K−1 alone may miss some gen-
+uinely low-𝜅candidates. To quantify the extent of such false
+7 of 19
+
+
+Atom Graph
+Node: Atom
+Edge: neighbors(r)
+Line Graph
+Node: Bond
+Edge: Bond Angle
+Atom Embedding
+(MLP + RBF)
+Edge Embedding
+(Bond Length)
+rij
+Angle Embedding
+(Bond Angle)
+αijk
+DANA-Encoder 
+(Atom-line coupling)
+…
+Two-Pass Neighborhood 
+Slot Attention
+Pass 1: Message → Slot
+Pass 2: Slot → Message
+Message
+slots
+Distribution-Aware Aggregation
+Sum Mean
+Max Std
+Feature vector
+4 × Atom Updates
+with LayerNorm
+Smooth Pseudo-
+Huber Loss
+Backbone modules
+DANA improvements
+4 × Atom Graph–Line Graph 
+Coupling Layers
+Regression
+ln κ
+Crystal Databases
+Materials Project + Crystoria
+1,953,259
+DANA-κ Prediction
+κ < 2 Wm-1K-1
+656,693
+Physical Constraints
+≤20 atoms, Eg > 0, nonmagnetic
+47,588
+Computational Budget
+4,520
+GRACE Prediction
+κ < 2 Wm-1K-1
+1,712
+DFT Validation
+ωmin>0 THz
+73
+ 10 imaginary
+Low-κ Set
+κ < 2 Wm-1K-1,29 with κ<0.5
+58
+a
+b
+F I G U R E 5 | Multilevel screening workflow and DANA-𝜅architecture. a, High-throughput screening workflow. DANA-𝜅predicts the ther-
+mal conductivity of 1,953,259 crystal structures, followed by physical-constraint and computational-budget filtering, retaining 4,520 candidates. Further
+screening with GRACE and Phono3py identifies 1,712 low-thermal-conductivity candidates. DFT validation of 73 candidates ultimately yields 58 struc-
+tures with lattice thermal conductivities below 2 W m−1 K−1, including 29 below 0.5 W m−1 K−1. b, DANA-𝜅architecture. Atomic graph and line graphs
+are coupled through two-pass neighborhood slot attention and distribution-aware aggregation to extract structural features, followed by atom-update
+layers and a regression head to predict ln 𝜅L. The model is trained using a smooth pseudo-Huber loss. Purple and green denote backbone modules and
+DANA-specific improvements, respectively.
+T A B L E 3 | On the 103-crystal thermal-conductivity benchmark reported by Póta et al. [16], we additionally evaluate GRACE-2L-OAM and
+MatterSim-V1-5M and include their results as two additional rows. GRACE-2L-OAM achieves the best predictive performance on this benchmark. SRE
+denotes the symmetric relative error in total thermal conductivity, defined as 2|𝜅MLIP −𝜅DFT|∕(𝜅MLIP + 𝜅DFT). SRME instead quantifies the normalized
+sum of absolute differences between mode-resolved thermal-conductivity contributions, thereby capturing compensating errors. Both metrics are di-
+mensionless.
+Potential version
+Valid / 103
+Mean SRME ↓
+Mean SRE ↓
+GRACE-2L-OAM
+103/103
+0.294
+0.144
+MACE-MPA-0
+103/103
+0.412
+0.205
+GRACE-1L-OAM
+103/103
+0.517
+0.282
+GRACE-2L-r6-11Nov2024
+100/103
+0.525
+0.319
+MatterSim-V1-1M
+102/103
+0.555
+0.343
+MACE-agnesi-medium
+100/103
+0.565
+0.378
+MatterSim-V1-5M
+100/103
+0.575
+0.413
+MACE-L2
+99/103
+0.670
+0.528
+MACE-M
+100/103
+0.682
+0.471
+SevenNet
+95/103
+0.762
+0.605
+MACE-L
+97/103
+0.932
+0.719
+M3GNet
+96/103
+1.409
+1.340
+CHGNet
+87/103
+1.717
+1.696
+ORBv2-MPTraj
+100/103
+1.726
+1.454
+ORBv2
+103/103
+1.734
+1.488
+eqV2-full-S
+97/103
+1.771
+1.483
+ORBv1-MPTraj
+93/103
+1.787
+1.555
+8 of 19
+Manuscript draft, 2026
+
+
+negatives, we divided the screening into a priority tier (̂𝜅𝐿< 2)
+and an extended tier (2 ≤̂ 𝜅𝐿< 8), and retrospectively evalu-
+ated both tiers using existing GRACE transport and DFT results
+(Appendix C and Supplementary Fig. S3). Of the 59 candidates
+completed under the same DFT workflow, 58 ultimately exhib-
+ited 𝜅DFT < 2 W m−1 K−1, including 50 from the priority tier
+and 8 from the extended tier. These results demonstrate that the
+extended threshold primarily recovers candidates missed due to
+model overestimation, rather than serving as an independent
+criterion for identifying low thermal conductivity. We note that
+the DANA predictions reported in Table 1 were obtained using
+DFT-relaxed structures, whereas the screening tiers were defined
+based on the initial database structures; thus, the two involve
+different structural configurations. Of the nine materials with
+DANA predictions above 2 W m−1 K−1 in Table 1, seven belonged
+to the extended tier on their initial database structures, whereas
+BaBrCl and RbBaAs belonged to the priority tier and their pre-
+dictions increased after relaxation. Conversely, RbBaBi belonged
+to the extended tier but its predicted conductivity decreased to
+1.9531 W m−1 K−1 after DFT relaxation.
+2.5
+Discussion
+In summary, we establish a multilevel high-throughput screen-
+ing framework that combines DANA-𝜅, machine-learning inter-
+atomic potentials, and DFT calculations to efficiently identify
+crystals with ultralow lattice thermal conductivity from large-
+scale structural databases. This approach substantially reduces
+the computational cost of screening and enables the identifica-
+tion of 58 previously unreported low-thermal-conductivity crys-
+tals. Nevertheless, the present search is primarily restricted to
+structures available in existing databases. Recent advances in
+generative models for crystal structures, represented by Matter-
+Gen [22], DiffCSP [23], and CrystalFormer [24], have opened new
+opportunities for AI-driven inverse materials design [28, 31, 32]
+by enabling the exploration of chemical and structural spaces
+beyond known materials. Frameworks such as InvDesFlow [25]
+and InvDesFlow-AL [26] have demonstrated the potential of this
+approach in superconducting materials discovery, identifying nu-
+merous promising candidates, including Li2AuH6 with a pre-
+dicted superconducting transition temperature of approximately
+140 K at ambient pressure [29, 30]. More recently, generative
+and AI-assisted approaches have begun to address thermal trans-
+port properties directly, enabling the discovery of crystals with
+ultralow lattice thermal conductivity through generative crystal
+design and cross-property transfer learning [52], diffusion-based
+inverse design of thermoelectric materials [53], and LLM-assisted
+exploration of ultralow-𝜅chalcogenides [54]. Generative learn-
+ing has also been applied to the discovery of materials with
+ultrahigh lattice thermal conductivity [55]. These developments
+highlight the complementary roles of database-driven screen-
+ing and generative inverse design. Integrating crystal generation
+with the present multilevel screening framework could enable
+a more comprehensive exploration of materials beyond existing
+databases and accelerate the discovery of crystals with targeted
+thermal transport properties.
+Scientific agents offer a complementary route to automating
+materials-discovery workflows. General-purpose coding agents,
+such as OpenAI Codex and Claude Code, together with scientific
+agent frameworks, including Coscientist [37], ChemCrow [38],
+SciAgents [39], and AtomAgents [40], have demonstrated the po-
+tential of LLM-based agents for scientific reasoning, tool integra-
+tion, and collaborative problem-solving. In computational mate-
+rials science, VASPilot [41] automates end-to-end first-principles
+calculation workflows, while PhysAgent [42] extends multi-agent
+collaboration to physics modeling, DFT simulations, and scien-
+tific data analysis. By integrating these agents with crystal gener-
+ative models, machine-learning interatomic potentials, and first-
+principles simulation tools, it may become possible to establish
+autonomous workflows that connect candidate generation, struc-
+tural optimization, property evaluation, and iterative feedback.
+This integration could reduce manual intervention in iterative
+materials discovery while retaining first-principles validation of
+candidate properties.
+3
+Method
+DANA-𝜅is built on the atom-graph and line-graph architecture
+of ALiEGNN [21, 33]. A crystal is represented as a directed multi-
+graph 𝐺= (𝑉, 𝐸), where atoms are nodes and edges 𝑒∶𝑗→𝑖con-
+nect periodic neighboring atoms. The corresponding line graph
+𝐿(𝐺) represents bonds as nodes and bond angles as edges. The
+network consists of eight atom-update layers. The first four layers
+couple atom-graph and line-graph updates, whereas the remain-
+ing four perform atom-graph updates without further line-graph
+updates.
+At each atom-update layer, edge messages are constructed from
+the representations of the source and target atoms, together with
+geometric and bond features:
+𝐦𝑒= 𝜙e
+(𝐡𝑗‖𝐡𝑖‖𝐬𝑒‖𝐛𝑒
+) ,
+𝑒∶𝑗→𝑖,
+(1)
+where 𝐡𝑖denotes the atomic representation, 𝐬𝑒contains geomet-
+ric features, and 𝐛𝑒represents bond features updated through the
+line graph. Layer indices are suppressed for clarity.
+DANA-𝜅introduces two architectural improvements to this back-
+bone. First, two-pass neighborhood slot attention enables mes-
+sages to incorporate contextual information from the local atomic
+environment. For each central atom, learnable slots first aggre-
+gate its incoming edge messages into a set of neighborhood
+representations. Each edge message then retrieves context from
+these slots, and the retrieved context is used to refine the message
+through a gated residual connection:
+𝐳𝑖𝑠=
+∑
+𝑒∈ℰ𝑖
+𝑎𝑒𝑠𝐯𝑒,
+𝐜𝑒=
+𝐾∑
+𝑠=1
+𝑏𝑒𝑠𝐳𝑖𝑠,
+˜𝐦𝑒= 𝐦𝑒+ 𝜎(𝛼)𝑊O SiLU(𝐜𝑒−𝐯𝑒),
+(2)
+where ℰ𝑖denotes the incoming edges of atom 𝑖, 𝐾is the num-
+ber of slots, and 𝐯𝑒= 𝑊V𝐦𝑒is the projected value vector. The
+vector 𝐳𝑖𝑠summarizes the neighborhood information captured by
+slot 𝑠, while 𝐜𝑒is the context retrieved by edge 𝑒. The attention
+weights 𝑎𝑒𝑠and 𝑏𝑒𝑠are softmax-normalized over incoming edges
+and slots, respectively. Here, 𝑊O maps the retrieved context to
+the message dimension, and 𝛼is a learnable scalar for each layer.
+The refined messages are used in node aggregation, while the orig-
+inal messages are retained for the inherited bond-residual and
+9 of 19
+
+
+internal-coordinate-feature updates. This mechanism captures
+neighborhood-level interactions without constructing a dense
+pairwise attention matrix.
+Second, distribution-aware multi-statistic aggregation replaces
+conventional sum aggregation with a combination of four com-
+plementary statistics of the refined messages:
+𝐒𝑖=
+∑
+𝑒∈ℰ𝑖
+˜𝐦𝑒,
+(3)
+𝝁𝑖= 1
+𝑛𝑖
+∑
+𝑒∈ℰ𝑖
+˜𝐦𝑒,
+(4)
+𝐌𝑖= max
+𝑒∈ℰ𝑖
+˜𝐦𝑒,
+(5)
+𝐃𝑖= Stdsmooth,pop ({ ˜𝐦𝑒∶𝑒∈ℰ𝑖}) ,
+(6)
+where 𝑛𝑖= |ℰ𝑖|, and all statistics are computed element-wise. The
+four terms describe the channel-wise total, mean, maximum, and
+variation of neighboring messages, respectively. The standard
+deviation is evaluated using a smoothed population-variance es-
+timator. These statistics are concatenated with the central atom
+representation and passed to the node-update network:
+𝐡′
+𝑖= 𝜙n
+(𝐡𝑖‖𝐒𝑖‖𝝁𝑖‖𝐌𝑖‖𝐃𝑖
+) .
+(7)
+For atoms without incoming edges, all four statistics are set to
+zero. By combining these statistics, the model represents not only
+the aggregate magnitude of local messages but also their average
+response, extreme values, and channel-wise variation.
+Finally, mean pooling over the updated atomic representations
+produces a crystal-level representation, which is mapped to the
+logarithmic lattice thermal conductivity:
+ˆ𝑦= 𝐰𝖳( 1
+|𝑉|
+∑
+𝑖∈𝑉
+𝐡(8)
+𝑖) + 𝑏.
+(8)
+The target is defined as 𝑦= ln(𝜅L∕𝜅0), where 𝜅0 = 1 W m−1 K−1.
+The predicted conductivity is recovered as ˆ𝜅L = 𝜅0 exp(ˆ𝑦). The
+model is trained by minimizing a smooth pseudo-Huber loss on
+the logarithmic conductivity target.
+First-principles validation of the selected low-conductivity struc-
+tures was performed using VASP 6.5.0 [36, 45] with the projector
+augmented-wave method and the PBE functional [46] in a non-
+spin-polarized approximation. The plane-wave cutoff was set
+to 1.3 times the largest ENMAX of the selected PAW datasets
+for each material, spanning 286.15–525.11 eV for the 58 low-
+conductivity structures. Primitive cells initialized from the cor-
+responding GRACE-relaxed geometries were optimized at zero
+external pressure while retaining the target space group, using
+an electronic convergence threshold of 10−8 eV per cell and a
+target force threshold of 10−4 eV/Å, followed by independent
+static checks. Primitive-cell relaxation/static calculations and
+displaced-supercell force calculations for second- and third-order
+force constants used Γ-centered electronic meshes of 6 × 6 × 6,
+2×2×2, and 3×3×3, respectively. Force constants were obtained
+by finite displacements of 0.03 Å in 4×4×4 and 2×2×2 primitive-
+cell supercells. Thermal conductivities were evaluated at 300 K
+using phono3py 2.3.2 [43, 44] on a 19 × 19 × 19 phonon mesh,
+with tetrahedron integration and the Wigner formulation using
+a relaxation-time treatment of the population term [7, 8]. Isotope
+scattering and a 1 m boundary mean free path were included;
+spin–orbit coupling and non-analytical corrections were omit-
+ted from the lattice-transport calculations. The reported scalar
+is the diagonal average of the total population-plus-coherence
+conductivity tensor, excluding electronic conductivity. Shared cal-
+culation settings and material-specific PAW datasets, cutoffs, and
+displacement counts are provided in Appendix B and Tables S3–
+S5.
+Before submitting the final DFT calculations, we conducted a
+novelty assessment of each candidate through database dedupli-
+cation and individual literature searches. This assessment con-
+firmed that, within the scope of our search, no lattice thermal
+conductivity calculations had been reported for the target crystal
+phases of the 58 newly identified structures. Database screening
+used the 103 benchmark crystals reported by Póta et al. [16] (re-
+duced to 70 unique chemical formulas) as references. After stan-
+dardizing database identifiers and aliases and reducing chemical
+formulas, candidate and reference structures of identical compo-
+sition were compared using pymatgen’s StructureMatcher, al-
+lowing primitive-cell reduction and volume scaling but excluding
+elemental substitutions, subset matching, and supercell searches.
+Before each DFT submission batch, we also searched publicly
+available literature using chemical formulas, element orderings,
+and compound names, combined with keywords including ther-
+mal conductivity, lattice thermal conductivity, phonon transport,
+and Boltzmann transport. Studies of compounds with matching
+compositions were further examined to determine whether they
+reported lattice thermal conductivity calculations for the target
+crystal phases.
+High-throughput
+potential-based
+screening
+employed
+the
+pretrained
+GRACE-2L-OAM
+model
+[14],
+specifically
+the
+GRACE_2L_OAM_28Jan25 checkpoint accessed through TensorPo-
+tential 0.4.5. Standardized conventional cells were relaxed using a
+two-stage FIRE optimization with the ASE FrechetCellFilter;
+both stages used 𝑓max = 10−4 eV/Å and a maximum of 300
+steps, with symmetry monitoring and retention of the symmetry-
+preserving structure when required. Forces for the displaced
+supercells were evaluated directly with GRACE, and force con-
+stants and conductivity were obtained using phono3py 3.24.0.
+The second- and third-order supercells were 4 × 4 × 4 and
+2 × 2 × 2 multiples of the conventional cell, respectively, whereas
+the DFT supercells were constructed from the primitive cell. The
+potential and DFT calculations used their respective relaxed
+geometries, with the same displacement amplitude, phonon
+mesh, temperature, Wigner/RTA treatment, isotope scattering,
+and boundary mean free path. These uniform settings define a
+screening protocol; convergence checks for individual materials
+remain necessary.
+4
+Code and data availability
+The DANA-𝜅model, source code, and datasets used in this
+work are publicly available at GitHub: https://github.com/
+xqh19970407/DaNa-kappa.
+References
+1.
+G. J. Snyder, E. S. Toberer. Complex thermoelectric materi-
+als. Nature Materials 7, 105–114 (2008). https://doi.org/10.1038/
+nmat2090.
+2.
+X. Qian, J. Zhou, G. Chen. Phonon-engineered extreme thermal
+conductivity materials. Nature Materials 20, 1188–1202 (2021).
+10 of 19
+Manuscript draft, 2026
+
+
+https://doi.org/10.1038/s41563-021-00918-3.
+3.
+L.-D. Zhao, S.-H. Lo, Y. Zhang, H. Sun, G. Tan, C. Uher, et al..
+Ultralow thermal conductivity and high thermoelectric figure of
+merit in SnSe crystals. Nature 508, 373–377 (2014). https://doi.
+org/10.1038/nature13184.
+4.
+J. He, M. Amsler, Y. Xia, S. S. Naghavi, V. I. Hegde, S. Hao, et
+al.. Ultralow Thermal Conductivity in Full Heusler Semiconduc-
+tors. Physical Review Letters 117, 046602 (2016). https://doi.org/
+10.1103/physrevlett.117.046602.
+5.
+A. Togo. First-principles Phonon Calculations with Phonopy
+and Phono3py. Journal of the Physical Society of Japan 92, 012001
+(2023). https://doi.org/10.7566/jpsj.92.012001.
+6.
+M. Ohnishi, T. Deng, P. Torres, Z. Xu, T. Tadano, H. Zhang, et al..
+Database and deep-learning scalability of anharmonic phonon
+properties by automated brute-force first-principles calculations.
+npj Computational Materials 12, 150 (2026). https://doi.org/10.
+1038/s41524-026-02033-w.
+7.
+M. Simoncelli, N. Marzari, F. Mauri. Unified theory of thermal
+transport in crystals and glasses. Nature Physics 15, 809–813
+(2019). https://doi.org/10.1038/s41567-019-0520-x.
+8.
+M. Simoncelli, N. Marzari, F. Mauri. Wigner Formulation of
+Thermal Transport in Solids. Physical Review X 12, 041011
+(2022). https://doi.org/10.1103/physrevx.12.041011.
+9.
+C. Chen, S. P. Ong. A universal graph deep learning interatomic
+potential for the periodic table. Nature Computational Science 2,
+718–728 (2022). https://doi.org/10.1038/s43588-022-00349-3.
+10.
+B. Deng, P. Zhong, K. Jun, J. Riebesell, K. Han, C. J. Bar-
+tel, et al.. CHGNet as a pretrained universal neural network
+potential for charge-informed atomistic modelling. Nature Ma-
+chine Intelligence 5, 1031–1041 (2023). https://doi.org/10.1038/
+s42256-023-00716-3.
+11.
+I. Batatia, P. Benner, Y. Chiang, A. M. Elena, D. P. Kovács, J.
+Riebesell, et al.. A foundation model for atomistic materials
+chemistry. The Journal of Chemical Physics 163, 184110 (2025).
+https://doi.org/10.1063/5.0297006.
+12.
+X. Fu, B. M. Wood, L. Barroso-Luque, D. S. Levine, M. Gao, M.
+Dzamba, et al.. Learning Smooth and Expressive Interatomic Po-
+tentials for Physical Property Prediction. In Proceedings of the
+42nd International Conference on Machine Learning (Vol. 267),
+pp. 17875–17893 (PMLR, 2025). https://proceedings.mlr.press/
+v267/fu25h.html.
+13.
+B. Rhodes, S. Vandenhaute, V. Šimkus, J. Gin, J. God-
+win, T. Duignan, et al.. Orb-v3: atomistic simulation at
+scale. arXiv:2504.06231 (2025), preprint. https://doi.org/10.
+48550/arXiv.2504.06231.
+14.
+Y. Lysogorskiy, A. Bochkarev, R. Drautz. Graph atomic cluster
+expansion for foundational machine learning interatomic po-
+tentials. npj Computational Materials 12, 114 (2026). https://doi.
+org/10.1038/s41524-026-01979-1.
+15.
+T. Li, W. Li, A. Peng, J. Xue, L. Zhang, D. Zhang, et al..
+DPA4: Pushing the Accuracy-Cost Frontier of Interatomic Poten-
+tials with EMFA SO(2) Convolution. arXiv:2606.02419 (2026),
+preprint. https://doi.org/10.48550/arXiv.2606.02419.
+16.
+B. Póta, P. Ahlawat, G. Csányi, M. Simoncelli. Thermal con-
+ductivity predictions with foundation atomistic models. Na-
+ture Communications 17, 10566 (2026). https://doi.org/10.1038/
+s41467-026-76391-w.
+17.
+J. Riebesell, R. E. A. Goodall, P. Benner, Y. Chiang, B. Deng, G.
+Ceder, et al.. A framework to evaluate machine learning crys-
+tal stability predictions. Nature Machine Intelligence 7, 836–847
+(2025). https://doi.org/10.1038/s42256-025-01055-1.
+18.
+Matbench Discovery contributors. Matbench Discovery: model
+evaluation and leaderboard. (2026). https://matbench-discovery.
+materialsproject.org/.
+19.
+T. Xie, J. C. Grossman. Crystal Graph Convolutional Neural Net-
+works for an Accurate and Interpretable Prediction of Material
+Properties. Physical Review Letters 120, 145301 (2018). https://
+doi.org/10.1103/physrevlett.120.145301.
+20.
+C. Chen, W. Ye, Y. Zuo, C. Zheng, S. P. Ong. Graph Networks
+as a Universal Machine Learning Framework for Molecules and
+Crystals. Chemistry of Materials 31, 3564–3572 (2019). https://
+doi.org/10.1021/acs.chemmater.9b01294.
+21.
+K. Choudhary, B. DeCost. Atomistic Line Graph Neural Net-
+work for improved materials property predictions. npj Com-
+putational Materials 7, 185 (2021). https://doi.org/10.1038/
+s41524-021-00650-1.
+22.
+C. Zeni, R. Pinsler, D. Zügner, et al. A generative model for inor-
+ganic materials design. Nature 639, 624–632 (2025). https://doi.
+org/10.1038/s41586-025-08628-5.
+23.
+R. Jiao, W. Huang, P. Lin, J. Han, P. Chen, Y. Lu, Y. Liu. Crystal
+Structure Prediction by Joint Equivariant Diffusion. Advances in
+Neural Information Processing Systems 36 (2023). https://arxiv.
+org/abs/2309.04475.
+24.
+Z. Cao, X. Luo, J. Lv, L. Wang. Space group informed trans-
+former for crystalline materials generation. Science Bulletin 70,
+3522–3533 (2025). https://doi.org/10.1016/j.scib.2025.09.035.
+25.
+X.-Q. Han, Z. Ouyang, P.-J. Guo, H. Sun, Z.-F. Gao, Z.-Y.
+Lu. InvDesFlow: An AI-driven materials inverse design work-
+flow to explore possible high-temperature superconductors. Chi-
+nese Physics Letters 42, 047301 (2025). https://doi.org/10.1088/
+0256-307X/42/4/047301.
+26.
+X.-Q. Han, P.-J. Guo, Z.-F. Gao, H. Sun, Z.-Y. Lu. InvDesFlow-AL:
+Active learning-based workflow for inverse design of functional
+materials. npj Computational Materials 11, 364 (2025). https://
+doi.org/10.1038/s41524-025-01830-z.
+27.
+X.-Q. Han, X.-D. Wang, M.-Y. Xu, Z. Feng, B.-W. Yao, P.-J. Guo,
+Z.-F. Gao, Z.-Y. Lu. AI-Driven Inverse Design of Materials: Past,
+Present, and Future. Chinese Physics Letters 42, 027403 (2025).
+https://doi.org/10.1088/0256-307X/42/2/027403.
+28.
+X.-Q. Han, X.-D. Wang, M.-Y. Xu, Z. Feng, B.-W. Yao, P.-J. Guo,
+Z.-F. Gao, Z.-Y. Lu. AI-Driven Inverse Design of Materials: Past,
+Present, and Future. Chinese Physics Letters 42, 027403 (2025).
+https://doi.org/10.1088/0256-307X/42/2/027403.
+29.
+Z. Ouyang, B.-W. Yao, X.-Q. Han, P.-J. Guo, Z.-F. Gao, Z.-Y.
+Lu. High-temperature superconductivity in Li2AuH6 mediated
+by strong electron-phonon coupling under ambient pressure.
+Physical Review B 111, L140501 (2025). https://doi.org/10.1103/
+PhysRevB.111.L140501.
+30.
+M. Cheng, et al. The maximum 𝑇𝑐of conventional supercon-
+ductors at ambient pressure. Nature Communications 16, 8253
+(2025). https://doi.org/10.1038/s41467-025-63702-w.
+31.
+X.-Q. Han, P.-J. Guo, Z.-F. Gao, W.-K. Li, Z.-Y. Lu. PhononBench:
+A Large-Scale Phonon-Based Benchmark for Dynamical Sta-
+bility in Crystal Generation. arXiv:2512.21227 (2025), preprint.
+https://doi.org/10.48550/arXiv.2512.21227.
+32.
+M. Cheng, C.-L. Fu, R. Okabe, A. Chotrattanapituk, A. Boonkird,
+N. T. Hung, M. Li. Artificial Intelligence-Driven Approaches for
+Materials Design and Discovery. Nature Materials 25, 174–190
+(2026). https://doi.org/10.1038/s41563-025-02403-7.
+33.
+Z. Wang, S. Yamazaki, M. H. Petersen, M. Ohnishi, T. Ya-
+mamoto, W. Nong, et al.. Fast and Accurate Prediction of
+Lattice Thermal Conductivity via Machine Learning Sur-
+rogates. arXiv:2605.11610 (2026), preprint. https://doi.org/10.
+48550/arXiv.2605.11610.
+34.
+A. Jain, S. P. Ong, G. Hautier, W. Chen, W. D. Richards, S. Dacek,
+et al.. Commentary: The Materials Project: A materials genome
+approach to accelerating materials innovation. APL Materials 1,
+011002 (2013). https://doi.org/10.1063/1.4812323.
+35.
+K.-X. Pang, Z.-F. Gao, Y. Gao, Z.-Y. Lu. Crystoria: A Large-Scale
+Crystal Dataset Linking Thermodynamic and Dynamical Sta-
+bility for Materials AI. arXiv:2610.38195 (2026), preprint. https:
+//arxiv.org/abs/2610.38195.
+36.
+G. Kresse, J. Furthmüller. Efficient iterative schemes for ab initio
+total-energy calculations using a plane-wave basis set. Physi-
+cal Review B 54, 11169–11186 (1996). https://doi.org/10.1103/
+physrevb.54.11169.
+11 of 19
+
+
+37.
+D. A. Boiko, R. MacKnight, B. Kline, G. Gomes. Autonomous
+chemical research with large language models. Nature 624, 570–
+578 (2023). https://doi.org/10.1038/s41586-023-06792-0.
+38.
+A. M. Bran, S. Cox, O. Schilter, C. Baldassari, A. D. White, P.
+Schwaller. Augmenting large language models with chemistry
+tools. Nature Machine Intelligence 6, 525–535 (2024). https://doi.
+org/10.1038/s42256-024-00832-8.
+39.
+A. Ghafarollahi, M. J. Buehler. SciAgents: Automating Scientific
+Discovery Through Bioinspired Multi-Agent Intelligent Graph
+Reasoning. Advanced Materials 37, e2413523 (2025). https://doi.
+org/10.1002/adma.202413523.
+40.
+A. Ghafarollahi, M. J. Buehler. Automating alloy design and
+discovery with physics-aware multimodal multiagent AI. Pro-
+ceedings of the National Academy of Sciences 122, e2414074122
+(2025). https://doi.org/10.1073/pnas.2414074122.
+41.
+J. Liu, T. Zhu, C. Ye, Z. Fang, H. Weng, Q. Wu. VASPilot: MCP-
+facilitated multi-agent intelligence for autonomous VASP simu-
+lations. Chinese Physics B 34, 117106 (2025). https://doi.org/10.
+1088/1674-1056/ae0681.
+42.
+X.-Q. Han, Z.-F. Gao, P.-J. Guo, Z.-Y. Lu. PhysAgent: A Multi-
+Agent Large Language Model Framework for Physics Data Anal-
+ysis and Simulation. Chinese Physics B (2026). https://doi.org/10.
+1088/1674-1056/aeb900.
+43.
+A. Togo, L. Chaput, I. Tanaka. Distributions of phonon lifetimes
+in Brillouin zones. Physical Review B 91, 094306 (2015). https:
+//doi.org/10.1103/PhysRevB.91.094306.
+44.
+A. Togo, L. Chaput, T. Tadano, I. Tanaka. Implementation strate-
+gies in phonopy and phono3py. Journal of Physics: Condensed
+Matter 35, 353001 (2023). https://doi.org/10.1088/1361-648X/
+acd831.
+45.
+G. Kresse, J. Furthmüller. Efficiency of ab-initio total energy
+calculations for metals and semiconductors using a plane-wave
+basis set. Computational Materials Science 6, 15–50 (1996). https:
+//doi.org/10.1016/0927-0256(96)00008-0.
+46.
+J. P. Perdew, K. Burke, M. Ernzerhof. Generalized Gradient Ap-
+proximation Made Simple. Physical Review Letters 77, 3865–3868
+(1996). https://doi.org/10.1103/physrevlett.77.3865.
+47.
+A. Togo. First-principles lattice thermal conductivity calcula-
+tion for PbCl2 / Pnma (62) / materials id 23291. NIMS Ma-
+terials Data Repository (2026). https://mdr.nims.go.jp/datasets/
+c3104d50-fdf2-42fe-b132-5972d3c7d1f1.
+48.
+X. Song, Y. Zhao, M. He, J. Ni, S. Meng, Z. Dai. Thermoelec-
+tric transport properties of orthorhombic RbBaX (X = Sb, Bi)
+with strong anharmonicity. The Journal of Chemical Physics 158,
+014107 (2023). https://doi.org/10.1063/5.0135207.
+49.
+C. Zhang, B. Gao, A. S. Tremsin, D. Perrodin, T. Shalapska, E.
+D. Bourret, et al.. Analysis of chemical stress and the propensity
+for cracking during the vertical Bridgman growth of BaBrCl:Eu.
+Journal of Crystal Growth 546, 125794 (2020). https://doi.org/10.
+1016/j.jcrysgro.2020.125794.
+50.
+L. Fu. Topological Crystalline Insulators. Physical Review Let-
+ters 106, 106802 (2011). https://doi.org/10.1103/physrevlett.106.
+106802.
+51.
+T. H. Hsieh, H. Lin, J. Liu, W. Duan, A. Bansil, L. Fu. Topological
+crystalline insulators in the SnTe material class. Nature Commu-
+nications 3, 982 (2012). https://doi.org/10.1038/ncomms1969.
+52.
+H. Minhas, R. K. Sharma, B. Pathak. Cross-Property Transfer
+Learning and Generative Crystal Design for Accelerated Dis-
+covery of Low-Thermal-Conductivity Materials. ACS Applied
+Materials & Interfaces 18, 50758–50771 (2026). https://doi.org/
+10.1021/acsami.6c10770.
+53.
+X. Wang, J. Ji, Y. Wu, X. Bi, H. Xiao, L. Liu, J. Xi, L. Xi, et al..
+Inverse design of functional materials: a case study in thermo-
+electrics. npj Computational Materials (2026). https://doi.org/10.
+1038/s41524-026-02307-3.
+54.
+Y. Liu, C. Jia, Y. Hao, X. Li, Y. Wang, A. Oganov, J. Sun, X.
+Ding, T. Lookman, Z. Gao. LLM-Assisted Design of Ultralow-
+𝜅Chalcogenides. Advanced Science, e78175 (2026). https://doi.
+org/10.1002/advs.78175.
+55.
+L. Guo, Y. Liu, Z. Chen, H. Yang, D. Donadio, et al.. Generative
+deep learning for predicting ultrahigh lattice thermal conductiv-
+ity materials. npj Computational Materials 11, 97 (2025). https:
+//doi.org/10.1038/s41524-025-01592-8.
+Acknowledgement: The work is supported by Beijing Natural
+Science Foundation(No.Z250005, No.Z260002), the National Nat-
+ural Science Foundation of China (No.62476278, No.11934020),
+and the National Key R&D Program of China (Grants No.
+2024YFA1408601). Computational resources have been provided
+by the Physical Laboratory of High Performance Computing at
+Renmin University of China.
+Corresponding authors: Correspondence and requests for ma-
+terials should be addressed to Ze-Feng Gao (zfgao@ruc.edu.cn)
+and Zhong-Yi Lu (zlu@ruc.edu.cn).
+Competing interests: The authors declare no competing inter-
+ests.
+Author’s contributions: X.Q.H. and Z.F.G. conceived and de-
+signed the study and conducted the research. X.Q.H., Z.F.G., and
+Z.Y.L. drafted the original manuscript. All authors contributed
+to the research discussions.
+Supplementary materials: Supplementary material is provided
+in the Appendix.
+12 of 19
+Manuscript draft, 2026
+
+
+APPENDIX
+Contents of the Appendix
+A
+Frequency-Resolved Phonon Mode Statistics of CsKAu2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 14
+B
+DFT and lattice-transport calculations . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15
+C
+Empirical computational-budget filter . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15
+D
+Ablation. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .19
+E
+Phonon transport of the 58 low-conductivity phases . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19
+13 of 19
+
+
+0
+0.25
+0.5
+0.75
+1
+vrms = |v|/√3 (km s−1)
+0
+0.5
+1
+Cumulative mode fraction
+a
+0.1
+1
+10
+Three-phonon lifetime τ3ph (ps)
+0
+0.5
+1
+Cumulative mode fraction
+b
+0.98
+0.99
+1.00
+Mode heat capacity Cλ/kB
+0
+0.5
+1
+Cumulative mode fraction
+c
+0
+10−7
+10−5
+10−3
+Full-grid mode κP, λ (W m−1 K−1)
+0
+0.5
+1
+Cumulative mode fraction
+d
+f < 1 THz
+1 ≤f < 2 THz
+f ≥2 THz
+F I G U R E S1 | Mode-resolved distributions of four phonon quantities for CsKAu2 at 300 K: (a) root-mean-square group velocity 𝑣rms; (b) three-
+phonon lifetime 𝜏3; (c) mode heat capacity 𝐶𝜆∕𝑘B; (d) particle thermal conductivity contribution 𝜅P per full-grid mode. Statistics are weighted by full-
+Brillouin-zone mode counts.
+A
+Frequency-Resolved Phonon Mode Statistics of CsKAu2
+T A B L E S1 | Mode-count fractions, heat-capacity fractions, and median values of four mode quantities in three frequency windows for CsKAu2 at
+300 K. 𝑣rms, 𝜏3, 𝐶𝜆∕𝑘B, and single-mode 𝜅P are weighted by full-Brillouin-zone mode counts.
+Window/THz
+Mode fraction (%)
+𝐶𝜆fraction (%)
+Median 𝑣rms (km s−1)
+Median 𝜏3 (ps)
+Median 𝐶𝜆∕𝑘B
+Median 𝜅P (W m−1 K−1)
+𝜅P share (%)
+< 1
+34.63
+34.79
+0.1964
+2.147
+0.99865
+1.029 × 10−6
+69.98
+1–2
+39.84
+39.88
+0.2136
+0.818
+0.99441
+4.445 × 10−7
+20.14
+≥2
+25.52
+25.33
+0.2685
+0.458
+0.98725
+4.684 × 10−7
+9.89
+T A B L E S2 | 𝜅P-weighted median group velocity and three-phonon lifetime. Here each mode is weighted by its particle thermal conductivity con-
+tribution 𝜅P, so the statistics emphasize the modes that dominate heat transport. For comparison, Table S1 reports mode-count-weighted medians. The
+low-frequency window shows higher 𝜅P-weighted 𝑣rms and 𝜏3 than the other windows, indicating that the heat-carrying low-frequency modes are faster
+and longer-lived than the typical low-frequency mode.
+Window/THz
+𝜅P-weighted median 𝑣rms (km s−1)
+𝜅P-weighted median 𝜏3 (ps)
+< 1
+0.4539
+3.544
+1–2
+0.3708
+0.797
+≥2
+0.4092
+0.491
+Fig. S1 shows the frequency-window distributions of the four mode quantities, and Fig. S2 compares the two weighting schemes for
+group velocity. With mode-count weighting, the median 𝑣rms values for < 1, 1–2, and ≥2 THz are 0.196, 0.214, and 0.268 km s−1,
+respectively, while the corresponding median 𝜏3 values are 2.147, 0.818, and 0.458 ps. Low-frequency modes thus have smaller typical
+14 of 19
+Manuscript draft, 2026
+
+
+0
+0.25
+0.5
+0.75
+1
+vrms = |v|/√3 (km s−1)
+0
+0.5
+1
+Cumulative mode fraction
+a
+0
+0.25
+0.5
+0.75
+1
+vrms = |v|/√3 (km s−1)
+0
+0.5
+1
+Cumulative κP fraction
+b
+f < 1 THz
+1 ≤f < 2 THz
+f ≥2 THz
+F I G U R E S2 | Two weighting schemes for the group-velocity distribution of CsKAu2: (a) weighted by the number of modes represented by each
+𝑞star; (b) weighted by 𝜅P. The different trends show that the typical velocity of all low-frequency modes and that of the low-frequency modes actually
+carrying heat are not interchangeable.
+velocities but longer lifetimes than mid- and high-frequency modes, indicating that their transport characteristics cannot be attributed
+simply to enhanced three-phonon scattering. The median mode heat capacities in all three windows remain close to 𝑘B, differing by
+only about 1%. Modes below 1 THz account for only about 34.63% of the mode count and 34.79% of the heat capacity, yet contribute
+about 69.98% of 𝜅P, so their transport dominance cannot be explained by mode count or heat capacity alone.
+With 𝜅P weighting, the low-frequency median 𝑣rms and 𝜏3 increase to 0.454 km s−1 and 3.544 ps, higher than those in the other windows,
+indicating that the low-frequency modes actually carrying heat tend to be faster and longer-lived. Velocity and lifetime distributions are
+correlated across frequency windows, and products of medians do not constitute a strict decomposition of 𝜅. This appendix discusses
+only the particle term 𝜅P; the coherence term 𝜅C follows the main text.
+B
+DFT and lattice-transport calculations
+VASP 6.5.0/PAW–PBE calculations used non-spin-polarized states without SOC, with cutoffs of 1.3 max(ENMAX) for the selected PAW
+datasets [36, 46]. Independent initial static calculations, segmented zero-external-pressure optimization and independent final self-
+consistent calculations with regenerated plane-wave bases were applied. Optimization targets and final structural convergence criteria
+are documented separately in Table S3; RbTlS has a final maximum force of 1.1217 × 10−4 eV Å−1. Material-specific PAW datasets,
+plane-wave cutoffs and displacement counts are provided in the supplementary tables.
+Tables S4 and S5 give material-specific PAW datasets, plane-wave cutoffs and displacement counts. FC2/FC3 supercells are primitive-
+cell multiples. Phono3py 2.3.2/phonopy 2.15.1 transport uses Wigner/RTA and total population-plus-coherence trace averages [8, 44],
+without NAC, four-phonon scattering or temperature-renormalized force constants. Harmonic-stability criteria are evaluated on the
+transport mesh, and small negative frequencies along denser paths are reported independently.
+The total wall-clock computation time averages 24.530 h per structure (0.831–90.150 h), excluding queue waiting. It includes optimiza-
+tion, force evaluations, transport calculations, and unsuccessful or repeated calculations. The VASP time in Table S6 is a subset of this
+total. Later supplementary temperature postprocessing is excluded. Table S6 reports the total and VASP times as two separate quantities.
+C
+Empirical computational-budget filter
+Figure S3 presents the full-database prescreening, which uses 1,953,259 initial database structures as input. The DANA-𝜅predictions
+on these initial structures were partitioned into two non-overlapping branches: a priority branch (̂𝜅𝐿< 2 W m−1 K−1) and an extended
+branch (2 ≤̂ 𝜅𝐿< 8 W m−1 K−1), yielding 656,693 and 970,442 records, respectively; records witĥ 𝜅𝐿≥8 W m−1 K−1 were not assigned
+to either branch. After structural, electronic, and thermodynamic filters—a primitive-cell size of no more than 20 atoms, a band gap
+greater than 0.1 eV, nonmagnetic ordering, and an energy above the convex hull of at most 100 meV/atom—29,177 and 18,411 records
+were retained in the two branches. Intersecting these with the original cost-selected candidate pool yielded 1,735 and 2,785 records,
+of which 1,324 and 2,086 had available GRACE thermal conductivities; respectively, 1,167 and 526 records satisfied 0 < 𝜅GRACE <
+2 W m−1 K−1 and were combined into a GRACE low-thermal-conductivity pool of 1,693 records. A uniform DFT protocol was then
+completed for 59 candidates, of which 58 satisfy 𝜅DFT < 2 W m−1 K−1, including 50 from the priority branch and 8 from the extended
+branch; 29 of these are below 0.5 W m−1 K−1. The extended branch primarily serves to recover low-thermal-conductivity candidates
+15 of 19
+
+
+T A B L E S3 | Shared settings for lattice-conductivity DFT validation.
+Item
+Setting
+Electronic structure
+VASP 6.5.0; PAW–PBE; ISPIN=1; no SOC or added Hubbard correction
+Cutoff
+1.3 max(ENMAX); 286.1456–525.1077 eV
+Electronic convergence
+EDIFF=10−8 eV; NELM=200; NELMIN=5; ALGO=Normal
+Accuracy/occupations
+PREC=Accurate; LREAL=False; ADDGRID=True; LASPH=True; ISMEAR=0; SIGMA=0.01 eV
+Optimization
+IBRION=2; ISIF=3; PSTRESS=0; up to 10 ionic steps per segment and 200 ionic steps overall; PO-
+TIM=0.2; EDIFFG=−10−4 eV/Å
+Final self-consistent static
+ISTART=0; ICHARG=2; IBRION=−1; NSW=0; ISIF=2
+Final structural convergence criteria
+Force ≤10−3 eV/Å; maximum absolute stress ≤0.05 GPa; energy increase ≤0.01 eV/atom
+Symmetry
+Optimization/static: ISYM=2, SYMPREC=10−5 Å; displaced forces: ISYM=0
+Electronic meshes
+Gamma-centered 63 for primitive optimization/static, 23 for FC2, 33 for FC3; zero shift
+Force constants
+Primitive-cell FC2 43/FC3 23; 0.03 Å displacement; real-space symmetrization
+Transport
+300 K; 193 mesh; tetrahedron integration; Wigner/RTA; isotope scattering; 1 m boundary; no NAC
+Scalar output
+Total population-plus-coherence (𝜅𝑥𝑥+ 𝜅𝑦𝑦+ 𝜅𝑧𝑧)∕3; no electronic conductivity
+Computational configuration
+VASP: 64 MPI ranks, one thread/rank, NCORE=8; transport calculations were configured to use
+64 OpenMP threads
+T A B L E S4 | Material-specific DFT parameters (part 1 of 2). 𝑁is the primitive-cell atom count; 𝑛2∕𝑛3 are the actual independent FC2/FC3 force
+calculations. PAW datasets are listed in atomic-species order.
+Material
+SG 𝑁𝐸cut (eV) PAW datasets
+𝑛2
+𝑛3
+CsKAu2
+225
+4 337.0432 Au, Cs_sv, K_sv
+3 231
+SrLaPbAu
+216
+4 309.1855 Au, La, Pb_d, Sr_sv
+4 452
+CsBaHgSb
+216
+4 303.1652 Ba_sv, Cs_sv, Hg, Sb
+4 452
+CsKAuBr
+216
+4 337.0432 Au, Br, Cs_sv, K_sv
+4 452
+CsKRbSb
+216
+4 337.0432 Cs_sv, K_sv, Rb_sv, Sb
+4 452
+CsRbAu2
+225
+4 298.9259 Au, Cs_sv, Rb_sv
+3 231
+KNaHgTe
+216
+4 337.4293 Hg, K_sv, Na_pv, Te
+4 452
+CsKNaSb
+216
+4 337.4293 Cs_sv, K_sv, Na_pv, Sb
+4 452
+Rb2HgS
+225
+4 336.2957 Hg, Rb_sv, S
+3 231
+NaTlHgTe
+216
+4 337.4293 Hg, Na_pv, Te, Tl_d
+4 452
+K2HgSe
+225
+4 337.0432 Hg, K_sv, Se
+3 231
+Cs2AuI
+225
+4 298.9259 Au, Cs_sv, I
+3 231
+CaLaPbAu
+216
+4 346.6086 Au, Ca_sv, La, Pb_d
+4 452
+SrLaSnAu
+216
+4 313.4079 Au, La, Sn_d, Sr_sv
+4 452
+CsRbAuCl
+216
+4 341.2136 Au, Cl, Cs_sv, Rb_sv
+4 452
+Cs2AuCl
+225
+4 341.2136 Au, Cl, Cs_sv
+3 231
+RbSrHgBi
+216
+4 315.6907 Bi_d, Hg, Rb_sv, Sr_sv
+4 452
+RbBaHgSb
+216
+4 303.1652 Ba_sv, Hg, Rb_sv, Sb
+4 452
+KRbI2
+225
+4 337.0432 I, K_sv, Rb_sv
+3 231
+RbSrHgSb
+216
+4 303.1652 Hg, Rb_sv, Sb, Sr_sv
+4 452
+Rb2AuBr
+225
+4 298.9259 Au, Br, Rb_sv
+3 231
+BaNaHgSb
+216
+4 337.4293 Ba_sv, Hg, Na_pv, Sb
+4 452
+NaHgAsPb 216
+4 337.4293 As, Hg, Na_pv, Pb_d
+4 452
+Cs2AuBr
+225
+4 298.9259 Au, Br, Cs_sv
+3 231
+Cs2AgBr
+225
+4 324.7972 Ag, Br, Cs_sv
+3 231
+KNaTlBi
+216
+4 337.4293 Bi_d, K_sv, Na_pv, Tl_d
+4 452
+MgTlBi
+216
+3 315.6907 Bi_d, Mg, Tl_d
+3 255
+NaSnHgSb
+216
+4 337.4293 Hg, Na_pv, Sb, Sn_d
+4 452
+PbCl2
+225
+3 341.2136 Cl, Pb_d
+2 128
+missed by the strict threshold because of DANA-𝜅overestimation. Its GRACE low-thermal-conductivity hit rate is markedly lower than
+that of the priority branch, making it suitable as a recall-recovery step rather than an independent, efficient priority-screening strategy.
+The two-threshold branches contain 1,693 GRACE low-thermal-conductivity records, compared with 1,712 in the full GRACE low-
+thermal-conductivity dataset. The difference of 19 records corresponds to structures with DANA-𝜅predictions ≥8 W m−1 K−1 on the
+initial structures, which were not assigned to either branch in this figure. In addition, the DANA predictions in Table 1 were evaluated
+a posteriori on DFT-relaxed structures, whereas the branch assignment in this figure is based on the initial database structures; the
+two therefore involve different structural configurations. Consequently, the nine materials with DANA predictions above 2 in Table 1
+do not necessarily fall outside the initial screening: seven belong to the extended branch; BaBrCl and RbBaAs were below 2 at the
+initial screening stage but increased after relaxation; and RbBaBi, another material from the extended branch, decreased to 1.9531 after
+relaxation. Overall, DANA-𝜅is best positioned as a tool for candidate prioritization and rapid prescreening rather than as a final criterion
+for low thermal conductivity, and final conclusions should still be drawn from GRACE transport calculations and DFT validation.
+16 of 19
+Manuscript draft, 2026
+
+
+T A B L E S5 | Material-specific DFT parameters (part 2 of 2). 𝑁is the primitive-cell atom count; 𝑛2∕𝑛3 are the actual independent FC2/FC3 force
+calculations. PAW datasets are listed in atomic-species order.
+Material
+SG 𝑁𝐸cut (eV) PAW datasets
+𝑛2
+𝑛3
+CaInGaHg
+216
+4 367.4983 Ca_sv, Ga_d, Hg, In_d
+4 452
+KBaHgBi
+216
+4 337.0432 Ba_sv, Bi_d, Hg, K_sv
+4 452
+RbAu
+187
+2 298.9259 Au, Rb_sv
+4 164
+KBaCdBi
+216
+4 356.6368 Ba_sv, Bi_d, Cd, K_sv
+4 452
+BaCaHgGe
+216
+4 403.3822 Ba_sv, Ca_sv, Ge_d, Hg
+4 452
+CaTlCdIn
+216
+4 356.6368 Ca_sv, Cd, In_d, Tl_d
+4 452
+CsRbCl2
+225
+4 341.2136 Cl, Cs_sv, Rb_sv
+3 231
+LuMgSnAu 216
+4 525.1077 Au, Lu_3, Mg_pv, Sn_d
+4 452
+KCaHgSb
+216
+4 346.6086 Ca_sv, Hg, K_sv, Sb
+4 452
+KBaNaSn
+216
+4 337.4293 Ba_sv, K_sv, Na_pv, Sn_d
+4 452
+CsKS
+216
+3 337.0432 Cs_sv, K_sv, S
+3 255
+KNa2As
+225
+4 337.4293 As, K_sv, Na_pv
+3 231
+NaLaBiAu
+216
+4 337.4293 Au, Bi_d, La, Na_pv
+4 452
+Rb2Pd
+225
+3 326.2025 Pd, Rb_sv
+2 128
+BaBrCl
+216
+3 341.2136 Ba_sv, Br, Cl
+3 255
+RbTlS
+156
+3 336.2957 Rb_sv, S, Tl_d
+9 657
+BaPd
+221
+2 326.2025 Ba_sv, Pd
+2
+42
+TlBiPb
+216
+3 315.6907 Bi_d, Pb_d, Tl_d
+3 255
+CsAg
+225
+2 324.7972 Ag, Cs_sv
+2
+62
+KNa2Bi
+225
+4 337.4293 Bi_d, K_sv, Na_pv
+3 231
+NaRbS
+187
+3 337.4293 Na_pv, Rb_sv, S
+6 370
+RbBaBi
+216
+3 315.6907 Ba_sv, Bi_d, Rb_sv
+3 255
+CsAgS
+187
+3 336.2957 Ag, Cs_sv, S
+6 370
+CsAgSe
+187
+3 324.7972 Ag, Cs_sv, Se
+6 370
+RbAgS
+187
+3 336.2957 Ag, Rb_sv, S
+6 370
+SrIBr
+156
+3 298.1589 Br, I, Sr_sv
+9 657
+RbBaAs
+216
+3 286.1456 As, Ba_sv, Rb_sv
+3 255
+Sr2ZnSi
+225
+4 359.7399 Si, Sr_sv, Zn
+3 231
+BaTlP
+156
+3 331.5520 Ba_sv, P, Tl_d
+9 657
+T A B L E S6 | Total and successful VASP times in hours. Total time is cumulative wall-clock computation time and includes unsuccessful or repeated
+calculations; VASP time is a subset.
+Material
+Total time (h)
+VASP
+Material
+Total time (h)
+VASP
+CsKAu2
+21.163
+21.129
+CaInGaHg
+31.714
+31.629
+SrLaPbAu
+61.891
+55.798
+KBaHgBi
+52.369
+52.291
+CsBaHgSb
+29.451
+29.383
+RbAu
+2.221
+2.206
+CsKAuBr
+27.942
+27.858
+KBaCdBi
+63.288
+57.202
+CsKRbSb
+49.786
+49.691
+BaCaHgGe
+74.271
+68.194
+CsRbAu2
+16.381
+16.353
+CaTlCdIn
+42.312
+36.238
+KNaHgTe
+19.687
+19.613
+CsRbCl2
+10.027
+9.996
+CsKNaSb
+20.873
+20.788
+LuMgSnAu
+90.150
+84.072
+Rb2HgS
+16.562
+16.511
+KCaHgSb
+25.191
+25.122
+NaTlHgTe
+23.152
+23.087
+KBaNaSn
+33.297
+33.231
+K2HgSe
+14.547
+14.518
+CsKS
+7.068
+7.046
+Cs2AuI
+20.872
+20.833
+KNa2As
+6.411
+6.383
+CaLaPbAu
+77.463
+77.392
+NaLaBiAu
+53.251
+53.184
+SrLaSnAu
+54.640
+54.557
+Rb2Pd
+9.140
+9.115
+CsRbAuCl
+25.653
+25.568
+BaBrCl
+8.704
+8.681
+Cs2AuCl
+19.809
+19.777
+RbTlS
+21.065
+21.005
+RbSrHgBi
+46.141
+40.070
+BaPd
+0.831
+0.802
+RbBaHgSb
+24.456
+24.381
+TlBiPb
+9.815
+9.794
+KRbI2
+21.303
+21.274
+CsAg
+1.684
+1.667
+RbSrHgSb
+22.889
+22.823
+KNa2Bi
+11.906
+11.880
+Rb2AuBr
+11.751
+11.723
+NaRbS
+6.716
+6.690
+BaNaHgSb
+22.741
+22.659
+RbBaBi
+20.204
+20.180
+NaHgAsPb
+14.947
+14.903
+CsAgS
+7.276
+7.247
+Cs2AuBr
+14.206
+14.173
+CsAgSe
+7.419
+7.391
+Cs2AgBr
+23.304
+23.264
+RbAgS
+7.143
+7.112
+KNaTlBi
+30.862
+30.781
+SrIBr
+20.312
+20.238
+MgTlBi
+4.859
+4.841
+RbBaAs
+5.407
+5.381
+NaSnHgSb
+17.357
+17.319
+Sr2ZnSi
+19.846
+19.813
+PbCl2
+2.891
+2.867
+BaTlP
+16.115
+16.056
+17 of 19
+
+
+a
+Crystal databases: Materials Project + Crystoria
+1,953,259 source records
+DANA-κ prioritization
+656,693
+Retrospective; source-CIF ̂κL < 2
+Expanded-threshold DANA coverage
+970,442
+Source CIFs; 2 ≤̂ κL < 8
+Source-property constraints
+29,177
+Within the original cost-selected pool
+1,735
+DANA-prioritized records
+Source-property constraints
+18,411
+Within the original cost-selected pool
+2,785
+Expanded-threshold records
+Available GRACE conductivity values
+1,324
+Available GRACE conductivity values
+2,086
+0 < κGRACE < 2 W m−1 K−1
+1,167
+0 < κGRACE < 2 W m−1 K−1
+526
+Combined GRACE low-κ pool
+1,693
+Combined: 47,588 pass source rules; 4,520 shortlisted; 3,410 GRACE values
+Completed DFT κ: uniform protocol
+59
+DFT κL < 2 W m−1 K−1
+58
+50 prioritized + 8 additional; 29 below 0.5
+F I G U R E S3 | Screening workflow based on DANA-𝜅prediction thresholds. The 1,953,259 initial database structures were divided according to
+their DANA-𝜅predictions into a priority branch (̂𝜅𝐿< 2 W m−1 K−1) and an extended branch (2 ≤̂ 𝜅𝐿< 8 W m−1 K−1). After structural, electronic,
+and thermodynamic constraints, intersection with the original cost-selected candidate pool, and GRACE transport evaluation, the two branches were
+combined into 1,693 GRACE low-thermal-conductivity records. A uniform DFT protocol was then completed for 59 candidates, of which 58 satisfy
+𝜅DFT < 2 W m−1 K−1, including 50 from the priority branch and 8 from the extended branch.
+Before force evaluations, an empirical estimate of computational cost used primitive-cell size and symmetry rather than explicitly
+generating every displacement dataset. Let 𝑁p be the primitive atom count, 𝐶the conventional-cell centring multiplicity, and 𝐺the
+crystallographic point-group order. We used 𝐶= 1 for P, 2 for A/B/C/I, 3 for R, and 4 for F cells. The screening proxy follows the
+conventional-cell GRACE workload,
+𝑁conv = 𝐶𝑁p,
+𝑛2 = 64𝑁conv,
+𝑛3 = 8𝑁conv.
+(C.1)
+18 of 19
+Manuscript draft, 2026
+
+
+T A B L E S7 | Simultaneous conditions defining the computational-cost threshold for candidate screening.
+Proxy
+Requirement
+Estimated FC3 configurations
+ˆ𝑑3 ≤2000
+Full FC3 array
+𝑀3∕230 ≤4 GiB
+Relative force work
+𝑊rel ≤100
+Relative transport work
+𝐾rel ≤1000
+T A B L E S8 | Ablation summary. The full DANA model is reported as the frozen DANA-𝜅benchmark entry; the ablated variants use random-seed
+training. ∆Avg is computed as Avgablated −Avgfull; positive values indicate a worse average MAE after removing the design.
+Design
+Scheme
+Random
+Space group
+OOD
+Avg
+∆Avg
+Full DANA
+DANA-𝜅(benchmark)
+0.370
+0.480
+1.182
+0.677
+—
+w/o robust loss
+A: MSE + sum + BN
+0.393805
+0.499147
+1.386004
+0.759652
++0.0827
+w/o multi-stat
+D: Pseudo-Huber + sum + LN
+0.365840
+0.486350
+1.257063
+0.703084
++0.0261
+w/o slot attention
+E: Pseudo-Huber + multi-stat + LN
+0.365502
+0.478933
+1.249669
+0.698035
++0.0210
+The central estimates for independent force configurations are
+ˆ𝑑2 = ⎡
+⎢
+⎢
+6𝑁p
+𝐺0.6
+⎤
+⎥
+⎥
+,
+ˆ𝑑3 = ⎡
+⎢
+⎢
+6𝑁p(1 + 6𝑛3)
+𝐺0.9
+⎤
+⎥
+⎥
+.
+(C.2)
+The relative force-evaluation cost, memory required for a full third-order force-constant array in double precision, and relative transport
+cost are
+𝑊rel =
+ˆ𝑑3𝑛3 + ˆ𝑑2𝑛2
+146 ⋅64 + 2 ⋅512,
+(C.3)
+𝑀3 = 216𝑛3
+3 bytes,
+(C.4)
+𝐾rel = (
+𝑁p
+2 )
+3
+48
+𝐺r
+,
+(C.5)
+where 𝐺r includes nonmagnetic time-reversal reduction: 𝐺r = 𝐺for centrosymmetric groups and 2𝐺otherwise. The denominator in
+𝑊rel is a fixed TlBr reference computation used only for normalization, and the transport normalization is unity for the two-atom BN
+reference. These normalizations provide relative cost proxies rather than material-specific wall-time calibrations.
+D
+Ablation
+Table S8 presents the ablation results for DANA-𝜅. Using the full model’s equal-weight average MAE across the Random, Space group,
+and OOD test sets (0.677) as the baseline, removing the robust loss yields the largest increase in average error (∆Avg = +0.0827) and
+degrades performance on all three test sets. Removing multi-stat or slot attention increases the average error by +0.0261 and +0.0210,
+respectively, with both degradations mainly occurring on the OOD set (increasing from 1.182 to 1.257 and 1.250, respectively).
+E
+Phonon transport of the 58 low-conductivity phases
+Figures S4–S18 follow the material order of Table 1. Each row shows DFT dispersions (blue lines), GRACE dispersions (orange open
+circles), fixed-force-constant temperature-dependent conductivities, root-mean-square velocities |𝐯|∕
+√
+3, and three-phonon lifetimes
+1∕(4𝜋𝛾3) at 300 K. DFT and GRACE use their respective relaxed geometries and actual supercells. Scatter plots omit frequencies ≤
+0.01 THz and invalid values; their density is not a DOS. Medians are weighted by population-conductivity contributions. Asterisks
+retain RbAu’s conditional acoustic acceptance; daggers mark the dense-path negative frequencies of RbTlS/BaTlP. Neither flag proves
+complete dynamical stability.
+19 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+CsKAu2
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.15
+0.30
+0.45
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.5
+1.0
+vrms (km s−1)
+300 K̃
+vP = 0.43 km/s
+c
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.48 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+SrLaPbAu
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.15
+0.30
+0.45
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.52 km/s
+g
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+τ3ph (ps)
+300 K̃
+τP = 0.89 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+CsBaHgSb
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.2
+0.4
+0.6
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.56 km/s
+k
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 1.74 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+CsKAuBr
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.67 km/s
+o
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.57 ps
+p
+F I G U R E S4 | Phonon and transport properties of CsKAu2, SrLaPbAu, CsBaHgSb, CsKAuBr (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+20 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+CsKRbSb
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.59 km/s
+c
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.74 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+0.8
+1.6
+2.4
+Frequency (THz)
+CsRbAu2
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.5
+1.0
+vrms (km s−1)
+300 K̃
+vP = 0.45 km/s
+g
+0
+1
+2
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.17 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+KNaHgTe
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.63 km/s
+k
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 7.36 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+CsKNaSb
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.61 km/s
+o
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.76 ps
+p
+F I G U R E S5 | Phonon and transport properties of CsKRbSb, CsRbAu2, KNaHgTe, CsKNaSb (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+21 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+Rb2HgS
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+1.5
+3.0
+vrms (km s−1)
+300 K̃
+vP = 0.69 km/s
+c
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 0.72 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+NaTlHgTe
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.3
+0.6
+0.9
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.40 km/s
+g
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 7.61 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+K2HgSe
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.3
+0.6
+0.9
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.65 km/s
+k
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.38 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+0.8
+1.6
+2.4
+Frequency (THz)
+Cs2AuI
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.3
+0.6
+0.9
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.5
+1.0
+vrms (km s−1)
+300 K̃
+vP = 0.50 km/s
+o
+0
+1
+2
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.38 ps
+p
+F I G U R E S6 | Phonon and transport properties of Rb2HgS, NaTlHgTe, K2HgSe, Cs2AuI (top to bottom). Columns show dispersions, total/popula-
+tion/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+22 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CaLaPbAu
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.51 km/s
+c
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 1.92 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+SrLaSnAu
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.00
+0.25
+0.50
+0.75
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.64 km/s
+g
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.21 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+CsRbAuCl
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.63 km/s
+k
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.51 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+Cs2AuCl
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.57 km/s
+o
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.49 ps
+p
+F I G U R E S7 | Phonon and transport properties of CaLaPbAu, SrLaSnAu, CsRbAuCl, Cs2AuCl (top to bottom). Columns show dispersions, to-
+tal/population/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given
+above.
+23 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+RbSrHgBi
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.49 km/s
+c
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 6.01 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+RbBaHgSb
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.62 km/s
+g
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.57 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+KRbI2
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.89 km/s
+k
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.75 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+RbSrHgSb
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.68 km/s
+o
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 4.08 ps
+p
+F I G U R E S8 | Phonon and transport properties of RbSrHgBi, RbBaHgSb, KRbI2, RbSrHgSb (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+24 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+Rb2AuBr
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.59 km/s
+c
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.91 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+BaNaHgSb
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.63 km/s
+g
+0.0
+1.5
+3.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 8.48 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+NaHgAsPb
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.48 km/s
+k
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.89 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+Cs2AuBr
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.51 km/s
+o
+0
+1
+2
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.45 ps
+p
+F I G U R E S9 | Phonon and transport properties of Rb2AuBr, BaNaHgSb, NaHgAsPb, Cs2AuBr (top to bottom). Columns show dispersions, to-
+tal/population/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given
+above.
+25 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+0.8
+1.6
+2.4
+Frequency (THz)
+Cs2AgBr
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.55 km/s
+c
+0
+1
+2
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.60 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+KNaTlBi
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.57 km/s
+g
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.71 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+MgTlBi
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.63 km/s
+k
+0.0
+2.5
+5.0
+Frequency (THz)
+1
+100
+10000
+τ3ph (ps)
+300 K̃
+τP = 6.89 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+NaSnHgSb
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.49 km/s
+o
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.90 ps
+p
+F I G U R E S10 | Phonon and transport properties of Cs2AgBr, KNaTlBi, MgTlBi, NaSnHgSb (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+26 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+2.5
+5.0
+7.5
+Frequency (THz)
+PbCl2
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.4
+0.8
+1.2
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0
+2
+4
+vrms (km s−1)
+300 K̃
+vP = 0.99 km/s
+c
+0.0
+2.5
+5.0
+Frequency (THz)
+0.1
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 0.29 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CaInGaHg
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.57 km/s
+g
+0
+2
+4
+Frequency (THz)
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 2.03 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+KBaHgBi
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.53 km/s
+k
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 12.48 ps
+l
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+RbAu *
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.51 km/s
+o
+0
+1
+2
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 7.51 ps
+p
+F I G U R E S11 | Phonon and transport properties of PbCl2, CaInGaHg, KBaHgBi, RbAu (top to bottom). Columns show dispersions, total/popula-
+tion/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+27 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+KBaCdBi
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.65 km/s
+c
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.18 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+BaCaHgGe
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.66 km/s
+g
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 6.87 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CaTlCdIn
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.5
+1.0
+1.5
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.64 km/s
+k
+0
+2
+4
+Frequency (THz)
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 1.84 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CsRbCl2
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+1.5
+3.0
+vrms (km s−1)
+300 K̃
+vP = 0.98 km/s
+o
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.72 ps
+p
+F I G U R E S12 | Phonon and transport properties of KBaCdBi, BaCaHgGe, CaTlCdIn, CsRbCl2 (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+28 of 19
+Manuscript draft, 2026
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+LuMgSnAu
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.54 km/s
+c
+0.0
+2.5
+5.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 6.69 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+KCaHgSb
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.73 km/s
+g
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 8.55 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+KBaNaSn
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.8
+1.6
+2.4
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.75 km/s
+k
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 4.61 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CsKS
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.8
+1.6
+2.4
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.95 km/s
+o
+0.0
+2.5
+5.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 8.61 ps
+p
+F I G U R E S13 | Phonon and transport properties of LuMgSnAu, KCaHgSb, KBaNaSn, CsKS (top to bottom). Columns show dispersions, total/pop-
+ulation/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+29 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+KNa2As
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.6
+1.2
+1.8
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 1.02 km/s
+c
+0.0
+2.5
+5.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 1.31 ps
+d
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+NaLaBiAu
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.8
+1.6
+2.4
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.47 km/s
+g
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 13.63 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+Rb2Pd
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.8
+1.6
+2.4
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.71 km/s
+k
+0
+1
+2
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.91 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+BaBrCl
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+0.8
+1.6
+2.4
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.92 km/s
+o
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 3.48 ps
+p
+F I G U R E S14 | Phonon and transport properties of KNa2As, NaLaBiAu, Rb2Pd, BaBrCl (top to bottom). Columns show dispersions, total/popula-
+tion/coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+30 of 19
+Manuscript draft, 2026
+
+
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0.0
+2.5
+5.0
+7.5
+Frequency (THz)
+RbTlS†
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0
+1
+2
+3
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.68 km/s
+c
+0.0
+2.5
+5.0
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 6.15 ps
+d
+Γ
+X
+M
+Γ
+R
+X|R M
+Wave vector
+0.0
+1.5
+3.0
+Frequency (THz)
+BaPd
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0
+1
+2
+3
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.76 km/s
+g
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 2.05 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+TlBiPb
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+1
+2
+Frequency (THz)
+0.0
+0.6
+1.2
+vrms (km s−1)
+300 K̃
+vP = 0.50 km/s
+k
+0
+1
+2
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 17.04 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+0.8
+1.6
+Frequency (THz)
+CsAg
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+0.8
+1.6
+Frequency (THz)
+0.0
+0.5
+1.0
+vrms (km s−1)
+300 K̃
+vP = 0.61 km/s
+o
+0.0
+0.8
+1.6
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 7.06 ps
+p
+F I G U R E S15 | Phonon and transport properties of RbTlS, BaPd, TlBiPb, CsAg (top to bottom). Columns show dispersions, total/population/coher-
+ence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+31 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+KNa2Bi
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.83 km/s
+c
+0
+2
+4
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.68 ps
+d
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0
+3
+6
+9
+Frequency (THz)
+NaRbS
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0
+1
+2
+3
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+3
+6
+Frequency (THz)
+0.0
+1.5
+3.0
+vrms (km s−1)
+300 K̃
+vP = 1.38 km/s
+g
+0
+3
+6
+Frequency (THz)
+0.1
+1
+10
+τ3ph (ps)
+300 K̃
+τP = 1.07 ps
+h
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+1
+2
+3
+Frequency (THz)
+RbBaBi
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.71 km/s
+k
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 9.28 ps
+l
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0.0
+2.5
+5.0
+7.5
+Frequency (THz)
+CsAgS
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0
+3
+6
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.88 km/s
+o
+0
+3
+6
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 7.65 ps
+p
+F I G U R E S16 | Phonon and transport properties of KNa2Bi, NaRbS, RbBaBi, CsAgS (top to bottom). Columns show dispersions, total/population/-
+coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+32 of 19
+Manuscript draft, 2026
+
+
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+CsAgSe
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.75 km/s
+c
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 10.97 ps
+d
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0
+3
+6
+9
+Frequency (THz)
+RbAgS
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+3
+6
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.90 km/s
+g
+0
+3
+6
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 5.13 ps
+h
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0
+2
+4
+Frequency (THz)
+SrIBr
+i
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+j
+κtotal
+κP
+κC
+0
+2
+4
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.84 km/s
+k
+0
+2
+4
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 10.86 ps
+l
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0.0
+1.5
+3.0
+4.5
+Frequency (THz)
+RbBaAs
+m
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+n
+κtotal
+κP
+κC
+0.0
+1.5
+3.0
+Frequency (THz)
+0.0
+0.8
+1.6
+vrms (km s−1)
+300 K̃
+vP = 0.98 km/s
+o
+0.0
+1.5
+3.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 9.98 ps
+p
+F I G U R E S17 | Phonon and transport properties of CsAgSe, RbAgS, SrIBr, RbBaAs (top to bottom). Columns show dispersions, total/population/-
+coherence conductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+33 of 19
+
+
+Γ
+X
+U|K
+Γ
+L
+W X
+Wave vector
+0
+2
+4
+6
+Frequency (THz)
+Sr2ZnSi
+a
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0.0
+1.5
+3.0
+4.5
+κ (W m−1 K−1)
+b
+κtotal
+κP
+κC
+0.0
+2.5
+5.0
+Frequency (THz)
+0.0
+1.5
+3.0
+vrms (km s−1)
+300 K̃
+vP = 0.91 km/s
+c
+0.0
+2.5
+5.0
+Frequency (THz)
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 4.07 ps
+d
+Γ
+M K
+Γ
+A
+L H
+Wave vector
+0.0
+2.5
+5.0
+7.5
+Frequency (THz)
+BaTlP†
+e
+DFT
+GRACE
+100
+200
+300
+400
+Temperature (K)
+0
+2
+4
+6
+κ (W m−1 K−1)
+f
+κtotal
+κP
+κC
+0
+3
+6
+Frequency (THz)
+0
+1
+2
+vrms (km s−1)
+300 K̃
+vP = 0.83 km/s
+g
+0
+3
+6
+Frequency (THz)
+0.1
+1
+10
+100
+τ3ph (ps)
+300 K̃
+τP = 7.53 ps
+h
+F I G U R E S18 | Phonon and transport properties of Sr2ZnSi, BaTlP (top to bottom). Columns show dispersions, total/population/coherence con-
+ductivity from 100–400 K, group velocity and three-phonon lifetime at 300 K. Definitions and quality markers are given above.
+34 of 19
+Manuscript draft, 2026

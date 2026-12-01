@@ -1,0 +1,1927 @@
+Scalable and Accurate Generative Sampling of
+Molecular Equilibrium Ensembles
+Jiajun He1,2,#,, Denis Blessing1,3,#, Yuanqi Du1,†,, and Carles Domingo-Enrich1,†,
+1Microsoft Research New England, Cambridge, MA 02142, USA
+2University of Cambridge, Cambridge, CB2 1PZ, UK
+3Karlsruhe Institute of Technology, 76131 Karlsruhe, Germany
+#Work done during internship at Microsoft Research.
+†Equal supervision.
+Correspondence. Email: jh2383@cam.ac.uk, yuanqidu@microsoft.com, carlesd@microsoft.com
+ABSTRACT
+Sampling equilibrium ensembles is central to predicting molecular behavior and thermodynamic properties, yet becomes
+increasingly difficult as systems grow. Generative models offer a promising route to accelerating these calculations, but scaling
+them while retaining reliable statistical estimates remains a major challenge. Here we introduce Archimedes, a multiscale
+diffusion framework that uses physical hierarchies to generate molecular configurations from coarse to fine while retaining
+evaluable path probabilities for statistical correction. The framework enables physically realistic all-atom protein generation
+beyond 1,000 atoms and supports highly accurate free energy calculations for solvent dielectric change, host-guest binding
+and protein mutation. Archimedes also enables establishing transferable neural samplers that train primarily from molecular
+energies and transfer to unseen peptide sequences. Beyond biomolecules, the spatial hierarchy transfers to CO2 boxes
+containing eight times as many molecules as in training and reproduces both the local structure of molten and glassy Cu-Zr
+and the reduced free energy difference between them. Together, these results establish physical hierarchies as a route to
+scaling generative sampling while preserving access to molecular thermodynamics.
+1 Introduction
+Generative modeling of equilibrium distributions has advanced substantially in recent years, from Boltzmann generators to
+biomolecular emulators such as BioEmu.1–4 Yet reconciling thermodynamic accuracy with computational scalability remains
+challenging. Methods that support statistical correction to a target Boltzmann distribution and rigorous free energy estimation
+face substantial computational barriers as system size grows.5,6 BioEmu demonstrates that generative models can reproduce
+conformational diversity and thermodynamic properties across a broad range of proteins,4 but such predictive accuracy does
+not by itself establish sampling from the Boltzmann distribution of a specified all-atom energy function. Combining scalable
+all-atom generation with explicit thermodynamic correction remains an important goal for molecular simulation.
+This gap has broad implications for molecular simulation. Thermodynamically reliable all-atom generation would allow
+generative models to support free energy calculations of binding affinities and mutation-induced changes in protein stability.1,7
+The same physical fidelity is also necessary to learn neural samplers directly from energy functions, reducing reliance on costly
+or even inaccessible simulation datasets.8,9 Both opportunities depend on generating physically realistic configurations while
+capturing the diversity of molecular conformations, a requirement that becomes increasingly demanding as system size grows.
+Here, we introduce Archimedes, a multiscale diffusion model for all-atom equilibrium sampling and free energy estimation. The
+model exploits the separation between global conformation and local geometry: it first generates coarse structural information,
+then resolves finer degrees of freedom conditioned on the structure already present. The hierarchy follows the physical
+organization of each system. For proteins and molecular complexes, selected atoms describe the overall arrangement and
+anchor the generation of local atomic detail. In bulk systems, local particle counts describe the coarse density distribution,
+followed by molecular positions. This factorization separates global variation from shorter local displacements while retaining
+computable weights for free energy estimation.
+Archimedes scales accurate all-atom protein generation exceeding 1,000 atoms and bulk systems with more than 5,000 atoms,
+with comparisons showing that the multiscale hierarchy improves both sample quality and thermodynamic estimation relative to
+1
+arXiv:2611.35022v1  [physics.chem-ph]  23 Nov 2026
+
+
+1 nm
+a
+protein, 1PRB (852 atoms)
+b
+bulk CO2, 216 molecules, 0.40 g cm−3
+t = 1
+0.5
+t = 0
+prior
+generated
+Cα
+prior: Gaussian
+backbone
+prior: Gaussian about
+Cα
+side chains
+prior: Gaussian about
+Cα
+hydrogens
+prior: bond direction
+about its mean
+occupancy
+prior: all cells
+masked
+positions
+prior: Gaussian about
+the cell centre
+orientations
+prior: uniformly
+random axes
+placed by an earlier level
+SDE path from row to row
+masked cell
+empty cell
+1 molecule
+2 molecules
+Figure 1. Level-by-level generation with Archimedes. Columns show successive hierarchy levels from coarse to fine. Rows
+show the prior (t = 1), an intermediate state (t = 0.5) and the generated configuration (t = 0), from top to bottom. Thin lines
+show denoising trajectories. a, Generation of 1PRB through four levels: Cα atoms, remaining backbone heavy atoms,
+side-chain heavy atoms and hydrogens. Atoms generated at coarser levels are grey and remain fixed. All stages use the same
+view and scale. b, Generation of a box of 216 CO2 molecules through cell occupancies, molecular positions and orientations.
+Masked cells are grey; revealed occupied cells are light blue for one molecule and dark blue for two. Empty cells are outlined.
+Molecular positions are generated relative to the assigned cell centres, followed by orientations.
+single-level constructions. The generation process also carries trackable path probabilities, enabling estimation of free energy
+differences with nonequilibrium approaches, including changes in solvent conditions, relative host–guest binding affinities, and
+a mutation-induced stability change. The framework also supports amortized neural samplers learned primarily from energy
+evaluations, with limited reference data, and generates peptides with sequences and lengths absent from training. For bulk
+systems, a spatial occupancy hierarchy improves generation and free energy estimation and supports transfer from smaller
+training systems to larger systems.
+2 Results
+Overview of Archimedes
+Archimedes decomposes all-atom generation into a hierarchy of conditional diffusion models. It first generates coarse variables,
+then resolves finer degrees of freedom conditioned on the structure already present. Writing these variables as y1,...,yL, the
+generative distribution factorizes as
+pθ(y1,...,yL) =
+L
+∏
+ℓ=1
+pθ,ℓ(yℓ| y<ℓ),
+(1)
+where y<ℓdenotes the coarser variables. For proteins and molecular complexes, selected atoms define the coarse structure,
+and finer atoms are generated relative to their positions (Fig. 1a). For bulk systems under periodic boundary conditions, local
+particle counts describe the coarse spatial distribution, followed by molecular positions and orientations (Fig. 1b).
+Each level uses continuous or discrete diffusion. For continuous levels fitted to molecular configurations, the forward noising
+process has closed-form Gaussian transitions and reaches its Gaussian prior exactly. A neural network parameterizes Gaussian
+2/21
+
+
+−840
+−780
+reduced energy ¯U
+OVL 0.80
+> range 2%
+−180
+0
+180
+Á (°)
+−180
+0
+180
+Ã (°)
+OVL 0.95
+0.15
+0.30
+0.45
+C® RMSD (nm)
+OVL 0.94
+0.70
+0.75
+Rg (nm)
+OVL 0.92
+−2400
+−2200
+reduced energy ¯U
+OVL 0.61
+> range 5%
+−180
+0
+180
+Á (°)
+−180
+0
+180
+Ã (°)
+OVL 0.95
+0.4
+0.8
+C® RMSD (nm)
+OVL 0.91
+1.1
+1.2
+Rg (nm)
+OVL 0.92
+−2000
+−1900
+reduced energy ¯U
+OVL 0.79
+> range 3%
+−180
+0
+180
+Á (°)
+−180
+0
+180
+Ã (°)
+OVL 0.97
+0.25
+0.50
+0.75
+C® RMSD (nm)
+OVL 0.94
+1.04
+1.12
+Rg (nm)
+OVL 0.89
+−4200
+−4000
+reduced energy ¯U
+OVL 0.55
+> range 3%
+−180
+0
+180
+Á (°)
+−180
+0
+180
+Ã (°)
+OVL 0.97
+0.32
+0.40
+C® RMSD (nm)
+OVL 0.90
+1.25
+1.30
+Rg (nm)
+OVL 0.89
+0.00
+0.03
+0.11
+0.00
+0.07
+0.13
+−800
+−700
+0.01
+−800
+−700
+0.30
+−800
+−700
+0.48
+2k
+8k
+15k
+TC10b
+GB1 WT
+1PRB
+2A3D
+0.0
+0.5
+1.0
+1.5
+mean atom distance (nm)
+0.94
+1.44
+1.46
+1.69
+0.54
+0.80
+0.79
+0.92
+0.29
+0.32
+0.31
+0.34
+1 level
+2 levels
+4 levels
+0
+0.5
+1
+diffusion time t
+0
+30,000
+60,000
+90,000
+pairs in the cutoff
+2A3D
+mean 83
+mean 38
+TC10b  284 atoms
+a
+GB1 WT  855 atoms
+b
+1PRB  852 atoms
+c
+2A3D  1,141 atoms
+d
+1 level
+2 levels
+4 levels
+training
+iterations
+energy ¯U (kBT)
+OVL with MD (MD vs MD 0.88)
+e
+f
+g
+1 level
+4 levels:
+C®
+side chains
+backbone
+hydrogens
+MD
+model
+Figure 2. Archimedes enables accurate all-atom protein sampling. a-d, TC10b, GB1 wild type, 1PRB and 2A3D.
+Generated ensembles (blue) and reference molecular dynamics (MD, grey) are compared through reduced potential energy βU,
+backbone dihedrals (φ,ψ), Cα root-mean-square deviation (RMSD) and radius of gyration Rg. OVL denotes distribution
+overlap; percentages indicate samples outside the displayed energy range. e, Energy distributions during training for one-, two-
+and four-level models on TC10b. The two-level model generates heavy atoms before hydrogens. Numbers give overlap with
+MD. f, Mean atomwise distance between independently drawn prior and training configurations, with prior widths matched to
+the data at each level. g, Atom pairs within the 0.5nm cutoff during diffusion in 2A3D. Insets show neighbors of a hydrogen at
+t = 0.5 for single-level generation (top) and the hydrogen level (bottom). Filled and open circles denote hydrogens and heavy
+atoms; dashed circles mark the cutoff. Inset labels give the mean number of neighbours within the cutoff.
+denoising transitions conditioned on the coarser structure. At the occupancy level, masked discrete diffusion generates cell
+counts through categorical transitions. The noising and denoising transition densities, together with the priors and molecular
+energy, provide path probabilities for correcting generated ensembles and estimating free energy (Methods).
+Archimedes enables accurate all-atom modeling of protein Boltzmann distributions
+A significant challenge in modeling protein equilibrium ensembles at all-atom resolution is the rapidly growing complexity of
+the underlying distribution with system size. Even when solvent is treated implicitly, explicitly including all heavy atoms and
+hydrogen atoms adds many tightly constrained degrees of freedom that must be sampled together with collective structural
+changes. The demands are even greater for free energy estimation across solvent conditions, ligand structures or protein
+mutations, which requires both access to the relevant conformations and accurate accounting of their statistical weights.
+Archimedes captures conformational variation while generating physically realistic all-atom structures across TC10b, GB1 wild
+type, 1PRB and 2A3D, spanning 284 to 1,141 atoms in implicit solvent. The generated ensembles capture the main backbone
+dihedral basins observed in reference molecular dynamics (MD) and reproduce the distributions of Cα RMSD and radius of
+gyration (Fig. 2a-d). Beyond this conformational agreement, their potential energy distributions also overlap substantially with
+MD. Energy agreement provides a stringent test of atomic geometry: distorted bonds or steric clashes can make a configuration
+energetically unfavourable even when its overall conformation appears plausible. The model therefore reproduces protein
+ensemble properties while maintaining realistic local geometry at the thousand-atom scale.
+Without Archimedes, resolving these structural scales jointly remains difficult even for TC10b, the smallest protein considered
+3/21
+
+
+−58
+−54
+−50
+¢F (kBT)
+TC10b
+² 78.5 → 9
+1PRB
+² 78.5 → 20.4
+−5
+0
+5
+¢¢G (kBT)
+1–2
+1–3
+2–3
+TEMOA
+−5
+0
+5
+¢¢G (kBT)
+1–2
+1–3
+2–3
+TEETOA
+4
+5
+¢¢G (kBT)
+GB1
+Y33G
+2
+4
+6
+8
+10
+12
+training iterations (k)
+0
+5
+10
+15
+j¢F errorj (kBT)
+2 levels
+4 levels
+2
+4
+6
+8
+10
+12
+training iterations (k)
+0
+10
+100
+separation (kBT)
+overlap
+4k
++139
+8k
++112
+12k
++103
++56
++44
++21
+−50
+0
++12
+−50
+0
+-2.5
+−50
+0
+-3.8
+a
+solvent change
+² 78.5 (water)
+² 9
+TC10b
+¢F
+² 78.5 (water)
+² 20.4
+1PRB
+¢F
+host–guest binding
+1
+2
+3
+¢¢G12
+¢¢G13
+¢¢G23
+TEMOA
+1
+2
+3
+¢¢G12
+¢¢G13
+¢¢G23
+TEETOA
+mutation
+GB1 wild type
+GB1 Y33G
+¢¢G
+Tyr33 → Gly
+b
+c
+d
+e
+hierarchy depth ablation
+1 level
+2 levels
+4 levels
+iterations
+path work (kBT)
+data side (grey), model side (colour)
+MBAR
+ours, mean ± SD
+Figure 3. Archimedes accurately estimates biomolecular free energy. a, Molecular structures for solvent changes,
+host-guest binding and protein mutation. b, Free energy differences between solvent dielectrics, ∆F = F(78.5)−F(εlow), with
+εlow = 9 for TC10b and 20.4 for 1PRB. c, Relative binding free energy for three guest pairs in each of TEMOA and TEETOA,
+with ∆∆Gij = ∆Gi −∆Gj. d, Mutation stability change for GB1 Y33G. In b-d, grey ticks denote MBAR references; blue points
+and error bars show Archimedes means and standard deviations over three evaluations. e, Effect of hierarchy depth on TC10b
+at ε = 78.5. Left, absolute error in ∆F relative to MBAR for two- and four-level models, each paired with the same final model
+at ε = 9. Middle, sampled work separation, min(−wf )−max(wb), for one, two and four levels. The left and middle panels
+show means and standard deviations over two disjoint groups of paths. Right, work distributions at selected training
+checkpoints: forward noising paths from MD (−wf , grey) and reverse generative paths (wb, colour). Annotations give the
+signed separation; negative values indicate overlap (green), and positive values indicate a gap (red).
+here. We compared Archimedes with one- and two-level baselines using matched parameter counts and optimization settings.
+Both baselines adapt BioEmu’s joint generation of backbone conformations to our all-atom setting.4 The one-level model
+generates all atoms jointly, whereas the two-level model generates heavy atoms jointly and then hydrogens conditioned on their
+positions. At 15,000 training iterations, the four-level model achieves approximately four times the energy-distribution overlap
+with MD of either baseline (Fig. 2e).
+The hierarchy keeps most atomic displacements local and reduces the number of neighbouring atom pairs that each network
+needs to consider. In single-level generation, the spatial scale grows with the overall extent of the protein. The hierarchy
+concentrates this size dependence at the coarse level, while most atoms are generated at finer levels on local geometric scales
+that change little across proteins (Fig. 2f). The hierarchy also limits the growth of the size of molecular graph during diffusion.
+Noising all atoms together creates many additional neighbours at intermediate times. In the hierarchy, each network instead
+processes the atoms at its own level together with the fixed coarser structure, keeping the graphs smaller and their sizes more
+stable throughout diffusion (Fig. 2g).
+Archimedes enables efficient free energy estimation for biomolecules
+Accurate molecular generation enables Archimedes to predict thermodynamic preferences through free energy differences.
+These quantify solvent effects, relative binding affinities and mutation stability (Fig. 3a). Building on nonequilibrium thermody-
+namics, the learned diffusion processes provide free energy estimates from molecular energy and path probabilities.10–12 We
+4/21
+
+
+combine information from the noising and generative paths using Bennett’s acceptance ratio (BAR), and obtain free energy
+differences from the endpoint estimates (Methods).13
+Accurate equilibrium ensembles alone do not ensure precise free energy estimates immediately, because the calculation depends
+on the entire diffusion trajectory. Overlap between the forward and reverse work distributions reflects agreement between the
+two directions and affects the precision of the estimate.14 A common way to improve generated structures is to relax them
+after sampling. However, relaxation that satisfies detailed balance with the target leaves the work unchanged when included
+consistently in the calculation, and therefore cannot restore this overlap (Supplementary Eq. (S7)). Free energy estimation thus
+places a stronger demand on the learned diffusion process than the quality of its generated configurations alone.
+Archimedes accurately recovers the thermodynamic effects of solvent changes, host-guest binding and protein mutation in
+close agreement with multistate Bennett acceptance ratio (MBAR) references (Fig. 3b-d). This agreement extends to subtle
+differences in binding preference: the mean predictions recover the guest ranking in both TEMOA and TEETOA, including the
+TEETOA guests with nearly equal affinities. The binding and mutation calculations each combine four independently trained
+models, showing that the accuracy extends to complete thermodynamic cycles. For GB1 Y33G, Archimedes recovers the
+mutation-induced stability change directly from the physical molecules at each endpoint. It thus reproduces the alchemical
+benchmark while removing the need to construct a shared topology with ghost atoms or sample intermediate alchemical states.
+The hierarchy contributes substantially to this thermodynamic accuracy (Fig. 3e). On TC10b, the four-level model establishes
+and maintains overlap between the sampled forward and reverse work ranges during training, whereas the one- and two-
+level models remain largely separated. The corresponding solvent free energy estimates have lower error with four levels
+consistently across training iterations, with reductions approaching an order of magnitude relative to the two-level model. To
+reduce the remaining fluctuations along the diffusion paths, we further introduce conditional path averaging, which averages
+contributions from alternative trajectories while keeping their endpoints fixed. On GB1, this improves agreement between the
+forward and reverse free energy estimates at the same network evaluation budget, providing an additional means of improving
+estimation beyond the hierarchy itself (Methods and Supplementary Fig. S2). Together, Archimedes brings diffusion-based free
+energy estimation to all-atom proteins and molecular complexes, with the accuracy needed to predict binding preferences and
+mutation-induced changes in protein stability.
+Archimedes learns transferable molecular samplers from energy functions
+Obtaining reference ensembles and training a separate model for every molecule would limit the reach of generative sampling.
+Previous work has shown that a single generative model trained on peptide simulations can sample unseen sequences.15,16
+Archimedes, instead, addresses both costs by directly learning primarily from molecular energy functions and sharing the
+sampler across molecules. Training alternates between generating configurations and using their energy and forces to update
+the model (Fig. 4a).8,9,17 Each complete configuration supplies a training signal to every hierarchy level, coupling the learning
+of global conformation and local geometry through the same molecular energy function. Conditioning on atom identities and
+bond connectivity allows the trained sampler to generate configurations for different molecules (Methods).
+We train a shared sampler across 800 capped peptide sequences containing two or three residues, supplemented by reference
+MD configurations for 40 homopeptides within this pool. The total force evaluation budget, even including the reference
+MD configurations, corresponds to only approximately 2.5ns of reference MD per training sequence on average. For both
+two- and three-residue peptides, Archimedes reproduces the reference energy distributions, with comparable agreement on
+training and unseen sequences in both energy and backbone dihedrals (Fig. 4c,d,f). The close agreement in energy supports the
+physical realism of the generated all-atom structures, although an extended backbone basin remains underrepresented in the
+three-residue ensembles. The comparable performance across training and unseen sequences demonstrates that the learned
+sampling behaviour transfers to new amino acid combinations without sequence-specific reference configurations or further
+training. Beyond sequence transfer, Archimedes also supports transfer to chain lengths absent from training. The same trained
+model generates capped peptides containing one or four residues, extending beyond the two- and three-residue sequences used
+for learning (Fig. 4e,f). For four-residue peptides, brief relaxation improves agreement with the reference energy distributions.
+A separate comparison on alanine dipeptide examines learning from energy alone with one- and four-level samplers (Fig. 4g).
+The four-level sampler reaches low-energy configurations earlier and reproduces the backbone conformational distribution
+more accurately. Together with transfer across unseen sequences, these results demonstrate how Archimedes supports learning
+reusable molecular samplers while significantly reducing dependence on molecule-specific reference simulations.
+5/21
+
+
+level 4
+level 3
+level 2
+generate
+replay buffer
+its own samples
+evaluate
+energy and forces
+update
+regress on score
+level 1
+Ã
+35
+65
+¯U
+−140
+−110
+−320
+−290
+−230
+−200
+Ã
+−80
+−50
+¯U
+20
+50
+−210
+−180
+−360
+−320
+Ã
+−10
+20
+¯U
+−130
+−100
+−250
+−200
+−100
+−50
+2-mer
+trained on
+energy
+2-mer
+held out
+3-mer
+trained on
+energy
+3-mer
+held out
+1-mer
+4-mer
+raw
+4-mer
+5 ps
+relaxed
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+OVL with MD
+n=100
+n=100
+n=100
+n=100
+n=20
+n=15
+n=15
+energy
+Ramachandran
+−40
+−20
+Á
+Ã
+Á
+0
+4,000
+−40
+−20
+0
+MD
+mean
+median
+a
+1-mers
+never trained
+Ace-F-Nme
+Ace-Q-Nme
+Ace-W-Nme
+Ace-K-Nme
+2-mers
+300 of 400 trained
+Ace-PI-Nme
+Ace-NM-Nme
+Ace-RG-Nme
+Ace-QD-Nme
+3-mers
+500 of 8,000 trained
+Ace-HFQ-Nme
+Ace-MAI-Nme
+Ace-QMD-Nme
+Ace-RTT-Nme
+4-mers
+never trained
+Ace-QETG-Nme
+Ace-THIQ-Nme
+Ace-HGYR-Nme
+Ace-MFVA-Nme
+Cα
+backbone
+side chains
+hydrogens
+b
+Systems: capped peptides of the twenty amino acids
+c
+2-mers
+trained on energy
+Ace-PI-Nme
+Ace-NM-Nme
+held out
+Ace-RG-Nme
+Ace-QD-Nme
+d
+3-mers
+trained on energy
+Ace-HFQ-Nme
+Ace-MAI-Nme
+held out
+Ace-QMD-Nme
+Ace-RTT-Nme
+e
+lengths never trained
+1-mer
+Ace-F-Nme
+Ace-Q-Nme
+4-mer, 5 ps relaxed
+Ace-QETG-Nme
+Ace-THIQ-Nme
+f
+Peptides with reference MD
+4 levels
+1 level
+¯U over rounds
+¯U
+g
+Hierarchy ablation
+Ace-A-Nme
+MD
+model (4 levels)
+1 level
+4-mer raw, unrelaxed
+Figure 4. Learning transferable peptide samplers from energy. a, Overview of learning from energy. Generated
+configurations enter a replay buffer, and their energy and forces guide updates to the diffusion models at all hierarchy levels. b,
+Peptide systems and training split. Lengths exclude terminal caps; atoms are coloured by hierarchy level. Shared training
+includes reference MD configurations for 40 homopeptides. In c-g, grey denotes MD, blue the four-level model and brown the
+one-level model. c,d, Generated and reference distributions for training and unseen two-residue (c) and three-residue (d)
+sequences. Top, backbone Ramachandran densities pooled over residues; bottom, reduced potential energy βU. e, Transfer to
+unseen chain lengths. One-residue samples are shown as generated and four-residue samples after 5 ps of Langevin relaxation.
+Dotted lines show unrelaxed energy distributions. f, Energy (filled circles) and Ramachandran (open squares) overlap with MD.
+Points represent individual sequences, bars show group medians and n gives group sizes. MD-supervised sequences are
+excluded. g, Effect of hierarchy depth on separately trained alanine dipeptide samplers: energy and Ramachandran distributions
+after 4,000 rounds, and energy evolution during training. Curves show the mean (solid) and median (dotted); shading indicates
+the 5th-95th percentile range. The MD mean and corresponding range are shown in grey.
+Archimedes extends hierarchical sampling and free energy estimation to bulk systems
+In proteins, covalent structure guides the placement of atoms relative to one another. In bulk systems, molecules are mostly
+permutation invariant, so Archimedes builds its hierarchy from the spatial distribution of particles. Discrete diffusion first
+generates the number of particles in each cell. Continuous diffusion then places the particles relative to their assigned cell
+centers. For rigid molecules such as CO2, a further level generates orientations conditioned on the positions (Fig. 1b).
+Archimedes reproduces the MD potential energy distributions of 216 rigid TraPPE CO2 molecules at 320K across six densities
+from 0.040 to 0.400gcm−3 (Fig. 5a,b). For all five compressions from the lowest density, its estimates of the Helmholtz free
+6/21
+
+
+−0.24
+−0.16
+−0.08
+> range 71%
+0.88
+0.09
+0.04
+gcm−3
+−0.9
+−0.75
+−0.6
+> range 26%
+0.89
+0.15
+0.16
+gcm−3
+−1.8
+−1.6
+−1.4
+> range 11%
+0.73
+0.16
+0.40
+gcm−3
+−0.4
+−0.35
+−0.3
+> range 96%
+0.79
+0.00
+0.08
+gcm−3
+N = 729
+−0.8
+−0.72
+−0.64
+> range 77%
+0.80
+0.00
+0.16
+gcm−3
+−1.8
+−1.65
+> range 4%
+> range 45%
+0.53
+0.01
+0.40
+gcm−3
+−0.4
+−0.36
+> range 2%
+> range 100%
+0.70
+0.00
+N = 1,728
+−0.8
+−0.75
+−0.7
+> range 99%
+0.68
+0.00
+−1.84
+−1.76
+−1.68
+> range 4%
+> range 99%
+0.32
+0.00
+0.5
+1.0
+1.5
+βΔF/N
+MBAR
+ours
+w/o count
+0.08
+0.16
+0.40
+density (gcm−3)
+−0.01
+0
+0.01
+error
+0.50
+0.75
+1.00
+βΔF/N
+N = 729
+0.16
+0.40
+−0.01
+0
+0.01
+error
+0.50
+0.75
+1.00
+N = 1,728
+0.16
+0.40
+−0.032
+−0.027
+3
+4
+5
+6
+r (Å)
+0
+2
+4
+gCuZr(r)
+700 K
+2,000 K
+NRPT
+ours
+−104.8
+−104.4
+0.63
+> range 4%
+−53.2
+−52.8
+0.78
+−35.2
+−34.8
+0.86
+−60
+−40
+−20
+Δ(βF)/N
+NRPT
+ours
+700
+1,350
+T (K)
+−0.02
+0
+0.02
+error
+a
+CO2, 216 molecules, 320 K
+0.040gcm−3
+0.080gcm−3
+0.400gcm−3
+b
+energy overlap
+reduced energy βU/N
+numbers: OVL with MD
+c
+energy overlap, unseen box sizes
+reduced energy βU/N
+numbers: OVL with MD
+d
+unseen box size, N = 1,728
+0.080gcm−3
+e
+free energy
+f
+free energy, unseen box sizes
+density (gcm−3)
+g
+Cu64Zr64, 128 atoms
+700 K, glass
+2,000 K, melt
+h
+energy overlap
+700 K
+1,350 K
+2,000 K
+reduced energy βU/N
+numbers: OVL with NRPT
+i
+free energy
+MD
+ours
+w/o count
+Cu
+Zr
+icosahedron: a Cu atom (dark red) and its 12 neighbours
+NRPT
+ours
+Figure 5. Sampling and free energy of bulk CO2 and a glass-forming Cu-Zr alloy. Blue denotes Archimedes, orange the
+model without cell occupancies and grey the reference. a,d, Boxes of 216 and 1,728 CO2 molecules at 320K, shown at the
+same scale. b,c, Distributions of reduced potential energy per molecule, βU/N, compared with molecular dynamics at
+N = 216 (b) and after transfer to N = 729 and 1,728 (c). e,f, Compression free energy per molecule, β∆F/N, relative to
+0.040gcm−3 for N = 216 (e) and 0.080gcm−3 for the larger boxes (f). g, Cu64Zr64 representative configurations. Polyhedra
+mark Cu-centred icosahedra. Solid curves show 700K and dashed curves show 2,000K. h, Reduced potential energy per atom
+compared with NRPT at three temperatures. i, Change in reduced free energy per atom, ∆(βF)/N, relative to 2,000K.
+Histogram labels give overlap with the reference and the percentage of generated samples above the plotted range. Free energy
+points and error bars show BAR means and standard deviations over four paired evaluations. Lower panels show deviations
+from MBAR for CO2 and from the NRPT stepping-stone reference for Cu-Zr.
+energy change per molecule agree with MBAR to within 0.2% (Fig. 5e). To assess the contribution of cell occupancies, we
+compared Archimedes with a two-level torus model that generates positions over the entire periodic box by wrapped diffusion
+and then generates orientations. This model shows little energy overlap with MD. The occupancy level reduces the overall error
+in the five compression free energy by nearly an order of magnitude (Fig. 5b,e).
+Archimedes also transfers to larger CO2 systems without retraining. The occupancy CTMC uses the same local convolutional
+kernels to predict each cell’s count from neighboring cells, so it can generate occupancies on a larger lattice. At fixed density,
+we enlarge the lattice by adding cells of comparable width; hence, the position model still places each molecule by sampling
+a short displacement from its assigned cell center. A model trained on 216 molecules transfers to boxes containing up to
+1,728 molecules, an eightfold increase in system size (Fig. 5c,d). At every size tested, the estimated free energy changes for
+compression agree with MBAR to within 0.5%. In the largest box, the occupancy hierarchy reduces the errors for these two
+compressions from 0.080 to 0.160 and 0.400gcm−3 by factors of up to two orders of magnitude, relative to the model without
+the occupancy hierarchy (Fig. 5f).
+Archimedes also enables sampling and free energy estimation in glass-forming materials. Extending the spatial hierarchy
+to a metallic glass former requires the model to generate distinct amorphous structures while reproducing the local atomic
+7/21
+
+
+order that develops as the melt cools.18,19 We model Cu64Zr64 with the MACE-MPA-0 interatomic potential,20 using a single
+Archimedes model to describe the melt at 1,350 and 2,000K and the glass at 700K. Our data and reference are collected with
+non-reversible parallel tempering (NRPT)21. The generated ensembles reproduce the splitting of the second peak in the Cu-Zr
+radial distribution function on cooling from liquid to glassy states (Fig. 5g). Even in the glass, the generated potential energy
+distribution has an overlap of 0.63 with NRPT (Fig. 5h). At both lower temperatures, the predicted change in reduced free
+energy relative to the 2,000K melt agrees with the NRPT reference to within 0.01 per atom (Fig. 5i).
+3 Discussion
+Here we introduce Archimedes, a multiscale diffusion framework for generating molecular equilibrium ensembles and
+estimating their free energy. Organizing generation through a physical hierarchy improves the ability of diffusion models to
+capture conformational variation while preserving realistic atomic geometry. Earlier work explored coarse-to-fine generation
+for peptides and for reconstructing all-atom conformations from coarse molecular structures.22,23 In Archimedes, molecular
+structure and spatial occupancies provide different forms of coarse information, allowing the same principle to apply to proteins,
+molecular complexes and periodic bulk systems. This decomposition addresses a central scaling challenge by allowing global
+organization and local atomic detail to be learned at their respective scales. Using hierarchical diffusion, Archimedes for the
+first time achieves both accurate sampling of Boltzmann ensembles and accurate estimation of free energy differences from path
+weights in all-atom proteins at the thousand-atom scale and in disordered bulk systems extending to more than 5,000 atoms.
+The benefits extend beyond reproducing reference ensembles. Improved agreement between forward and reverse diffusion
+paths supports quantitative free energy calculations, while conditional path averaging reduces fluctuations along those paths.
+Together, these developments allow thermodynamic preferences to be recovered from models of the endpoints directly, including
+comparisons between molecules with different topologies and atom counts, without intermediate alchemical states or ghost
+atoms. The hierarchy also supports learning primarily from molecular energy and sharing the resulting sampler across molecules.
+Transfer across sequences and system sizes shows that learned sampling behaviour can be reused beyond the systems used for
+training, reducing the need to obtain a separate reference ensemble and fit a separate model for every target.
+Several limitations and future improvements remain. Free energy estimation still requires representative equilibrium con-
+figurations at each endpoint and sufficient overlap between forward and reverse paths. Learning from energy could reduce
+dependence on reference configurations, but it remains susceptible to missing conformational modes despite reproducing the
+energy distribution. Work overlap also deteriorates in larger, denser bulk systems, motivating training objectives that directly
+improve agreement between forward and reverse paths. Addressing these challenges would support broader amortization across
+molecules and thermodynamic states. Thermodynamic predictions also inherit errors in the underlying energy function, and the
+biomolecular calculations here use implicit solvent. Future work could combine molecular and spatial hierarchies to describe
+complex solutes surrounded by explicit water.
+4 Methods
+At each hierarchy level, the forward noising process adds noise to continuous coordinates or masks cell counts, and the reverse
+process generates these variables from the corresponding prior. Continuous diffusion time runs from t = 0 at the molecular
+configuration to t = 1 at the prior; generation proceeds from t = 1 to t = 0.
+Hierarchical decomposition
+We represent a molecular configuration x using variables y1,...,yL, ordered from coarse to fine. Following the conditional
+factorization in Eq. (1), each level generates its variables with the coarser variables held fixed.
+For proteins, the four levels generate the Cα trace, the remaining backbone heavy atoms, the side-chain heavy atoms and the
+hydrogens. We centre the Cα coordinates to remove overall translation. Backbone and side-chain coordinates are expressed as
+displacements from the Cα atom of the same residue, and hydrogen coordinates as displacements from their bonded heavy
+atoms. For configurations with constrained X-H bond lengths, the hydrogen level generates only the bond directions. For
+host-guest complexes, selected atoms on both molecules are generated through two coarse levels. Subsequent levels generate
+the remaining heavy atoms relative to their assigned coarse atoms, followed by hydrogens relative to their bonded heavy atoms
+(Supplementary Fig. S1).
+For bulk systems under periodic boundary conditions, the coarse variables are the cell counts on a spatial lattice. Let Ri denote
+the position of particle i or the centre of molecule i, and let cs denote the centre of cell s. Given a configuration x, we sample a
+8/21
+
+
+cell label ai with probability
+r(ai = s | x) =
+exp
+
+−dPBC(Ri,cs)2/(2σ2
+a )
+
+∑s′ exp[−dPBC(Ri,cs′)2/(2σ2a )],
+(2)
+where dPBC is the minimum-image distance and σa controls the spatial width of the assignment. Labels are sampled indepen-
+dently conditional on x, giving r(a | x) = ∏i r(ai | x) and cell counts ns = ∑i 1[ai = s].
+During generation, the occupancy level first generates the cell counts. Continuous levels then generate positions relative to
+the assigned cell centres. For rigid CO2, a further level generates molecular orientations conditional on these positions. The
+assignments are probabilistic, so a cell label does not restrict a molecule to remain within that cell.
+Including the cell labels defines an augmented target with energy
+Uaug(x,a) = U(x)−β −1 logr(a | x),
+β = (kBT)−1,
+(3)
+where U(x) is the molecular potential energy. The corresponding Boltzmann weight is e−βUaug(x,a) = e−βU(x)r(a | x). Because
+∑a r(a | x) = 1, summing over cell labels recovers the original Boltzmann weight and leaves the partition function unchanged.
+Diffusion within each level
+Each hierarchy level uses a continuous or discrete diffusion model, with the coarser variables held fixed. For continuous
+variables, the forward process adds noise to the coordinates, and the reverse process generates coordinates from a Gaussian
+prior.24,25 For discrete cell counts, the forward process masks their values, and the reverse process generates them from a fully
+masked lattice through categorical transitions. Both constructions have evaluable transition probabilities, which, together with
+the priors, determine the probability of each path.
+For the continuous models for protein and molecular complex, we fit the reverse process to reference configurations. The
+forward process is a noising process with closed-form Gaussian transitions that reaches its Gaussian prior exactly. The
+network predicts the clean coordinates and their uncertainty, which determine the mean and covariance of each Gaussian
+reverse transition (Supplementary Eq. (S4)). Training maximizes the path-space evidence lower bound on the reference
+configurations.26
+For bulk systems, the continuous position and orientation levels use the Gaussian transitions described above. The discrete
+occupancy level uses masked diffusion, implemented as a continuous-time Markov chain (CTMC).27 Its reverse process reveals
+cell counts one cell at a time in a uniformly sampled order. Each categorical transition is constrained by the number of particles
+or molecules remaining to be assigned. We train the model by cross-entropy on cell counts sampled from MD configurations.
+For learning from energy, the network instead directly predicts the drift uθ of the reverse process, following Flow Sampling.8
+Denoting the continuous coordinates by zt and the normalized prior density by ρ, the generative dynamics are
+dzt = uθ(zt,t)dt +
+p
+2λ(1−t)d ¯Wt,
+z1 ∼ρ,
+(4)
+integrated from t = 1 to t = 0. Here ¯Wt is reverse-time Brownian motion and λ > 0 controls the diffusion strength. The level
+index and conditioning on the coarser variables are omitted. Sampling and path evaluation use the same discretized transitions.
+The drift training objective is described below.
+Nonequilibrium free energy estimation
+We estimate the configurational partition function Z of each thermodynamic state from diffusion paths through the hierarchy.
+Let Γ denote a complete path, including all continuous and discrete steps but excluding x, which is its configuration at t = 0.
+Starting from configuration x, the forward noising process samples the rest of the path with conditional density Q(Γ | x).
+Starting from the normalized priors, the reverse process samples the entire path, including x, with joint density Pθ(Γ,x). The
+dimensionless work is the log importance weight
+w(Γ,x) = −βU(x)+log Q(Γ | x)
+Pθ(Γ,x).
+(5)
+Averaging the importance weights ew gives the partition function and hence the free energy:
+Z = E[ew],
+F = −β −1 logZ.
+(6)
+9/21
+
+
+This is the importance-weight form of the escorted Jarzynski equality, with forward and reverse work distributions related by the
+Crooks fluctuation theorem.10–12,28 In practice, Bennett’s acceptance ratio (BAR) combines work values from generative paths
+and paths obtained by noising equilibrium configurations to estimate logZ.13 Under this convention, w = −w f for forward
+paths and w = wb for reverse paths, matching the quantities plotted in the figures.
+Thermodynamic cycles
+We fitted a separate Archimedes model to each endpoint and estimated its free energy from forward
+and reverse diffusion paths using BAR (Fig. 3b-d). For the references, we applied MBAR to equilibrium samples from all states
+of each NRPT ladder. For TC10b and 1PRB, we calculated the free energy change on increasing the solvent dielectric from 9
+(TC10b) or 20.42 (1PRB) to 78.5. For each guest in TEMOA and TEETOA, we added the standard-state restraint correction to
+the coupling free energy Fcoupled −Fdecoupled to obtain its standard binding free energy ∆Gi.29 We report ∆∆Gij = ∆Gi −∆Gj.
+The correction cancels for all TEMOA guest pairs. In TEETOA, G4 has a smaller restraint volume than G1 and G5, so only
+pairs involving G4 require a correction (Supplementary Section S2.4). For GB1 Y33G, the change in folding free energy was
+the Tyr-to-Gly mutation free energy in folded GB1 minus that in the capped tripeptide Gln-Tyr-Ala, representing the unfolded
+state.30 The MBAR reference used intermediate states containing atoms from both residues. Atoms absent from a physical
+endpoint remained as ghost atoms with their nonbonded interactions with the surroundings switched off. Archimedes used the
+four physical endpoints directly without any ghost atoms, each with its own topology.
+Conditional path averaging
+Two diffusion paths can connect the same molecular configuration x to the same prior draw and still have different work values
+because their intermediate states differ. We introduce conditional path averaging to reduce this source of variation, in a similar
+way as Ref. 31 We divide each Gaussian diffusion chain into segments and hold the two endpoints of each segment fixed. We
+retain the original trajectory between those endpoints as candidate m = 1 and draw M −1 alternatives from the forward noising
+process conditioned on the same endpoints. This conditional distribution is a Gaussian bridge that we can sample exactly.
+For each candidate, we calculate how likely its intermediate steps are under the reverse and forward processes. Let q and pθ
+denote the forward and reverse transition densities, respectively. For segment k, spanning steps ak to bk, the ratio for candidate
+m and its average over all M candidates are
+Rkm =
+bk
+∏
+j=ak+1
+pθ(z(m)
+j−1 | z(m)
+j
+)
+q(z(m)
+j
+| z(m)
+j−1)
+,
+Rk = 1
+M
+M
+∑
+m=1
+Rkm,
+(7)
+where z(m)
+j
+is the state of candidate m at step j. In the work of the original path (Γ,x), segment k contributes −logRk1. We
+replace this contribution with −logRk for each segment. The resulting work used in BAR is
+wM = −βU(x)+log Q(Γ | x)
+Pθ(Γ,x) +∑
+k
+ logRk1 −logRk
+
+.
+(8)
+For M = 1, this recovers the original work w. We use the same construction for forward and reverse paths. Using this formula
+preserves the partition function identity for any finite M (Supplementary Section S2.2).
+Learning amortized samplers from energy
+For capped peptides, each hierarchy level uses the same drift network across sequences. The network receives the atom
+identities and bond connectivity of the peptide being sampled. Training follows a fixed-point iteration based on Flow Sampling
+(Fig. 4a).8,9 At each round, the current sampler generates complete molecular configurations. For each configuration x, we
+evaluate the potential energy and atomic forces using the energy function for its sequence. We store the configuration, its forces
+and the work w(Γ,x) in a replay buffer.
+One evaluation of the atomic forces supplies the force term for every hierarchy level. Let x(y) denote the atomic positions
+reconstructed from the hierarchy coordinates y. Changing the coordinates yℓat level ℓcan move several atoms, even when the
+other hierarchy coordinates are held fixed. The chain rule combines the forces on those atoms to give the reduced force on yℓ,
+gℓ= −∇yℓ
+
+βU(x(y))
+
+=
+ ∂x
+∂yℓ
+⊤
+−β∇xU(x(y))
+
+.
+(9)
+To train the drift at level ℓ, we pair a stored configuration with an independent Gaussian prior draw ξℓ∼ρℓ. At a sampled time
+t ∈[0,1], the network receives the interpolated coordinates zt = (1−t)yℓ+tξℓand the coarser structure y<ℓ. With t = 0 at the
+10/21
+
+
+molecular configuration and t = 1 at the prior, the regression loss for this example is
+Lℓ= 1
+dℓ
+uθ,ℓ(zt,t;y<ℓ)−
+ ξℓ−yℓ−λℓgℓ
+2 ,
+(10)
+where dℓis the number of coordinates at this level for the given peptide. We set λℓinversely proportional to the root-mean-square
+magnitude of gℓamong generated configurations in the buffer. The same coefficient sets the diffusion strength during sampling.
+We weight the regression losses of generated configurations by exp(αw), normalizing within each sequence and choosing α to
+maintain a prescribed effective sample size. A separate damping term penalizes the squared change in the predicted drift from
+the start of the round. The updated sampler then generates the next batch of configurations. For the shared sampler, reference
+MD configurations from 40 homopeptides within the 800 training sequences supply one quarter of each training batch and
+receive unit weight (Supplementary Section S3.1).
+Network architectures
+For proteins and host-guest complexes, each hierarchy level uses an equivariant graph transformer, and the finer levels share an
+encoder of the coarse structure.32 For the energy-trained peptide sampler, each level uses a PaiNN-based network shared across
+peptide sequences and chain lengths.33
+At each finer level, we reconstruct the Cartesian positions of the atoms being generated from their noisy diffusion coordinates.
+For an atom represented by a relative displacement, we multiply its diffusion coordinate by the length scale of the level and add
+the position of its parent atom. We then build the graph containing these atoms and the fixed atoms from coarser levels. Both
+sets of atoms participate in message passing. The network returns a Cartesian update for each atom being generated, which
+we then transfer back to obtain its update in diffusion coordinates. For constrained X-H bonds, we express the update in the
+two coordinates that describe the bond direction. For bulk systems, a three-dimensional convolutional network with circular
+padding models the cell counts.
+Molecular systems
+The four protein systems were the Trp-cage miniprotein TC10b, the wild-type B1 domain of protein G (GB1), the albumin-
+binding GA domain 1PRB and the designed three-helix bundle 2A3D. We used the Amber ff14SB force field with GBn2
+implicit solvent and constrained X-H bonds for all four proteins.34,35 We generated reference ensembles and also obtain the
+free energy reference by non-reversible parallel tempering (NRPT),21 varying the solvent dielectric across replicas for TC10b
+and 1PRB. For GB1, we ran NRPT across the alchemical states of the Y33G mutation in the protein and of the corresponding
+Tyr-to-Gly substitution in a capped tripeptide.
+The host-guest systems comprised tetra-endo-methyl octa-acid (TEMOA) from SAMPL6 and tetra-endo-ethyl octa-acid
+(TEETOA) from SAMPL8, each paired with guests G1, G4 and G5 from its respective challenge.36,37 We used GAFF 1.8 for
+the TEMOA complexes and GAFF2 for the TEETOA complexes, both with AM1-BCC charges and GBn2 implicit solvent. We
+ran NRPT at 298.15K, varying the host-guest interaction from fully coupled to decoupled across replicas. For both the protein
+and host-guest calculations, we obtained reference free energy differences by applying the multistate Bennett acceptance ratio
+(MBAR) to samples from all states.38
+The peptide systems contained one to four amino acid residues between acetyl and N-methylamide caps. The shared sampler
+was trained on 300 two-residue and 500 three-residue sequences. We modeled these peptides with Amber ff14SB and OBC2
+implicit solvent, leaving X-H bonds flexible. We generated a reference ensemble for each evaluated sequence by molecular
+dynamics (MD) at 300K. For ablation, we compared hierarchy depths on alanine dipeptide (ACE-Ala-NME), a benchmark for
+Boltzmann sampling.39 We used Amber ff96 with OBC2 implicit solvent and generated the reference by MD at 300K.
+The bulk CO2 systems were periodic boxes containing 216 molecules for training and up to 1,728 molecules for size transfer.
+We used the rigid TraPPE model for CO2.40 We generated reference ensembles by constant-volume Langevin MD at 320K,
+covering six densities from 0.040 to 0.400gcm−3 at the training size. For each system size, we calculated reference compression
+free energy by applying MBAR across densities.
+The metallic glass former was Cu64Zr64, an equiatomic alloy of 128 atoms. We modeled its atomic interactions with the
+MACE-MPA-0 interatomic potential.20 We ran NRPT across temperatures to sample the glass at 700K and the melt at 1,350
+and 2,000K. We obtained reference differences in reduced free energy by stepping-stone estimation along the ladder.41
+11/21
+
+
+Acknowledgments
+JH acknowledges support from the University of Cambridge Harding Distinguished Postgraduate Scholars Programme.
+12/21
+
+
+Supplementary Information
+Scalable and Accurate Generative Sampling of Molecular Equilibrium Ensembles
+S1 Diffusion Details
+S1.1 Molecular coordinates
+In proteins, we express each backbone or side-chain heavy atom as a displacement from the Cα atom of its residue. For
+host-guest complexes, we select coarse atoms separately for the host and the guest. We start from the cyclic core of each
+molecular graph, or from its longest bond path if the molecule has no cycle. Each new coarse atom is chosen to maximize the
+shortest bond distance to those already selected. We assign each remaining heavy atom to its nearest coarse atom by bond
+distance. For the Cα level, we remove overall translation and evaluate the prior on the space of centered coordinates.
+For a constrained X-H bond, the hydrogen moves on a sphere around its bonded heavy atom. We describe its direction by two
+stereographic coordinates u = (u1,u2) in a local frame defined by the heavy atoms. For bond length r, the unit direction n and
+the corresponding surface area element are
+n(u) = (2u1,2u2,1−∥u∥2)
+1+∥u∥2
+,
+dA =
+4r2
+(1+∥u∥2)2 du1 du2.
+(S1)
+S1.2 Gaussian transitions in continuous diffusion
+Consider one continuous level fitted to reference configurations. Let z0 denote its clean coordinates and σ its prior width. The
+coarser coordinates stay fixed. For two diffusion times 0 ≤s < t ≤1, set a = (1−t)/(1−s). The forward transition is
+q(zt | zs) = N
+ azs, σ2(t2 −a2s2)I
+
+.
+(S2)
+Starting at s = 0 gives zt | z0 ∼N ((1−t)z0, t2σ2I). At t = 1, this is the Gaussian prior for every z0.
+To construct the reverse transition, first suppose the clean coordinates are known. Gaussian conditioning gives a mean bzt +cz0
+and covariance vI for zs, where
+b = as2
+t2 ,
+c = 1−s−b(1−t),
+v = σ2s2(1−ab).
+(S3)
+Given zt, the time t and the coarser structure, the network predicts the clean coordinates ˆz0 and their uncertainty Cθ. The learned
+reverse transition is
+pθ(zs | zt) = N
+ bzt +cˆz0, vI +c2Cθ
+
+.
+(S4)
+For the protein and host-guest models, a scalar network output ℓθ,i rescales the reference standard deviation for atom i. The
+resulting variance is
+di = Bi(t)exp(2ℓθ,i),
+Bi(t) =
+r2
+i t2σ2
+(1−t)2r2
+i +t2σ2 ,
+where ri is the root-mean-square scale of the clean diffusion coordinates. The centered coarse level averages the scalar outputs
+over atoms and uses Cθ = dI on the centered subspace. At finer levels, Cθ is block diagonal in the diffusion coordinates, with
+one block per atom. For an isotropic block, Cθ,i = diI, including I2 for a constrained hydrogen. For the Cartesian backbone and
+side-chain levels of the protein models, the network outputs two scalars per atom. They give di,∥and di,⊥by the same formula,
+with
+Cθ,i = di,∥uiu⊤
+i +di,⊥(I −uiu⊤
+i ),
+where ui is the unit vector from the parent atom to the noisy atom. The CO2 position and orientation levels each use an isotropic
+block per molecule and predict the log variance multiplier directly, giving di = Bi(t)exp(ℓθ,i).
+We train ˆz0 and Cθ jointly by maximizing the path-space evidence lower bound (ELBO) over reference configurations. On a
+grid 0 = t0 < ··· < tK = 1, the ELBO for a clean configuration z0 is
+LELBO(z0) = Eq(zt1|z0)
+
+log pθ(z0 | zt1)
+
+−
+K
+∑
+j=2
+Eq(zt j |z0)
+h
+DKL
+
+q(ztj−1 | ztj,z0)
+ pθ(ztj−1 | ztj)
+i
+.
+13/21
+
+
+The terminal KL term is zero because q(ztK | z0) equals the prior. We use more closely spaced diffusion times near t = 0 to
+resolve the final denoising steps.
+S1.3 Cell counts and positions in bulk systems
+The occupancy level uses masked discrete diffusion to generate one cell count at a time. Let pk be the categorical probability of
+the count generated at step k, given the counts already revealed. The probability of the reveal order cancels from the work
+because the noising process masks cells in the opposite order with the same probability.
+There are N!/∏s ns! ways to assign N labeled molecules to cells with counts ns. We draw one of these assignments uniformly.
+In the forward direction, the cell labels a are drawn from the probabilities r(a | x) defined in Methods. The contribution of
+counts and assignments to the work is therefore
+logr(a | x)−∑
+k
+log pk +log
+
+N!
+∏s ns!
+
+.
+(S5)
+The occupancy CTMC localizes each molecule to the neighborhood of its assigned cell, so the position model learns short
+displacements from the cell center. The forward process uses the minimum-image displacement, and the work calculation
+assumes that the probability of generating a displacement beyond half the box length along any coordinate is negligible.
+For a rigid CO2 molecule, a separate level represents the molecular axis by the direction of a three-dimensional vector. An
+isotropic Gaussian prior gives a uniform axis direction. The model represents each CO2 orientation by a three-dimensional
+vector whose direction gives the molecular axis. For each MD configuration, we multiply the unit vector along the molecular
+axis by the length of an independent draw from the Gaussian prior. Normalizing the resulting vector recovers the original
+orientation.
+S2 Free energy estimation
+S2.1 Forward and reverse work distributions
+We use the work convention of the Methods. The log importance weight is −w f for a forward path and wb for a reverse path.
+For NF forward paths and NB reverse paths, exponential averaging gives two estimates of logZ,
+d
+logZF = −log
+ 
+1
+NF ∑
+i
+ew f,i
+!
+,
+d
+logZB = log
+ 
+1
+NB ∑
+j
+ewb,j
+!
+.
+(S6)
+The forward-reverse gap measures the difference between these estimates. Work separation is mini(−w f,i)−maxj(wb,j). A
+positive value is the distance from the largest sampled reverse work to the smallest sampled forward work.
+Why does pos-generation relaxation not help? A relaxation step appended to a generated configuration leaves its work
+unchanged if it satisfies detailed balance with the target. Let K(x′ | x) be the probability density for relaxing x to x′. The change
+in the Boltzmann weight and the forward and reverse transition probabilities contribute a factor
+e−βU(x′)K(x | x′)
+e−βU(x)K(x′ | x) = 1
+(S7)
+to the importance weight. The equality follows directly from detailed balance.
+S2.2 Conditional path averaging
+Fix the endpoints za and zb of a diffusion segment. Averaging over the intermediate states removes the variation in the segment
+weight due to paths between these two endpoints. To see this, let η denote the intermediate states. The product of forward
+transition densities along the segment is q(η,zb | za). The product in the reverse direction is pθ(η,za | zb). The forward
+Gaussian bridge has density B(η) = q(η,zb | za)/q(zb | za). Under this bridge, the conditional expectation of the segment ratio
+R defined in Methods is
+EB[R] =
+Z
+B(η) pθ(η,za | zb)
+q(η,zb | za) dη = pθ(za | zb)
+q(zb | za) .
+(S8)
+The last expression depends only on the endpoints. The Gaussian bridge lets us estimate this average while keeping the
+molecular configuration and its energy fixed.
+14/21
+
+
+In practice we retain the original trajectory and draw M −1 additional trajectories from the bridge. On a forward path, all M
+candidates follow the bridge. On a reverse path, the original trajectory was generated by the learned reverse process. To obtain
+the density ratio for all the candidates, we can place the original trajectory at a uniformly chosen index without changing the
+average. Writing ηm for candidate m, the ratio of the reverse and forward densities for the segment is
+1
+M
+M
+∑
+m=1
+pθ(ηm,za | zb) ∏
+j̸=m
+B(η j)
+q(zb | za)
+M
+∏
+j=1
+B(η j)
+= 1
+M
+M
+∑
+m=1
+R(ηm).
+(S9)
+Thus the contribution to the work is the negative logarithm of the mean ratio. Across all segments, this gives the ratio of path
+densities used to calculate wM in Methods. The added bridge densities each integrate to one, so E[ewM] = Z over generative
+paths for any M. The same work wM can therefore be used in BAR.
+S2.3 Protein free energy differences
+For TC10b, we evaluated the solvent free energy change three times, using 4,096 paths per direction at each dielectric and
+pairing the endpoint estimates within each evaluation. In the comparison across training checkpoints at ε = 78.5, we split the
+paths into two groups of up to 2,048 per direction. We pooled both groups for the work histograms.
+In the hierarchy comparison, we did not fix X-H bond for the one-level model, while for both two- and ours four model, we use
+fixed X-H bond.
+For 1PRB, each of the three paired solvent free energy evaluations used 1,024 paths per direction at each dielectric, with
+M = 16 trajectories per segment for conditional path averaging.
+For GB1 Y33G, each protein endpoint used up to 4,096 paths per direction with M = 64 trajectories per segment. Each capped
+tripeptide endpoint used 1,024 paths per direction. We subtracted the same tripeptide free energy difference from each of the
+three protein estimates.
+S2.4 Relative binding free energies
+For TEMOA and TEETOA, we used 4,096 paths per direction for each coupled and decoupled endpoint. We combined the
+endpoint estimates within each of three evaluations. The same flat-bottom restraint acts on the distance between the host and
+guest centers of mass in both endpoints for a given guest.
+Let ∆Fi = Fcoupled
+i
+−Fdecoupled
+i
+for guest i. Its standard binding free energy is ∆Gi = ∆Fi −kBT log(Vi/V ◦), where V ◦=
+1.66054nm3 is the volume per molecule at 1M. For a flat-bottom restraint of radius Ri and force constant ki, the potential
+at separation r is Urest
+i
+(r) = 1
+2ki max(0,r −Ri)2. Its effective volume is Vi = 4π
+R ∞
+0 r2e−βUrest
+i
+(r) dr. The relative binding free
+energy is therefore
+∆∆Gi j = ∆Fi −∆Fj +kBT log(Vj/Vi).
+All three TEMOA guests share the same restraint volume. For TEETOA we used VG1 = VG5 = 1.3654nm3 and VG4 =
+0.8100nm3. The offset is −0.522kBT for G1 minus G4, +0.522kBT for G4 minus G5, and zero for G1 minus G5. We
+compared these differences with the reported MBAR binding free energies using the same guest order.
+S2.5 Free energy differences in bulk systems
+At each CO2 density and box size, the energy histogram compares 512 generated configurations with 8,192 MD configurations.
+For free energy estimation, each of four paired BAR evaluations used 128 paths per direction at each density. The work
+histograms pool the four seeds for better visualization. The CO2 work is evaluated with one factor of the box volume V removed
+for overall translation. We restore this factor by adding logV to logZ at each density. At each size, we report compression
+relative to the lowest evaluated density.
+For Cu64Zr64, the energy histogram uses 512 generated configurations per temperature. Again, each of four paired BAR
+evaluations used 128 paths per direction at each temperature and the work histograms pool the four evaluations. We report
+[βTF(T) −βT0F(T0)]/N relative to T0 = 2,000K, where βT = (kBT)−1. The stepping-stone reference combines partition
+function ratios between adjacent temperatures in the NRPT ladder. At 700K, we raised the predicted probabilities for each cell
+count of the CTMC to the power 1/0.9 and normalized them to sum to one. Also at 700K, individual NRPT chains remained
+15/21
+
+
+in distinct amorphous basins, so we pooled configurations across the training chains to calculate the free energy. We used these
+probabilities both to draw counts and to evaluate the work. At the two melt temperatures, we used the network probabilities
+directly.
+S3 Training and evaluation
+S3.1 Learning amortized samplers from energy
+Our training pipeline and object follows mostly the flow sampler.8 Also following previous works, we incorporate the tempered
+importance weights into the training objective. The tempering of the weight is to maintain a target effective sample size.17,42
+We normalize the weights separately for each peptide sequence and use a higher target early in training. These weights apply
+only to the regression loss. All configurations contribute equally to the damping term.
+The reference MD simulations for the 40 homopeptides used constrained X-H bonds, whereas the peptide sampler uses flexible
+bonds. We retain the heavy-atom coordinates from MD and periodically regenerate the hydrogen positions with the current
+sampler during training. These configurations receive unit regression weight. These MD reference data help to avoid mode
+missing.
+For ACE-Ala-NME for the hierarchy ablation, we trained a one-level and a four-level sampler separately using molecular
+energies and forces. Both used Amber ff96 with OBC2 implicit solvent and the same flat-bottom restraint on alanine chirality.
+S3.2 Evaluation of generated ensembles
+We calculated distribution overlap using normalized histograms with common bins. If pb and qb are the fractions of generated
+and reference configurations in bin b, then OVL = ∑b min(pb,qb). An overlap of one indicates identical histograms.
+For the four protein ensembles, we compared 1,024 generated configurations for TC10b and 512 each for GB1 wild type 1PRB
+and 2A3D, all against 4,096 MD configurations per protein. We aligned the Cα atoms to the minimized reference structure
+before calculating Cα RMSD. We calculated the radius of gyration from the heavy-atom coordinates. For the backbone dihedral
+distributions, we pooled (φ,ψ) pairs from residues for which both angles are defined.
+For the shared peptide sampler, we drew 2,000 configurations per sequence and computed the energy and backbone dihedral
+overlaps. For four-residue peptides, we evaluated the samples both as generated and after 5ps of Langevin relaxation in the
+same force field.
+For Cu64Zr64, the partial radial distribution function gCuZr(r) compares the number of Cu-Zr pairs in a spherical shell at distance
+r with the number expected for uniformly distributed atoms at the same density. We identified Cu-centered icosahedra in the
+reference configurations by common-neighbor analysis. The central Cu atom has 12 neighbors. For each of these 12 bonds, the
+two bonded atoms share five neighbors arranged in a ring.
+16/21
+
+
+S4 Additional results and visualization
+S4.1 Hierarchy of guest host systems
+a
+TEMOA with guest 1, bound end
+level 1  seed anchors
+6 host
+level 2  placed anchors
+10 host + 2 guest
+level 3  scaffold
+80 host + 5 guest
+level 4  side atoms
+36 host + 1 guest
+level 5  hydrogens
+64 host + 9 guest
+b
+TEETOA with guest 1, bound end
+level 1  seed anchors
+6 host
+level 2  placed anchors
+10 host + 2 guest
+level 3  scaffold
+80 host + 8 guest
+level 4  side atoms
+40 host + 4 guest
+level 5  hydrogens
+72 host + 7 guest
+Figure S1. Five-level generation of host-guest complexes. a,b, Bound configurations of TEMOA with guest G1
+((E)-hex-2-enoate; a) and TEETOA with guest G1 (3-hydroxy-2-naphthoate; b). Each column adds one level. Level 1 places
+six host anchors. Level 2 adds the remaining ten host anchors and two guest anchors, establishing the guest’s position relative
+to the host. Level 3 completes the molecular scaffolds, defined by the ring core of each host and the TEETOA guest, and by the
+longest heavy-atom chain of the TEMOA guest. Level 4 adds the remaining heavy atoms, and level 5 adds hydrogens at fixed
+bond lengths. Colours identify the levels, and grey shading marks the guest. Dashed lines connect each level-2 anchor to the
+level-1 anchor used to place it. Numbers below each panel give the numbers of host and guest atoms added at that level.
+17/21
+
+
+S4.2 Conditional path averaging on GB1
+At a fixed number of network evaluations, allocating some evaluations to bridge trajectories narrowed the forward-reverse gap
+on GB1 (Supplementary Fig. S2a,b). For the work histograms, we used 4,096 paths per direction for each protein and centered
+the work on its BAR estimate of logZ at M = 64. For both wild type and Y33G, the sampled work ranges were separated with
+one trajectory per segment and overlapped with four (Supplementary Fig. S2c).
+1
+2
+4
+8
+16
+32
+64
+bridge paths M
+0
+10
+20
+30
+gap (kBT)
+1
+2
+4
+8
+16
+32
+64
+bridge paths M
+−5
+0
+5
+10
+15
+separation (kBT)
+overlap
+M = 1
++9.0
+4
+-4.2
+16
+-9.4
+64
+-10.3
+−40
+0
+40
++12.3
+−40
+0
+40
+-1.5
+−40
+0
+40
+-4.6
+−40
+0
+40
+-8.0
+budget B = NM
+a
+forward–reverse gap
+b
+work separation
+c
+path work, N = 4;096
+WT
+Y33G
+path work (kBT)
+data side (grey), model side (colour)
+1,024
+2,048
+4,096
+8,192
+16,384
+Figure S2. Conditional path averaging on GB1. a,b, Forward-reverse gap (a) and work separation (b), averaged over GB1
+wild type and Y33G. Each curve holds NM fixed, where N is the number of paths per direction and M is the number of
+trajectories per segment. Lines show means across three evaluations. Bands show the standard deviation of individual runs. c,
+Forward (−wf , grey) and reverse (wb, blue) work distributions from one evaluation at fixed N. Numbers give the work
+separation in kBT. Green indicates overlap of the sampled ranges and red indicates a gap.
+18/21
+
+
+S4.3 Energy and work distributions for bulk systems
+−0.24
+−0.16
+0.88
+−0.2
+−0.1
+0.09
+−0.1
+0
+-0.029
+−0.1
+0
+-0.015
+−0.4
+0.88
+−0.45
+−0.3
+0.11
+−0.1
+0
+-0.031
+−0.1
+0
+-0.036
+−0.6
+−0.45
+0.91
+−0.6
+−0.4
+0.12
+−0.1
+0
+-0.042
+−0.1
+0
+-0.026
+−0.9
+−0.75
+0.89
+−0.8
+−0.6
+0.15
+−0.1
+0
+-0.040
+−0.1
+0
++0.006
+−1.2
+−1
+0.84
+−1.25
+−1
+0.18
+−0.1
+0
+-0.040
+−0.1
+0
++0.015
+−1.8
+0.73
+−1.8
+−1.5
+0.16
+−0.1
+0
+-0.037
+−0.1
+0
++0.052
+−0.42
+−0.36
+0.84
+−0.4
+−0.3
+0.01
+−0.1
+0
+-0.015
+−0.1
+0
++0.053
+−0.8
+−0.7
+0.83
+−0.75
+−0.6
+0.02
+−0.1
+0
+-0.015
+−0.1
+0
++0.092
+−1.8
+0.60
+−1.8
+−1.6
+0.02
+−0.1
+0
++0.009
+−0.1
+0
++0.144
+−0.4
+−0.35
+0.79
+−0.4
+−0.32
+0.00
+−0.1
+0
+-0.014
+−0.1
+0
++0.085
+−0.8
+−0.72
+0.80
+−0.75
+0.00
+−0.1
+0
+-0.011
+−0.1
+0
++0.103
+−1.8
+0.53
+−1.8
+−1.6
+0.01
+−0.1
+0
++0.012
+−0.1
+0
++0.157
+−0.44
+−0.36
+0.75
+−0.42
+−0.36
+0.00
+−0.1
+0
+-0.008
+−0.1
+0
++0.114
+−0.84
+−0.72
+0.75
+−0.8
+−0.7
+0.00
+−0.1
+0
+-0.003
+−0.1
+0
++0.136
+−1.8
+−1.7
+0.49
+−1.8
+−1.65
+0.00
+−0.1
+0
++0.024
+−0.1
+0
++0.203
+−0.4
+0.70
+−0.4
+−0.35
+0.00
+−0.1
+0
+-0.002
+−0.1
+0
++0.112
+−0.8
+−0.75
+0.68
+−0.8
+−0.72
+0.00
+−0.1
+0
++0.006
+−0.1
+0
++0.126
+−1.84
+−1.76
+0.32
+−1.8
+−1.7
+0.00
+−0.1
+0
++0.035
+−0.1
+0
++0.224
+−104.8
+−104.6
+−104.4
+0.63
+> range 4%
+−0.3
+−0.2
+−0.1
+0
+0.1
+0.2
+0.3
+-0.014
+−53.4
+−53.2
+−53
+−52.8
+0.78
+−0.3
+−0.2
+−0.1
+0
+0.1
+0.2
+0.3
+-0.065
+−35.2
+−35
+−34.8
+0.86
+−0.3
+−0.2
+−0.1
+0
+0.1
+0.2
+0.3
+-0.072
+216 molecules, the trained size
+gcm−3
+energy / N, ours
+energy / N, w/o count
+work / N, ours
+work / N, w/o count
+0.04
+0.08
+0.11
+0.16
+0.24
+0.40
+512 molecules
+gcm−3
+energy / N, ours
+energy / N, w/o count
+work / N, ours
+work / N, w/o count
+0.08
+0.16
+0.40
+729 molecules
+gcm−3
+energy / N, ours
+energy / N, w/o count
+work / N, ours
+work / N, w/o count
+0.08
+0.16
+0.40
+1024 molecules
+gcm−3
+energy / N, ours
+energy / N, w/o count
+work / N, ours
+work / N, w/o count
+0.08
+0.16
+0.40
+1728 molecules
+gcm−3
+energy / N, ours
+energy / N, w/o count
+work / N, ours
+work / N, w/o count
+0.08
+0.16
+0.40
+Cu64Zr64, 128 atoms, the trained size
+K
+energy / N, ours
+work / N, ours
+700
+1,350
+2,000
+Figure S3. Energy and work distributions for bulk CO2 and Cu64Zr64. Each CO2 block shows a box size, with one row
+per density. The Cu-Zr block shows one row per temperature. Energy panels compare the reduced potential energy per
+molecule or atom, βU/N, for Archimedes (blue) and the CO2 model without cell occupancies (orange) with the MD or NRPT
+reference (grey). Numbers give distribution overlap. Percentages indicate samples above the plotted range. Work panels show
+−w f for forward paths (grey) and wb for reverse paths (model color). Both are centered on the forward estimate of logZ and
+divided by N. Numbers give the work separation per molecule or atom, computed from all sampled paths. Green indicates
+overlap of the sampled ranges and red indicates a gap.
+19/21
+
+
+References
+1. Noé, F., Olsson, S., Köhler, J. & Wu, H. Boltzmann generators: sampling equilibrium states of many-body systems with
+deep learning. Science 365, eaaw1147 (2019).
+2. Lee, S., Wang, R., Herron, L. & Tiwary, P. Predicting phase transitions across temperature, pressure, and chemical potential
+using exponentially tilted thermodynamic maps. Nat. Commun. (2026).
+3. Schebek, M., Noé, F. & Rogal, J. Scalable Boltzmann generators for equilibrium sampling of large-scale materials. Nat.
+Commun. 17, 5010, DOI: 10.1038/s41467-026-73900-9 (2026).
+4. Lewis, S., Hempel, T., Jiménez-Luna, J. et al. Scalable emulation of protein equilibrium ensembles with generative deep
+learning. Science 389, eadv9817, DOI: 10.1126/science.adv9817 (2025).
+5. Peng, X. & Gao, A. Flow perturbation to accelerate Boltzmann sampling. Nat. Commun. 16, 6604, DOI: 10.1038/
+s41467-025-62039-8 (2025).
+6. Schebek, M. et al. Assessing generative modeling approaches for free energy estimates in condensed matter. The J. Chem.
+Phys. 164, 184111, DOI: 10.1063/5.0320214 (2026).
+7. Wirnsberger, P. et al. Targeted free energy estimation via learned mappings. The J. Chem. Phys. 153, 144112 (2020).
+8. Havens, A., Karrer, B. & Shaul, N. Flow sampling: Learning to sample from unnormalized densities via denoising
+conditional processes (2026). 2605.03984.
+9. Blessing, D., Richter, L., Berner, J., Malitskiy, E. & Neumann, G. Bridge matching sampler: Scalable sampling via
+generalized fixed-point diffusion matching. arXiv preprint arXiv:2603.00530 (2026).
+10. Jarzynski, C. Nonequilibrium equality for free energy differences. Phys. Rev. Lett. 78, 2690–2693, DOI: 10.1103/
+PhysRevLett.78.2690 (1997).
+11. Vaikuntanathan, S. & Jarzynski, C. Escorted free energy simulations: Improving convergence by reducing dissipation.
+Phys. Rev. Lett. 100, 190601 (2008).
+12. Crooks, G. E. Entropy production fluctuation theorem and the nonequilibrium work relation for free energy differences.
+Phys. Rev. E 60, 2721 (1999).
+13. Bennett, C. H. Efficient estimation of free energy differences from monte carlo data. J. Comput. Phys. 22, 245–268 (1976).
+14. Hahn, A. M. & Then, H. Measuring the convergence of Monte Carlo free-energy calculations. Phys. Rev. E 81, 041117,
+DOI: 10.1103/PhysRevE.81.041117 (2010).
+15. Klein, L. & Noé, F. Transferable Boltzmann generators. In Advances in Neural Information Processing Systems, vol. 37,
+45281–45314, DOI: 10.52202/079017-1439 (2024).
+16. Tan, C. B. et al. Amortized sampling with transferable normalizing flows. In Advances in Neural Information Processing
+Systems, vol. 38, 104589–104624, DOI: 10.52202/085713-3154 (2025).
+17. Cheng, M. et al. Atlas: A foundation neural sampler for amorphous materials. arXiv preprint arXiv:2607.19198 (2026).
+18. Sheng, H. W., Luo, W. K., Alamgir, F. M., Bai, J. M. & Ma, E. Atomic packing and short-to-medium-range order in
+metallic glasses. Nature 439, 419–425, DOI: 10.1038/nature04421 (2006).
+19. Ding, J., Ma, E., Asta, M. & Ritchie, R. O. Second-nearest-neighbor correlations from connection of atomic packing
+motifs in metallic glasses and liquids. Sci. Reports 5, 17429, DOI: 10.1038/srep17429 (2015).
+20. Batatia, I. et al. A foundation model for atomistic materials chemistry. The J. Chem. Phys. 163, 184110, DOI: 10.1063/5.
+0297006 (2025).
+21. Syed, S., Bouchard-Côté, A., Deligiannidis, G. & Doucet, A. Non-reversible parallel tempering: A scalable highly parallel
+mcmc scheme. J. Royal Stat. Soc. Ser. B (Statistical Methodol. 84, 321–350 (2022).
+22. Abdin, O. & Kim, P. M. Direct conformational sampling from peptide energy landscapes through hypernetwork-conditioned
+diffusion. Nat. Mach. Intell. 6, 775–786, DOI: 10.1038/s42256-024-00860-4 (2024).
+23. Wang, W. et al. Generative coarse-graining of molecular conformations. In Proceedings of the 39th International
+Conference on Machine Learning, vol. 162 of Proceedings of Machine Learning Research, 23213–23236 (PMLR, 2022).
+24. Ho, J., Jain, A. & Abbeel, P. Denoising diffusion probabilistic models. In Advances in Neural Information Processing
+Systems, vol. 33 (2020).
+20/21
+
+
+25. Song, Y. et al. Score-based generative modeling through stochastic differential equations. In International Conference on
+Learning Representations (2021).
+26. Kingma, D. P., Salimans, T., Poole, B. & Ho, J. Variational diffusion models. In Advances in Neural Information Processing
+Systems (2021).
+27. Campbell, A. et al. A continuous time framework for discrete denoising models. In Advances in Neural Information
+Processing Systems, vol. 35, 28266–28279, DOI: 10.52202/068431-2049 (2022).
+28. He, J. et al. FEAT: Free energy estimators with adaptive transport (2025). NeurIPS 2025; arXiv version 4 (2026),
+2504.11516.
+29. Gallicchio, E., Lapelosa, M. & Levy, R. M. Binding energy distribution analysis method (BEDAM) for estimation of
+protein-ligand binding affinities. J. Chem. Theory Comput. 6, 2961–2977, DOI: 10.1021/ct1002913 (2010).
+30. Koenekoop, L., van de Brug, N., Jespers, W., Åqvist, J. & Gutiérrez-de Terán, H. Accurate predictions of protein
+mutational effects accelerated with a hybrid-topology free energy protocol. Commun. Chem. 8, 362, DOI: 10.1038/
+s42004-025-01771-0 (2025).
+31. Elvira, V., Martino, L., Luengo, D. & Bugallo, M. F. Generalized multiple importance sampling. Stat. Sci. (2019).
+32. Thölke, P. & De Fabritiis, G. TorchMD-NET: Equivariant transformers for neural network based molecular potentials. In
+International Conference on Learning Representations (2022).
+33. Schütt, K., Unke, O. & Gastegger, M. Equivariant message passing for the prediction of tensorial properties and molecular
+spectra. In Proceedings of the 38th International Conference on Machine Learning, vol. 139, 9377–9388 (2021).
+34. Maier, J. A. et al. ff14SB: Improving the accuracy of protein side chain and backbone parameters from ff99SB. J. Chem.
+Theory Comput. 11, 3696–3713 (2015).
+35. Nguyen, H., Roe, D. R. & Simmerling, C. Improved generalized born solvent model parameters for protein simulations. J.
+Chem. Theory Comput. 9, 2020–2034 (2013).
+36. Rizzi, A. et al. Overview of the SAMPL6 host-guest binding affinity prediction challenge. J. Comput. Mol. Des. 32,
+937–963, DOI: 10.1007/s10822-018-0170-6 (2018).
+37. Amezcua, M., Setiadi, J., Ge, Y. & Mobley, D. L. An overview of the SAMPL8 host-guest binding challenge. J. Comput.
+Mol. Des. 36, 707–734, DOI: 10.1007/s10822-022-00462-5 (2022).
+38. Shirts, M. R. & Chodera, J. D. Statistically optimal analysis of samples from multiple equilibrium states. The J. Chem.
+Phys. 129, 124105 (2008).
+39. Midgley, L. I., Stimper, V., Simm, G. N., Schölkopf, B. & Hernández-Lobato, J. M. Flow annealed importance sampling
+bootstrap. arXiv preprint arXiv:2208.01893 (2022).
+40. Potoff, J. J. & Siepmann, J. I. Vapor-liquid equilibria of mixtures containing alkanes, carbon dioxide, and nitrogen. AIChE
+J. 47, 1676–1682, DOI: 10.1002/aic.690470719 (2001).
+41. Xie, W., Lewis, P. O., Fan, Y., Kuo, L. & Chen, M.-H. Improving marginal likelihood estimation for bayesian phylogenetic
+model selection. Syst. Biol. 60, 150–160, DOI: 10.1093/sysbio/syq085 (2011).
+42. He, J., Blessing, D., Cheng, M., Du, Y. & Domingo-Enrich, C. Fixed-point neural samplers on discrete spaces (2026).
+2610.01739.
+21/21

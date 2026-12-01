@@ -1,0 +1,870 @@
+Title: Weaving 3D Physics and Property Models on a Self-Improving Molecular Loom
+
+URL Source: https://arxiv.org/pdf/2611.38107v1
+
+Published Time: Tue, 01 Dec 2026 01:07:40 GMT
+
+Number of Pages: 20
+
+Markdown Content:
+## Weaving 3D Physics and Property Models on a Self-Improving Molecular Loom 
+
+Shangqian Chen, Guojiang Zhao, Zeng Yu, Jiankun Wang, Hongshuai Wang, Zhifeng Gao, Linfeng Zhang 
+
+DP Technology, Beijing, China 
+
+> {chenshangqian, zhaogj, zengyu, wangjiankun, wanghongshuai, gaozf, zhanglf}@dp.tech
+
+November 2026 
+
+Abstract 
+
+Foundation models for three-dimensional molecular generation, property prediction, and universal machine-learning interatomic potentials have matured rapidly as standalone research artifacts. Translating these isolated models into reliable industrial discovery pipelines nevertheless remains difficult: organizations rely on heterogeneous black-box predictors that cannot be jointly retrained for each campaign, data-driven property surrogates suffer severe out-of-distribution errors that trigger reward hacking during reinforcement learning, and raw point-cloud generators exhibit cross-scale gradient interference alongside formal-charge artifacts. Here we introduce 
+
+Loom , a composable framework that weaves reusable property predictors, hot-swappable inter-atomic potentials, and cross-paradigm 3D generative models into a physics-grounded recursive self-improvement loop without modifying external predictor weights. First, a unified asset protocol and declarative critic bus mount differentiable 3D networks, black-box QSAR ensembles, medicinal chemistry rules, and universal force fields behind monotonic applicability-domain and mechanical strain gates. Second, a heteroscedastic Gaussian-process atlas orthogonally decomposes generator dispersion from predictor epistemic uncertainty, restricting zero-cost inner reinforcement learning to trusted intervals while routing scaffold-diverse blindspot can-didates to outer-loop quantum calibration via zero-retrain Bayesian residual wrappers. Third, scale-decoupled topological policy optimization and zero-displacement valence grounding ensure low-strain, closed-shell 3D structures across both octree autoregressive and flow-matching gen-erators. Across scaffold-disjoint OE62 benchmarks, Loom restores unit conditional calibration slope, eliminates spurious zwitterions without displacing heavy atoms, narrows cross-foundation surrogate hacking gaps by 4 .6× under synthetic accessibility constraints, and delivers 4 .4× to 9.65 × blind hit growth across offline and live PBE0/def2-TZVP self-improvement rounds. Under symmetric multi-tier OE62 scaling, sparse octree weaving surpasses 21 .6× costlier flow-matching baselines in both blind discovery quality and unbiased PBE0 quantum hit yield. 
+
+1 Introduction 
+
+Inverse design of functional three-dimensional (3D) organic molecules—spanning optoelectronic semiconductors [1–5], catalysts, and drug-like scaffolds [6–8]—requires simultaneously satisfying closed-shell Lewis bonding, low-strain 3D equilibrium geometry, synthetic accessibility [9], and precise multi-property targets. While equivariant diffusion [6, 7], flow-matching [8], and octree autoregressive models [10] have advanced unconditional 3D structure generation, bridging standalone academic models into an engineering discovery platform faces three systemic bottlenecks: 1. Siloed Property and Physics Models Without Zero-Retrain Composition. Practi-cal pharmaceutical and materials teams maintain diverse, validated evaluators: coordinate-differentiable 3D networks such as Uni-Mol [11], knowledge-enhanced and large black-box foundation predictors such as Uni-Mol2 [3, 12], proprietary 2D fingerprint QSAR ensembles, 1arXiv:2611.38107v1 [cs.AI] 27 Nov 2026 analytical chemistry filters [9, 13], and parametrized or universal machine-learning interatomic potentials (MLIPs) such as DPA-4 [14, 15] and HyFF [16]. Existing conditional 3D pipelines typically hard-code specific benchmark targets into bespoke training scripts or require joint retraining across targets that lack co-labeled training tables. 2. Surrogate Blindspots and Unguided Self-Improvement. Data-driven property predictors degrade sharply outside their historical training support, whereas universal interatomic potentials retain broad physical transferability across local bonding environments. On 4 ,737 quantum-chemically evaluated generated conformers, frozen Uni-Mol2 1.1B exhibits 0 .720 eV HOMO mean absolute error (MAE) against PBE0/def2-TZVP density functional theory (DFT) due to strained geometries and charge artifacts, compared with 0 .186 eV for a DFT-calibrated DPA-4 electronic head. When hit yield drops in a new target regime, naive reinforcement learning (RL) cannot distinguish generator under-exploration from predictor epistemic blindness or chemical prior ceilings , either exploiting surrogate blindspots or wasting DFT and wet-lab budgets on strained, unsynthesizable structures. 3. Cross-Scale Gradient Interference and Point-Cloud Valence Fragility. Delivering actionable candidates into an automated R&D loop demands equilibrium 3D coordinates and clean closed-shell valence. In bondless 3D autoregressive generators, propagating molecule-level property rewards through fine 0 .01 Å coordinate tokens injects high credit-assignment variance that degrades coarse topological steering. Meanwhile, omitting or misplacing a single peripheral hydrogen across voxel boundaries forces neutral bond perception such as RDKit DetermineBonds 
+
+[17] to assign spurious zwitterionic formal charges ( [C-]...[O+] , [B-] , or halonium ions) on 15%–39% of otherwise valid scaffolds, corrupting both surrogate scoring and downstream SCF convergence. To bridge this research-to-engineering gap, we present Loom , a composable 3D molecular weaving and physics-grounded recursive self-improvement (RSI) platform (Figure 1). Rather than training a monolithic predictor–generator supermodel from scratch, Loom pairs reusable property predictors (which define functional utility) with hot-swappable interatomic potentials DPA-4 and HyFF (which enforce physical mechanics and stabilize geometries prior to quantum evaluation), weaving them across interchangeable 3D generative backbones [8, 10, 18, 19]. Our main contributions are fourfold: • Composable Property and Physics Model Hub: We design a unified PredictorAsset 
+
+interface, hot-swappable PotentialSlot , and declarative CompositeCriticBus that mount differentiable 3D predictors, black-box QSAR models, zero-overhead inequality constraints, and universal MLIPs without retraining external assets, guarded by cross-oracle disagreement or single-oracle applicability-domain (AD) and atomic-force auditing. • Dual-Uncertainty Reachability Atlas ( GPAtlas ): We construct 1D and 2D heteroscedastic Gaussian-process atlases [20] that orthogonally separate generator control spread σgen from calibration uncertainty σcal , mapping generative drift fields alongside narrow-gap surrogate failure zones and gating unreachable user queries prior to sampling. • Physics-Grounded Recursive Self-Improvement (RSI): Using a four-quadrant diagnostic state machine, Loom restricts zero-cost inner-loop RL to trusted intervals, relaxes Murcko-diverse [21] blindspot candidates under MLIPs for outer-loop DFT acquisition, and updates a zero-retrain Bayesian residual wrapper ( ResidualCalibratedAsset ) whose contracted epistemic uncertainty causally unlocks former blindspots. • Cross-Paradigm Weaving and Physical-Valence Grounding: Behind a unified 
+
+GeneratorSlot and LoomService API spanning octree autoregression ( MolGPAO [18]) and flow matching ( PropMolFlow [8], MolGPF [19]), we decouple coarse topological RL ( TopoGRPO ) from detached 0 .01 Å equilibrium coordinate distillation and pair generation-side coordination guards with zero-heavy-displacement valence reconciliation. 2LOOM 
+
+> loom v2.0
+
+Weave external predictors, valence-pure 3D, and RSI 
+
+> Zero-retrain asset mounting, cross-paradigm generator slots, and blindspot-safe calibration
+> External asset hub
+> QSAR / 3D grad / MLIP
+> TASK SPEC
+
+Weaving spec 
+
+> Targets + SA / SMARTS
+> GENERATOR SLOT
+
+3D policy 
+
+> MolGPAO / MolGPF
+> VALENCE GATE
+
+Neutral graph 
+
+> Track A + 0.00 Å Track B
+> CRITIC & MLIP
+
+Critic bus 
+
+> DPA-4 / HyFF + AD audit
+> GP-ATLAS
+
+4-zone atlas 
+
+> Separate σ_gen and σ_cal
+> Scale-decoupled inner RSI & online alignment
+> Stage 2.5A TopoGRPO on coarse tokens + detached 0.01 Å XYZ distill (+ AWR) 80% deficit curriculum + 20% anchor replay; blindspots frozen at 0%
+> Outer-loop RSI
+> Murcko SDF + DFT Blind DPA-4 audit
+> Clean 3D + monotonic rewards (σ_cal ≤ τ_cal) TopoGRPO / AWR σ_cal > τ_cal Zero-retrain Δ_GP calibration
+> Raw point-cloud and valence-reconciled metrics are reported side by side; blind DPA-4 audit stays strictly isolated. External predictors mount without retraining; Bayesian residual calibration contracts blindspot σ_cal to unlock inner RL.
+
+Figure 1: Overview of the Loom architecture for weaving 3D physics and property models. Declarative TaskWeavingSpec targets and inequality constraints drive interchangeable 3D 
+
+GeneratorSlot backbones ( MolGPAO [18] and flow-matching models [8, 19]), valence grounding, and a CompositeCriticBus backed without retraining by reusable property predictors, hot-swappable 
+
+DPA-4 /HyFF potentials, and applicability-domain auditors. GPAtlas separates generative dispersion 
+
+σgen from calibration uncertainty σcal : trusted regimes ( σcal ≤ τcal ) execute zero-DFT inner alignment, whereas blindspots ( σcal > τ cal ) route Murcko-diverse scaffolds through MLIP relaxation to outer-loop DFT labeling and zero-retrain ResidualCalibratedAsset updates while keeping the blind 
+
+DPA-4 auditor strictly isolated. 
+
+2 Problem Formulation and Surrogate Discrepancy 
+
+2.1 Constrained Conditional 3D Molecular Design 
+
+Let M = ( Z, R, G) denote a 3D molecule comprising N atoms with atomic numbers Z ∈ ZN
+
++ ,Cartesian coordinates R ∈ RN ×3, and an inferred closed-shell Lewis graph G = ( V, E, b, q) with integer bond orders b and formal charges q ∈ ZN satisfying ∑Ni=1 qi = 0. Given target specifications 
+
+t = ( t1, . . . , t K ) ∈ RK with missingness mask m ∈ { 0, 1}K , tolerances τ = ( τ1, . . . , τ K ), and M
+
+auxiliary inequality constraints {gj (M) ≤ cj }Mj=1 such as synthetic accessibility SA( M) ≤ 3.5 or reactive-group count SMARTS( M) ≤ 0, we seek a conditional policy πθ(M | t, m) maximizing the calibrated, constraint-satisfying, valence-clean hit yield: 
+
+Yclean (t) = EM∼ πθ (·| t,m)
+
+[
+
+I
+
+(
+
+M ∈ V 3D ∧ Q exotic (M) = ∅∧
+
+M⋂
+
+j=1 
+
+{gj (M) ≤ cj } ∧ ⋂
+
+k:mk =1 
+
+{|y⋆k(M) − tk| ≤ τk
+
+})] 
+
+,
+
+(1) where V3D denotes single-component 3D covalent validity surviving MLIP relaxation without bond rearrangement, Qexotic (M) denotes unauthorized formal charges outside benign dipolar groups, and 
+
+y⋆k(M) is the true quantum-chemical or experimental observable. 32.2 Quantum Reference Benchmark and Surrogate Discrepancy 
+
+A central premise of Loom is that a single surrogate oracle used to optimize πθ cannot simultaneously serve as its own unbiased evaluator. To quantify surrogate vulnerability on generated 3D geometries, we consolidated historical PBE0/def2-TZVP/DF single-point DFT calculations [1, 22, 23] across generated and reference cohorts while excluding all canonical molecular graphs and Murcko scaffolds overlapping validation or test splits. This yielded 4 ,737 leak-free generated DFT structures (3 ,949 train, 398 validation, and 390 test), which we merged with 43 ,858 scaffold-disjoint OE62 training structures into a 47 ,807-conformer pool spanning 12 elements up to 80 atoms. Evaluating two distinct 3D model families on the 390 held-out generated DFT test conformers exposes a sharp physical asymmetry. Frozen Uni-Mol2 1.1B [12] records test HOMO /LUMO MAEs of 0 .720 /0.778 eV and root-mean-square errors (RMSEs) of 1 .106 /1.253 eV due to sensitivity to bond-length strain and formal-charge artifacts. By contrast, an independent DFT-calibrated 
+
+DPA-4 electronic head [15] achieves 0 .186 /0.183 eV MAE and 0 .268 /0.268 eV RMSE. Throughout all experiments, Uni-Mol2 or a restricted historical QSAR ensemble serves exclusively on the training side as the reward surrogate, whereas the calibrated DPA-4 electronic head remains strictly isolated as a blind AuditOracle that never participates in relabeling, filtering, or policy optimization. 
+
+3 The Molecular Loom Architecture 
+
+3.1 Composable Property and Physics Model Hub 
+
+Reusable Property Assets and Hot-Swappable Physics Potentials. To reuse existing enter-prise predictors alongside universal physics models without task-specific hard-coding, Loom mounts evaluators under a uniform PredictorAsset interface declaring input modality, coordinate differen-tiability, native uncertainty support, and physical units, paired with a dedicated PotentialSlot 
+
+for interatomic mechanics: 1. Differentiable 3D Property Models ( UniMol3DAsset ): Wraps coordinate-differentiable 3D networks [11] to expose both batched scalar predictions ˆ y(M) and analytical Cartesian gradients 
+
+∇R ˆyk(Z, R) via autograd on pairwise distances; 2. Black-Box 3D and 2D QSAR Ensembles ( SlotOracleAsset , FingerprintQSARAsset ,
+
+CallablePredictorAsset ): Wraps frozen 3D foundation models ( Uni-Mol2 ), K-fold Mor-gan fingerprint ensembles returning ensemble standard deviation σens , or external ONNX and 
+
+scikit-learn predictors; 3. Analytical Chemistry Rules ( BuiltInRuleAsset ): Evaluates deterministic descriptors including SA_Score [9], QED [13], molecular weight, rotatable bonds, maximum ring size, strained 3/4-membered ring counts, and reactive SMARTS alerts; 4. Hot-Swappable Interatomic Potentials ( PotentialSlot ): Unifies universal MLIPs— DPA-4 
+
+[15] and HyFF vivace [16]—behind spatially separated float64 batch packing, which reduces batch-32 force numerical drift from 7 .09 × 10 −3 to 7 .89 × 10 −6 eV/Å. PotentialSlot sup-plies zero-step maximum atomic force Fmax = max a ∥Fa∥2, batched FIRE geometry relaxation, covalent graph-preservation checks, and Kabsch relaxation deformation RMSD Kabsch , acting simultaneously as an anti-hacking mechanical filter, an equilibrium distillation teacher, and a pre-DFT stabilizer. 
+
+Physics-Constrained Coordinate Refinement. When a mounted property model exposes coordinate gradients, PhysicsConstrainedCoordRefiner jointly optimizes 3D conformers on the composite objective: min   
+
+> R∈RN×3
+
+EMLIP (Z, R) + λ
+
+> K∑
+> k=1
+
+wk Lobj ,k 
+
+> (
+
+ˆyk(Z, R); tk, τ k
+
+> )
+
+, (2) 4where interatomic forces −∇ REMLIP preserve equilibrium bond lengths and angles while −λ∇RLobj ,k 
+
+steers soft conjugated torsional degrees of freedom [14] toward target windows under strict graph-preservation and Fmax acceptance gates. 
+
+Declarative Task Weaving and Monotonic Critic Bus. CompositeCriticBus compiles declarative YAML specifications ( TaskWeavingSpec ) into three orthogonal channels: (i) Objectives 
+
+(point , interval , max , or min ), which configure the generator conditioning dimension K and impute missing multi-model pseudo-labels across unlabeled conformer pools; (ii) Inequality Constraints 
+
+(gj (M) ≤ cj ), which gate synthetic and structural feasibility without consuming conditioning dimensions; and (iii) Anti-Hacking Auditors . When an independent second electronic oracle is unavailable—the norm in proprietary QSAR workflows—the bus activates single_oracle_ad 
+
+mode, combining nearest-neighbor Morgan Tanimoto applicability-domain distance dAD (M) = 1 − max M′∈D ref Sim( M, M′), ensemble variance σens (M), and PotentialSlot atomic-force gates. Across online rollouts, CompositeCriticBus enforces a strict monotonic reward hierarchy: 
+
+Rclean+constr+hit > R clean+constr+miss > R soft-constr-viol > R exotic-charge / high-strain > R illegal-3D , (3) guaranteeing that surrogate outliers never outrank valence-clean, low-strain, constraint-satisfying molecules. 
+
+3.2 Uncertainty Decomposition and Recursive Self-Improvement 
+
+Zero-Retrain Bayesian Residual Calibration. When an external black-box predictor ˆ ybase 
+
+errs outside its historical domain or lacks calibrated epistemic uncertainty, ResidualCalibrated Asset wraps it without altering any base parameters. Each molecule is mapped to a 29-dimensional explicit-H-invariant descriptor ϕ(M) ∈ R29 combining 16 folded Morgan bit-density channels, heavy-atom stoichiometry, sp 3 and aromatic heavy-atom fractions, NH/N heavy saturation, Ntotal /50 molecular scale, and heavy-atom 3D radius of gyration and inertial anisotropy. Over external reference labels {(Mi, y true  
+
+> i
+
+)}, IncrementalCalibrator fits a global linear Ridge drift fridge (ϕ) plus a fixed-prior-amplitude Matérn( ν = 3 /2) + WhiteKernel Gaussian process δGP (ϕ) [20] on detrended residuals: ˆycal (M) = ˆ ybase (M) + fridge 
+
+(ϕ(M)) + δGP 
+
+(ϕ(M)),σcal (M) = 
+
+√
+
+max 
+
+(
+
+σ2GP 
+
+(ϕ(M)) − σ2noise , 0
+
+)
+
+. (4) Subtracting observation noise σ2noise isolates epistemic calibration uncertainty σcal (M), which contracts monotonically below a trust cap τcal in chemical sub-regions populated by new DFT or experimental measurements. 
+
+Dual-Uncertainty Reachability Atlas ( GPAtlas ). Over a target grid T ⊂ RD (D ∈ { 1, 2}), 
+
+HeteroscedasticGPAtlas fits Gaussian-process surfaces for achieved conditional mean ˆ μgen (t), intrinsic generator dispersion σgen (t), calibration uncertainty σcal (t), and evaluability rate peval (t). Integrating over orthogonal total variance σ2total (t) = σ2gen (t) + σ2cal (t) yields the calibrated hit probability within [ tk − τk, t k + τk]: 
+
+P cal hit (t) = peval (t)
+
+> D
+
+∏
+
+> k=1
+
+Φ
+
+ tk + τk − ˆμgen ,k (t)
+
+√
+
+σ2gen ,k (t) + σ2cal ,k (t)
+
+ − Φ
+
+ tk − τk − ˆμgen ,k (t)
+
+√
+
+σ2gen ,k (t) + σ2cal ,k (t)
+
+ . (5) Before generation begins, a pre-generation gatekeeper ( recommend_target ) flags untrusted or unreachable queries and suggests the nearest viable target. 5Four-Quadrant Diagnostic Flywheel. At each RSI cycle, RSIDiagnoser partitions target cells 
+
+t ∈ T into four causal states: 1. PRIOR_CEILING : Vanishing source prior density ρsrc (t) < ρ min paired with strong generative pull 
+
+|ˆμgen (t) − t| > τ ceil assigns 0% RL weight, avoiding futile optimization beyond stable neutral organic space; 2. OUTER_BLINDSPOT : Elevated epistemic uncertainty σcal (t) > τ cal freezes inner-loop RL weight at 0% to prevent reward hacking and triggers OuterRSIAcquisition , selecting clean, constraint-satisfying candidates by Murcko-diversified [21] acquisition utility: 
+
+u(M) = σcal (M) · I[Clean( M) ∧ ConstraintsMet( M)] · dMurcko (M, Sselected ), (6) relaxing selected structures via PotentialSlot for outer-loop DFT or wet-lab evaluation; 3. INNER_UNDEREXPLORED : Trusted calibration ( σcal (t) ≤ τcal ) with unsaturated hit yield ( P cal hit (t) <pconv ) receives 80% of curriculum RL budget weighted by hit deficit 1 −P cal hit (t), running zero-DFT 
+
+InnerRSIRunner updates guarded by a non-regression acceptance check; 4. CONVERGED : Trusted cells meeting P cal hit (t) ≥ pconv retain a 20% uniform anchor replay budget across trusted quantiles to prevent catastrophic forgetting. 
+
+3.3 Cross-Paradigm Generation and Physical Grounding 
+
+Generator-Slot Abstraction and Self-Driving Service API. Loom isolates generative paradigm mechanics behind GeneratorSlot . LoomUni3DARGenerator mounts octree autoregressive backbones— Uni-3DAR [10] and the speculative octree engine MolGPAO [18], which incorporates two-stage process-critic pruning, sub-millisecond SE (3) Morton-seam healing ( PostTreeGraphRefiner ), scale-free atom-budget modulation without Natoms property leakage, and stride-2 GPU leaf decoding. 
+
+LoomFlowMolGenerator mounts continuous–discrete SE (3) flow matching ( PropMolFlow [8] and 
+
+MolGPF [19]) with lightweight online advantage-weighted regression ( AWR ). Above GeneratorSlot ,
+
+LoomService exposes a declarative three-pillar self-driving laboratory API: standardized effort tiers (M ∈ { 1, 2, 4, 8, 12 , 16 }) ranked by closed-form Bayesian goal-satisfaction probability, asynchronous 
+
+K-dimensional partial-NaN assay ingestion ( ingest_feedback ) with multi-dimensional diagnosis (diagnose_nd ), and capability-adaptive policy alignment ( TopoGRPO for exact-likelihood models and online AWR for flow models). 
+
+Unbounded Conditioning and Scale-Decoupled Alignment. In early Uni-3DAR adapters, per-layer adaptive LayerNorm gates clipped by 0 .08 tanh( ·) with frozen attention layers capped conditional calibration slopes at 0 .41–0 .54. Removing the tanh bottleneck, injecting continuous Fourier features of ( t, m) with rank-16 LoRA [24] across all 24 Transformer blocks, training with conditional dropout ( pdrop = 0 .15) plus contrastive conditioning loss, and applying tree-depth-annealed classifier-free guidance ( CFG [25]) restores full dynamic range: 
+
+ℓCFG (u | d) = ℓuncond (u) + 
+
+> (
+
+1 + ( sCFG − 1) γmax( d−d0,0) )(ℓcond (u) − ℓuncond (u)), (7) steering coarse scaffold octree levels ( d ≤ d0) strongly while leaving sub-voxel leaf offsets unguided to preserve equilibrium bond lengths. Crucially, octree leaf atoms emit one coarse element token ( Zi) alongside three 0 .01 Å coordinate tokens (∆ xi, ∆yi, ∆zi). Propagating scalar property rewards across all tokens injects 3 × spatial token credit-assignment variance into shared representations, degrading within-target precision. 
+
+Loom therefore decouples policy alignment across spatial scales: 61. Stage 2.5A ( TopoGRPO ): Group-relative policy optimization [26] ( G = 8–16) restricts policy gra-dients strictly to coarse octree-split and element tokens ( Ttopo ), zeroing coordinate token gradients and applying dual-finite token-level KL divergence to prevent hard-mask NaN instabilities: 
+
+LTopoGRPO (θ) = −Eg,i  
+
+> [
+
+1
+
+|T (i)topo | 
+
+> ∑
+> u∈T (i)topo
+> (
+
+min (ρuAi, clip( ρu, 1 − ϵ, 1 + ϵ)Ai
+
+> )
+
+− βKL Dfinite KL (πθ∥πref )u
+
+> )]
+
++ λrep Lreplay SFT .
+
+(8) 2. Stage 2.5B (Detached Coordinate Distillation): Detaching Transformer hidden states, lightweight rank-8 LoRA adapters (111 ,744 parameters) on the three 0 .01 Å XYZ heads are supervised on 40-step MLIP-relaxed equilibrium conformers, lowering zero-step strain without perturbing topological calibration. 
+
+Dual-Track Valence Grounding for Closed-Loop Delivery. Unaligned 3D point clouds frequently acquire spurious zwitterions ( [C-]...[O+] , [B-] , halonium) when a carbonyl oxygen receives a third close neighbor ( < 1.65 Å) or a peripheral hydrogen shifts across voxel boundaries during DetermineBonds(..., charge=0) [17]. To ensure every candidate entering surrogate scoring or DFT acquisition is chemically grounded, we combine two tracks and report both Raw Point-Cloud 
+
+and Valence-Reconciled metrics side by side: • Track A (Generation-Side Coordination Guard): During batched GPU decoding, pre-softmax element logits mask additional bonding neighbors once oxygen has a short double bond (d < 1.28 Å) or two covalent neighbors, halogens reach coordination 1, or boron reaches neutral coordination 3. Simultaneously, a lightweight linear HeavyAtomValenceHead (< 30K parameters) supervises per-heavy-atom hydrogen counts nH ∈ { 0, . . . , 4} and formal charges q ∈ {− 1, 0, +1 }.• Track B (Zero-Displacement ValenceReconciler ): Valid raw molecules with neutral valence or whitelisted dipolar groups (nitro, N -oxide, sulfoxide, diazo/azide) pass untouched. Only when unauthorized formal charges or peripheral-H mismatches arise on an intact heavy-atom skeleton, 
+
+ValenceReconciler locks all heavy-atom coordinates identically (RMSD heavy ≡ 0.0000 Å), assigns neutral closed-shell Lewis bond orders from 3D geometry, rebuilds explicit hydrogens, and runs 10 batched H-only MLIP relaxation steps. 
+
+4 Experimental Validation 
+
+4.1 Experimental Setup and Inference Efficiency 
+
+Primary benchmarks are conducted on the scaffold-disjoint OE62 organic semiconductor dataset [1] merged with our leak-free consolidated DFT pool (47 ,807 training conformers across H, B, C, N, O, F, Si, P, S, Cl, Br, I). Every end-to-end evaluation uses fixed random streams across 7 target quantiles ( P10 , P 25 , P 35 , P 50 , P 65 , P 75 , P 90 ) ×256 samples = 1 ,792 uncurated proposals with hit tolerance τ = ±0.25 eV; non-evaluable or invalid structures are never excluded from hit-rate denominators. Table 1 benchmarks single-GPU throughput on an NVIDIA A800-80GB . Vectorized BF16 octree decoding with fused scaled dot-product attention reaches 32 .52 mol/s at batch 256 (7 .29 × faster than the legacy per-row FP32 loop) within 3 .23 GB peak VRAM, and sustains 22 .25–29 .51 mol/s with dual-branch CFG and GPU coordination guards enabled. Training throughput reaches 80 .92 mol/s with 2 ×-pass contrastive conditioning. 7Table 1: Single-GPU sampling and training throughput across precision, batch size, and guidance settings on an NVIDIA A800-80GB .Pipeline Configuration Precision Batch CFG Scale Peak VRAM (GB) Throughput (mol/s) Legacy baseline pipeline (per-row FP32 loop) FP32 32 1.00 — 4.46 Vectorized FP32 row-streams baseline FP32 32 1.00 — 6.41 
+
+Loom (BF16 fused octree decoding) BF16 64 1.00 1.92 11.75 
+
+Loom (BF16 fused octree decoding) BF16 128 1.00 2.39 20.19 
+
+Loom (BF16 fused octree decoding) BF16 256 1.00 3.23 32.52 (7 .29 ×)
+
+Loom (dual-branch CFG + geometric guard) BF16 128–256 1.75–2.00 3.36 22.25–29.51 
+
+Training: Legacy FP32 SFT (single pass, no contrast) FP32 32 — — 72.85 Training: Loom BF16 LoRA-16 + 2 × contrastive pass BF16 32 — — 80.92 (1 .11 ×)
+
+Sampling throughput is measured over 256 generated molecules per arm; training throughput measures end-to-end optimizer steps. 
+
+Table 2: Stagewise conditional OE62 HOMO generation across 1 ,792 unedited raw point-cloud proposals (±0.25 eV hit window). Method / Stage Hits / 1792 Hit Yield Clean Hits 3D Legal Slope σin (eV) Reward MAE Blind Audit MAE Legacy Frozen SFT 371 20.70% — 72.1% 0.409 0.570 0.521 —Legacy Margin + GRPO-1024 441 24.61% — 70.0% 0.535 0.542 0.451 —                                                                         
+
+> Loom Stage 0 ( LoRA-16 +CFG=1.75 )470 26.23% 184 (10.3%) 59.6% 0.934 0.420 0.347 1.536
+> Loom Stage 1 ( DPA-4 Hindsight) 528 29.46% 286 (16.0%) 63.6% 0.933 0.418 0.339 1.137
+> Loom v1.0 Stage 2 ( GRPO-1024 ,CFG=2.0 )620 34.60% 449 (25.1%) 80.5% 1.045 0.439 0.364 0.757
+> Loom v1.1 GRPO-1024 + Guard + XYZ Distill 625 34.88% 450 (25.1%) 80.1% 1.037 0.427 0.353 0.825
+> Loom v1.1 Stage 2.5A ( Guard+TopoGRPO ,CFG=1.75 )604 33.71% 436 (24.3%) 84.6% 0.986 0.480 0.403 0.744 Loom v1.1 Stage 2.5A ( Guard+TopoGRPO ,CFG=2.0 )631 35.21% 451 (25.2%) 83.5% 1.100 0.471 0.393 0.755
+> Loom v1.1 Stage 2.5A+2.5B ( TopoGRPO+XYZ ,CFG=1.75 )615 34.32% 447 (24.9%) 85.4% 0.985 0.475 0.400 0.903
+
+All metrics reflect raw point clouds prior to Track B valence reconciliation. Blind Audit MAE is scored by the isolated DFT-calibrated DPA-4 electronic oracle after relaxation. 
+
+4.2 Alignment Progression and Physics-Model Hot-Swapping 
+
+Table 2 and Figure 2 trace end-to-end OE62 HOMO generation from legacy frozen conditioners through Stage 2.5A+2.5B. Removing the 0 .08 tanh conditioning gate in Stage 0 immediately lifts conditional calibration slope from 0 .409 to 0 .934 and tightens within-target spread σin from 0 .570 to 0 .420 eV, although unaligned zero-step legality starts at 59 .6% with 1 .536 eV blind AuditOracle MAE. Adding 
+
+DPA-4 graph-preserving Hindsight relabeling (Stage 1) and monotonic GRPO (Stage 2) raises hit yield to 34 .60% (620 /1,792) while cutting post-relaxation blind Audit MAE to 0 .757 eV. Combining generation-side coordination guards with TopoGRPO (Stage 2.5A) reaches 35 .21% hit yield (631 /1,792, comprising 621 novel unique graphs), 451 zwitterion-clean hits, 84 .6% raw legality (85 .4% with Stage 2.5B), and 0 .744 eV blind Audit MAE. 
+
+Anti-Reward-Hacking Trajectory and Potential Hot-Swapping. Across 0 → 1,184 on-line GRPO groups evaluated every 256 groups (Figure 3), isolated AuditOracle MAE decreases monotonically (1 .137 → 1.010 → 1.000 → 0.876 → 0.757 → 0.755 eV) alongside falling zero-step median forces (7 .41 → 5.09 eV/Å) and rising MLIP graph-preservation rates (75 .8% → 90 .6%), refuting Goodhart’s-law exploitation. Furthermore, hot-swapping PotentialSlot from DPA-4 to 
+
+HyFF vivace [16] at 512 groups via a single CLI flag requires zero model-code edits, matching hit yield (32 .09%, 575 /1,792) while improving initial atomic forces (5 .27 vs. 5 .80 eV/Å), relaxation graph preservation (88 .3% vs. 81 .6%), and blind Audit MAE (0 .939 vs. 1 .000 eV). 
+
+Scale-Decoupling Ablation. Table 3 isolates why coarse topology RL and sub-voxel coordinate learning must remain decoupled. Propagating scalar electronic rewards through 3 × more numerous 
+
+XYZ coordinate tokens alongside online relaxation distillation ( Coupled RL ) yields strong local mechanics (RMSD Kabsch = 0 .0495 Å, 88 .62% legality, Fmax = 4 .19 eV/Å) but inflates within-target electronic spread σin from 0 .439 to 0 .534 eV, cutting hit count from 620 down to 526. Restricting 8Legacy Frozen SFT Legacy Margin+GRPO1024 Loom Stage 0 (LoRA+CFG) Loom Stage 1 (Hindsight) Loom v1.0 (GRPO-1024) Loom v1.1 (Guard+TopoGRPO) 0510 15 20 25 30 35 40   
+
+> End-to-End Hit Yield ±0.25 eV (%)
+> 20.7% 24.6% 26.2% 29.5% 34.6% 35.2%
+
+A. End-to-End Proposal Hit Yield (1,792 Proposals) 
+
+Legacy Frozen SFT Legacy Margin+GRPO1024 Loom Stage 0 (LoRA+CFG) Loom Stage 1 (Hindsight) Loom v1.0 (GRPO-1024) Loom v1.1 (Guard+TopoGRPO) 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 
+
+> Slope / Spread (eV)
+
+B. Calibration Slope & Concentration   
+
+> Calibration Slope (ideal = 1.0) Within-Target Spread σin (eV)
+
+Legacy Frozen SFT Legacy Margin+GRPO1024 Loom Stage 0 (LoRA+CFG) Loom Stage 1 (Hindsight) Loom v1.0 (GRPO-1024) Loom v1.1 (Guard+TopoGRPO) 0.4 0.6 0.8 1.0 1.2 1.4 
+
+> Conditional MAE vs Target (eV)
+
+C. Cross-Foundation Audit (No Reward Hacking) 
+
+> RewardOracle (Uni-Mol2 1.1B) MAE AuditOracle (Calibrated DPA-4) MAE
+
+Figure 2: Stagewise alignment progression on OE62 HOMO (1,792 proposals). (A) Total and zwitterion-clean hit yields within ±0.25 eV. (B) Conditional calibration slope and within-target dispersion σin after removing tanh conditioning compression. ( C) Isolated cross-foundation 
+
+AuditOracle MAE across alignment stages. 0 200 400 600 800 1000 1200 
+
+Disentangled GRPO Groups 
+
+17.5 20.0 22.5 25.0 27.5 30.0 32.5 35.0 
+
+> Proposal Hit Yield (%)
+
+A. Hit Yield Trajectory & Potential Hot-Swap 
+
+> All-Legal Hit Yield ±0.25 eV Zwitterion-Clean Hit Yield HyFF Hot-Swap (All-Legal) HyFF Hot-Swap (Clean)
+
+0 200 400 600 800 1000 1200 
+
+Disentangled GRPO Groups 
+
+0.4 0.6 0.8 1.0 1.2 1.4 1.6 
+
+> Conditional MAE vs Target (eV)
+
+B. Reward vs Independent Audit MAE 
+
+> RewardOracle (Uni-Mol2 1.1B) MAE AuditOracle (Post-Relax DPA-4) MAE AuditOracle (Zero-Step Raw) MAE HyFF Hot-Swap Audit MAE
+
+0 200 400 600 800 1000 1200 
+
+Disentangled GRPO Groups 
+
+25.0 27.5 30.0 32.5 35.0 37.5 40.0 42.5 45.0 
+
+> Exotic Formal-Charge Rate (%)
+
+C. Physics & Charge-Grammar Internalization    
+
+> Exotic Zwitterion Rate (%) Zero-Step Median Fmax (eV/Å) HyFF Exotic Charge (%) HyFF Fmax
+
+5.0 5.5 6.0 6.5 7.0 7.5 
+
+> Zero-Step Median  Fmax  (eV/Å)
+
+Figure 3: Anti-reward-hacking trajectory across 0–1,184 online GRPO groups and zero-code 
+
+PotentialSlot hot-swapping. (A) Total and clean hit yields vs. online RL budget. ( B) Blind 
+
+AuditOracle MAE vs. RewardOracle MAE. ( C) Exotic formal-charge rate, zero-step median Fmax ,and 512-group hot-swap comparison between DPA-4 and HyFF vivace .Table 3: Ablation of spatial scale decoupling versus coupled coordinate reinforcement learning on 
+
+OE62 HOMO (1 ,792 raw point-cloud proposals). Ablation Arm Hits (Clean) 3D Legal Exotic Q σin (eV) Median Fmax (eV/Å) RMSD Kabsch (Å) Post-Relax Audit MAE 
+
+v1.0 Baseline (no guard, frozen XYZ ) 620 (449) 80.47% 25.7% 0.439 5.09 0.0613 0.757 + Zero-shot 3D geometric guard + tree CFG 622 (444) 81.75% 25.5% 0.436 5.12 0.0586 0.811 + Detached 0 .01 Å XYZ equilibrium distillation 625 (450) 81.81% 25.8% 0.427 5.19 0.0581 0.825 
+
+Stage 2.5A (Guard + TopoGRPO , coarse tokens only) 631 (451) 84.60% 25.3% 0.471 5.10 0.0559 0.744 Stage 2.5A + 2.5B (cascaded decoupled) 615 (447) 85.38% 26.1% 0.475 5.18 0.0533 0.903 Control: Coupled RL (XYZ in policy + online distill) 526 (402) 88.62% 17.2% 0.534 4.19 0.0495 0.786 
+
+RMSD Kabsch measures all-atom conformational displacement after 20-step DPA-4 relaxation. 
+
+policy gradients to coarse tokens in Stage 2.5A preserves peak hit accuracy (631 hits, 0 .744 eV Audit 
+
+MAE), while detached Stage 2.5B coordinate distillation lowers RMSD Kabsch to 0 .0533 Å and raises raw legality to 85 .38%. 
+
+4.3 Multi-Property Reachability and Quantum Anchor Validation 
+
+Conditioning a single unified checkpoint on [HOMO , LUMO] with missingness masks supports both marginal and joint orbital design. On marginal LUMO generation (1 ,792 proposals), incorporating a 40-step DPA-4 equilibrium pool and 3D coordination guards lifts raw legality from 75 .3% to 87 .33%, 9−9 −8 −7 −6 −5             
+
+> Requested HOMO Target t(eV)
+> −9
+> −8
+> −7
+> −6
+> −5
+> Achieved HOMO (eV)
+> A. 1D HOMO Calibration (1:1 Equal Scale)
+> Ideal slope = 1 ( μ=t)Total spread ± σtotal (t) (Gen + Cal) Generator spread ± σgen (t)GP Posterior Mean  ̂ μgen (t)Sampled 3D cohort means Trusted zone bounds
+> −9−8−7−6−5
+> Requested HOMO Target t(eV)
+> 010 20 30 40 50
+> Clean Hit Probability / Scaled Prior (%)
+> B. HOMO Reachability & Source Prior Density
+> Trusted Reachable [-8.85, -5.77] eV Source Prior Density (scaled KDE) Clean+Relaxed Hit Yield Phit (±0.25 eV) Calibrated Hit Probability (with σcal )
+
+Figure 4: Univariate 1D HOMO heteroscedastic GPAtlas . (A) Equal-scale reachability calibration across [ −9.5, −4.5] eV showing achieved mean ˆ μgen (t), generator spread ±σgen (t), and total calibrated spread ±σtotal (t). ( B) Surrogate vs. calibrated hit probability across the trusted reachable interval [−8.85 , −5.77] eV juxtaposed against the OE62 source prior density. lowers exotic charges from 27 .1% to 16 .2%, reduces median zero-step Fmax from 5 .04 to 3 .79 eV/Å, achieves 94 .1% relaxation graph preservation (RMSD Kabsch = 0 .0469 Å), and reaches unit calibration slope (1 .002). Figures 4 and 5 map the 1D and 2D heteroscedastic GPAtlas over 1 ,764 relaxed, clean molecules across a 7 × 7 (HOMO , LUMO) grid. In 1D (Figure 4), posterior conditional mean ˆ μgen (t) tracks the diagonal across the trusted reachable window [ −8.85 , −5.77] eV before saturating against the 
+
+OE62 prior ceiling above −5.77 eV. In 2D (Figure 5), joint clean yield peaks at 22 .0% with drift vectors pulling extreme queries toward dense semiconductor space, while empirical cross-foundation disagreement σcal,2D rises smoothly from 0 .83 eV in data-rich wide-gap cells to 1 .14 eV in narrow-gap donor–acceptor corners. 
+
+Stratified Quantum Anchor Verification. To verify that cross-oracle disagreement hotspots in Figure 5 reflect genuine quantum-mechanical surrogate breakdown rather than noise, we sampled 80 unique DPA-4 -relaxed clean molecules stratified across the 8 lowest-divergence cells (cal. RMSE 2D = 0 .620–0 .764 eV, n = 40) and 8 highest-divergence cells (1 .239–1 .434 eV, n = 40), running live GPU4PySCF [22, 23] single-point PBE0/def2-TZVP/DF calculations alongside full 
+
+PBE-D3BJ/def2-TZVP/DF geometry optimizations on 16 cell representatives (Table 4). Pre-stabilization with DPA-4 enables 80 /80 (100 .0%) single-point DIIS convergence with zero Newton fallbacks and 16 /16 (100 .0%) full DFT relaxation convergence, preserving covalent bond graphs in 15 /16 (93 .75%) cases at 0 .0540 Å median heavy-atom Kabsch RMSD. Against true PBE0 ,calibrated DPA-4 tracks orbital energies tightly (0 .1893 eV HOMO MAE, r = 0 .9822; 0 .2879 eV LUMO 
+
+MAE, r = 0 .9755), whereas frozen Uni-Mol2 drifts by 3–4 × (0 .7235 /0.8677 eV). Moving from low-divergence to high-divergence atlas cells triggers a +78 .0% jump in Uni-Mol2 PBE0 HOMO MAE (0 .5205 → 0.9265 eV) and drops Spearman rank correlation from 0 .7964 to 0 .4914, confirming that 
+
+GPAtlas pinpoints true quantum-chemical blindspots. 10 −8.0 −7.5 −7.0 −6.5 −6.0 −5.5 
+
+> Requested HOMO (eV)
+> −3.0
+> −2.5
+> −2.0
+> −1.5
+> −1.0
+> −0.5 0.0
+> Requested LUMO (eV)
+
+A. Joint Clean Hit Yield (%) & Generative Drift Field         
+
+> Source Prior Density Generative Drift  ̂ μ(t)−t
+> −8.0 −7.5 −7.0 −6.5 −6.0 −5.5
+> Requested HOMO (eV)
+> −3.0
+> −2.5
+> −2.0
+> −1.5
+> −1.0
+> −0.5 0.0
+> Requested LUMO (eV)
+
+B. Predictor Calibration Uncertainty σcal, 2D (eV) 
+
+> 1.2% 1.9% 2.6% 3.3%
+> Calibrated Hit Prob (%) Audited 2D Grid Cells
+> 036912 15 18 21
+> Clean+Relaxed Hit Yield (%)
+> 0.83 0.87 0.91 0.94 0.98 1.02 1.06 1.10 1.14
+> Calibration Uncertainty  σcal, 2D  (eV)
+
+Figure 5: Orthogonal 2D (HOMO , LUMO ) reachability and cross-foundation uncertainty atlas ( 49 cells, 1,764 clean molecules). (A) Joint clean hit yield surface with OE62 source density contours and generative drift vectors ˆ μ(t) − t. ( B) Empirical cross-foundation disagreement surface 
+
+σcal,2D (tH, t L) between Uni-Mol2 and calibrated DPA-4 .Table 4: Stratified 2D (HOMO , LUMO) GPAtlas verification against live PBE0/def2-TZVP/DF single-point and PBE-D3BJ/def2-TZVP/DF geometry-optimization benchmarks. 
+
+Cohort / Stratum Oracle 2D MAE (eV) HOMO MAE / RMSE HOMO r/ρ LUMO MAE / RMSE LUMO r/ρ 
+
+Overall ( n = 80, SCF 100%) DPA-4 0.2386 0.1893 /0.2497 0.9822 /0.9767 0.2879 /0.4005 0.9755 /0.9712 Emp. diff 0 .8133 eV Uni-Mol2 0.7956 0.7235 /1.0279 0.7110 /0.7292 0.8677 /1.1631 0.7449 /0.8120 Low-Divergence ( n = 40) DPA-4 0.2011 0.1498 /0.2038 0.9798 /0.9702 0.2523 /0.3542 0.9787 /0.9341 Emp. diff 0 .7624 eV Uni-Mol2 0.7639 0.5205 /0.7209 0.7569 /0.7964 1.0073 /1.3140 0.6578 /0.8139 High-Divergence ( n = 40) DPA-4 0.2761 0.2288 /0.2883 0.9778 /0.9728 0.3235 /0.4420 0.9661 /0.9722 Emp. diff 0 .8641 eV Uni-Mol2 0.8273 0.9265 /1.2624 0.5573 /0.4914 0.7281 /0.9895 0.7751 /0.7587 
+
+Full PBE-D3BJ/def2-TZVP Relaxation ( n = 16 , 1/cell): 16 /16 (100 .0%) converged; 15 /16 (93 .75%) graph preserved; heavy Kabsch RMSD 0 .0540 Å median (0 .1578 Å mean); all-atom RMSD 0 .1582 Å median (0 .2698 Å mean); adiabatic shift 0 .3056 /0.1785 eV. 
+
+Single-point calculations use def2-universal-jkfit , grid level 3, and SCF convergence threshold 10 −8 Ha (5 molecules per cell across 8 low-divergence and 8 high-divergence atlas cells). 
+
+Table 5: Comparison of Raw Point-Cloud and Valence-Reconciled evaluation views under zero-retrain synthesizable weaving (SA_Score ≤ 3.5 and SMARTS = 0) across 1 ,792 OE62 HOMO proposals. Policy Checkpoint Evaluation View 3D Legal Exotic Q Median SA ( ↓) Constr. Met Median Fmax Synth. Clean Hits Blind Audit Hits Audit −Reward Gap Pre-Align v1.1 Raw Point-Cloud 81.92% (1468) 25.75% 4.87 21.05% 5.07 118 (6.58%) 250 (13.95%) 0.655 eV Pre-Align v1.1 Valence-Reconciled 89.23% (1599) 0.00% 4.70 20.95% 5.89 127 (7.09%) 292 (16.29%) 0.555 eV                   
+
+> Loom v2.0 Raw Point-Cloud 95.20% (1706) 8.26% 3.04 58.32% 1.79 184 (10.27%) 338 (18.86%) 0.190 eV Loom v2.0 Valence-Reconciled 98.49% (1765) 0.00% 3.04 58.87% 1.91 196 (10.94%) 360 (20.09%) 0.143 eV
+
+Valence-Reconciled locks all heavy-atom coordinates identically (max RMSD heavy = 0 .0000 Å). Audit −Reward Gap 
+
+measures |MAE Audit − MAE Reward |.
+
+4.4 Synthesizable Design and Valence Grounding 
+
+To test zero-retrain composition of frozen external predictors with medicinal/materials chemistry rules, we mounted frozen Uni-Mol2 alongside declarative inequality constraints (SA_Score ≤ 3.5hard gate, reactive SMARTS = 0 hard gate, and MolWt ≤ 550 Da soft margin) and the isolated 
+
+DPA-4 blind auditor. Table 5 and Figure 6 compare Raw Point-Cloud and Valence-Reconciled views across 1 ,792 proposals. Three findings stand out from Table 5. First, even without post-processing ( Raw Point-Cloud ), source-side Track A raises 3D legality from 81 .92% to 95 .20%, reduces disconnected skeletons from 11 v1.1 Ref (Raw) v2.0 Guard (Raw) v2.0 Aligned (Raw) v2.0 Guard (+Reconciler) v2.0 Aligned (+Reconciler) 0510 15 20 25 30             
+
+> Exotic Formal-Charge Rate among Legal (%)
+> 25.7% 25.7% 8.3% 0.00% 0.00%
+> A. Dual-Track Zwitterion Elimination
+> v2.0 Target Ceiling (< 1.0%)
+> Pre-v2 (Raw) Aligned-v2 (Raw) Pre-v2 (Reconciled) Aligned-v2 (Reconciled) 020 40 60 80 100 120
+> Percentage (%)  81.9% 95.2% 89.2% 98.5% 21.0% 58.3% 21.0% 58.9%
+> B. Legality & Declarative Synthesizability Gate
+> 3D Covalent Legality (%) Constraints Met (SA ≤3.5 & Clean) (%)
+> Pre-v2 (Raw) Aligned-v2 (Raw) Pre-v2 (Reconciled) Aligned-v2 (Reconciled) 0510 15 20 25
+> End-to-End Yield over 1,792 Proposals (%)
+> 14.0% 18.9% 16.3% 20.1% 6.6% 10.3% 7.1% 10.9%
+> C. Multi-Asset Synthesizable & Blind Audit Yield
+> Blind DPA-4 Audit Hit Yield (%) Synthesizable Clean Hit Yield (SA ≤3.5) (%)
+
+Figure 6: Synthesizable multi-asset weaving and dual-track valence grounding ( 1,792 
+
+proposals). (A) Exotic formal-charge rates before and after Track A and Track B grounding. ( B)Covalent 3D legality and multi-constraint satisfaction (SA_Score ≤ 3.5, SMARTS = 0, zero exotic charge). ( C) Synthesizable clean hit yield, blind DPA-4 audit hits, and collapse of the Audit –Reward 
+
+MAE gap. 110 to 18 and over-coordinated atoms from 66 to 5, lifts natively clean raw molecules from 1 ,090 to 1,565, and cuts raw exotic charges 3 .1× (25 .75% → 8.26%). Track B then resolves the remaining 200 boundary cases (60 peripheral-H count mismatches and 140 neutral Lewis reassignments) at exact 0 .0000 Å heavy-atom RMSD, reaching 98 .49% legality and 0 .00% exotic charges. Second, declarative synthesizability constraints suppress cross-foundation reward hacking: unconstrained 
+
+v1.1 exploited strained polycyclic cages (median SA = 4 .87, Fmax = 5 .07 eV/Å), incurring a 0 .655 eV 
+
+Audit –Reward MAE gap. Enforcing SA_Score ≤ 3.5 shifts generation onto unstrained conjugated scaffolds (median SA = 3 .04, Fmax = 1 .79–1 .91 eV/Å), expanding synthesizable clean hits by +66 .1% (118 → 196, with 137 unique and 120 novel molecular graphs), lifting blind DPA-4 hits by +44 .0% (250 → 360), and compressing the Audit –Reward gap 4 .6× to 0 .143 eV. Third, restricting replay admission to SA ≤ 3.5 (25 .5% of the unconstrained pool) preserves unit calibration slope (1 .028) while exposing a genuine −0.43 eV chemical Pareto trade-off across sparse multi-objective conjugated regions [5], as shallow-HOMO (−5.85 eV) strong electron donors predominantly require fused heteroaromatic rings with SA > 3.8. 
+
+4.5 Closed-Loop Recursive Self-Improvement 
+
+We next evaluate the four-quadrant RSI flywheel in a strict four-way segregated industrial blindspot protocol (1 ,792 proposals per round): (i) a 5-fold enterprise QSAR ensemble wrapped in ResidualCalibratedAsset is trained exclusively on 3 ,086 molecules with HOMO > −6.92 eV, leaving deep electron acceptors (HOMO ≤ − 6.92 eV, covering P10 = −7.45 eV) as a zero-data OOD blindspot guarded only by single_oracle_ad auditing and SA_Score ≤ 3.8 ( τcal = 0 .35 eV); (ii) an isolated external PBE0/def2-TZVP pool (73 deep-HOMO structures) supplies authentic DFT labels only when queried by OuterRSIAcquisition ; (iii) 73 untouched deep-HOMO DFT molecules form a blind calibration test set; and (iv) the isolated DPA-4 AuditOracle scores all generated 3D proposals across mid-range ( P35 –P90 ) and deep-blindspot ( P10 –P25 ) quantiles. Table 6 and Figure 7 verify every link of the causal self-improvement chain: • Round 0 (Diagnosis and Gatekeeper Routing): RSIDiagnoser labels the extreme 
+
+−8.55 eV probe as PRIOR_CEILING (ρsrc = 0 .013, pull bias +2 .06 eV) and P10 = −7.45 eV as 
+
+OUTER_BLINDSPOT (σcal = 0 .490 eV > 0.35 eV), locking both to 0% RL weight and routing 
+
+recommend_target(-7.446) to rerouted_warning (P cal hit = 5 .6%). 12 Table 6: Two-round closed-loop RSI progression across 1 ,792 proposals per round under an enterprise QSAR blindspot (HOMO ≤ − 6.92 eV withheld from base predictor training, τcal = 0 .35 eV). RSI Stage Grid Zone Counts P10 σcal 3D Legal Raw Exotic Q Constr. Met Mid-Zone Audit Deep-Zone Audit Total Blind Audit                                                          
+
+> (Conv/Inner/Blind/Ceil) (−7.45 eV) (Raw /Rec )(Rec = 0%) (SA ≤3.8) (P35 –P90 )(P10 –P25 )Clean Hits / 1792
+> Round 0 (Initial Diagnosis) 0 / 6 / 1 / 1 0.490 eV 66.0% / 76.1% 38.88% 13.27% 2.11% 4.88% 52 (2.90%) Round 1A (Inner RSI Only, 0 DFT) 3 / 3 / 1 / 1 0.483 eV 94.9% / 98.4% 7.35% 57.06% 8.59% (4 .07 ×)5.47% 138 (7.70%, 2.65 ×)Round 1B (64 DFT + Zero-Retrain Cal) 2 / 5 / 0 / 1 0.291 eV Untouched Blind Deep-DFT Test ( n= 73 ) MAE: 0.990 →0.655 eV ( −33 .8% ,0base weights modified) Unlocks P10 –P25
+> Round 2 (Unlocked Inner RSI) 3 / 4 / 0 / 1 0.285 eV 97.4% / 99.3% 3.61% 75.04% 14.69% (6 .96 ×)8.01% (+64 .1%) 229 (12.78%, 4.40 ×)
+
+Rightmost three columns report strictly blind DPA-4 AuditOracle hit rates on valence-clean, constraint-satisfying (SA_Score ≤ 3.8) 3D molecules. −8.5 −8.0 −7.5 −7.0 −6.5 −6.0                
+
+> Requested HOMO Target t(eV)
+> 0.15 0.20 0.25 0.30 0.35 0.40 0.45 0.50 0.55
+> Calibration Uncertainty  σcal (t) (eV)
+> Blind DFT Deep-Test MAE: 0.990 →0.655 eV (-33.8%) (0 Base Weights Retrained)
+> A. Zero-Retrain Blindspot Calibration
+> Historical Blindspot ( t≤ − 6.92 eV) Round 0 Uncalibrated σcal (t)Post-Outer-RSI Calibrated σcal (t)Round 2 Final σcal (t)RSI Trust Cap ( σcap = 0.35 eV)
+> R0 Initial R1A Inner RSI R1B Post-DFT Cal R2 Final RSI 0246810
+> Evaluated Grid Intervals (Count)
+> 1111116354323
+> B. Causal Weak-Zone State Unlocking
+> Prior Ceiling Outer Blindspot (RL=0%) Inner Underexplored Converged
+> Round 0 (Stage 1 Init) Round 1A (Inner RSI Only) Round 2 (Outer DFT + Inner RSI) 0.0 2.5 5.0 7.5 10.0 12.5 15.0 17.5
+> Blind Audit Constrained Clean Hit Yield (%)
+> 2.9% 7.7% 12.8% 2.1% 8.6% 14.7% 4.9% 5.5% 8.0%
+> C. Blind AuditOracle Progression (1,792 Proposals)
+> All Quantiles (Blind DPA-4) Mid Zone ( P35 –P90 )Deep Blindspot ( P10 –P25 )
+
+Figure 7: Two-round physics-grounded RSI closed loop. (A) Epistemic uncertainty σcal (t)before and after zero-retrain residual calibration on 64 outer-loop DFT acquisitions. ( B) Diagnostic state counts across rounds showing blindspot protection in Round 1A and unlocking in Round 1B. (C) Blind DPA-4 AuditOracle constrained clean hit yields across mid-range and deep-blindspot targets. • Round 1A (Zero-DFT Inner Alignment): Concentrating curriculum updates on the 6 trusted 
+
+INNER_UNDEREXPLORED bins lifts mid-zone blind-audited clean hits 4 .07 × (2 .11% → 8.59%), graduating 3 bins to CONVERGED while leaving the frozen blindspot uncorrupted (4 .88% → 5.47%). • Round 1B (Outer Acquisition and Zero-Retrain Calibration): OuterRSIAcquisition 
+
+exports 64 clean, low-strain candidates spanning 12 Murcko scaffolds (¯ σcal = 0 .453 eV, uncali-brated MAE = 1 .187 eV). Updating ResidualCalibratedAsset with 0 base-predictor weight edits cuts MAE on the untouched n = 73 blind deep-DFT test set by 33 .8% (0 .990 → 0.655 eV), contracts σcal (−7.45 eV) to 0 .291 eV, and clears OUTER_BLINDSPOT (1 → 0). • Round 2 (Unlocked Inner Alignment): With deep acceptors unlocked, Round 2 boosts deep-zone blind-audited clean yield to 8 .01% (+64 .1% over Round 0; deep Audit MAE 1 .030 →
+
+0.955 eV), drives mid-zone yield to 14 .69% (6 .96 ×), and reaches 229 /1,792 (12 .78%, 4 .40 ×)total blind clean hits at 97 .38% raw / 99 .27% reconciled legality, 3 .61% raw exotic charge, and 0.93 eV/Å median Fmax . Re-querying recommend_target(-7.446) transitions automatically to 
+
+trusted (P cal hit = 44 .85%). 
+
+Live GPU4PySCF PBE0/def2-TZVP Outer-Loop Validation. Replacing held-out pool lookup with on-the-fly quantum calculations directly on newly generated structures, we relaxed the 64 
+
+OuterRSIAcquisition blindspot conformers for 25 DPA-4 steps and executed live GPU4PySCF PBE0/def2-TZVP/DF single points paired with uniform 20% anchor replay across all previously trusted quantiles. All 64 /64 (100 .0%) generated conformers converged in 70 .54 s total (0 .926 s/mol on one A800 GPU; uncalibrated batch error was 1 .257 eV). Zero-retrain residual calibration cuts untouched n = 73 blind deep-DFT test MAE from 0 .990 to 0 .823 eV ( −16 .9%) and clears 
+
+OUTER_BLINDSPOT (1 → 0). Across Round 0 → Round 1A → Round 2, calibration slope recovers 13 from 0 .322 → 0.332 → 1.037, deep-zone blind clean yield surges 8 .17 × (1 .17% → 9.57%), total blind clean hits grow 9 .65 × (23 → 151 → 222 /1,792), and uniform trusted-quantile anchor replay cuts shallow-tail ( −5.85 eV) mean drift by 80% ( −6.86 → − 6.055 eV). 
+
+4.6 Multi-Property Conditional Generation on QM9 
+
+To evaluate portability outside OE62 and test generator-agnostic critic scaling, we benchmarked 
+
+Loom initialized from unconditional Uni-3DAR (qm9.pt ) [10] alongside official PropMolFlow [8] checkpoints on the disjoint 50k /50k QM9 split [8, 27] (44 ,453 train and 1 ,500 dev conformers from 
+
+train_rQM_v0 , verified at 0 overlap with the 50 ,000-molecule gvp_rQM_v0 evaluator split). All hindsight relabeling, RL rewards, dev sweeps, and test-time Best-of-M (M ∈ { 1, 2, 4, 8, 16 })selections use exclusively an internal Uni-Mol [11] surrogate trained strictly on train_rQM_v0 
+
+(214 .25 s), scoring only the final selected molecule per target ( N = 1 ,000/property) once on frozen 
+
+PropMolFlow GVPRegressor oracles on a single A800 GPU (Table 7). We compare four Loom adaptation regimes under matched tree-annealed CFG and Track A coordination guards: (i) one unified scalar-only K = 6 SFT checkpoint (31 .60M trainable parameters, 0.968 GPU-h total); (ii) six dedicated K = 1 SFT checkpoints (3 .076 GPU-h total); (iii) six K = 1 Full checkpoints adding Hindsight and Stage 2.5A TopoGRPO (4 .500 GPU-h total); and (iv) Scheme 2 , six covariate-matched ( t, N atoms ) checkpoints (6 .309 GPU-h Full) in a canonical polarity-aligned inertial PCA frame matching EDM /GeoLDM /PropMolFlow ’s ( t, N atoms ) conditioning, alongside our upgraded full-SO(3) Loom [ MolGPAO ] unified K = 6 engine (0 .66 GPU-h total compute [18]). Direct A800 
+
+auditing of all six official PropMolFlow checkpoints (155 .97 GPU-h total) confirms 28 .73 mol/s single-shot throughput (100 ODE steps), 95 .0%–98 .9% native sanitization, and 96 .1%–98 .5% coordinate-reconciled legality with 0 .00% exotic charges. Three findings emerge across single-shot ( M = 1) and critic-guided ( M = 1 → 16) regimes: 1. Covariate Parity and Polarity Alignment ( M = 1 ): Moving from 1 × K = 6 SFT to 6×K = 1 SFT lowers single-shot raw MAE on 5 /6 tasks ( α : 5 .43 → 4.33 Bohr 3), while Scheme 2 
+
+shrinks atom-count error 3 × (|∆N | : 3 .12 → 0.98 raw), cuts extensive Cv MAE by −23 .2% (3 .114 → 2.390 reconciled), and lifts single-shot dipole μ correlation 3 .9× (r : 0 .076 → 0.298) by removing rotational frame smearing, though single-pass discrete octree sampling (80 .3–92 .6 mol/s) retains wider single-sample spread than 100-step continuous ODE integration. 2. High-Throughput Critic-Guided Weaving ( M = 1 → 16 ): Activating Loom ’s zero-leakage CriticBus and ValenceReconciler cuts error by 55%–70% with 100 .0% closed-shell legality and 0 .00% exotic charges at M ≥ 8. With zero retraining on the 0 .97 GPU-h unified 1 × K = 6 checkpoint ( Scheme 1 ), M = 4 (21 .44 mol/s, matching PropMolFlow M = 1 wall-clock speed) surpasses EDM and GeoLDM on ∆ ε, εHOMO , εLUMO , and μ; at M = 16 (5 .36 mol/s, 161 × less training compute than PropMolFlow ), it outperforms single-shot PropMolFlow on ∆ ε
+
+(374 .63 meV), εHOMO (199 .19 meV), and μ (0 .4740 D). Scheme 2 (6 .31 GPU-h) further lowers ∆ε to 358 .16 meV and cuts extensive Cv MAE by −31 .2% to 1 .2619 cal/mol · K. 3. Generator-Agnostic Synergy and Full-SO (3) MolGPAO Upgrade: Mounting the exact same zero-leakage Uni-Mol critic and ValenceReconciler onto PropMolFlow cuts its own errors by 59%–75% across M = 1 → 16, driving every property to the GVP holdout noise floor (r = 0 .968–0 .998) at 100 .0% legality. Replacing raw Uni-3DAR with full-SO(3) MolGPAO 
+
+(0 .66 GPU-h, 235 × less compute than PropMolFlow ) accelerates M = 1 output to 121 .22 mol/s (4 .2× faster than PropMolFlow ) and reaches μ = 0 .4171 D, εLUMO = 329 .21 meV, εHOMO =206 .61 meV, and ∆ ε = 390 .09 meV at M = 16 with 100 .0% legality and 0 .00% exotic charges. 14 Table 7: Six-property conditional generation and zero-leakage Best-of-M benchmark on the disjoint 50k /50k QM9 split ( N = 1 ,000 targets per property, single NVIDIA A800-80GB ). 
+
+Method / Weaving Protocol # M α ∆ε εHOMO εLUMO μ Cv Legal / Exotic Q Train Eff. Out 
+
+(Bohr 3) (meV) (meV) (meV) (D) (cal/mol · K) (%) (mol/s | GPU-h) (mol/s) GVP Oracle Lower-Bound ( n = 973) — — 0.5544 190 .08 83 .78 135 .89 0.1422 0.1726 94 .9 → 97 .3 / — — —Random Target Baseline — — 9.3116 1423 .78 653 .09 1481 .53 1.5177 4.5040 — — —EDM (published) [6] 6 1 2.76 655 .0 356 .0 584 .0 1.111 1.101 —† — —GeoLDM (published) [7] 6 1 2.37 587 .0 340 .0 522 .0 1.108 1.025 —† — —PropMolFlow (published) [8] 6 1 1.3115 390 .98 253 .99 314 .52 0.6202 0.6259 —† — —PropMolFlow (A800 Native audit) 6 1 1.2688 367 .22 256 .43 322 .82 0.6189 0.6004 95 .0–98 .9 / ≤ 1.11 996 .25 | 155 .97 28 .73 PropMolFlow (Coord Reconciled) 6 1 1.4414 410 .57 262 .17 336 .61 0.6526 0.6259 96 .1–98 .5 / 0.00 996 .25 | 155 .97 28 .11 PropMolFlow + Loom Critic (Native) 6 4 0.6511 188 .43 114 .86 143 .28 0.2498 0.2713 100.0 / ≤ 0.10 996 .25 | 155 .97 7.22 PropMolFlow + Loom Critic (Native) 6 8 0.5148 162 .75 91 .08 121 .70 0.1855 0.2092 100.0 / 0.00 996 .25 | 155 .97 3.60 PropMolFlow + Loom Critic (Native) 6 16 0.4566 145.92 79.42 113.40 0.1587 0.1771 100.0 / 0.00 996 .25 | 155 .97 1.80 PropMolFlow + Loom Critic (Coord-Rec) 6 16 0.5323 163 .03 81 .56 122 .82 0.1630 0.2083 100.0 / 0.00 996 .25 | 155 .97 1.75 
+
+Loom ( K = 6 SFT, Raw / Rec) 1 1 5.43 /5.66 1089 /1074 571 .3/532 .1 1100 /1054 1.719 /1.590 2.933 /3.114 85 .7–89 .1 / 0.00 220 .27 | 0.97 84 .70 
+
+Loom ( K = 1 SFT, Raw / Rec) 6 1 4.33 /4.90 1147 /1094 522 .2/509 .0 1073 /1063 1.644 /1.523 2.460 /2.838 74 .0–86 .0 / 0.00 194 .18 | 3.08 60 .21 
+
+Loom ( K = 1 Full, Raw / Rec) 6 1 5.28 /5.50 1318 /1198 597 .9/527 .3 1105 /1093 1.815 /1.809 2.669 /2.866 80 .6–95 .8 / 0.00 195 .79 | 4.50 92.63 Loom S2 ( [t, N ] PCA, Raw / Rec) 6 1 4.91 /5.15 1037 /1085 516 .7/507 .1 1118 /1093 1.624 /1.514 2.064 /2.390 84 .4–91 .1 / 0.00 207 .52 | 6.31 80 .33 
+
+Loom S1 ( K = 6 SFT, Rec) 1 4 3.6900 602 .05 289 .92 543 .32 0.7218 2.1888 99 .5–100 / 0.00 220 .27 | 0.97 21 .44 
+
+Loom S1 ( K = 6 SFT, Rec) 1 8 3.4664 449 .25 221 .65 407 .04 0.5601 2.0075 100.0 / 0.00 220 .27 | 0.97 10 .71 
+
+Loom S1 ( K = 6 SFT, Rec, t-only) 1 16 3.0801 374 .63 199 .19 341 .31 0.4740 1.8972 100.0 / 0.00 220 .27 | 0.97 5.36 
+
+Loom S1 ( K = 6 SFT, Rec, t + N ) 1 16 2.9810 388 .67 205 .64 364 .78 0.5051 1.8332 100.0 / 0.00 220 .27 | 0.97 5.36 
+
+Loom S2 ( [t, N ] PCA, Rec) 6 4 3.7355 574 .99 285 .56 573 .43 0.8027 1.5811 99 .1–100 / 0.00 207 .52 | 6.31 21 .00 
+
+Loom S2 ( [t, N ] PCA, Rec) 6 8 3.2677 431 .34 229 .50 442 .24 0.6303 1.3643 99 .9–100 / 0.00 207 .52 | 6.31 10 .63 
+
+Loom S2 ( [t, N ] PCA, Raw) 6 16 2.7457 348 .85 216 .30 389 .34 0.6216 1.1496 99 .5–100 / ≤ 0.40 207 .52 | 6.31 5.31 
+
+Loom S2 ( [t, N ] PCA, Rec) 6 16 3.0671 358 .16 204 .34 380 .21 0.5434 1.2619 100.0 / 0.00 207 .52 | 6.31 5.31 
+
+Loom [MolGPAO ( K = 6 )] 1 1 6.2547 1201 .4 525 .26 1192 .0 1.5491 3.6233 86 .5–89 .5 / 0.00 231 .7 | 0.66 121.22 Loom [MolGPAO ( K = 6 )] 1 4 4.8611 525 .75 256 .24 450 .55 0.6356 2.7540 100.0 / 0.00 231 .7 | 0.66 15 .37 
+
+Loom [MolGPAO ( K = 6 )] 1 8 4.7729 411 .03 218 .51 350 .98 0.5207 2.5237 100.0 / 0.00 231 .7 | 0.66 8.13 
+
+Loom [MolGPAO ( K = 6 )] 1 16 4.5797 390 .09 206 .61 329 .21 0.4171 2.2567 100.0 / 0.00 231 .7 | 0.66 4.13 
+
+All M > 1 selections rank candidates exclusively with the train_rQM_v0 Uni-Mol surrogate (0 overlap with 
+
+gvp_rQM_v0 ) before single Top-1 evaluation on frozen GVPRegressor oracles; Eff. Out includes reconciliation and surrogate scoring at steady-state batch 250 ( Loom ) or max batch 128 ( PropMolFlow ). Single-shot M = 1 “Raw / Rec” rows display reconciled legality (0 .00% exotic Q); raw M = 1 legality is 64 .4–69 .6% ( K = 6), 50 .2–64 .4% ( K = 1 SFT), 56 .5–87 .8% ( K = 1 Full), and 67 .5–78 .8% (S2). †Published EDM/GeoLDM tables omit RDKit sanitization, formal charges, and A800 timings. 
+
+4.7 Cross-Paradigm Scaling on OE62 
+
+Unlike small ≤ 29-atom QM9 organics, OE62 semiconductors reach 80 atoms across 12 elements under joint electronic ( |ˆyHOMO − t| ≤ 0.25 eV) and synthetic accessibility (SA_Score ≤ 3.5, SMARTS = 0) constraints. When candidate atom counts are resampled freely across M draws, Best-of-M cherry-picks smaller scaffolds (37 .5 → 30 .0 mean atoms at M = 8) that satisfy SA ≤ 3.5 more easily. To eliminate size confounds and platform-calibration asymmetries on uncontended A800-80GB GPUs with zero inference-time MLIP calls, we held every prompt’s ( ti, N atoms ,i ) pair ( N = 1 ,792 prompts, 
+
+Natoms ,i ∈ [18 , 42], mean 30 .38 atoms) strictly fixed across M ∈ { 1, 2, 4, 8, 12 , 16 } and enforced identical 112-dev affine calibration, 29-D ResidualCalibratedAsset , Bayesian box-hit selection, blind audit_dpa4 scoring, and 42-prompt live PBE0/def2-TZVP/DF verification across all Loom 
+
+arms. We compare pre-onboarding PropMolFlow + Raw Critic [8] (3 .0 → 12 .0 → 52 .0 GPU-h), on-boarded Loom [ PMF + AWR ] (3 .12, 12 .12, and 52 .12 GPU-h, adding +0 .12 GPU-h online AWR ), and full-SO(3) Loom [ MolGPAO ] (2 .41 GPU-h total compute: 1 .16 h rank-64 LoRA SFT, 0 .15 h Hind-sight AWR , 0 .55 h TopoGRPO , 0 .03 h detached XYZ distillation, 0 .06 h PostTreeGraphRefiner , and 0.46 h TwoStageOctreeProcessCritic ). To summarize synthesizability, blind orbital accuracy, and zero-step mechanical quality without arbitrary weights, Figures 8–10 and Table 8 report the 3D Discovery Quality Index Q3D = 100 Gsynth 
+
+√
+
+Sorb Rphys (Fmax ) ∈ [0 , 100]. Five conclusions emerge from Table 8 and Figures 8–10: 1. Sparse Octree Weaving Surpasses 21 .6× Costlier Flow Matching: Under identical 
+
+LoomService calibration, 2 .41 GPU-h Loom [ MolGPAO ] beats 52 .12 GPU-h Loom [ PMF + AWR ]
+
+across M = 2 (41 .6% vs. 32 .9%), M = 4 (51 .3% vs. 45 .6%), M = 8 (59 .4% vs. 52 .3%, +7 .1 pp; 
+
+Q3D = 48 .7 vs. 34 .9, +40%; 50k-campaign cost 9 .57 vs. 58 .55 GPU-h), and M = 12 (62 .3% vs. 15 2 3 6 12 24 52 
+
+Task Post-Training / From-Scratch Compute (A800 GPU-hours, log) 
+
+10 20 30 40 50 60 
+
+> 3D Discovery Quality Index Q_3D (0-100)
+
+Loom [MolGPAO, M=8] (2.41h) Q_3D = 48.7 | 21.6x less train compute 
+
+Loom [PMF @ 52.12h + AWR, M=8] Q_3D = 34.9 (F_max = 2.90 eV/A) 
+
+A. Training Compute Scaling vs 3D Quality Index 
+
+Vanilla PropMolFlow [M=1, No Loom] PropMolFlow + Raw Critic [M=8] Loom [PMF + AWR, M=8] Loom [MolGPAO, M=4] (2.41h) Loom [MolGPAO, M=8] (2.41h) Loom [MolGPAO, M=16] (2.41h) 
+
+20 50 100 200 400 800 1600 
+
+Measured Wall-Clock Latency per 1,000 Prompts (A800 GPU-sec, log) 
+
+10 20 30 40 50 60 
+
+> 3D Discovery Quality Index Q_3D (0-100)
+
+M=1 (10.0) M=2 (33.8) M=4 (41.9) M=8 (48.7) M=12 (50.4) M=16 (48.3) 
+
+M=1 (13.8) M=2 (22.0) M=4 (30.5) M=8 (34.9) M=12 (38.6) M=16 (39.1) 
+
++13.8 pt (+40% Q_3D) 
+
+B. Standardized E ff ort Tiers: Joint Orbital & 3D Force Quality 
+
+PropMolFlow @ 3h + Raw Critic Loom [PMF @ 3.12h + AWR] PropMolFlow @ 12h + Raw Critic PropMolFlow @ 52h + Raw Critic Loom [PMF @ 52.12h + AWR] Loom [MolGPAO] (2.41h) 
+
+Vanilla PMF 52h [M=1] PMF 12h + Raw Critic [M=8] PMF 52h + Raw Critic [M=8] Loom [MolGPAO] 2.41h [M=4] Loom [PMF + AWR] 52.12h [M=8] Loom [MolGPAO] 2.41h [M=8] 
+
+020 40 60 80 
+
+> Live PBE0/def2-TZVP Synth-Clean Hit Yield (%)
+
+4.8% 42.9% 42.9% 35.7% 52.4% 64.3% 
+
++11.9 pp higher True PBE0 Hit & 6% lower PBE0 MAE (0.229 vs 0.243 eV) at 21.6x less training compute! 
+
+C. Ab Initio PBE0/def2-TZVP Veri fi cation (42 Prompts) 
+
+True PBE0 Synth-Clean Hit Yield (%) True PBE0 HOMO MAE (eV, lower is better) 
+
+0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 
+
+> Live PBE0/def2-TZVP HOMO MAE (eV, lower is better)
+
+0.550 eV 0.344 eV 0.361 eV 0.412 eV 0.243 eV 0.229 eV 
+
+Q_3D = 100 * G_synth * sqrt(S_orbital * R_phys(F_max)) combines synthesizability (SA <= 3.5), blind orbital accuracy, and zero-step 3D force equilibrium (Panels A-B: N = 1,792 matched 30.4-atom prompts; Panel C: live GPU4PySCF PBE0/def2-TZVP/DF). Figure 8: Cross-paradigm LoomService scaling (M ∈ {1, 2, 4, 8, 12 , 16 }) and live 
+
+PBE0/def2-TZVP verification on size-matched OE62 prompts ( N = 1 ,792 , mean 30 .4 atoms, zero inference-time MLIP). (A) Discovery quality Q3D vs. training compute (2 .41–52 .12 GPU-h). (B) Latency vs. Q3D across service tiers M = 1–16. (C) Unbiased 42-prompt GPU4PySCF PBE0/def2-TZVP hit yield and HOMO MAE. 20 30 40 50 60 
+
+Exact Requested Atom Count N (Total Heavy + H Atoms) 
+
+0250 500 750 1000 1250 1500 1750 2000 
+
+> Measured Latency per 1,000 Prompts (A800 GPU-sec)
+
+N=60 Sparse Octree Speedup: 1.7× faster (M=4 vs PMF M=8) 2.9× faster (M=1 vs PMF M=1) 
+
+A. Inference Latency Scaling: Sparse Octree vs Dense O(N²) ODE 
+
+Loom [MolGPAO, M=1] (2.41h) Loom [MolGPAO, M=4] (2.41h) Loom [MolGPAO, M=8] (2.41h) Vanilla PropMolFlow @ 52h [M=1, No Loom] PropMolFlow @ 52h + Raw Critic [M=8] Loom [PMF @ 52.12h + AWR, M=8] 
+
+20 30 40 50 60 
+
+Exact Requested Atom Count N (Total Heavy + H Atoms) 
+
+0.2 0.4 0.6 0.8 1.0 1.2 1.4 
+
+> Blind DPA-4 HOMO MAE (eV, lower is better)
+
+B. Blind Orbital Accuracy vs Molecular Size 
+
+Loom [MolGPAO, M=1] (2.41h) Loom [MolGPAO, M=4] (2.41h) Loom [MolGPAO, M=8] (2.41h) Vanilla PropMolFlow @ 52h [M=1, No Loom] PropMolFlow @ 52h + Raw Critic [M=8] Loom [PMF @ 52.12h + AWR, M=8] 
+
+20 30 40 50 60 
+
+Exact Requested Atom Count N (Total Heavy + H Atoms) 
+
+010 20 30 40 50 60 70 80 
+
+> Blind DPA-4 Synth-Clean Hit Yield (%)
+
+Large-Sca ff old Lead (N=40..60): N=40: 50.7% vs 35.4% N=50: 27.5% vs 18.9% N=60: 14.3% vs 5.4% (2.7×) 
+
+C. Synthesizable Clean Hit Yield (SA ≤ 3.5) vs Molecular Size 
+
+Loom [MolGPAO, M=1] (2.41h) Loom [MolGPAO, M=4] (2.41h) Loom [MolGPAO, M=8] (2.41h) Vanilla PropMolFlow @ 52h [M=1, No Loom] PropMolFlow @ 52h + Raw Critic [M=8] Loom [PMF @ 52.12h + AWR, M=8] 
+
+Controlled Fixed-Size OE62 Benchmark (280 prompts = 7 HOMO quantiles × 40 per exact atom count N ∈ {20, 30, 40, 50, 60}; identical N held fi xed across all M ∈ {1, 4, 8} candidates on single uncontended NVIDIA A800-SXM4-80GB with Fair TF32). 
+
+Figure 9: Controlled molecular-size scaling across exact atom budgets N ∈{20 , 30 , 40 , 50 , 60 } on OE62 (280 fixed-size prompts per bucket). (A) Latency per 1 ,000 prompts comparing sparse octree decoding against dense O(N 2) flow matching. ( B) Blind DPA-4 HOMO MAE vs. N . ( C) Blind synthesizable clean hit yield (SA_Score ≤ 3.5) vs. N .Outer M=4 (No Tree, No Re fi ner) Outer M=4 + Seam Re fi ner Speculative Tree (32 →8→4, No Re fi ner) Full Loom M=4 (32 →8→4 + Re fi ner) 
+
+010 20 30 40 50 60 
+
+> Blind DPA-4 Synth-Clean Hit Yield (%)
+
+40.0% (7.3 mol/s) 40.3% (8.7 mol/s) 53.1% (4.0 mol/s) 51.4% (4.2 mol/s) 
+
+A. Fixed Medium Tier (M=4) Hit-Yield Decomposition 
+
+Outer M=4 (No Tree, No Re fi ner) Outer M=4 + Seam Re fi ner Speculative Tree (32 →8→4, No Re fi ner) Full Loom M=4 (32 →8→4 + Re fi ner) 
+
+01234
+
+> Zero-Step Median Atomic Force F_max (eV/Å, lower is better)
+
+3.96 eV/Å 2.56 eV/Å 2.47 eV/Å 2.02 eV/Å 
+
+B. Sub-Millisecond SE(3) Seam Healing vs Strain 
+
+HOMO Blindspot (Partial Readouts) LUMO Blindspot (Partial Readouts) 
+
+0.0 0.2 0.4 0.6 0.8 1.0 1.2 1.4 1.6 
+
+> Held-Out DFT Blindspot MAE (eV)
+
+0.775 1.292 0.713 1.106 
+
+C. Self-Driving Lab 2D Partial-Assay Calibration 
+
+Pre-Assay OOD Blindspot Post Partial-Assay Calibration 
+
+Figure 10: Internal M = 4 mechanism ablation and asynchronous 2D partial-assay calibration on OE62 . (A) Two-stage speculative octree pruning (32 → 8 → 4) vs. outer-only pruning (4 → 4 → 4) at fixed M = 4 surrogate evaluations. (B) Zero-step atomic force Fmax 
+
+reduction from sub-millisecond PostTreeGraphRefiner without MLIP relaxation. ( C) Held-out blindspot DFT MAE reduction from asynchronous 2D (HOMO , LUMO) partial-NaN assay ingestion. 16 Table 8: Symmetric LoomService (M ∈ { 1, 2, 4, 8, 12 , 16 }) cross-paradigm benchmark on fixed-size 30 .4-atom OE62 prompts ( N = 1 ,792, SA_Score ≤ 3.5, SMARTS = 0, zero inference-time MLIP) and 42-prompt live PBE0/def2-TZVP verification.                                                                                                                                                                                                                                                                
+
+> Paradigm / Weaving Arm Service Train Out 50k Atoms / SA ≤3.5 / Fmax Surr. Synth Blind DPA-4 Blind Q3D Unbiased PBE0 Tier ( M)(GPU-h) (mol/s) (GPU-h) Scaffolds Legal (%) (eV/Å) Hits (%) Hits (%) MAE (0–100) Hit (Raw / Cen) Loom [MolGPAO] base ( M= 1 )2.41 47.58 2.70 27 .8 / 1280 56 .1 / 89 .43.82 331 (18 .5%) 302 (16 .9%) 0.678 10 .0—
+> Loom [MolGPAO] low ( M= 2 )2.41 7.86 4.18 29 .6 / 1284 90 .0 / 99 .62.19 914 (51 .0%) 745 (41 .6%) 0.418 33 .8—
+> Loom [MolGPAO] med ( M= 4 )2.41 4.02 5.86 29 .6 / 1226 96 .9 / 100 2.06 1305 (72 .8%) 920 (51 .3%) 0.343 41 .935 .7% / 21 .4%
+> Loom [MolGPAO] high ( M= 8 )2.41 1.94 9.57 29 .6 / 1207 99 .8 / 100 1.91 1653 (92 .2%) 1065 (59 .4%) 0.295 48 .764 .3% / 64 .3%
+> Loom [MolGPAO] ext ( M= 12 )2.41 0.92 17 .51 29 .6 / 1168 99 .9 / 100 1.93 1725 (96 .3%) 1117 (62.3% )0.275 50.4 —
+> Loom [MolGPAO] xhigh ( M= 16 )2.41 0.72 21 .70 29 .6 / 1202 100 /100 2.01 1756 (98.0% )1081 (60 .3%) 0.286 48 .366.7% /69.0%
+> PropMolFlow + Raw Critic high ( M= 8 )3.00 1.93 10 .20 30 .4 / 1257 83 .3 / 100 3.72 940 (52 .5%) 553 (30 .9%) 0.598 18 .3—
+> PropMolFlow + Raw Critic high ( M= 8 )12 .00 2.06 18 .74 30 .5 / 1270 91 .2 / 100 3.00 1270 (70 .9%) 867 (48 .4%) 0.346 31 .042 .9% / 47 .6%
+> Vanilla PropMolFlow (No Loom) base ( M= 1 )52 .00 21 .20 52 .66 30 .1 / 1221 42 .4 / 89 .83.09 347 (19 .4%) 273 (15 .2%) 0.512 10 .24.8% / 16 .7%
+> PropMolFlow + Raw Critic high ( M= 8 )52 .00 2.08 58 .68 30 .4 / 1187 88 .5 / 100 3.05 1339 (74 .7%) 948 (52 .9%) 0.298 32 .342 .9% / 54 .8%
+> Loom [PMF @ 3.12h + AWR] high ( M= 8 )3.12 2.10 9.73 30 .4 / 1032 91 .3 / 100 4.04 1042 (58 .1%) 676 (37 .7%) 0.480 20 .2—
+> Loom [PMF @ 12.12h + AWR] high ( M= 8 )12 .12 2.09 18 .77 30 .4 / 1232 96 .0 / 100 3.25 1388 (77 .5%) 927 (51 .7%) 0.319 31 .7—
+> Loom [PMF @ 52.12h + AWR] base ( M= 1 )52 .12 19 .43 52 .83 30 .4 / 1239 48 .5 / 97 .02.98 399 (22 .3%) 380 (21 .2%) 0.485 13 .8—
+> Loom [PMF @ 52.12h + AWR] med ( M= 4 )52 .12 4.28 55 .37 30 .4 / 1105 84 .3 / 100 2.88 1068 (59 .6%) 818 (45 .6%) 0.320 30 .5—
+> Loom [PMF @ 52.12h + AWR] high ( M= 8 )52 .12 2.16 58 .55 30 .4 / 1088 92 .1 / 100 2.90 1371 (76 .5%) 938 (52 .3%) 0.291 34 .952 .4% / 57 .1%
+> Loom [PMF @ 52.12h + AWR] ext ( M= 12 )52 .12 1.43 61 .83 30 .4 / 1071 96 .1 / 100 2.89 1528 (85 .3%) 1073 (59 .9%) 0.265 38 .6—
+> Loom [PMF @ 52.12h + AWR] xhigh ( M= 16 )52 .12 1.03 65 .60 30 .4 / 1054 98 .0 / 100 3.00 1623 (90 .6%) 1113 (62 .1%) 0.250 39 .1—
+
+Every Loom arm shares identical prompts, 112-dev affine calibration, and 29-D 
+
+ResidualCalibratedAsset(stoich_v2) ; PropMolFlow + Raw Critic uses uncalibrated Uni-Mol2 . 50k Cost 
+
+= Ctrain + 50k /(3600 · mol/s). For MolGPAO , M ∈ { 1, 2, 4, 8, 12 , 16 } map to 1 → 1 → 1, 16 → 4 → 2, 32 → 8 → 4, 64 → 16 → 8, 96 → 24 → 12, and 128 → 32 → 16 speculative octree funnels followed by PostTreeGraphRefiner and Bayesian box-hit selection ( |∆N | = 2 .94 , 1.33 , 1.25 , 1.19 , 1.12 , 1.13 atoms). 
+
+59 .9%; Q3D = 50 .4 vs. 38 .6). On 42-prompt unbiased PBE0/def2-TZVP single points (42 /42 SCF converged), Loom [ MolGPAO ] achieves 64 .3% quantum hit yield and 0 .229 eV PBE0 MAE at 
+
+M = 8 (1 .75 eV/Å Fmax ) and 66 .7% /69 .0% (raw / centered) at M = 16, outperforming 52 .12 h 
+
+Loom [ PMF + AWR ] (52 .4% /57 .1%, 0 .243 eV MAE, 3 .38 eV/Å) and 52 h PropMolFlow + Raw Critic (42 .9% /54 .8%, 0 .361 eV MAE). 2. Orthogonal Gains From Speculative Pruning and Seam Healing: Holding external 
+
+Uni-Mol2 calls fixed at M = 4 (Figure 10A–B), two-stage octree pruning (32 → 8 → 4 vs. outer 4 → 4 → 4) lifts blind yield by +13 .1 pp (40 .0% → 53 .1%, MAE 0 .441 → 0.322 eV), while 
+
+< 0.5 ms PostTreeGraphRefiner cuts zero-step median Fmax by −49 .0% (3 .96 → 2.02 eV/Å) and 90th-percentile Fmax by 3 .25 × (17 .61 → 5.42 eV/Å) without MLIP calls. 3. Low-Cost Onboarding of Flow Models: Onboarding external PropMolFlow into Loom [ PMF + AWR ] with +0 .12 GPU-h online AWR raises synthesizability (SA ≤ 3.5 : 88 .5% → 92 .1%–98 .0%), boosts PBE0 quantum hit yield by +9 .5 pp (42 .9% → 52 .4%, PBE0 MAE 0 .361 → 0.243 eV), and scales monotonically across M = 1–16 (21 .2% → 62 .1% blind yield). 4. Large-Scaffold Scaling ( N ∈ { 20 , . . . , 60 }): Across exact atom buckets (280 prompts/bucket; Figure 9), Loom [ MolGPAO , M = 8 ] leads on Q3D at every size (65 .7, 56 .6, 35 .0, 9.6, 2.7 vs. 44 .3, 36 .3, 18 .5, 8.6, 2.0) and widens its blind-yield lead on larger semiconductors: 50 .7% vs. 35 .4% at N = 40, 27 .5% vs. 18 .9% at N = 50, and 14 .3% vs. 5 .4% (2 .65 ×) at N = 60 while decoding 2.9× faster at M = 1 and 1 .7× faster at M = 4 than O(N 2) flow matching. 5. Asynchronous Partial-Assay Calibration: On 96 OOD molecules returning asynchronous partial-NaN 2D (HOMO , LUMO) readouts (64 valid labels per channel; Figure 10C), LoomService 
+
+reduces held-out blindspot DFT MAE simultaneously from 0 .775 → 0.713 eV ( HOMO ) and 1 .292 →
+
+1.106 eV ( LUMO ) with zero base-predictor weight updates. 
+
+5 Discussion and Limitations 
+
+While Loom bridges standalone generative, predictive, and interatomic physics models into a self-improving discovery system, four practical boundaries motivate future work: 17 1. Excited-State and Solvated Outer-Loop Oracles: Section 4.5 validates live gas-phase 
+
+GPU4PySCF [23] PBE0/def2-TZVP/DF outer-loop calibration on DPA-4 -relaxed conformers; extend-ing autonomous acquisition to time-dependent DFT ( S1/T 1 excited states), implicit solvation, and multi-conformer Boltzmann ensembles will broaden optoelectronic and medicinal applicability. 2. Information-Gain Anchor Allocation: Uniformly allocating the 20% anchor budget across trusted quantiles cuts shallow-tail drift by 80%; weighting anchor replay dynamically by per-bin KL divergence could tighten coverage across higher-dimensional ( K ≥ 4) target grids. 3. Net-Neutral Closed-Shell Default Scope: ValenceReconciler defaults to net-neutral (∑ 
+
+> i
+
+qi = 0) closed-shell organics while whitelisting standard dipolar motifs. Designing permanent organic salts, physiological zwitterions, open-shell radicals, or transition-metal complexes requires declaring explicit net charges and coordination rules in TaskWeavingSpec .4. Continuous Refinement vs. Discrete Scaffold Jumps: PhysicsConstrainedCoordRefiner 
+
+optimizes continuous torsional and local geometric coordinates within a fixed covalent graph, whereas discrete scaffold exploration relies on Stage 2.5A TopoGRPO , underscoring their complementary roles. 
+
+6 Conclusion 
+
+We have presented Loom , a composable framework that weaves reusable property predictors, hot-swappable interatomic potentials, and cross-paradigm 3D generative backbones into a physics-grounded recursive self-improvement loop. By gating heterogeneous evaluators behind applicability-domain and mechanical strain checks, decomposing generative dispersion from epistemic surrogate uncertainty in GPAtlas , unlocking predictor blindspots via zero-retrain Bayesian residual calibration, and grounding generated 3D structures through scale-decoupled alignment and zero-displacement valence reconciliation, Loom provides a practical blueprint for translating standalone AI4Science models into continuously improving molecular engineering pipelines. 
+
+Data and Code Availability 
+
+Public benchmark conformers derive from the OE62 [1] and QM9 [27] datasets. The modular 
+
+Loom (loom 2.0.0 ) Python package ( src/loom/chemistry/ and src/loom/weaving/ , includ-ing LoomService ), declarative task specifications ( configs/tasks/*.yaml ), evaluation, DFT anchoring, and QM9/OE62/RSI runners (scripts/ ), unit test suite (100 passing tests in 
+
+loom , alongside standalone molgpao and molgpf test suites), and complete JSON experimental records (docs/experiments/ , including speed_benchmark.json , oe62_audit_curve.json ,
+
+gp_atlas.json , atlas2d_dft_anchor_eval.json , v20_synthesizable_homo_eval.json ,
+
+v20_grounded_rsi_2round_eval.json , v20_grounded_rsi_live_pbe0_eval.json , qm9_ scheme1_and_scheme2_summary.json , qm9_propmolflow_best_of_m.json , qm9_uni3dar_ mol_benchmark.json , oe62_uni3dar_v4_pro_fair_30atom.json , oe62_uni3dar_v4_pro_ fair_30atom_m12_m16.json , oe62_uni3dar_v4_pro_fair_30atom_dft_unbiased.json , oe62_ uni3dar_v4_pro_atom_buckets.json , oe62_uni3dar_v4_pro_m4_ablation.json , oe62_sdl_ multi_objective_epistemic_rsi.json , oe62_pmf_*_fair_30atom.json , and oe62_atom_size_ buckets_scaling.json ) are maintained in the project repository. 
+
+References  
+
+> [1] Annika Stuke, Christian Kunkel, Dorothea Golze, Milica Todorović, Johannes T. Margraf, Karsten Reuter, Patrick Rinke, and Harald Oberhofer. Atomic structures and orbital energies of 61,489 crystal-forming organic molecules. Scientific Data , 7:58, 2020. doi: 10.1038/s41597-020-0385-y.
+
+18 [2] Vinayak Bhat, Parker Sornberger, Balaji Sesha Sarath Pokuri, Rebekah Duke, Baskar Ganapathysubramanian, and Chad Risko. Electronic, redox, and optical property prediction of organic 
+
+π-conjugated molecules through a hierarchy of machine learning approaches. Chemical Science , 14: 203–213, 2023. [3] Guojiang Zhao, Qi Ou, Zifeng Zhao, Shangqian Chen, Haitao Lin, Xiaohong Ji, Zhen Wang, Hongshuai Wang, Hengxing Cai, Lirong Wu, Shuqi Lu, Fengtianci Yang, Yaping Wen, Yingfeng Zhang, Haibo Ma, Zhifeng Gao, Zheng Cheng, and Weinan E. Virtual characterization via knowledge-enhanced representation learning: from organic conjugated molecules to devices. npj Computational Materials , 11: 308, 2025. doi: 10.1038/s41524-025-01788-y. [4] Guojiang Zhao, Zheng Cheng, Kele Xu, Tianjiao Wan, Ming Feng, Shuqi Lu, Hongshuai Wang, Zijian Gao, Qi Ou, Liang Hu, Dawei Feng, Zifeng Zhao, and Zhifeng Gao. Fast and flexible 3D molecular design framework for novel organic optoelectronic materials. JACS Au , 2026. doi: 10.1021/jacsau.5c01756. [5] Yecheng Wang, Guojiang Zhao, Shangqian Chen, Yuntao Ding, Gengmo Zhou, Zhifeng Gao, Zifeng Zhao, and Zheng Cheng. MIM-Flow: An integrated forward-inverse framework for navigating sparse pareto-optimal regions in functional conjugated molecules. ChemRxiv , 2026. doi: 10.26434/chemrxiv.15005860/v1. [6] Emiel Hoogeboom, Víctor Garcia Satorras, Clément Vignac, and Max Welling. Equivariant diffusion for molecule generation in 3D. In Proceedings of the 39th International Conference on Machine Learning ,volume 162, pages 8867–8887. PMLR, 2022. [7] Minkai Xu, Alexander S. Powers, Ron O. Dror, Stefano Ermon, and Jure Leskovec. Geometric latent diffusion models for 3D molecule generation. In Proceedings of the 40th International Conference on Machine Learning , volume 202, pages 38592–38610. PMLR, 2023. [8] Cheng Zeng, Jirui Jin, Connor Ambrose, George Karypis, Mark Transtrum, Ellad B. Tadmor, Richard G. Hennig, Adrian Roitberg, Stefano Martiniani, and Mingjie Liu. PropMolFlow: Property-guided molecule generation with geometry-complete flow matching. Nature Computational Science , 6:233–242, 2026. doi: 10.1038/s43588-025-00946-y. [9] Peter Ertl and Ansgar Schuffenhauer. Estimation of synthetic accessibility score of drug-like molecules based on molecular complexity and fragment contributions. Journal of Cheminformatics , 1(1):8, 2009. [10] Shuqi Lu, Haowei Lin, Lin Yao, Zhifeng Gao, Xiaohong Ji, Yitao Liang, Weinan E, Linfeng Zhang, and Guolin Ke. Unified cross-scale 3d generation and understanding via autoregressive modeling. arXiv preprint arXiv:2503.16278 , 2025. URL https://arxiv.org/abs/2503.16278 .[11] Gengmo Zhou, Zhifeng Gao, Qiankun Ding, Hang Zheng, Hongteng Xu, Zhewei Wei, Linfeng Zhang, and Guolin Ke. Uni-Mol: A universal 3d molecular representation learning framework. In International Conference on Learning Representations , 2023. URL https://github.com/dptech-corp/Uni-Mol .[12] Xiaohong Ji, Zhen Wang, Zhifeng Gao, Hang Zheng, Linfeng Zhang, Guolin Ke, and Weinan E. Uni-Mol2: Exploring molecular pretraining model at scale. In Advances in Neural Information Processing Systems , volume 37, 2024. [13] G. Richard Bickerton, Gaia V. Paolini, Jérémy Besnard, Sorel Muresan, and Andrew L. Hopkins. Quantifying the chemical beauty of drugs. Nature Chemistry , 4:90–98, 2012. [14] Guojiang Zhao, Taiping Hu, Yingfeng Zhang, Hongshuai Wang, Lirong Wu, Shuqi Lu, Fengtianci Yang, Shangqian Chen, Zhifeng Gao, Xinyan Wang, and Zheng Cheng. Data-driven parametrization of all-atom force fields for organic semiconductors. Journal of Chemical Information and Modeling , 65(14): 7632–7638, 2025. doi: 10.1021/acs.jcim.5c00291. [15] DeePMD-kit Developers. DPA4/SeZM model documentation. DeePMD-kit Documentation, 2026. URL 
+
+https://github.com/deepmodeling/deepmd-kit/blob/master/doc/model/dpa4.md .[16] Tencent Hunyuan Hyra Team. HyFF: Molecular force fields and inference runtime. Hyra Research Artifacts (v0.2.0), 2026. URL 
+
+https://github.com/Tencent-Hunyuan/Hyra-results/tree/main/AI4Science/hyff .
+
+19 [17] RDKit Contributors. RDKit rdDetermineBonds API documentation, 2026. URL 
+
+https://www.rdkit.org/docs/source/rdkit.Chem.rdDetermineBonds.html .[18] Shangqian Chen, Guojiang Zhao, Zheng Cheng, Jiankun Wang, Hongshuai Wang, Zhifeng Gao, and Linfeng Zhang. MolGPAO: Molecular generative pre-trained autoregressive octrees with seamless speculative decoding. arXiv preprint , 2026. [19] Shangqian Chen, Guojiang Zhao, Jiawen Wang, Jiankun Wang, Hongshuai Wang, Zhifeng Gao, and Linfeng Zhang. MolGPF: A periodic-table-wide generative pre-trained flow model for 3D molecules. 
+
+arXiv preprint , 2026. [20] Carl Edward Rasmussen and Christopher K. I. Williams. Gaussian Processes for Machine Learning .MIT Press, 2006. [21] Guy W. Bemis and Mark A. Murcko. The properties of known drugs. 1. molecular frameworks. Journal of Medicinal Chemistry , 39(15):2887–2893, 1996. [22] Qiming Sun et al. Recent developments in the PySCF program package. The Journal of Chemical Physics , 153:024109, 2020. doi: 10.1063/5.0006074. [23] Rui Li, Qiming Sun, Xing Zhang, and Garnet Kin-Lic Chan. Introducing GPU-acceleration into the python-based simulations of chemistry framework. arXiv preprint arXiv:2407.09700 , 2024. [24] Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen. LoRA: Low-rank adaptation of large language models. In International Conference on Learning Representations , 2022. [25] Jonathan Ho and Tim Salimans. Classifier-free diffusion guidance. arXiv preprint arXiv:2207.12598 ,2022. [26] Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei Zhang, Mingchuan Zhang, Y. K. Li, Y. Wu, and Daya Guo. DeepSeekMath: Pushing the limits of mathematical reasoning in open language models. arXiv preprint arXiv:2402.03300 , 2024. [27] Raghunathan Ramakrishnan, Pavlo O. Dral, Matthias Rupp, and O. Anatole von Lilienfeld. Quantum chemistry structures and properties of 134 kilo molecules. Scientific Data , 1:140022, 2014. doi: 10.1038/sdata.2014.22. 
+
+20
